@@ -4,12 +4,14 @@
 //
 // Touched, it wakes, and five ticks later it flies:
 // - Flying, its shield takes the damage. Every 5 ticks it throws rocks at the
-//   player (up to 50; Protect from Missiles lets a fifth through), slams a
-//   target beside or under it (up to 50 a tick on, 27 through Protect from Melee,
-//   unless he stood under it the tick before), or, every few attacks, sows two
+//   player (up to 50; Protect from Missiles lets a fifth through), or, when he
+//   stood under it the tick before, most often slams instead (up to 50 a tick on
+//   to a player under it then, 27 through Protect from Melee: the tank who steps
+//   out at once takes nothing), or, every few attacks, sows two
 //   mushrooms that burst when the player comes beside them (10 and poison to a
 //   player still beside it, nothing to one who ran two tiles off; the Serpentine helm keeps the poison off). Melee cannot reach
-//   it but a halberd's.
+//   it but a halberd's. A player 5 tiles off its edge or out of its sight, and it
+//   flies to him in a tick.
 // - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
 //   hitpoints take the damage, it does not attack, and vines grow beside the
 //   player, one every 3 ticks, each swiping its 3 x 3 three times. 35 ticks
@@ -40,17 +42,17 @@
 //
 // Not yet (each needs a source or a seam): the sweep of small rocks at players
 // behind it (a solo player is always its target, never behind it); the walls
-// that take a third off the Hyper Beam; its flight to chase a tank more than 5
-// tiles off; the mushrooms' run drain; the 80% fire weakness and the batteries'
+// that take a third off the Hyper Beam; the mushrooms' run drain; the 80% fire
+// weakness and the batteries'
 // flat armour (the engine applies neither for any monster); its immunity to the
-// Eye of Ayak's drain; the game's message when melee cannot reach it; its
-// animation 14750 (OBS (REC): twice in ten kills, nothing known of it).
+// Eye of Ayak's drain; the game's message when melee cannot reach it.
 import { createSeededRandom } from "../../engine/random.js";
 import { getWeaponCategory } from "../../data/weaponCategories.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
+import { hasLineOfSight } from "../../engine/attackRange.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, mushroomLocs, mapSquare, bossSize, batterySize, bossStart, playerStart, batteries,
@@ -81,6 +83,12 @@ const rockFlight = { start: 48, end: 116, startHeight: 0, endHeight: 0, slope: 1
 const slamMax = 50; // inferred: WIKI "heavy damage"; OBS (REC): 34 slams, one hit, of 47, through Protect from Missiles (no melee prayer), on a player who came under it a tick after the slam began (outside.wiki/vaerric/fight/SDNGDuLB0ZpM8JXoBZexoQ)
 const slamProtectedMax = 27; // inferred: WIKI gives no figure; Protect from Melee takes it down as it does the vines' (20 to "around 11"): 50 x 11 / 20
 const slamImpactTicks = 1; // OBS (REC, 1 of 1): the hit a tick after it slams
+// WIKI: a target under it the tick before its attack goads it into the slam "a majority of the time"; OBS (REC,
+// the recorder as its target, his tiles exact): under it the tick before, 5 slams, 4 throws (and 2 mushroom casts)
+// in 11 turns; beside it, never a slam.
+const slamChance = 5 / 9;
+const chaseDistance = 5; // OBS (REC, 1 chase): it flew when its target was 5 tiles off its edge, not at 4 (WIKI: "within ~5 tiles")
+const chaseAttackDelay = 2; // OBS (REC, 2 chases): its next attack 2 and 3 ticks after it flew
 const landMax = 30; // WIKI: "players adjacent when it falls take up to 30"
 const groundedTicks = 35; // OBS (REC, 10 of 10 first groundings) (WIKI: 34)
 const vineFirstTicks = 5; // OBS (REC, 2 of 2): the first vines 5 ticks after it lands (WIKI: 6)
@@ -145,6 +153,7 @@ const batteryDefinition = defineNpc({ id: "archive-guardian-battery", move: fals
 const vineDefinition = defineNpc({ id: "archive-guardian-vine", move: false });
 
 const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+const footprintsOverlap = (a, aSize, b, bSize) => a[0] < b[0] + bSize && b[0] < a[0] + aSize && a[1] < b[1] + bSize && b[1] < a[1] + aSize;
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
 
@@ -166,6 +175,7 @@ class ArchiveGuardianEncounter {
     this.pending = [];
     this.phase = "dormant"; // "dormant" | "waking" | "flying" | "grounded" | "dead"
     this.enraged = false;
+    this.underLastTick = false;
     this.shield = shieldHitpoints;
     this.health = groundedHitpoints;
     this.nextAt = Infinity;
@@ -263,6 +273,7 @@ class ArchiveGuardianEncounter {
       this.tickVines(context);
       // OBS (REC): it keeps turning to its target while the Hyper Beam charges.
       if (this.beam) faceActorToward(boss, context.world.getPlayer());
+      this.chase(boss, context.world.getPlayer(), context);
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
     }
@@ -272,7 +283,10 @@ class ArchiveGuardianEncounter {
   }
   processPostTick(context) {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
-    this.syncShieldBar(this.boss(context.world));
+    const boss = this.boss(context.world);
+    this.syncShieldBar(boss);
+    // Where the player stands as the tick ends: on its next turn, "under it the tick before".
+    this.underLastTick = Boolean(boss?.alive && within(boss.position, bossSize, context.world.getPlayer().position));
     return [];
   }
   // While it flies the boss bar shows its shield, in the shield's colour, and a shield bar stands over it
@@ -337,8 +351,7 @@ class ArchiveGuardianEncounter {
       return none;
     }
     this.attacksSinceMushrooms++;
-    // OBS (REC, 4 of 4): a target beside it is slammed; WIKI: one under it too.
-    if (edgeDistance(boss.position, bossSize, player.position) <= 1) {
+    if (this.underLastTick && this.random() < slamChance) {
       this.slam(boss, player, context);
       return none;
     }
@@ -373,19 +386,53 @@ class ArchiveGuardianEncounter {
     this.visual(context, { graphics: [onActor(spotAnims.rocks, boss)] });
     return { ...attack, prayerReduction: { type: "reduce", value: rockPrayerLeaves } };
   }
-  // It lands a tick on, on a player beside it or under it, unless he stood under it the tick before.
-  // inferred: the maintainer's account of the game. OBS (REC): the one hit (47) on a player who had
-  // just walked under it; tanks who stood under it were not hit (and tanks beside it were not hit
-  // either, in 26 slams, which this does not follow).
+  // It lands a tick on, on a player under it then. WIKI: the tank who steps out from under it at once
+  // avoids it fully; OBS (REC): the recorder, out from under it as it slammed, unhit 5 times of 5, and
+  // the one hit (47) on a player who came under it as it landed.
   slam(boss, player, context) {
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "slam", kind: "archive_guardian_slam", impactDelayTicks: slamImpactTicks });
-    const wasUnder = within(boss.position, bossSize, player.position); // the tick before it lands (slamImpactTicks is 1)
     this.later(slamImpactTicks, (ctx) => {
       const guardian = this.boss(ctx.world);
       if (!guardian?.alive || this.phase !== "flying") return;
       const you = ctx.world.getPlayer();
-      if (!wasUnder && edgeDistance(guardian.position, bossSize, you.position) <= 1) this.hurt("Slam", [0, you.activePrayer === "ProtectMelee" ? slamProtectedMax : slamMax]);
+      if (within(guardian.position, bossSize, you.position)) this.hurt("Slam", [0, you.activePrayer === "ProtectMelee" ? slamProtectedMax : slamMax]);
     });
+  }
+
+  // --- the chase -----------------------------------------------------------------------
+  // WIKI: a tank too far off or out of its line of sight, and it flies to a new place after him. OBS (REC, 1
+  // clear chase): in one tick, with animation 14750, to stand with him beside its edge, about mid-edge.
+  // inferred: the place is the nearest (fewest tiles to fly) with him beside it, its ground open, clear of the
+  // batteries and in sight of him; of those, the one that has him most nearly mid-edge.
+  chase(boss, player, context) {
+    if (this.phase !== "flying") return; // OBS (REC): enraged too
+    const far = edgeDistance(boss.position, bossSize, player.position) >= chaseDistance;
+    const [cx, cy] = centreOf(boss.position);
+    if (!far && hasLineOfSight(cx, cy, player.position[0], player.position[1])) return;
+    const place = this.chasePlace(boss, player);
+    if (!place) return;
+    boss.previousPosition = [...boss.position];
+    boss.position = place;
+    faceActorToward(boss, player);
+    this.visual(context, { animations: [[bossActorId, "chase"]] });
+    this.nextAt = Math.max(this.nextAt, context.tick + chaseAttackDelay);
+  }
+  chasePlace(boss, player) {
+    const [px, py] = player.position;
+    let best = null;
+    for (let x = px - bossSize; x <= px + 1; x++) {
+      for (let y = py - bossSize; y <= py + 1; y++) {
+        const place = [x, y];
+        if (edgeDistance(place, bossSize, player.position) !== 1 || !isArenaFootprintWalkable(place, bossSize)) continue;
+        if (batteries.some((battery) => footprintsOverlap(place, bossSize, battery.position, batterySize))) continue;
+        const [cx, cy] = centreOf(place);
+        if (!hasLineOfSight(cx, cy, px, py)) continue;
+        const flight = chebyshev(boss.position, place);
+        const offCentre = Math.min(Math.abs(cx - px), Math.abs(cy - py));
+        if (!best || flight < best.flight || (flight === best.flight && offCentre < best.offCentre)) best = { place, flight, offCentre };
+      }
+    }
+    return best?.place ?? null;
   }
 
   // --- mushrooms ---------------------------------------------------------------------

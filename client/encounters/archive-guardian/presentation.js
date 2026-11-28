@@ -33,6 +33,7 @@ const bossClips = {
   beam: seqIds.hyperBeam,
   land: seqIds.land,
   rise: seqIds.rise,
+  chase: seqIds.chase,
 };
 
 const renderConfig = {

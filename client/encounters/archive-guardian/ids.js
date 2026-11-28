@@ -21,7 +21,8 @@ export const seqIds = {
   wake: 14755, // OBS (REC): touched, 5 ticks before it flies
   flyingIdle: 14745, // CACHE, OBS (REC)
   rocks: 14751, // OBS (REC, 21 throws): the ranged rock throw
-  slam: 14752, // OBS (REC, 4): at a target beside or under it
+  slam: 14752, // OBS (REC): when its target stood under it the tick before
+  chase: 14750, // OBS (REC, 2): it flies to a target far off, in a tick
   mushrooms: 14753, // OBS (REC, 5 of 5 mushroom casts)
   hyperBeam: 14754, // OBS (REC, 3 of 3 beams)
   land: 14747, // OBS (REC, 2): it falls to the ground

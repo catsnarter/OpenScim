@@ -4,8 +4,8 @@
 // shield; the hit that breaks the shield grounds it and shows in full, none of
 // it reaching its hitpoints; the vines grow beside the player and swipe; it
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
-// higher; the slam lands beside it, but not on a player who stood under it the tick
-// before; a mushroom bursts beside a player without a Serpentine helm and
+// higher; standing under it the tick before its turn goads its slam, which lands on
+// a player still under it; 5 tiles off its edge, it flies to him; a mushroom bursts beside a player without a Serpentine helm and
 // poisons him; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
@@ -72,40 +72,74 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   assert.equal(boss(engine).vitals.hp, 550);
 }
 
-// --- the slam: beside it, it lands; under it the tick before, it does not ---------------------
+// --- the slam: goaded by standing under it the tick before; it lands on a player under it ------------
 {
-  const slams = (engine) => engine.damageHistory.filter((entry) => entry.source === "Slam").length;
+  const slamHits = (engine) => engine.damageHistory.filter((entry) => entry.source === "Slam");
+  let slamsStarted = 0;
+  const countSlams = (engine) => {
+    slamsStarted += engine.getLastTickEvents().filter((event) => event.type === "zuk_attack" && event.attack === "archive_guardian_slam").length;
+  };
+
+  // Beside it: never a slam (OBS (REC)), its rocks instead.
   const beside = fight();
-  for (let i = 0; i < 60; i++) tick(beside, [31, 28]);
-  assert.ok(slams(beside) >= 8, `beside it: ${slams(beside)} slams landed`);
+  slamsStarted = 0;
+  for (let i = 0; i < 80; i++) {
+    tick(beside, [31, 28]);
+    countSlams(beside);
+  }
+  assert.equal(slamsStarted, 0);
+  assert.ok(beside.damageHistory.some((entry) => entry.source !== "Slam" && entry.source !== "Mushroom" && entry.source !== "Poison"), "its rocks");
+
+  // Under it, and staying: most turns a slam, and it lands.
+  const under = fight();
+  for (let i = 0; i < 120; i++) tick(under, [31, 31]);
+  assert.ok(slamHits(under).length >= 4, `under it: ${slamHits(under).length} slams landed`);
+  assert.ok(Math.max(...slamHits(under).map((entry) => entry.baseDamage)) > 27);
 
   // Through Protect from Melee, at most 27 (inferred, as the vines' 20 to 11).
   const prayed = fight();
   prayed.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
-  for (let i = 0; i < 120; i++) tick(prayed, [31, 28]);
-  const prayedSlams = prayed.damageHistory.filter((entry) => entry.source === "Slam");
-  assert.ok(prayedSlams.length >= 15);
-  assert.ok(prayedSlams.every((entry) => entry.activePrayer === "ProtectMelee" && entry.baseDamage <= 27), JSON.stringify(prayedSlams.map((entry) => entry.baseDamage)));
-  assert.ok(Math.max(...beside.damageHistory.filter((entry) => entry.source === "Slam").map((entry) => entry.baseDamage)) > 27);
+  for (let i = 0; i < 160; i++) tick(prayed, [31, 31]);
+  assert.ok(slamHits(prayed).length >= 4);
+  assert.ok(slamHits(prayed).every((entry) => entry.activePrayer === "ProtectMelee" && entry.baseDamage <= 27), JSON.stringify(slamHits(prayed).map((entry) => entry.baseDamage)));
 
-  const under = fight();
-  for (let i = 0; i < 60; i++) tick(under, [31, 31]);
-  assert.equal(slams(under), 0);
-
-  // Under it as it slams, beside it as the slam lands: nothing.
-  const stepsOut = fight();
-  while (state(stepsOut).phase !== "flying") tick(stepsOut, [31, 29]);
-  let steppedOut = 0;
-  for (let i = 0; i < 60; i++) {
-    const attackAt = state(stepsOut).nextAttackAt;
-    tick(stepsOut, [31, 29]);
-    if (state(stepsOut).nextAttackAt === attackAt) continue;
-    tick(stepsOut, [31, 28]); // it attacked under him; he steps out as it lands
-    assert.deepEqual(stepsOut.getState().playerPosition, [31, 28]);
-    steppedOut++;
+  // WIKI: under it the tick before its attack, out from under it as it comes: it slams, and misses.
+  const goaded = fight();
+  while (state(goaded).phase !== "flying") tick(goaded, [31, 29]);
+  slamsStarted = 0;
+  for (let turn = 0; turn < 10; turn++) {
+    while (goaded.worldState.tick + 1 < state(goaded).nextAttackAt) tick(goaded, [31, 29]);
+    tick(goaded, [31, 28]); // its turn: he steps out
+    countSlams(goaded);
+    tick(goaded, [31, 28]); // it lands
+    assert.deepEqual(goaded.getState().playerPosition, [31, 28]);
   }
-  assert.ok(steppedOut >= 4);
-  assert.equal(slams(stepsOut), 0);
+  assert.ok(slamsStarted >= 3, `goaded: ${slamsStarted} slams`);
+  assert.equal(slamHits(goaded).length, 0);
+}
+
+// --- the chase: 5 tiles off its edge, it flies to him in a tick ----------------------------------
+{
+  const engine = fight();
+  while (state(engine).phase !== "flying") tick(engine);
+  assert.deepEqual(boss(engine).position, [29, 29]);
+  const edge = () => {
+    const [x, y] = boss(engine).position;
+    const [px, py] = engine.getState().playerPosition;
+    return Math.max(Math.max(x - px, 0, px - (x + 4)), Math.max(y - py, 0, py - (y + 4)));
+  };
+  let chased = 0;
+  for (let i = 0; i < 14; i++) {
+    tick(engine, [31, 12]);
+    chased += engine.getLastTickEvents().filter((event) => event.type === "inferno_visual" && event.animations.some((clip) => clip.clipId === "chase")).length;
+    // It follows a tick behind a running player (2 tiles a tick).
+    assert.ok(edge() <= 6, `tick ${engine.worldState.tick}: ${edge()} tiles off its edge`);
+  }
+  assert.deepEqual(engine.getState().playerPosition, [31, 12]);
+  tick(engine);
+  assert.ok(edge() <= 4, `stopped: ${edge()} tiles off its edge`);
+  assert.ok(chased >= 1);
+  assert.ok(boss(engine).position[1] < 29, `it flew south: ${boss(engine).position}`);
 }
 
 // --- a battery's blast takes 40% of its shield ----------------------------------------
