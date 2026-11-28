@@ -461,8 +461,13 @@ class ArchiveGuardianEncounter {
     if (!far && hasLineOfSight(cx, cy, player.position[0], player.position[1])) return;
     const place = this.chasePlace(boss, player);
     if (!place) return;
-    boss.previousPosition = [...boss.position];
+    // In the world it is there at once (OBS (REC): its tile changes in one tick); the scene flies it there over its
+    // chase animation's 2 ticks and more (crawlMovement, as Phosani's Nightmare slides along her lane), where a
+    // move of one tick was drawn as a jump.
+    const from = [...boss.position];
+    boss.previousPosition = [...place];
     boss.position = place;
+    boss.crawlMovement = { from, to: [...place], startTick: context.tick };
     faceActorToward(boss, player);
     this.visual(context, { animations: [[bossActorId, "chase"]] });
     this.nextAt = Math.max(this.nextAt, context.tick + chaseAttackDelay);
