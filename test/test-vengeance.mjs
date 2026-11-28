@@ -26,6 +26,7 @@ async function ticksOf(change = {}) {
       const timers = engine.player().combatTimers;
       ticks[tick] = {
         cast: events.some((event) => event.type === "vengeance_cast"),
+        selfCast: events.filter((event) => event.type === "spell_self_cast").map(({ animationId, spotAnimId, soundId }) => ({ animationId, spotAnimId, soundId })),
         active: timers.vengeanceActive,
         cooldown: timers.vengeanceCooldownTicks,
         overheads: events.filter((event) => event.type === "overhead_text" && event.anchor.actorId === "player").map((event) => event.overheadText),
@@ -42,6 +43,9 @@ async function ticksOf(change = {}) {
   assert.equal(ticks[1].cast, true);
   assert.equal(ticks[1].active, true);
   assert.equal(ticks[2].cast, false);
+  // Its animation, graphic and sound (CACHE, WIKI), as the other self casts play them; none for the refused cast.
+  assert.deepEqual(ticks[1].selfCast, [{ animationId: 8316, spotAnimId: 725, soundId: 2907 }]);
+  assert.deepEqual(ticks[2].selfCast, []);
   // The first hit of Yama's that deals damage uses it up: 75% of it back, beside the ring of recoil's 10% + 1.
   const first = ticks.findIndex((tick) => tick?.damage.some((hit) => hit.targetId === "player" && hit.effectiveDamage > 0));
   const taken = ticks[first].damage.find((hit) => hit.targetId === "player").effectiveDamage;

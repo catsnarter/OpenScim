@@ -99,7 +99,7 @@ import {
   applyConsumableEffects,
 } from "./consumables.js";
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
-import { activateVengeance, tickVengeanceCooldown } from "./vengeance.js";
+import { activateVengeance, tickVengeanceCooldown, vengeanceCast } from "./vengeance.js";
 import { isThrallSpell, getThrallCastRefusal, resurrectThrall, runThrallTurn, getThrallSnapshot } from "./thralls.js";
 import { applyPrayerActions, hasEnhancedPrayerRestoration } from "./prayers.js";
 import { resolveAttackResources } from "./attackResources.js";
@@ -2717,6 +2717,7 @@ var SimulationEngine = class {
     if (activatedTimers) {
       player.combatTimers = activatedTimers;
       this.tickEvents.emit({ type: "vengeance_cast" });
+      this.tickEvents.emit({ type: "spell_self_cast", ...vengeanceCast });
     }
   }
   // A resurrection of the Arceuus spellbook (thralls.js). Like Mark of
