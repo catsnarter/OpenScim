@@ -22969,6 +22969,16 @@ function useSimulationWiring({
         });
       }
     },
+    // Vengeance, of the Lunar spellbook (client/engine/vengeance.js).
+    handleVengeanceCast: () => {
+      if (!gM.replayMode) {
+        gs(() => {
+          gM.recordAction({ type: "castVengeance" });
+          fm.current.injectAction({ type: "castVengeance" });
+          fp(fm.current.getState());
+        });
+      }
+    },
     // A resurrection of the Arceuus spellbook (client/engine/thralls.js), by the spell's name.
     handleThrallCast: (spell) => {
       if (!gM.replayMode) {
@@ -38291,6 +38301,7 @@ var SpellbookContent = ({
   onHomeTeleportCast: onHomeTeleportCast,
   onDeathChargeCast: onDeathChargeCast,
   onThrallCast: onThrallCast,
+  onVengeanceCast: onVengeanceCast,
   onReplayCursorClick: onReplayCursorClick,
   runeContext: runeContext,
   armedSpell: eG = null,
@@ -38521,6 +38532,8 @@ var SpellbookContent = ({
   fw.current = onDeathChargeCast;
   const thrallCastRef = (0, pn.useRef)(onThrallCast);
   thrallCastRef.current = onThrallCast;
+  const vengeanceCastRef = (0, pn.useRef)(onVengeanceCast);
+  vengeanceCastRef.current = onVengeanceCast;
   const fx = (0, pn.useRef)(ez);
   fx.current = ez;
   const fy = (0, pn.useRef)(runeContext);
@@ -38706,6 +38719,8 @@ var SpellbookContent = ({
               fw.current?.();
             } else if (fS.label.startsWith("Resurrect Greater ")) {
               thrallCastRef.current?.(fS.label);
+            } else if ("Vengeance" === fS.label) {
+              vengeanceCastRef.current?.();
             } else if ("home_teleport" === fS.icon) {
               fv.current?.();
             }
@@ -38896,6 +38911,7 @@ var SpellbookContent = ({
                   fO ||
                   "Mark of Darkness" === fH.label ||
                   "Death Charge" === fH.label ||
+                  "Vengeance" === fH.label ||
                   isThrall;
                 const fQ = OPe(fH, runeContext);
                 const fR = fQ
@@ -38907,7 +38923,9 @@ var SpellbookContent = ({
                         ? onDeathChargeCast
                         : isThrall && onThrallCast
                           ? () => onThrallCast(fH.label)
-                          : undefined
+                          : "Vengeance" === fH.label
+                            ? onVengeanceCast
+                            : undefined
                   : undefined;
                 const fS = f0.aRqgA(!fP, fQ) && "combat" === fH.category;
                 const fU = eG === fH.label;
@@ -52161,6 +52179,7 @@ var GamePanel = Q$e(
     onMarkOfDarknessCast: onMarkOfDarknessCast,
     onDeathChargeCast: onDeathChargeCast,
     onThrallCast: onThrallCast,
+    onVengeanceCast: onVengeanceCast,
     onHomeTeleportCast: onHomeTeleportCast,
     inventory: inventory,
     inventoryPreviewResetToken: inventoryPreviewResetToken,
@@ -52899,6 +52918,7 @@ var GamePanel = Q$e(
             onMarkOfDarknessCast: onMarkOfDarknessCast,
             onDeathChargeCast: onDeathChargeCast,
             onThrallCast: onThrallCast,
+            onVengeanceCast: onVengeanceCast,
             onHomeTeleportCast: onHomeTeleportCast,
             onReplayCursorClick: onReplayCursorClick,
             reorderMode: hi,
@@ -54442,6 +54462,7 @@ var Grid = (ez) => {
     onMarkOfDarknessCast: onMarkOfDarknessCast,
     onDeathChargeCast: onDeathChargeCast,
     onThrallCast: onThrallCast,
+    onVengeanceCast: onVengeanceCast,
     onRunToggle: onRunToggle,
     onSpecialAttackToggle: onSpecialAttackToggle,
     onAttackStyleChange: onAttackStyleChange,
@@ -56736,6 +56757,7 @@ var Grid = (ez) => {
                           onMarkOfDarknessCast: onMarkOfDarknessCast,
                           onDeathChargeCast: onDeathChargeCast,
                           onThrallCast: onThrallCast,
+                          onVengeanceCast: onVengeanceCast,
                           onHomeTeleportCast:
                             encounterKind !== "lobby"
                               ? onReturnToLobby

@@ -17789,6 +17789,7 @@ function Ppe({
     handleMarkOfDarknessCast: handleMarkOfDarknessCast,
     handleDeathChargeCast: handleDeathChargeCast,
     handleThrallCast: handleThrallCast,
+    handleVengeanceCast: handleVengeanceCast,
     handleMechanicsConfigChange: handleMechanicsConfigChange,
     setupContext: setupContext,
     handleQuickPrayerToggle: handleQuickPrayerToggle,
@@ -18076,6 +18077,7 @@ function Ppe({
       onMarkOfDarknessCast: handleMarkOfDarknessCast,
       onDeathChargeCast: handleDeathChargeCast,
       onThrallCast: handleThrallCast,
+      onVengeanceCast: handleVengeanceCast,
       onMechanicsConfigChange: handleMechanicsConfigChange,
       onOffensivePrayerChange: handleOffensivePrayerChange,
       onIndependentPrayerChange: handleIndependentPrayerChange,
@@ -18187,6 +18189,7 @@ function Ppe({
       handleMarkOfDarknessCast,
       handleDeathChargeCast,
       handleThrallCast,
+      handleVengeanceCast,
       handleMechanicsConfigChange,
       setupContext,
       handleQuickPrayerToggle,
@@ -50008,6 +50011,7 @@ function AppShell({ devHarness: devHarness } = {}) {
     handleMarkOfDarknessCast: handleMarkOfDarknessCast,
     handleDeathChargeCast: handleDeathChargeCast,
     handleThrallCast: handleThrallCast,
+    handleVengeanceCast: handleVengeanceCast,
     handleQuickPrayerToggle: handleQuickPrayerToggle,
     handleOffensivePrayerChange: handleOffensivePrayerChange,
     handleIndependentPrayerChange: handleIndependentPrayerChange,
@@ -52836,6 +52840,8 @@ function AppShell({ devHarness: devHarness } = {}) {
                                       handleDeathChargeCast,
                                     handleThrallCast:
                                       handleThrallCast,
+                                    handleVengeanceCast:
+                                      handleVengeanceCast,
                                     handleMechanicsConfigChange:
                                       handleMechanicsConfigChange,
                                     setupContext: rP,

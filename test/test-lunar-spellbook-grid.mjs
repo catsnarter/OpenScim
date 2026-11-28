@@ -18,10 +18,12 @@ assert.match(grid, /iconDir: FPe\(\) \+ "\/lunar_spell",\s*grid: LUNAR_GRID,\s*a
 // In level order, as the other books' grids.
 assert.deepEqual(spells.map((spell) => spell.level), [...spells.map((spell) => spell.level)].sort((a, b) => a - b));
 
-// Vengeance: combat, supported (its runes and level from the engine).
+// Vengeance: combat, supported (its runes and level from the engine), and its click casts it.
 const vengeance = spells.find((spell) => spell.label === "Vengeance");
 assert.deepEqual(vengeance, { icon: "vengeance", label: "Vengeance", category: "combat", level: 94 });
 assert.match(block, /IPe\("vengeance", "Vengeance", "combat", getRequiredMagicLevel\("Vengeance"\), getSpellRuneTypes\("Vengeance"\), true\)/);
+assert.match(grid, /"Vengeance" === fS\.label\) \{\s*vengeanceCastRef\.current\?\.\(\);/);
+assert.match(grid, /handleVengeanceCast: \(\) => \{[\s\S]{0,200}injectAction\(\{ type: "castVengeance" \}\)/);
 
 // Four icons each, from the manifest (npm run assets fetches them).
 const manifest = new Set(JSON.parse(fs.readFileSync(new URL("../tools/assets/manifest.json", import.meta.url), "utf8")).files.map((file) => file.path));
@@ -31,4 +33,4 @@ for (const { icon } of spells) {
     assert.ok(manifest.has(path), path);
   }
 }
-console.log(`Lunar spellbook grid: ${spells.length} spells in level order, each with its four icons.`);
+console.log(`Lunar spellbook grid: ${spells.length} spells in level order, Vengeance cast from it, each with its four icons.`);
