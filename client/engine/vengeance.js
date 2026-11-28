@@ -5,12 +5,20 @@
 //   (WIKI: "Vengeance's effect does stack with the ring of recoil"). Not poison, venom or disease (WIKI: "will not be
 //   activated on poison, venom or disease hits"), which do not come through an attack. The damage an encounter deals
 //   on its own (a wave, a fireball) has no attacker to rebound to, and does not use it up.
+// - The cast: the player's animation, a graphic on the player and a sound, as the other self casts (Mark of
+//   Darkness) are played: a `spell_self_cast` event.
 // - Not here yet: the monsters immune to it (WIKI: "Category:Monsters immune to recoil"), as there is no immunity to
-//   recoil here either; the cast's animation, graphic and sound, and its 112 experience.
+//   recoil here either; its 112 experience.
 const cooldownTicks = 50; // WIKI: "cooldown = 50 ticks", "once every 30 seconds"
 const reboundShare = 0.75; // WIKI: "rebounds 75% of the damage taken in the next hit"
 export const vengeanceOverhead = "Taste vengeance!"; // WIKI: the player says it as the rebound is activated
 export const vengeanceOverheadTicks = 5; // inferred: as long as Minimus's lines (ColosseumEncounter.js)
+
+// CACHE, by the game's names (RuneLite's gameval tables, runelite-api/.../gameval): the cast's animation
+// VENGEANCE_SPELL_ANIM_NOSTALLING (WIKI: since 6 June 2019 it no longer stops the player's walk outside PvP, so not
+// the STALLING one, 8317); the graphic QUEST_LUNAR_SPELLBOOK_VENGEANCE_SPOT_ANIM (726, Vengeance Other's, has the
+// same model and animation). WIKI: the sound, lunar_vengence, 2907.
+export const vengeanceCast = { animationId: 8316, spotAnimId: 725, soundId: 2907 };
 
 /** The timers with Vengeance cast, or null while it is on cooldown. */
 export function activateVengeance(combatTimers) {
