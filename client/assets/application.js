@@ -8100,6 +8100,7 @@ var RUNE_GROUPS = [
     RUNE_ITEM_IDS.nature,
     RUNE_ITEM_IDS.law,
     RUNE_ITEM_IDS.death,
+    RUNE_ITEM_IDS.astral, // WIKI: Runes, after death; Vengeance's (Lunar)
     RUNE_ITEM_IDS.blood,
     RUNE_ITEM_IDS.soul,
     RUNE_ITEM_IDS.wrath,
