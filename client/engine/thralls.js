@@ -213,6 +213,7 @@ function runThrallTurn(player, { world, tick, random, combatSystem, tickEvents }
       impactTick: tick + spell.hitDelayTicks,
       rolledDamage: damage,
       accuracySucceeded: damage > 0,
+      ignoresFlatArmour: true, // WIKI: flat armour does not affect thralls
       sourceDeathPolicy: "persist",
     },
     { source: player, target },
