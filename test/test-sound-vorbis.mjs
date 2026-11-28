@@ -136,6 +136,10 @@ test("Vorbis recordings decode to audible PCM of their stated length, as Chrome 
   for (const [id, bytes] of files) {
     assert.ok(isVorbisSoundEffect(bytes), id + " not taken for Vorbis");
     const { sampleRate, samples, decoded } = decodeVorbisSoundEffect(bytes);
+    // In the browser the cache system hands the file over as signed bytes: the same recording, the same samples.
+    const signed = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    assert.ok(isVorbisSoundEffect(signed), id + " not taken for Vorbis as an Int8Array");
+    assert.deepEqual(decodeVorbisSoundEffect(signed).samples, samples, id + " decodes otherwise as an Int8Array");
     const seconds = samples.length / sampleRate;
     let peak = 0, energy = 0;
     for (const sample of samples) {

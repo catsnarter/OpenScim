@@ -482,8 +482,13 @@ const slope = (length) => slopes.get(length) ?? (slopes.set(length, windowSlope(
 
 const readInt = (bytes, at) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
 
+// The cache's files come as an Int8Array in the browser (its cache system) and as a Uint8Array in Node: read them
+// unsigned either way, over the same memory.
+const unsigned = (bytes) => (bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+
 /** Whether an index 4 file is a Vorbis recording (else a synthesizer program). */
 export function isVorbisSoundEffect(bytes) {
+  bytes = unsigned(bytes);
   // CACHE: the setup length, then the first codebook's sync "BCV" two bytes
   // into the setup. No synthesizer program in the cache has both.
   if (bytes.length < 32) return false;
@@ -493,6 +498,7 @@ export function isVorbisSoundEffect(bytes) {
 
 /** The file's samples as floats in [-1, 1] (mostly), and their sample rate. */
 export function decodeVorbisSoundEffect(bytes) {
+  bytes = unsigned(bytes);
   const setupLength = readInt(bytes, 0);
   const key = String.fromCharCode(...bytes.subarray(4, 4 + Math.min(setupLength, 64))) + setupLength;
   let setup = setups.get(key);
