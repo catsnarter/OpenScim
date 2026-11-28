@@ -1,0 +1,79 @@
+// The Archive Guardian loads on its route and is drawn from the trimmed cache
+// (its chamber's map square, it, its batteries and its vines); its mushrooms
+// are drawn where they grow, as the game's objects; it dies into the victory
+// screen. The mechanics themselves are digested by the determinism harness
+// (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
+// test/test-archive-guardian-rules.mjs.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { browserOptions } from "../tools/browser.mjs";
+
+const origin = process.env.TEST_ORIGIN;
+const browser = await chromium.launch(browserOptions);
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
+  page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
+  for (const [path, marker, probe] of [
+    ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'archive_guardian') window.engine = this;"],
+    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene = scene;"],
+  ]) {
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      assert.ok(body.includes(marker));
+      await route.fulfill({ response, body: body.replace(marker, marker + probe) });
+    });
+  }
+
+  await page.goto(origin + "/archive-guardian/");
+  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
+  assert.equal(new URL(page.url()).pathname, "/archive-guardian/");
+
+  // The first setup (loadouts.js): the Ascension crossbows with their bolts, the Serpentine helm.
+  const setup = await page.evaluate(() => {
+    const { equipment, combatSupplies } = engine.player();
+    return { weapon: equipment.weapon, head: equipment.head, ammo: combatSupplies.equippedAmmo.id };
+  });
+  assert.deepEqual(setup, { weapon: 34681, head: 12931, ammo: 34696 });
+
+  // It wakes and flies; the first mushrooms are drawn as the game's objects.
+  const mushrooms = await page.evaluate(() => {
+    engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+    for (let tick = 0; tick < 200; tick++) {
+      engine.advanceTick(engine.getState().playerPosition);
+      const encounter = engine.getEncounterSnapshot();
+      if (encounter.state.mushrooms.length > 0) {
+        const drawn = scene.sceneObjectController.update({ state: { encounter }, interpolatedTick: engine.worldState.tick });
+        return { phase: encounter.state.phase, count: encounter.state.mushrooms.length, locs: [...new Set(drawn.map((object) => object.data.locId))] };
+      }
+    }
+    return null;
+  });
+  assert.ok(mushrooms, "mushrooms were sown");
+  assert.equal(mushrooms.phase, "flying");
+  assert.equal(mushrooms.count, 2);
+  assert.deepEqual(mushrooms.locs, [62578]); // CACHE, OBS: a mushroom growing
+
+  // Its shield to 1 with the boss hitpoints control and an arrow: it falls. Grounded, killed;
+  // the application's own loop plays its death and ends the fight.
+  const grounded = await page.evaluate(() => {
+    engine.setBossHp(1);
+    for (let tick = 0; tick < 100 && engine.getEncounterSnapshot().state.phase !== "grounded"; tick++) {
+      if (engine.player().attackTarget !== "archive-guardian") engine.injectAction({ type: "attackTarget", targetId: "archive-guardian" });
+      engine.advanceTick(engine.getState().playerPosition);
+    }
+    return { phase: engine.getEncounterSnapshot().state.phase, npcTypeId: engine.worldState.actors.get("archive-guardian").npcTypeId };
+  });
+  assert.deepEqual(grounded, { phase: "grounded", npcTypeId: 16660 });
+  await page.evaluate(() => engine.setBossHp(0));
+  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("ARCHIVE GUARDIAN DEFEATED"), null, { timeout: 120000 });
+  assert.deepEqual(errors, []);
+  console.log("archive guardian: ok");
+} finally {
+  await browser.close();
+}
