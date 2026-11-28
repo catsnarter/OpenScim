@@ -21,8 +21,8 @@
 // - Below a third of its hitpoints it is enraged: it rises at once, then sows
 //   mushrooms and fires its Hyper Beam in turn until it dies (96, a third less
 //   through Protect from Magic, a third less again when its line, through the
-//   player, runs into a wall of the room's east or west side; it stops at the
-//   first battery or wall, and destroys the battery). A shield broken while enraged leaves it on the
+//   player, crosses a wall of the room's east or west side; it goes on through the
+//   walls to the first Inert Guardian on its line, and destroys it). A shield broken while enraged leaves it on the
 //   ground, beaming, to its death.
 // - Four batteries (Inert Guardians) stand in the corners: destroyed while it
 //   flies, a blast takes 40% of its shield; while it is grounded, 15% of its
@@ -700,24 +700,26 @@ class ArchiveGuardianEncounter {
       if (battery) this.destroyBattery(battery, ctx, { byBeam: true });
     });
   }
-  // Its line of fire, from its centre through the player and on, to the first battery or wall it meets.
-  // WIKI: "standing behind a wall" takes a third off. OBS (REC, 17 of 20 beams): the beams cut by a third were
-  // those whose line, past the players, ran into a wall of the room's east or west side (ids.js, beamWalls);
-  // those that ran into a battery, or on to the far wall, were not. inferred: it stops at the first.
+  // Its line of fire, from its centre through the player and on: the first Inert Guardian on it, and whether it
+  // crossed a wall. WIKI: "standing behind a wall" takes a third off. OBS (REC, 17 of 20 beams): the beams cut by a
+  // third were those whose line, past the players, ran into a wall of the room's east or west side (ids.js,
+  // beamWalls), and every beam that destroyed an Inert Guardian was cut so: the low walls stand before them, and the
+  // beam goes on through to them. It stops at the first (OBS (REC): one destroyed a beam, 18 of 18).
   beamLine(boss, target, world) {
     const [cx, cy] = centreOf(boss.position);
     const dx = target[0] - cx;
     const dy = target[1] - cy;
     const steps = Math.max(Math.abs(dx), Math.abs(dy));
     if (steps === 0) return { battery: null, wall: false };
+    let wall = false;
     for (let step = 1; step <= 64; step++) {
       const tile = [Math.round(cx + (dx * step) / steps), Math.round(cy + (dy * step) / steps)];
       if (tile[0] < 0 || tile[1] < 0 || tile[0] > 63 || tile[1] > 63) break;
       const battery = batteries.find((entry) => this.batteriesLeft.has(entry.id) && world.getNpc(entry.id)?.alive && within(entry.position, batterySize, tile));
-      if (battery) return { battery, wall: false };
-      if (beamWalls.has(tile.join())) return { battery: null, wall: true };
+      if (battery) return { battery, wall };
+      if (beamWalls.has(tile.join())) wall = true;
     }
-    return { battery: null, wall: false };
+    return { battery: null, wall };
   }
 
   // --- the batteries ---------------------------------------------------------------------
@@ -729,6 +731,9 @@ class ArchiveGuardianEncounter {
     if (!this.batteriesLeft.delete(battery.id)) return;
     const actor = context.world.getNpc(battery.id);
     if (actor && byBeam) {
+      // OBS (REC, 18 of 18): one hitsplat of all its hitpoints left, as the beam reaches it.
+      context.tickEvents.emit({ type: "hitsplat_spawned", targetId: battery.id, amount: actor.vitals.hp, hitsplatType: "damage" });
+      actor.vitals = { ...actor.vitals, hp: 0 };
       actor.untargetable = true;
       this.visual(context, { animations: [[battery.id, "destroyed"]] });
     }

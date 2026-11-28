@@ -6,7 +6,7 @@
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
 // higher; standing under it the tick before its turn goads its slam, which lands on
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
-// Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm,
+// Hyper Beam is a third less, and it goes through to an Inert Guardian and destroys it; a mushroom bursts beside a player without a Serpentine helm,
 // poisons him and turns his run off for 12 ticks (the helm keeps both off); Ancient
 // Magicks miss it, and the Eye of Ayak's special drains none of its Magic; melee from beside it while it flies is refused with the game's message; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
@@ -201,12 +201,21 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
     engine.setBossHp(300); // under a third: enraged, it rises
     for (let i = 0; i < 60 && !engine.damageHistory.some((entry) => entry.source === "Hyper Beam"); i++) tick(engine, tile);
     assert.deepEqual(engine.getState().playerPosition, tile);
+    beamAt.last = engine;
     return engine.damageHistory.find((entry) => entry.source === "Hyper Beam").baseDamage;
   };
   // South of it: its line runs on to the far wall, open. 96, a third off: 64.
   assert.equal(beamAt([31, 25]), 64);
   // East of it: its line runs into the low wall at 40,24. A third off again: 42.
   assert.equal(beamAt([35, 28]), 42);
+  // North-east of it, as a recorded beam (outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, tick 184): through the
+  // wall to the north-east Inert Guardian, which it destroys, in one hitsplat of all its hitpoints.
+  assert.equal(beamAt([35, 33]), 42);
+  const engine = beamAt.last;
+  const splat = engine.getLastTickEvents().find((event) => event.type === "hitsplat_spawned" && event.targetId === "archive-battery-ne");
+  assert.equal(splat?.amount, 150);
+  assert.equal(engine.worldState.actors.get("archive-battery-ne").vitals.hp, 0);
+  assert.deepEqual(state(engine).batteries, ["archive-battery-sw", "archive-battery-nw", "archive-battery-se"]);
 }
 
 // --- Ancient Magicks miss it (WIKI: immune); the other spellbooks' spells do not ------------------------------
