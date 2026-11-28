@@ -447,7 +447,11 @@ has them too):
     your choosing to a sequence id; the encounter names the clip in a
     visual event (section 6). Despite its name it holds every clip an event
     may name, not attacks alone: the waves of the Colosseum have `spawn`,
-    `heal` and `charge` there. The walk sequence is the NPC type's own,
+    `heal` and `charge` there. A clip plays once and the NPC goes back to
+    its stance; given as `{ seqId, loops: true }` it repeats as the game
+    client repeats a sequence with a frame step (back that many frames at
+    its end, up to its maxLoops) until the next clip: a loop the server
+    sends once, as the Leviathan's lightning. The walk sequence is the NPC type's own,
     from the cache; `walkSeqId` in the entry replaces it. `deathDurationMs`
     is how long a dead NPC stays drawn (the length of its death sequence
     when left out).
@@ -774,6 +778,10 @@ Without touching a bundle, an encounter gets:
   `acceptsInput({ kind: "equipmentSlotClick", slot })`, and a click the
   encounter accepts arrives as `context.inputs.equipmentSlotClicks` on the
   next tick (Sol Heredit's grapple);
+- the inventory items the engine has no use for (not food, a potion or the
+  like): a click on one arrives as `context.inputs.itemUses`, each
+  `{ inventoryIndex, itemId, option }`, on the tick it is used (the
+  Whisperer's Blackstone fragment). A tick without one has no `itemUses`;
 - how close the player walks to a target (`approachRange`), and moving the
   player itself (`moveDisplacedPlayer`, `context.teleportPlayer`);
 - restarts, replays of the player's inputs, the victory screen, the death

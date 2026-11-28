@@ -40,6 +40,7 @@ import {
   prayerDrainEffects,
   redemptionHealFraction,
   prayerSlotByPrayer,
+  isLowerTierBoostPrayer,
   createPrayerState,
 } from "./prayerTables.js";
 import { resolveRolledDamage, applyPrayerReduction, isCorrectProtectionPrayer } from "./damage.js";
@@ -708,6 +709,10 @@ function buildEngineState(worldState, engine) {
               healthBarWhenUntargetable: true,
             }
           : {}),
+        // Set by its encounter: no hitpoints bar, even after a hit, and no tile fill under a void flare
+        // (rendering.js, UIOverlayRenderer.BL and VoidFlareController): Yama's whole fight, whose flares show a timer only.
+        ...(npc.noHealthBar ? { noHealthBar: true } : {}),
+        ...(npc.noTileFill ? { noTileFill: true } : {}),
         ...(undefined === npc.spawnOrigin
           ? {}
           : {
@@ -1751,7 +1756,9 @@ var SimulationEngine = class {
       player.pendingItemPickup = null;
       clearPlayerAttackTarget(player);
     }
-    this.processPendingInputOps(tick);
+    // Inventory items used this tick that the engine has no use for (not food,
+    // a potion or the like): the encounter's (the Whisperer's Blackstone fragment).
+    const itemUses = this.processPendingInputOps(tick);
     if (this.selfDamageHitPending) {
       this.selfDamageHitPending = false;
       this.tryTriggerRedemption(tick);
@@ -1761,6 +1768,8 @@ var SimulationEngine = class {
     this.pendingEquipmentSlotClicks = [];
     const inputs = {
       equipmentSlotClicks: equipmentSlotClicks,
+      // Only on a tick with one, so that the inputs of every other tick stay as they were.
+      ...(itemUses.length ? { itemUses: itemUses } : {}),
     };
     const npcMovements = new Map();
     const setProtectionPrayer = (prayer) => this.setProtectionPrayer(prayer);
@@ -3163,8 +3172,9 @@ var SimulationEngine = class {
     const player = this.player();
     this.enforcePrayerRestrictions(tick);
     const pendingInputOps = player.pendingInputOps;
+    const itemUses = [];
     if (0 === pendingInputOps.length) {
-      return;
+      return itemUses;
     }
     player.pendingInputOps = [];
     const activePrayer = player.activePrayer;
@@ -3188,7 +3198,7 @@ var SimulationEngine = class {
           this.executeEquipmentOp(inputOp, attackTargetSetThisTick);
           break;
         case "use_item":
-          untrackedItemUsed = this.executeUseItemOp(inputOp, attackTargetSetThisTick, untrackedItemUsed);
+          untrackedItemUsed = this.executeUseItemOp(inputOp, attackTargetSetThisTick, untrackedItemUsed, itemUses);
           break;
         case "drop_item":
           this.executeDropItemOp(inputOp, tick);
@@ -3267,6 +3277,7 @@ var SimulationEngine = class {
         });
       }
     }
+    return itemUses;
   }
   expireTimedProtectionPrayer(tick) {
     const protectionRestriction = this.getEncounterRules()?.prayerRestrictions?.protection;
@@ -3314,8 +3325,34 @@ var SimulationEngine = class {
     }
     if ("blocked" === encounterRules?.prayerRestrictions?.offensive) {
       this.deactivateOffensivePrayer(tick);
+      this.deactivateLowerTierBoostPrayers(tick);
     }
     this.clearQuickPrayersActiveIfNoPrayers();
+  }
+  deactivateLowerTierBoostPrayers(tick) {
+    const player = this.player();
+    const blockedPrayers = player.independentPrayers.filter(isLowerTierBoostPrayer);
+    if (blockedPrayers.length === 0) {
+      return;
+    }
+    player.independentPrayers = player.independentPrayers.filter((prayer) => !isLowerTierBoostPrayer(prayer));
+    this.clearQuickPrayersActiveIfNoPrayers();
+    this.syncActivePrayerList();
+    for (const prayer of blockedPrayers) {
+      this.logEvent({
+        tick: tick,
+        type: LogEventType.PRAYER_CHANGE,
+        from: prayer,
+        to: null,
+      });
+      this.tickEvents.setCurrentTick(tick);
+      this.tickEvents.emit({
+        type: "prayer_changed",
+        actorId: player.id,
+        from: prayer,
+        to: null,
+      });
+    }
   }
   deactivateOffensivePrayer(tick) {
     const player = this.player();
@@ -3341,14 +3378,16 @@ var SimulationEngine = class {
   }
   executePrayerOp(inputOp, tick, prayerFailureReported) {
     const isPrayerUnlocked = (prayer) => isPrayerUnlockedByMechanics(prayer, this.mechanicsConfig);
-    if ("quickPrayers" !== inputOp.type && null !== inputOp.prayer && !isPrayerUnlocked(inputOp.prayer)) {
+    const offensiveBlocked = "blocked" === this.getEncounterRules()?.prayerRestrictions?.offensive;
+    const isPrayerAllowed = (prayer) => isPrayerUnlocked(prayer) && !(offensiveBlocked && isLowerTierBoostPrayer(prayer));
+    if ("quickPrayers" !== inputOp.type && null !== inputOp.prayer && !isPrayerAllowed(inputOp.prayer)) {
       return prayerFailureReported;
     }
     const filteredInputOp =
       inputOp.type === "quickPrayers"
         ? {
             ...inputOp,
-            selections: inputOp.selections.filter(isPrayerUnlocked),
+            selections: inputOp.selections.filter(isPrayerAllowed),
           }
         : inputOp;
     const player = this.player();
@@ -3662,7 +3701,7 @@ var SimulationEngine = class {
         : consumable.consume,
     );
   }
-  executeUseItemOp(inputOp, attackTargetSetThisTick, untrackedItemUsed) {
+  executeUseItemOp(inputOp, attackTargetSetThisTick, untrackedItemUsed, itemUses) {
     const player = this.player();
     if (attackTargetSetThisTick) {
       player.attackInteractionActive = false;
@@ -3673,6 +3712,8 @@ var SimulationEngine = class {
     }
     const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
     if (!consumable) {
+      // Not the engine's to use: the encounter's, if it wants it.
+      itemUses.push({ inventoryIndex: inputOp.inventoryIndex, itemId: itemRef.id, option: inputOp.option });
       return untrackedItemUsed;
     }
     const { track: track, delayTicks: delayTicks } = consumable;
@@ -4453,6 +4494,8 @@ var SimulationEngine = class {
       hit.prayerReduction,
       hit.playerPosition,
       hit.hitsplatType,
+      // `noBlockAnimation`: the player does not raise his guard for it (Yama's cavern shake, a burn).
+      hit.noBlockAnimation === true,
     );
     const disablesProtectionPrayersForTicks =
       hit.disablesProtectionPrayersForTicks;
@@ -4469,7 +4512,7 @@ var SimulationEngine = class {
       this.deactivateProtectionPrayer(tick);
     }
   }
-  applyDirectDamageToPlayer(baseDamage, attackType, source, tick, prayerReduction, playerPosition, damageOverTime) {
+  applyDirectDamageToPlayer(baseDamage, attackType, source, tick, prayerReduction, playerPosition, damageOverTime, noBlockAnimation = false) {
     const player = this.player();
     let rolledDamage = Math.max(0, Math.floor(resolveRolledDamage(baseDamage, this.rollCombat)));
     const encounterRules = this.getEncounterRules();
@@ -4521,6 +4564,7 @@ var SimulationEngine = class {
       damage: effectiveDamage,
       blocked: effectiveDamage === 0,
       prayedCorrectly: prayedCorrectly,
+      ...(noBlockAnimation ? { noBlockAnimation: true } : {}),
       attackKind:
         "typeless" === attackType
           ? "typeless"

@@ -4387,6 +4387,10 @@ var MINIMAP = {
   get orbHitpointsVenom() {
     return rae("other/minimap_orb_hitpoints_venom.png");
   },
+  // CACHE: sprite 1636, the pink fill (a Nightmare's parasite growing in the player). No pack has one: pack-vanilla's.
+  get orbHitpointsParasite() {
+    return rae("other/minimap_orb_hitpoints_parasite.png");
+  },
   get orbPrayer() {
     return rae("other/minimap_orb_prayer.png");
   },
@@ -9688,6 +9692,17 @@ var UNe = zUnion([
     encounter: zLiteral("colosseum"),
     type: zLiteral("talk-to-minimus"),
   }),
+  // An NPC's option that its encounter takes (Yama on his throne: "Challenge"), and that fight's debug action.
+  zObject({
+    encounter: zString(),
+    type: zLiteral("npc-option"),
+    actorId: zString(),
+    option: zString(),
+  }),
+  zObject({
+    encounter: zLiteral("yama_full"),
+    type: zLiteral("challenge"),
+  }),
   // A click on a spore of Vardorvis' strangle (client/encounters/vardorvis/).
   zObject({
     encounter: zLiteral("vardorvis"),
@@ -10540,14 +10555,93 @@ var ANCIENT_GRID = [
     RUNE_ITEM_IDS.law,
   ]),
 ];
+// The standard spellbook (WIKI: Standard spellbook): its spells in level order, ties in the wiki's order (inferred,
+// as the Ancient and Arceuus grids above: the wiki gives no interface order). The combat spells the simulator casts
+// take their icon, level and runes from data/combatSpells.js; the rest show, unavailable, as the other books' do.
+// Alchemic Divergence and Convergence aren't here: the resource pack has no icons for them.
+function standardCombatSpell(name) {
+  return IPe(getSpellIconName(name), name, "combat", getRequiredMagicLevel(name) ?? 1, getSpellRuneTypes(name) ?? []);
+}
+var STANDARD_GRID = [
+  IPe("home_teleport", "Lumbridge Home Teleport", "teleport", 1, [], true),
+  IPe("minigame_teleport", "Minigame Teleport", "teleport", 1, []),
+  standardCombatSpell("Wind Strike"),
+  IPe("confuse", "Confuse", "combat", 3, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.body]),
+  IPe("enchant_crossbow_bolt", "Enchant Crossbow Bolt", "utility", 4, [RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Water Strike"),
+  IPe("lvl_1_enchant", "Lvl-1 Enchant", "utility", 7, [RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Earth Strike"),
+  IPe("weaken", "Weaken", "combat", 11, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.body]),
+  standardCombatSpell("Fire Strike"),
+  IPe("bones_to_bananas", "Bones to Bananas", "utility", 15, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.nature]),
+  standardCombatSpell("Wind Bolt"),
+  IPe("curse", "Curse", "combat", 19, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.body]),
+  IPe("bind", "Bind", "combat", 20, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.nature]),
+  IPe("low_level_alchemy", "Low Level Alchemy", "utility", 21, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.nature]),
+  standardCombatSpell("Water Bolt"),
+  IPe("varrock_teleport", "Varrock Teleport", "teleport", 25, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.law]),
+  IPe("lvl_2_enchant", "Lvl-2 Enchant", "utility", 27, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Earth Bolt"),
+  IPe("lumbridge_teleport", "Lumbridge Teleport", "teleport", 31, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.law]),
+  IPe("telekinetic_grab", "Telekinetic Grab", "utility", 33, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Fire Bolt"),
+  IPe("falador_teleport", "Falador Teleport", "teleport", 37, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Crumble Undead"),
+  IPe("teleport_to_house", "Teleport to House", "teleport", 40, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Wind Blast"),
+  IPe("monster_inspect", "Monster Inspect", "utility", 42, [RUNE_ITEM_IDS.body, RUNE_ITEM_IDS.mind]),
+  IPe("superheat_item", "Superheat Item", "utility", 43, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.nature]),
+  IPe("camelot_teleport", "Camelot Teleport", "teleport", 45, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Water Blast"),
+  IPe("teleport_to_kourend", "Kourend Castle Teleport", "teleport", 48, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  IPe("lvl_3_enchant", "Lvl-3 Enchant", "utility", 49, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Iban Blast"),
+  standardCombatSpell("Magic Dart"),
+  IPe("snare", "Snare", "combat", 50, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.nature]),
+  IPe("ardougne_teleport", "Ardougne Teleport", "teleport", 51, [RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Earth Blast"),
+  IPe("civitas_illa_fortis_teleport", "Civitas illa Fortis Teleport", "teleport", 54, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.law]),
+  IPe("high_level_alchemy", "High Level Alchemy", "utility", 55, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.nature]),
+  IPe("charge_water_orb", "Charge Water Orb", "utility", 56, [RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.cosmic]),
+  IPe("teleport_boat_to_me", "Summon Boat", "utility", 56, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  IPe("lvl_4_enchant", "Lvl-4 Enchant", "utility", 57, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.cosmic]),
+  IPe("watchtower_teleport", "Watchtower Teleport", "teleport", 58, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Fire Blast"),
+  standardCombatSpell("Saradomin Strike"),
+  standardCombatSpell("Claws of Guthix"),
+  standardCombatSpell("Flames of Zamorak"),
+  IPe("bones_to_peaches", "Bones to Peaches", "utility", 60, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.nature]),
+  IPe("charge_earth_orb", "Charge Earth Orb", "utility", 60, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.cosmic]),
+  IPe("trollheim_teleport", "Trollheim Teleport", "teleport", 61, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Wind Wave"),
+  IPe("charge_fire_orb", "Charge Fire Orb", "utility", 63, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.cosmic]),
+  IPe("teleport_to_ape_atoll", "Ape Atoll Teleport", "teleport", 64, [RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  standardCombatSpell("Water Wave"),
+  IPe("vulnerability", "Vulnerability", "combat", 66, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.soul]),
+  IPe("charge_air_orb", "Charge Air Orb", "utility", 66, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.cosmic]),
+  IPe("teleport_me_to_boat", "Teleport to Boat", "teleport", 67, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law]),
+  IPe("lvl_5_enchant", "Lvl-5 Enchant", "utility", 68, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Earth Wave"),
+  IPe("enfeeble", "Enfeeble", "combat", 73, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.soul]),
+  IPe("teleother_lumbridge", "Teleother Lumbridge", "teleport", 74, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.law, RUNE_ITEM_IDS.soul]),
+  standardCombatSpell("Fire Wave"),
+  IPe("entangle", "Entangle", "combat", 79, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.nature]),
+  IPe("charge", "Charge", "combat", 80, [RUNE_ITEM_IDS.air, RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.blood]),
+  IPe("stun", "Stun", "combat", 80, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.soul]),
+  standardCombatSpell("Wind Surge"),
+  IPe("teleother_falador", "Teleother Falador", "teleport", 82, [RUNE_ITEM_IDS.water, RUNE_ITEM_IDS.law, RUNE_ITEM_IDS.soul]),
+  standardCombatSpell("Water Surge"),
+  IPe("tele_block", "Tele Block", "combat", 85, [RUNE_ITEM_IDS.chaos, RUNE_ITEM_IDS.death, RUNE_ITEM_IDS.law]),
+  IPe("teleport_to_bounty_target", "Teleport to Target", "teleport", 85, [RUNE_ITEM_IDS.chaos, RUNE_ITEM_IDS.death, RUNE_ITEM_IDS.law]),
+  IPe("lvl_6_enchant", "Lvl-6 Enchant", "utility", 87, [RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.fire, RUNE_ITEM_IDS.cosmic]),
+  standardCombatSpell("Earth Surge"),
+  IPe("teleother_camelot", "Teleother Camelot", "teleport", 90, [RUNE_ITEM_IDS.law, RUNE_ITEM_IDS.soul]),
+  IPe("lvl_7_enchant", "Lvl-7 Enchant", "utility", 93, [RUNE_ITEM_IDS.blood, RUNE_ITEM_IDS.cosmic, RUNE_ITEM_IDS.soul]),
+  standardCombatSpell("Fire Surge"),
+];
 function FPe() {
   return "/assets/ui/packs/" + uie() + "/spells";
 }
-// The standard spellbook: the combat spells the simulator casts, in their order of data/combatSpells.js. The icon
-// pack has these 26 icons only, so the teleports and skilling spells of the game's tab are left out.
-var STANDARD_GRID = getCombatSpellsOfSpellbook("standard").map((ez) =>
-  IPe(getSpellIconName(ez.name), ez.name, "combat", getRequiredMagicLevel(ez.name) ?? 1, getSpellRuneTypes(ez.name) ?? []),
-);
 var SPELLBOOKS = {
   get arceuus() {
     return {
@@ -10570,7 +10664,7 @@ var SPELLBOOKS = {
       type: "standard",
       iconDir: FPe() + "/normal_spell",
       grid: STANDARD_GRID,
-      available: false,
+      available: true,
     };
   },
   get lunar() {
@@ -22568,6 +22662,13 @@ function useSimulationWiring({
     window.addEventListener("vardorvis-command",handle);
     return () => window.removeEventListener("vardorvis-command",handle);
   },[fo.encounter.kind,hs]);
+  // An NPC's option that its encounter takes (cLe, acceptsNpcOption), of any kind.
+  pn.useEffect(() => {
+    acceptsNpcOption = (actorId, option) => !gM.replayMode && fm.current.acceptsInput({ kind: "npcOption", actorId, option });
+    const handle = event => { hs({ encounter: fm.current.encounter.kind, type: "npc-option", ...event.detail }); };
+    window.addEventListener("npc-option",handle);
+    return () => { acceptsNpcOption = () => false; window.removeEventListener("npc-option",handle); };
+  },[gM.replayMode,hs]);
   const hu = gM.replayMode ? null : infernoSession(fo.encounter, hs);
   const hv = () => {
     if (hu) {
@@ -30917,6 +31018,14 @@ function interactWithZebakJug(id, action) {
     detail: { encounter: "zebak", action: action === "Attack" ? "Hit" : action, id },
   }));
 }
+// An option that is neither an attack nor one of the two above is its
+// encounter's when the encounter takes it (acceptsInput, kind "npcOption"):
+// "Challenge" on Yama on his throne. It is sent as a command of the encounter,
+// queued and recorded like a debug action (the "npc-option" listener).
+let acceptsNpcOption = () => false;
+function sendNpcOption(actorId, option) {
+  window.dispatchEvent(new CustomEvent("npc-option", { detail: { actorId, option } }));
+}
 function cLe(ez, eA, eB, eC, eD, eE = false, actorId) {
   const eG = {
     MxgYK: function (eN, eO, eQ) {
@@ -30944,7 +31053,7 @@ function cLe(ez, eA, eB, eC, eD, eE = false, actorId) {
     }
     const jugAction = actorId?.startsWith("zebak-jug-") && ["Push", "Pull", "Hit", "Attack"].includes(eN);
     const minimusAction = actorId === colosseumMinimusActorId && eN === "Start-wave";
-    const eO = jugAction ? () => interactWithZebakJug(actorId, eN) : minimusAction ? talkToColosseumMinimus : isNpcAttackOption(eN) ? (eD ?? eC) : undefined;
+    const eO = jugAction ? () => interactWithZebakJug(actorId, eN) : minimusAction ? talkToColosseumMinimus : isNpcAttackOption(eN) ? (eD ?? eC) : actorId && acceptsNpcOption(actorId, eN) ? () => sendNpcOption(actorId, eN) : undefined;
     eH.push({
       action: eN,
       target: eM,
@@ -31087,6 +31196,9 @@ function pLe(ez, eA, eB, eC, eD) {
         eN = () => eC.onEquipFromInventory?.(eA);
       } else if ("Drop" === eM) {
         eN = () => eC.onDropItem?.(eA);
+      } else {
+        // An item's own action (the Blackstone fragment's "Activate"): the engine hands it to the encounter.
+        eN = () => eC.onUseItem?.(eA, eM);
       }
       eI.push({
         action: eM,
@@ -34597,10 +34709,10 @@ var InventoryContent = ({
         if (objTypeLoader) {
           try {
             const fy = objTypeLoader.load(fx.id);
-            const fz = getInventoryActions(fx.id, fy.inventoryActions)
+            const firstAction = getInventoryActions(fx.id, fy.inventoryActions)
               .find((fA) => fA !== undefined)
-              ?.trim()
-              .toLowerCase();
+              ?.trim();
+            const fz = firstAction?.toLowerCase();
             if (fz === "wield" || "wear" === fz) {
               const fA = onEquipFromInventory?.(ft);
               if (fA) {
@@ -34621,6 +34733,11 @@ var InventoryContent = ({
                 "yellow",
                 fv.timeStamp,
               );
+            } else if (firstAction) {
+              // An item's own action (the Blackstone fragment's "Activate"): the engine hands it to the encounter.
+              f3(null);
+              onUseItem?.(ft, firstAction);
+              onReplayCursorClick?.(fv.clientX, fv.clientY, "yellow", fv.timeStamp);
             }
           } catch {}
         } else {
@@ -36091,6 +36208,7 @@ var PRAYER_GRID = [
     icon: "thick_skin",
     label: "Thick Skin",
     level: 1,
+    prayer: Prayer.ThickSkin,
     tierGroup: "defence",
     successor: "rock_skin",
   },
@@ -36098,6 +36216,7 @@ var PRAYER_GRID = [
     icon: "burst_of_strength",
     label: "Burst of Strength",
     level: 4,
+    prayer: Prayer.BurstOfStrength,
     tierGroup: "strength",
     successor: "superhuman_strength",
   },
@@ -36105,6 +36224,7 @@ var PRAYER_GRID = [
     icon: "clarity_of_thought",
     label: "Clarity of Thought",
     level: 7,
+    prayer: Prayer.ClarityOfThought,
     tierGroup: "attack",
     successor: "improved_reflexes",
   },
@@ -36112,6 +36232,7 @@ var PRAYER_GRID = [
     icon: "sharp_eye",
     label: "Sharp Eye",
     level: 8,
+    prayer: Prayer.SharpEye,
     tierGroup: "ranged",
     successor: "hawk_eye",
   },
@@ -36119,6 +36240,7 @@ var PRAYER_GRID = [
     icon: "mystic_will",
     label: "Mystic Will",
     level: 9,
+    prayer: Prayer.MysticWill,
     tierGroup: "magic",
     successor: "mystic_lore",
   },
@@ -36126,6 +36248,7 @@ var PRAYER_GRID = [
     icon: "rock_skin",
     label: "Rock Skin",
     level: 10,
+    prayer: Prayer.RockSkin,
     tierGroup: "defence",
     successor: "steel_skin",
   },
@@ -36133,6 +36256,7 @@ var PRAYER_GRID = [
     icon: "superhuman_strength",
     label: "Superhuman Strength",
     level: 13,
+    prayer: Prayer.SuperhumanStrength,
     tierGroup: "strength",
     successor: "ultimate_strength",
   },
@@ -36140,6 +36264,7 @@ var PRAYER_GRID = [
     icon: "improved_reflexes",
     label: "Improved Reflexes",
     level: 16,
+    prayer: Prayer.ImprovedReflexes,
     tierGroup: "attack",
     successor: "incredible_reflexes",
   },
@@ -36166,6 +36291,7 @@ var PRAYER_GRID = [
     icon: "hawk_eye",
     label: "Hawk Eye",
     level: 26,
+    prayer: Prayer.HawkEye,
     tierGroup: "ranged",
     successor: "eagle_eye",
   },
@@ -36173,6 +36299,7 @@ var PRAYER_GRID = [
     icon: "mystic_lore",
     label: "Mystic Lore",
     level: 27,
+    prayer: Prayer.MysticLore,
     tierGroup: "magic",
     successor: "mystic_might",
   },
@@ -36180,6 +36307,7 @@ var PRAYER_GRID = [
     icon: "steel_skin",
     label: "Steel Skin",
     level: 28,
+    prayer: Prayer.SteelSkin,
     tierGroup: "defence",
     successor: "chivalry",
   },
@@ -36187,6 +36315,7 @@ var PRAYER_GRID = [
     icon: "ultimate_strength",
     label: "Ultimate Strength",
     level: 31,
+    prayer: Prayer.UltimateStrength,
     tierGroup: "strength",
     successor: "chivalry",
   },
@@ -36194,6 +36323,7 @@ var PRAYER_GRID = [
     icon: "incredible_reflexes",
     label: "Incredible Reflexes",
     level: 34,
+    prayer: Prayer.IncredibleReflexes,
     tierGroup: "attack",
     successor: "chivalry",
   },
@@ -36269,6 +36399,7 @@ var PRAYER_GRID = [
     icon: "chivalry",
     label: "Chivalry",
     level: 60,
+    prayer: Prayer.Chivalry,
     tierGroup: "melee-combined",
     successor: "piety",
     defenceLevel: 65,
@@ -43676,6 +43807,7 @@ var MinimapOrbs = ({
   currentHP: currentHP,
   maxHP: maxHP,
   poisonVarp: poisonVarp,
+  hitpointsOrb: hitpointsOrb,
   currentPrayer: currentPrayer,
   isQuickPrayerActive: isQuickPrayerActive,
   hasPredictedPrayer: eM = false,
@@ -43833,8 +43965,11 @@ var MinimapOrbs = ({
         alt: "Hitpoints",
         current: currentHP,
         max: maxHP,
+        // A fill the encounter's snapshot asks for (state.hitpointsOrb: "parasite") before poison's and venom's.
         fillSprite:
-          undefined !== poisonVarp && poisonVarp >= 1000000
+          hitpointsOrb === "parasite"
+            ? MINIMAP.orbHitpointsParasite
+            : undefined !== poisonVarp && poisonVarp >= 1000000
             ? MINIMAP.orbHitpointsVenom
             : fh
               ? MINIMAP.orbHitpointsPoison
@@ -45198,6 +45333,7 @@ var Minimap = (0, pn.forwardRef)(function (
     currentHP: simulationState.playerHP,
     maxHP: simulationState.maxHP,
     poisonVarp: simulationState.poisonVarp,
+    hitpointsOrb: simulationState.encounter?.state?.hitpointsOrb,
     currentPrayer: simulationState.prayerState.points,
     isQuickPrayerActive: isQuickPrayerActive,
     hasPredictedPrayer:

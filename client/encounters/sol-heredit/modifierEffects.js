@@ -141,6 +141,17 @@ function createBeeSwarmActors(swarmSpawn) {
 // spawnTick, slotOffset, fallbackOffsets?, relentless? }: its attacks are
 // counted from `spawnTick`, and it walks from two ticks after it
 // (minions.js).
+// WIKI (Fremennik warband berserker, seer, archer): Ice Barrage needs "at
+// least a +104 magic attack bonus with Augury, or +140 without Augury, to
+// guarantee a freeze" on each of the three (but "This will not guarantee a
+// max hit"). The wiki gives bonuses, not a roll; inferred: the bar is a
+// magic attack roll, the one of 99 Magic, no prayer, +140, with the effective
+// level of engine/combatFormulas.js (getEffectiveMagicAttackLevel: + 9):
+// (99 + 9) * (140 + 64) = 22032; +139 falls short at 21924. With Augury that
+// is +104 (132 * 168 = 22176; +103 also clears it at 22044, +102 does not at
+// 21912). The berserker page's elite void line (+52 with Augury) comes out a
+// little short: 187 * 116 = 21692. Change this with that formula.
+const warbandIceBarrageSureFreezeAttackRoll = (99 + 9) * (140 + 64);
 function createWarbanderActor(warbanderSpawn) {
   const roleProfile = warbanderRoleConfigs[warbanderSpawn.role];
   const hitpoints = getMonsterHitpoints(roleProfile.npcTypeId);
@@ -174,6 +185,10 @@ function createWarbanderActor(warbanderSpawn) {
     formulaStats: {
       ...structuredClone(formulaStats),
       alwaysMaximumPlayerHitStyles: [roleProfile.weakness],
+      // WIKI (Fortis Colosseum/Strategies): the weakness always hits and max
+      // hits, "The only exception is Ice Barrage on the berserker".
+      alwaysMaximumPlayerHitExceptSpells: ["Ice Barrage"],
+      playerSpellAccurateFromAttackRoll: { "Ice Barrage": warbandIceBarrageSureFreezeAttackRoll },
     },
     combat: {
       attackSpeed: 6,

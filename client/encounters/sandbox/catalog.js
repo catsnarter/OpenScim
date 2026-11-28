@@ -68,6 +68,7 @@ export const curatedNpcCatalog = [
 // catalog does not hold: a new encounter gives its monsters entries in its
 // own sandbox.js, or reasons here.
 export const sandboxCatalogExclusions = {
+  14180: "the Judge of Yama stands still at the end of his stones, sends fire down their lanes and prays against two styles by the last hit: he is fought in Yama's whole fight",
   9035: "the Corrupted Hunllef, the form that turns melee away: its three types are its protection prayers, and its style switch, tornadoes and floor are its room's: it is fought in its own room",
   9036: "the Corrupted Hunllef, the form that turns ranged away: as above",
   9037: "the Corrupted Hunllef, the form that turns magic away: as above",
@@ -106,6 +107,7 @@ export const sandboxCatalogExclusions = {
   14709: "the Doom of Mokhaiotl burrowed: the Doom himself under the floor, between his shield and his surfacing",
   15742: "the Maggot King fights from behind a row of bones, and most of his attacks are his floor's (bile, carrion, slams): he is fought in his own lair",
   15743: "the Ur-maggot larvae have no attack of their own: they fly in from the King's screeches and leech a player under them",
+  16305: "the Mad Angel's specials are her nave's (the ball of light bounced off its floor, the cleaves, the smite): she is fought in her own nave",
   8061: "Vorkath never leaves her place and has no walk, and her breaths, acid and spawn are her crater's: she is fought in her own crater",
   8063: "the zombified spawn never attacks: it walks up to the player and explodes",
   15626: "Brutus's stomps and charge are his own encounter's (the tiles beside him, the lane he dashes down): he is fought in his cow field",
