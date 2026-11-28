@@ -5,7 +5,8 @@
 // Touched, it wakes, and five ticks later it flies:
 // - Flying, its shield takes the damage. Every 5 ticks it throws rocks at the
 //   player (up to 50; Protect from Missiles lets a fifth through), slams a
-//   target beside or under it, or, every few attacks, sows two mushrooms that
+//   target beside or under it (up to 50 a tick on, beside or under it, unless
+//   he stood under it the tick before), or, every few attacks, sows two mushrooms that
 //   burst when the player comes beside them (10 and poison within a tile, 3 to
 //   4 within two; the Serpentine helm keeps the poison off). Melee cannot reach
 //   it but a halberd's.
@@ -359,13 +360,17 @@ class ArchiveGuardianEncounter {
     this.visual(context, { graphics: [onActor(spotAnims.rocks, boss)] });
     return { ...attack, prayerReduction: { type: "reduce", value: rockPrayerLeaves } };
   }
+  // It lands a tick on, on a player beside it or under it, unless he stood under it the tick before.
+  // inferred: the maintainer's account of the game. OBS (REC): the one hit (47) on a player who had
+  // just walked under it; tanks who stood under it were not hit (and tanks beside it were not hit
+  // either, in 26 slams, which this does not follow).
   slam(boss, player, context) {
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "slam", kind: "archive_guardian_slam", impactDelayTicks: slamImpactTicks });
+    const wasUnder = within(boss.position, bossSize, player.position); // the tick before it lands (slamImpactTicks is 1)
     this.later(slamImpactTicks, (ctx) => {
       const guardian = this.boss(ctx.world);
       if (!guardian?.alive || this.phase !== "flying") return;
-      // WIKI: "triggered if the main target walks under the boss", and the tank who steps out again takes nothing.
-      if (within(guardian.position, bossSize, ctx.world.getPlayer().position)) this.hurt("Slam", [0, slamMax]);
+      if (!wasUnder && edgeDistance(guardian.position, bossSize, ctx.world.getPlayer().position) <= 1) this.hurt("Slam", [0, slamMax]);
     });
   }
 

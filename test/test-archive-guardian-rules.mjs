@@ -4,7 +4,8 @@
 // shield; the hit that breaks the shield grounds it and shows in full, none of
 // it reaching its hitpoints; the vines grow beside the player and swipe; it
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
-// higher; a mushroom bursts beside a player without a Serpentine helm and
+// higher; the slam lands beside it, but not on a player who stood under it the tick
+// before; a mushroom bursts beside a player without a Serpentine helm and
 // poisons him; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
@@ -67,6 +68,33 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   run(engine, 8);
   run(engine, 40, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
   assert.equal(boss(engine).vitals.hp, 550);
+}
+
+// --- the slam: beside it, it lands; under it the tick before, it does not ---------------------
+{
+  const slams = (engine) => engine.damageHistory.filter((entry) => entry.source === "Slam").length;
+  const beside = fight();
+  for (let i = 0; i < 60; i++) tick(beside, [31, 28]);
+  assert.ok(slams(beside) >= 8, `beside it: ${slams(beside)} slams landed`);
+
+  const under = fight();
+  for (let i = 0; i < 60; i++) tick(under, [31, 31]);
+  assert.equal(slams(under), 0);
+
+  // Under it as it slams, beside it as the slam lands: nothing.
+  const stepsOut = fight();
+  while (state(stepsOut).phase !== "flying") tick(stepsOut, [31, 29]);
+  let steppedOut = 0;
+  for (let i = 0; i < 60; i++) {
+    const attackAt = state(stepsOut).nextAttackAt;
+    tick(stepsOut, [31, 29]);
+    if (state(stepsOut).nextAttackAt === attackAt) continue;
+    tick(stepsOut, [31, 28]); // it attacked under him; he steps out as it lands
+    assert.deepEqual(stepsOut.getState().playerPosition, [31, 28]);
+    steppedOut++;
+  }
+  assert.ok(steppedOut >= 4);
+  assert.equal(slams(stepsOut), 0);
 }
 
 // --- a battery's blast takes 40% of its shield ----------------------------------------
