@@ -59,6 +59,8 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   assert.equal(state(engine).phase, "flying");
   assert.equal(boss(engine).npcTypeId, 16659);
   assert.deepEqual(boss(engine).vitals, { hp: 550, maxHp: 550 }); // WIKI: its shield, team size 1
+  // The boss bar shows its shield while it flies (Grid.js: a shield bar with its points).
+  assert.deepEqual(engine.getState().npcs.find((npc) => npc.id === BOSS).shieldBar, { ratio: 1, value: 550, max: 550 });
   assert.equal(engine.worldState.actors.get("archive-battery-se").untargetable, true); // WIKI: only the beam destroys it
 }
 
@@ -131,6 +133,7 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
       // The hit that broke it reached nothing of its hitpoints.
       assert.deepEqual(boss(engine).vitals, { hp: 1100, maxHp: 1100 });
       assert.equal(boss(engine).npcTypeId, 16660);
+      assert.equal(engine.getState().npcs.find((npc) => npc.id === BOSS).shieldBar, undefined); // grounded, its hitpoints
       engine.injectAction({ type: "attackTarget", targetId: null });
     }
     tick(engine);

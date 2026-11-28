@@ -264,6 +264,7 @@ class ArchiveGuardianEncounter {
       // OBS (REC): it keeps turning to its target while the Hyper Beam charges.
       if (this.beam) faceActorToward(boss, context.world.getPlayer());
       this.holdDefenceFloor(boss);
+      this.syncShieldBar(boss);
     }
     const damages = this.pending;
     this.pending = [];
@@ -271,7 +272,16 @@ class ArchiveGuardianEncounter {
   }
   processPostTick(context) {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    this.syncShieldBar(this.boss(context.world));
     return [];
+  }
+  // While it flies the boss bar shows its shield, in the shield's colour, and a shield bar stands over it
+  // (OBS (screenshot of the game): the boss bar out of the shield's maximum, 1,030 for four, teal on dark;
+  // grounded, its hitpoints in green on red). Its shield is its vitals while it flies (playerDamage).
+  syncShieldBar(boss) {
+    if (!boss) return;
+    if (boss.alive && this.phase === "flying") boss.shieldBar = { ratio: boss.vitals.hp / shieldHitpoints, value: boss.vitals.hp, max: shieldHitpoints };
+    else delete boss.shieldBar;
   }
   takeDueTask() {
     const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
