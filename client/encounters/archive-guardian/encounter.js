@@ -108,6 +108,10 @@ const mushroomGoneTicks = 2; // OBS (REC, 7 of 7)
 const mushroomNearDamage = 10; // WIKI: within 1 tile
 // const mushroomFarDamage = [3, 4]; // WIKI: within 2 tiles, to the others near it (not modelled: solo there are none)
 const mushroomPoison = 50; // WIKI: "poisoned starting at 10" (the engine's poison hits ceil(severity / 5))
+// WIKI: those beside it as it bursts "have their run disabled for several seconds"; the Serpentine helm lets them run
+// again at once. OBS (REC): run went off as the burst hit a recorder without the helm, and came back on by
+// itself 12 ticks later (3 of 3); recorders with the helm never lost it (3 recordings).
+const runLockTicks = 12;
 const serpentineHelms = new Set([12929, 12931, 13197, 13199, 23073, 25784, 25881]); // CACHE: serpentine, magma, tanzanite and their kin
 const beamImpactTicks = 10; // OBS (REC, 10 kills): the hit 10 ticks after the beam starts
 // OBS (REC, 10 kills): shared by those standing together, 64 in all through Protect from
@@ -179,6 +183,7 @@ class ArchiveGuardianEncounter {
     this.phase = "dormant"; // "dormant" | "waking" | "flying" | "grounded" | "dead"
     this.enraged = false;
     this.underLastTick = false;
+    this.runLock = null; // { until, wasOn }
     this.shield = shieldHitpoints;
     this.health = groundedHitpoints;
     this.nextAt = Infinity;
@@ -280,6 +285,7 @@ class ArchiveGuardianEncounter {
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
     }
+    this.holdRunLock(context);
     const damages = this.pending;
     this.pending = [];
     return damages;
@@ -478,12 +484,30 @@ class ArchiveGuardianEncounter {
         if (distance <= 1) {
           const poisoned = !serpentineHelms.has(you.equipment?.head);
           this.hurt("Mushroom", mushroomNearDamage, poisoned ? { applyPoison: mushroomPoison } : {});
+          if (poisoned) this.lockRun(you, ctx);
         }
       });
       this.later(mushroomGoneTicks, () => {
         this.mushrooms = this.mushrooms.filter((other) => other !== mushroom);
       });
     }
+  }
+
+  // Poisoned by a burst: run goes off, and stays off however he turns it on, until it comes back on by
+  // itself (OBS (REC): back on 12 ticks after the hit). A second burst starts the time again.
+  lockRun(player, context) {
+    this.runLock = { until: context.tick + runLockTicks, wasOn: this.runLock?.wasOn ?? player.isRunEnabled };
+    player.isRunEnabled = false;
+  }
+  holdRunLock(context) {
+    if (!this.runLock) return;
+    const player = context.world.getPlayer();
+    if (context.tick < this.runLock.until) {
+      player.isRunEnabled = false;
+      return;
+    }
+    if (this.runLock.wasOn && player.alive) player.isRunEnabled = true;
+    this.runLock = null;
   }
 
   // --- the shield and the ground ---------------------------------------------------------

@@ -6,8 +6,8 @@
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
 // higher; standing under it the tick before its turn goads its slam, which lands on
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
-// Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm and
-// poisons him; its setups are the wiki's (loadouts.js).
+// Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm,
+// poisons him and turns his run off for 12 ticks (the helm keeps both off); its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -29,7 +29,19 @@ assert.equal(loadouts.max.inventory.length, 28);
 
 await prepareArena("archive_guardian");
 const BOSS = "archive-guardian";
-const fight = ({ equipment = { weapon: 20997 }, ammo = 11212, inventory = [], seed = 2 } = {}) =>
+// The encounter draws its own seed from Math.random as it is made: a seeded one for that, as the harness
+// does, so that every run places the same mushrooms.
+const seededRandom = (seed) => () => ((seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 2 ** 32);
+const fight = ({ seed = 2, ...rest } = {}) => {
+  const random = Math.random;
+  Math.random = seededRandom(seed);
+  try {
+    return makeFight({ seed, ...rest });
+  } finally {
+    Math.random = random;
+  }
+};
+const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, inventory = [], seed = 2 } = {}) =>
   engineModule.createSimulationEngine({
     encounterConfig: { kind: "archive_guardian", mechanics: { infiniteHealth: true } },
     objTypeLoader,
@@ -234,6 +246,38 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
     poisoned = engine.player().poisonState.poisonVarp > 0;
   }
   assert.ok(poisoned, "poisoned by a mushroom");
+
+  // And his run is off (WIKI, OBS (REC)): turned on again, it stays off, he walks a tile a tick, and it
+  // comes back on by itself 12 ticks after the hit.
+  const hitAt = engine.damageHistory.find((entry) => entry.source === "Mushroom").tick;
+  assert.equal(engine.player().isRunEnabled, false);
+  engine.queueRunToggle();
+  const [x, y] = engine.getState().playerPosition;
+  const far = [x, y - 8];
+  while (engine.worldState.tick < hitAt + 11) {
+    const before = engine.getState().playerPosition;
+    tick(engine, far);
+    assert.equal(engine.player().isRunEnabled, false, `tick ${engine.worldState.tick}`);
+    const after = engine.getState().playerPosition;
+    assert.ok(Math.max(Math.abs(after[0] - before[0]), Math.abs(after[1] - before[1])) <= 1, "walking");
+  }
+  tick(engine, far);
+  assert.equal(engine.worldState.tick, hitAt + 12);
+  assert.equal(engine.player().isRunEnabled, true);
+}
+
+// --- with the Serpentine helm, the burst hits him but leaves his run on ----------------------------
+{
+  const engine = fight({ equipment: { weapon: 20997, head: 12931 }, seed: 8 });
+  let hit = false;
+  for (let i = 0; i < 200 && !hit; i++) {
+    const ripe = state(engine).mushrooms.find((mushroom) => mushroom.stage === "ripe");
+    tick(engine, ripe?.tile);
+    hit = engine.damageHistory.some((entry) => entry.source === "Mushroom");
+  }
+  assert.ok(hit, "a mushroom burst beside him");
+  assert.equal(engine.player().poisonState.poisonVarp > 0, false);
+  assert.equal(engine.player().isRunEnabled, true);
 }
 
 console.log("archive guardian rules: ok");
