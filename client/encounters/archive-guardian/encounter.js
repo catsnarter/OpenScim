@@ -49,7 +49,7 @@ import { createSeededRandom } from "../../engine/random.js";
 import { getWeaponCategory } from "../../data/weaponCategories.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
-import { buildActorVisualTarget } from "../shared/npcHelpers.js";
+import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import {
@@ -261,6 +261,8 @@ class ArchiveGuardianEncounter {
       if (this.phase === "grounded") this.tickGrounded(boss, context);
       this.tickMushrooms(context);
       this.tickVines(context);
+      // OBS (REC): it keeps turning to its target while the Hyper Beam charges.
+      if (this.beam) faceActorToward(boss, context.world.getPlayer());
       this.holdDefenceFloor(boss);
     }
     const damages = this.pending;
@@ -378,6 +380,7 @@ class ArchiveGuardianEncounter {
 
   // --- mushrooms ---------------------------------------------------------------------
   sowMushrooms(boss, player, context) {
+    faceActorToward(boss, player); // OBS (REC): it turns to its target as it sows them
     this.visual(context, { animations: [[bossActorId, "mushrooms"]], graphics: [onActor(spotAnims.mushrooms, boss)] });
     const taken = new Set(this.mushrooms.map(({ tile }) => tile.join()));
     const open = (tile) => !taken.has(tile.join()) && !within(boss.position, bossSize, tile) && isArenaFootprintWalkable(tile, 1);
@@ -522,6 +525,9 @@ class ArchiveGuardianEncounter {
       },
       {},
     ));
+    // OBS (REC): it grows facing the player, and the boss beyond him (orientation 1024 south of it).
+    const vine = context.world.getNpc(id);
+    if (vine) faceActorToward(vine, player);
     this.vines.push({ id, tile, bornAt: context.tick });
     this.visual(context, { animations: [[id, "spawn"]], graphics: [onTile(spotAnims.vine, tile)] });
   }
@@ -545,6 +551,7 @@ class ArchiveGuardianEncounter {
 
   // --- the Hyper Beam ------------------------------------------------------------------
   fireBeam(boss, player, context) {
+    faceActorToward(boss, player); // OBS (REC): it faces its target as the beam starts
     this.message(context, "The Archive Guardian focuses intently on you!"); // WIKI: in a group it names the player
     this.visual(context, { animations: [[bossActorId, "beam"]], graphics: [onActor(spotAnims.hyperBeam, boss)] });
     this.beam = { firedAt: context.tick, landsAt: context.tick + beamImpactTicks };

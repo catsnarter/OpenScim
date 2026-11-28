@@ -47,7 +47,7 @@ const renderConfig = {
     { npcTypeId: npcTypeIds.batteryInactive, idleSeqId: -1 },
     { npcTypeId: npcTypeIds.battery, idleSeqId: seqIds.batteryIdle, attackClips: { destroyed: seqIds.batteryDeath }, deathSeqId: seqIds.batteryDeath },
     { npcTypeId: npcTypeIds.batteryDestroyed, idleSeqId: -1 },
-    { npcTypeId: npcTypeIds.vine, idleSeqId: -1, attackClips: { spawn: seqIds.vineSpawn, swipe: seqIds.vineSwipe, despawn: seqIds.vineDespawn } },
+    { npcTypeId: npcTypeIds.vine, idleSeqId: seqIds.vineIdle, attackClips: { spawn: seqIds.vineSpawn, swipe: seqIds.vineSwipe, despawn: seqIds.vineDespawn } },
   ],
 };
 

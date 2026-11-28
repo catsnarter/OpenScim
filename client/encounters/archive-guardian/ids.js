@@ -34,6 +34,7 @@ export const seqIds = {
   vineSpawn: 14771, // OBS (REC, 16 of 16)
   vineSwipe: 14768, // OBS (REC, 3 swipes a vine)
   vineDespawn: 14769, // OBS (REC, 16 of 16)
+  vineIdle: 14770, // CACHE: the vine's stand animation
 };
 
 export const spotAnims = {
