@@ -265,6 +265,41 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   assert.ok(onBattery.taken > 0 && onBattery.drained > 0, JSON.stringify(onBattery));
 }
 
+// --- where the mushrooms grow, and what the vines hit for (OBS (REC)) -----------------------------------------
+{
+  // Standing still south of it: each cast puts one mushroom beside him and one 3 tiles off.
+  const engine = fight({ seed: 4 });
+  const seen = new Set();
+  const casts = [];
+  for (let i = 0; i < 120; i++) {
+    tick(engine, [31, 25]);
+    const fresh = state(engine).mushrooms.filter(({ tile }) => !seen.has(tile.join()));
+    fresh.forEach(({ tile }) => seen.add(tile.join()));
+    if (fresh.length) casts.push(fresh.map(({ tile }) => Math.max(Math.abs(tile[0] - 31), Math.abs(tile[1] - 25))).sort());
+  }
+  assert.ok(casts.length >= 2);
+  for (const cast of casts) assert.deepEqual(cast, [1, 3]);
+
+  // Grounded, standing in the vines: 17 to 20 a swipe, 10 to 11 through Protect from Melee.
+  const swipes = (prayer) => {
+    const grounded = fight({ seed: 6 });
+    if (prayer) grounded.injectAction({ type: "protectionPrayer", prayer });
+    while (state(grounded).phase !== "flying") tick(grounded, [31, 26]);
+    grounded.setBossHp(1);
+    for (let i = 0; i < 60 && state(grounded).phase !== "grounded"; i++) {
+      if (grounded.player().attackTarget !== BOSS) attackBoss(grounded);
+      tick(grounded, [31, 26]);
+    }
+    grounded.injectAction({ type: "attackTarget", targetId: null });
+    for (let i = 0; i < 30; i++) tick(grounded, [31, 26]);
+    return grounded.damageHistory.filter((entry) => entry.source === "Vine").map((entry) => entry.baseDamage);
+  };
+  const open = swipes(null);
+  const prayed = swipes("ProtectMelee");
+  assert.ok(open.length >= 3 && open.every((damage) => damage >= 17 && damage <= 20), JSON.stringify(open));
+  assert.ok(prayed.length >= 3 && prayed.every((damage) => damage >= 10 && damage <= 11), JSON.stringify(prayed));
+}
+
 // --- a battery's blast takes 40% of its shield ----------------------------------------
 {
   const engine = fight();

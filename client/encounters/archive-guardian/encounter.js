@@ -100,9 +100,15 @@ const vineLastBeforeRise = 6; // OBS (REC): the last vines 6 ticks before it ris
 const vineSwipes = [3, 6, 9]; // OBS (REC, 16 vines): it swipes 3, 6 and 9 ticks after it grows
 const vineDespawnTicks = 12; // OBS (REC, 16 of 16): it sinks 12 ticks after it grows
 const vineGoneTicks = 13; // OBS (REC, 16 of 16): gone a tick after that
-const vineMax = 20; // WIKI: "up to 20 damage"
-const vineProtectedMax = 11; // WIKI: "around 11 with Protect from Melee"
-const mushroomsPerCast = 2; // WIKI: one beside the player, one up to 3 tiles away; OBS (REC): 6 for 3 players, 5 of 5 casts
+// WIKI: "up to 20 damage", "around 11 with Protect from Melee". OBS (REC, every player's splat on a swipe tick with
+// no rock or burst due): 10 (44 times) and 11 (23) through the prayer, 17 to 19 (6) without: near a fixed hit, not
+// a roll up from 0.
+const vineDamage = [17, 20];
+const vineProtectedDamage = [10, 11];
+const mushroomsPerCast = 2; // WIKI: one beside the player, one up to 3 tiles away; OBS (REC): 2 a player, 45 casts
+// OBS (REC, 45 casts, each player's two in the log's order, from the recorder's tile the tick before the cast): the
+// first beside him (35), the second 3 tiles off (26); the rest are his moving, blocked tiles and his teammates'.
+const mushroomRings = [[1, 1], [3, 3]];
 const mushroomRipeTicks = 3; // OBS (REC, 30 of 30)
 const mushroomBurstHitTicks = 1; // OBS (REC, 4 of 4): the hit a tick after it bursts
 const mushroomGoneTicks = 2; // OBS (REC, 7 of 7)
@@ -123,7 +129,7 @@ const beamPrayerShare = 2 / 3; // WIKI: Protect from Magic takes a third off; OB
 const beamWallShare = 2 / 3; // WIKI: a wall a third, after the prayer (beamLine)
 const enragedMushroomToBeam = 5; // OBS (REC, 10 kills, every time)
 const enragedBeamToMushroom = 15; // OBS (REC, 10 kills, every time)
-const batteryHitpoints = 150; // WIKI: Inert Guardian
+const batteryHitpoints = 150; // WIKI: Inert Guardian. OBS (REC, 36 batteries): 210, 275, 400 and 460 for 3, 4, 6 and 7 players, about 150 + 62 a player past two, which fits it
 const batteryShieldShare = 0.4; // WIKI: 40% of its maximum shield
 const batteryHealthShare = 0.15; // WIKI: 15% of its maximum health, the cap of the enraged overflow too
 const batteryWreckTicks = 3; // OBS (REC, 3 of 4): destroyed, its form changes 2 to 3 ticks on
@@ -203,6 +209,7 @@ class ArchiveGuardianEncounter {
     this.phase = "dormant"; // "dormant" | "waking" | "flying" | "grounded" | "dead"
     this.enraged = false;
     this.underLastTick = false;
+    this.lastPlayerTile = null;
     this.runLock = null; // { until, wasOn }
     this.shield = shieldHitpoints;
     this.health = groundedHitpoints;
@@ -317,6 +324,7 @@ class ArchiveGuardianEncounter {
     this.syncShieldBar(boss);
     // Where the player stands as the tick ends: on its next turn, "under it the tick before".
     this.underLastTick = Boolean(boss?.alive && within(boss.position, bossSize, context.world.getPlayer().position));
+    this.lastPlayerTile = [...context.world.getPlayer().position];
     return [];
   }
   // While it flies the boss bar shows its shield, in the shield's colour, and a shield bar stands over it
@@ -483,16 +491,17 @@ class ArchiveGuardianEncounter {
     this.visual(context, { animations: [[bossActorId, "mushrooms"]], graphics: [onActor(spotAnims.mushrooms, boss)] });
     const taken = new Set(this.mushrooms.map(({ tile }) => tile.join()));
     const open = (tile) => !taken.has(tile.join()) && !within(boss.position, bossSize, tile) && isArenaFootprintWalkable(tile, 1);
+    const around = this.lastPlayerTile ?? player.position; // where he stood the tick before
     const ring = (from, to) => {
       const tiles = [];
       for (let dx = -to; dx <= to; dx++) for (let dy = -to; dy <= to; dy++) {
         const distance = Math.max(Math.abs(dx), Math.abs(dy));
-        const tile = [player.position[0] + dx, player.position[1] + dy];
+        const tile = [around[0] + dx, around[1] + dy];
         if (distance >= from && distance <= to && open(tile)) tiles.push(tile);
       }
       return tiles;
     };
-    for (const [from, to] of [[1, 1], [2, 3]].slice(0, mushroomsPerCast)) {
+    for (const [from, to] of mushroomRings.slice(0, mushroomsPerCast)) {
       const tiles = ring(from, to);
       if (!tiles.length) continue;
       const tile = this.pick(tiles);
@@ -655,7 +664,7 @@ class ArchiveGuardianEncounter {
       if (vineSwipes.includes(age)) {
         this.visual(context, { animations: [[vine.id, "swipe"]] });
         // WIKI: its 3 x 3.
-        if (chebyshev(player.position, vine.tile) <= 1) this.hurt("Vine", [0, player.activePrayer === "ProtectMelee" ? vineProtectedMax : vineMax]);
+        if (chebyshev(player.position, vine.tile) <= 1) this.hurt("Vine", player.activePrayer === "ProtectMelee" ? vineProtectedDamage : vineDamage);
       }
       if (age === vineDespawnTicks) this.visual(context, { animations: [[vine.id, "despawn"]] });
       if (age >= vineGoneTicks) this.removeVine(vine, context);
