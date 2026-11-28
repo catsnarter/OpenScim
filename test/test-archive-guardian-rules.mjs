@@ -8,7 +8,7 @@
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
 // Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm,
 // poisons him and turns his run off for 12 ticks (the helm keeps both off); Ancient
-// Magicks miss it; its setups are the wiki's (loadouts.js).
+// Magicks miss it; melee from beside it while it flies is refused with the game's message; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -84,6 +84,35 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   run(engine, 8);
   run(engine, 40, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
   assert.equal(boss(engine).vitals.hp, 550);
+}
+
+// Beside it with a scythe: "It's flying too high to hit using melee.", no swing, his target dropped. With a
+// halberd, no message (WIKI: it reaches).
+{
+  const tryMelee = (weapon) => {
+    const engine = fight({ equipment: { weapon }, ammo: null });
+    while (state(engine).phase !== "flying") tick(engine, [31, 28]);
+    let messages = 0;
+    let swings = 0;
+    let droppedAfterMessage = true;
+    for (let i = 0; i < 12; i++) {
+      if (engine.player().attackTarget !== BOSS) attackBoss(engine);
+      tick(engine, [31, 28]);
+      const events = engine.getLastTickEvents();
+      const told = events.some((event) => event.type === "game_message" && event.segments.some(({ text }) => text === "It's flying too high to hit using melee."));
+      messages += told;
+      swings += events.filter((event) => event.type === "attack_started" && event.sourceId === engine.player().id).length;
+      if (told) droppedAfterMessage &&= engine.player().attackTarget === null;
+    }
+    return { messages, swings, droppedAfterMessage };
+  };
+  const scythe = tryMelee(22325);
+  assert.ok(scythe.messages >= 6, JSON.stringify(scythe));
+  assert.equal(scythe.swings, 0);
+  assert.ok(scythe.droppedAfterMessage);
+  const halberd = tryMelee(3204);
+  assert.equal(halberd.messages, 0);
+  assert.ok(halberd.swings > 0);
 }
 
 // --- the slam: goaded by standing under it the tick before; it lands on a player under it ------------

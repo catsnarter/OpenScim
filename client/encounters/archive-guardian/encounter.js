@@ -47,7 +47,7 @@
 // behind it (a solo player is always its target, never behind it); the 80%
 // fire weakness and the batteries'
 // flat armour (the engine applies neither for any monster); its immunity to the
-// Eye of Ayak's drain; the game's message when melee cannot reach it.
+// Eye of Ayak's drain.
 import { createSeededRandom } from "../../engine/random.js";
 import { getActiveSpell, getWeaponCategory } from "../../data/weaponCategories.js";
 import { getSpellDefinition } from "../../data/combatSpells.js";
@@ -56,6 +56,7 @@ import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { hasLineOfSight } from "../../engine/attackRange.js";
+import { getWeaponFormulaStyle } from "../../engine/weapons.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, mushroomLocs, mapSquare, bossSize, batterySize, bossStart, playerStart, batteries, beamWalls,
@@ -161,14 +162,17 @@ const batteryDefinition = defineNpc({ id: "archive-guardian-battery", move: fals
 const vineDefinition = defineNpc({ id: "archive-guardian-vine", move: false });
 
 const animations = { idle: null, walk: null, run: null, attack: null, death: null };
-// The spell the player casts: one chosen from the spellbook, or the one his staff autocasts.
-const castsAncientMagicks = (player) => {
-  if (!player) return false;
-  const spell = player.manualCastSpell
-    ? getSpellDefinition(player.manualCastSpell)
-    : getActiveSpell({ weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex, selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook });
-  return spell?.spellbook === "ancient";
+// The spell the player casts: one chosen from the spellbook, or the one his staff autocasts; none for a weapon's
+// own attack.
+const playerSpell = (player) => {
+  if (!player) return null;
+  if (player.manualCastSpell) return getSpellDefinition(player.manualCastSpell) ?? null;
+  return getActiveSpell({ weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex, selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook });
 };
+const castsAncientMagicks = (player) => playerSpell(player)?.spellbook === "ancient";
+// His next attack is a melee one, and not a halberd's, which reaches it in the air (WIKI).
+const meleeBelow = (player) =>
+  !playerSpell(player) && getWeaponFormulaStyle(player.equipment?.weapon, player.selectedAttackStyleIndex).startsWith("melee") && getWeaponCategory(player.equipment?.weapon) !== "polearm";
 const footprintsOverlap = (a, aSize, b, bSize) => a[0] < b[0] + bSize && b[0] < a[0] + aSize && a[1] < b[1] + bSize && b[1] < a[1] + aSize;
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
@@ -290,6 +294,7 @@ class ArchiveGuardianEncounter {
       this.tickVines(context);
       // OBS (REC): it keeps turning to its target while the Hyper Beam charges.
       if (this.beam) faceActorToward(boss, context.world.getPlayer());
+      this.refuseMelee(boss, context);
       this.chase(boss, context.world.getPlayer(), context);
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
@@ -415,6 +420,18 @@ class ArchiveGuardianEncounter {
       const you = ctx.world.getPlayer();
       if (within(guardian.position, bossSize, you.position)) this.hurt("Slam", [0, you.activePrayer === "ProtectMelee" ? slamProtectedMax : slamMax]);
     });
+  }
+
+  // OBS (REC, 12 times in 9 kills of the ten): a player meleeing it as it rose had, at his next swing, "It's flying too high to hit
+  // using melee." and no swing, and his target was gone the tick after. So: flying, a melee attack on it from beside
+  // or under it (inferred: where his swing would be) is refused with the message, and his target dropped, by
+  // blocking it for this tick (as the Alchemical Hydra's scene refuses one); a halberd reaches it.
+  refuseMelee(boss, context) {
+    if (this.phase !== "flying") return;
+    const player = context.world.getPlayer();
+    if (player.attackTarget !== bossActorId || !meleeBelow(player) || edgeDistance(boss.position, bossSize, player.position) > 1) return;
+    this.message(context, "It's flying too high to hit using melee.");
+    boss.attackBlockedUntilTick = context.tick + 1;
   }
 
   // --- the chase -----------------------------------------------------------------------

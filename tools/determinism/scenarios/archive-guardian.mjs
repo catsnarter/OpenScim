@@ -72,7 +72,8 @@ export const scenarios = [
     },
   },
   {
-    // Melee while it flies: every attack is refused, its shield whole; nothing
+    // Melee while it flies: every attack is refused with the game's message and
+    // his target dropped (he clicks it again each tick), its shield whole; nothing
     // reaches it but its own rocks on the player.
     name: "archive-guardian/melee-cannot-reach",
     kind: KIND,
