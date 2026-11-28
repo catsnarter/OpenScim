@@ -19,7 +19,9 @@
 //   higher by the damage it took.
 // - Below a third of its hitpoints it is enraged: it rises at once, then sows
 //   mushrooms and fires its Hyper Beam in turn until it dies (96, a third less
-//   through Protect from Magic). A shield broken while enraged leaves it on the
+//   through Protect from Magic, a third less again when its line, through the
+//   player, runs into a wall of the room's east or west side; it stops at the
+//   first battery or wall, and destroys the battery). A shield broken while enraged leaves it on the
 //   ground, beaming, to its death.
 // - Four batteries (Inert Guardians) stand in the corners: destroyed while it
 //   flies, a blast takes 40% of its shield; while it is grounded, 15% of its
@@ -41,8 +43,8 @@
 // gives are marked inferred.
 //
 // Not yet (each needs a source or a seam): the sweep of small rocks at players
-// behind it (a solo player is always its target, never behind it); the walls
-// that take a third off the Hyper Beam; the mushrooms' run drain; the 80% fire
+// behind it (a solo player is always its target, never behind it); the
+// mushrooms' run drain; the 80% fire
 // weakness and the batteries'
 // flat armour (the engine applies neither for any monster); its immunity to the
 // Eye of Ayak's drain; the game's message when melee cannot reach it.
@@ -55,7 +57,7 @@ import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { hasLineOfSight } from "../../engine/attackRange.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import {
-  npcTypeIds, spotAnims, mushroomLocs, mapSquare, bossSize, batterySize, bossStart, playerStart, batteries,
+  npcTypeIds, spotAnims, mushroomLocs, mapSquare, bossSize, batterySize, bossStart, playerStart, batteries, beamWalls,
   sameTile, within, edgeDistance, chebyshev, centreOf,
 } from "./ids.js";
 import { archiveGuardianLoadouts } from "./loadouts.js";
@@ -113,6 +115,7 @@ const beamImpactTicks = 10; // OBS (REC, 10 kills): the hit 10 ticks after the b
 // (WIKI infobox: "99+").
 const beamDamage = 96;
 const beamPrayerShare = 2 / 3; // WIKI: Protect from Magic takes a third off; OBS (REC): 14 each, through it and a wall
+const beamWallShare = 2 / 3; // WIKI: a wall a third, after the prayer (beamLine)
 const enragedMushroomToBeam = 5; // OBS (REC, 10 kills, every time)
 const enragedBeamToMushroom = 15; // OBS (REC, 10 kills, every time)
 const batteryHitpoints = 150; // WIKI: Inert Guardian
@@ -617,27 +620,32 @@ class ArchiveGuardianEncounter {
       const guardian = this.boss(ctx.world);
       const you = ctx.world.getPlayer();
       if (!guardian?.alive || this.phase === "dead") return;
-      this.hurt("Hyper Beam", Math.floor(beamDamage * (you.activePrayer === "ProtectMagic" ? beamPrayerShare : 1)));
-      // WIKI: its line of fire, from the boss through the player, destroys the batteries it crosses.
-      for (const battery of this.batteriesOnLine(guardian, you.position, ctx.world)) this.destroyBattery(battery, ctx, { byBeam: true });
+      const { battery, wall } = this.beamLine(guardian, you.position, ctx.world);
+      // WIKI: Protect from Magic and a wall each take a third off, one after the other.
+      const share = (you.activePrayer === "ProtectMagic" ? beamPrayerShare : 1) * (wall ? beamWallShare : 1);
+      this.hurt("Hyper Beam", Math.floor(beamDamage * share));
+      // WIKI: its line of fire, from the boss through the player, destroys a battery it reaches.
+      if (battery) this.destroyBattery(battery, ctx, { byBeam: true });
     });
   }
-  batteriesOnLine(boss, target, world) {
+  // Its line of fire, from its centre through the player and on, to the first battery or wall it meets.
+  // WIKI: "standing behind a wall" takes a third off. OBS (REC, 17 of 20 beams): the beams cut by a third were
+  // those whose line, past the players, ran into a wall of the room's east or west side (ids.js, beamWalls);
+  // those that ran into a battery, or on to the far wall, were not. inferred: it stops at the first.
+  beamLine(boss, target, world) {
     const [cx, cy] = centreOf(boss.position);
     const dx = target[0] - cx;
     const dy = target[1] - cy;
     const steps = Math.max(Math.abs(dx), Math.abs(dy));
-    if (steps === 0) return [];
-    const hit = [];
+    if (steps === 0) return { battery: null, wall: false };
     for (let step = 1; step <= 64; step++) {
       const tile = [Math.round(cx + (dx * step) / steps), Math.round(cy + (dy * step) / steps)];
       if (tile[0] < 0 || tile[1] < 0 || tile[0] > 63 || tile[1] > 63) break;
-      for (const battery of batteries) {
-        if (!this.batteriesLeft.has(battery.id) || hit.includes(battery)) continue;
-        if (world.getNpc(battery.id)?.alive && within(battery.position, batterySize, tile)) hit.push(battery);
-      }
+      const battery = batteries.find((entry) => this.batteriesLeft.has(entry.id) && world.getNpc(entry.id)?.alive && within(entry.position, batterySize, tile));
+      if (battery) return { battery, wall: false };
+      if (beamWalls.has(tile.join())) return { battery: null, wall: true };
     }
-    return hit;
+    return { battery: null, wall: false };
   }
 
   // --- the batteries ---------------------------------------------------------------------

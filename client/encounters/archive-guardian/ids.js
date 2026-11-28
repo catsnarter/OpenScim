@@ -83,3 +83,15 @@ export const edgeDistance = (position, size, [x, y]) =>
   Math.max(Math.max(position[0] - x, 0, x - (position[0] + size - 1)), Math.max(position[1] - y, 0, y - (position[1] + size - 1)));
 export const chebyshev = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 export const centreOf = (position, size = bossSize) => [position[0] + (size >> 1), position[1] + (size >> 1)];
+
+// OBS (REC, the room's objects on plane 0): the walls of its east and west sides, which stop the Hyper
+// Beam: the pillars (object 63197, 2 x 2), the wall pieces at their sides (4451, a wall), and the
+// low walls between them and by the batteries (62582, 2 x 1, turned on the sides). Tiles, as "x,y".
+const pillarTiles = [[22, 22], [22, 28], [22, 35], [22, 41], [41, 22], [41, 28], [41, 35], [41, 41]]
+  .flatMap(([x, y]) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]);
+const wallPieceTiles = [21, 22, 40, 41].flatMap((x) => [21, 22, 27, 28, 34, 35, 40, 41].map((y) => [x, y]));
+const lowWallTiles = [
+  ...[[22, 24], [22, 26], [40, 24], [40, 26], [40, 37], [40, 39]].flatMap(([x, y]) => [[x, y], [x, y + 1]]),
+  ...[[18, 21], [20, 21], [43, 21], [45, 21], [43, 28], [45, 28], [43, 41], [45, 41]].flatMap(([x, y]) => [[x, y], [x + 1, y]]),
+];
+export const beamWalls = new Set([...pillarTiles, ...wallPieceTiles, ...lowWallTiles].map((tile) => tile.join()));

@@ -5,7 +5,8 @@
 // it reaching its hitpoints; the vines grow beside the player and swipe; it
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
 // higher; standing under it the tick before its turn goads its slam, which lands on
-// a player still under it; 5 tiles off its edge, it flies to him; a mushroom bursts beside a player without a Serpentine helm and
+// a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
+// Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm and
 // poisons him; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
@@ -140,6 +141,30 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   assert.ok(edge() <= 4, `stopped: ${edge()} tiles off its edge`);
   assert.ok(chased >= 1);
   assert.ok(boss(engine).position[1] < 29, `it flew south: ${boss(engine).position}`);
+}
+
+// --- the Hyper Beam: a third off for the prayer, a third again when its line runs into a wall ---------
+{
+  // Enraged at once, he stands at the tile, praying against magic; the first beam's hit.
+  const beamAt = (tile) => {
+    const engine = fight();
+    engine.injectAction({ type: "protectionPrayer", prayer: "ProtectMagic" });
+    while (state(engine).phase !== "flying") tick(engine, tile);
+    engine.setBossHp(1);
+    for (let i = 0; i < 60 && state(engine).phase !== "grounded"; i++) {
+      if (engine.player().attackTarget !== BOSS) attackBoss(engine);
+      tick(engine, tile);
+    }
+    engine.injectAction({ type: "attackTarget", targetId: null });
+    engine.setBossHp(300); // under a third: enraged, it rises
+    for (let i = 0; i < 60 && !engine.damageHistory.some((entry) => entry.source === "Hyper Beam"); i++) tick(engine, tile);
+    assert.deepEqual(engine.getState().playerPosition, tile);
+    return engine.damageHistory.find((entry) => entry.source === "Hyper Beam").baseDamage;
+  };
+  // South of it: its line runs on to the far wall, open. 96, a third off: 64.
+  assert.equal(beamAt([31, 25]), 64);
+  // East of it: its line runs into the low wall at 40,24. A third off again: 42.
+  assert.equal(beamAt([35, 28]), 42);
 }
 
 // --- a battery's blast takes 40% of its shield ----------------------------------------
