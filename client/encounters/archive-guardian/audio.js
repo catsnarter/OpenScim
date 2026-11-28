@@ -7,11 +7,11 @@
 // the cache). Here are the two the game sends on a tile of their own: a
 // mushroom's burst, and a vine's growing out of the floor.
 //
-// Not heard: nine of its frames' sounds (12729 and 12730 of its rocks, 12741 of
-// its mushrooms, 12737 and 12739 of its waking, 12742 and 12743 of its chase,
-// 12744 and 12745 of its death) are Vorbis recordings in the cache, which the
-// synthesizer (client/audio/soundEffects.js) does not decode, so they are left
-// out of its cache groups.
+// Nine of its frames' sounds (12729 and 12730 of its rocks, 12741 of its
+// mushrooms, 12737 and 12739 of its waking, 12742 and 12743 of its chase, 12744
+// and 12745 of its death) are Vorbis recordings in the cache, not synthesizer
+// instructions; they are in its cache groups, and are heard once
+// client/audio/soundEffects.js decodes Vorbis (realkadera/OpenScim#227).
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 
 const burstSound = onTile(12175, 2, 12); // OBS (REC, 137 bursts): on its tile, range 2, 12 cycles after it bursts
