@@ -11,7 +11,7 @@
 //   mushrooms that burst when the player comes beside them (10 and poison to a
 //   player still beside it, and 12 ticks without run; nothing to one who ran two tiles
 //   off; the Serpentine helm spares him both). Melee cannot reach
-//   it but a halberd's; Ancient Magicks miss it. A player 5 tiles off its edge or out of its sight, and it
+//   it but a halberd's; Ancient Magicks miss it, and the Eye of Ayak's special drains nothing. A player 5 tiles off its edge or out of its sight, and it
 //   flies to him in a tick.
 // - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
 //   hitpoints take the damage, it does not attack, and vines grow beside the
@@ -46,8 +46,7 @@
 // Not yet (each needs a source or a seam): the sweep of small rocks at players
 // behind it (a solo player is always its target, never behind it); the 80%
 // fire weakness and the batteries'
-// flat armour (the engine applies neither for any monster); its immunity to the
-// Eye of Ayak's drain.
+// flat armour (the engine applies neither for any monster).
 import { createSeededRandom } from "../../engine/random.js";
 import { getActiveSpell, getWeaponCategory } from "../../data/weaponCategories.js";
 import { getSpellDefinition } from "../../data/combatSpells.js";
@@ -173,6 +172,14 @@ const castsAncientMagicks = (player) => playerSpell(player)?.spellbook === "anci
 // His next attack is a melee one, and not a halberd's, which reaches it in the air (WIKI).
 const meleeBelow = (player) =>
   !playerSpell(player) && getWeaponFormulaStyle(player.equipment?.weapon, player.selectedAttackStyleIndex).startsWith("melee") && getWeaponCategory(player.equipment?.weapon) !== "polearm";
+// WIKI: "immune to the defence lowering effect of the Eye of Ayak": its special lowers the Magic it defends with
+// by the damage (the engine's drain_magic). The hook sees the hit before its effects are applied, so the drain
+// is taken out of this hit; the damage stays.
+const eyeOfAyak = 31113;
+const spareTheEyesDrain = (attack) => {
+  if (attack?.weaponId !== eyeOfAyak || !attack.postHitEffects?.length) return;
+  attack.postHitEffects = attack.postHitEffects.filter((effect) => effect.effect !== "drain_magic");
+};
 const footprintsOverlap = (a, aSize, b, bSize) => a[0] < b[0] + bSize && b[0] < a[0] + aSize && a[1] < b[1] + bSize && b[1] < a[1] + aSize;
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
@@ -744,7 +751,10 @@ class ArchiveGuardianEncounter {
   // --- the player's hits -------------------------------------------------------------------
   getEngineRules() {
     return {
-      playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
+      playerDamageOnNpc: (damage, { target, attack }) => {
+        if (target.id === bossActorId) spareTheEyesDrain(attack);
+        return this.playerDamage(damage, target);
+      },
       validateAttack: (attackKind, targetId, rules) => {
         // WIKI: "immune to Ancient Magicks": a spell of that book splashes on it (inferred: a miss, as the
         // engine gives a refused attack; the game's message for it is not known).

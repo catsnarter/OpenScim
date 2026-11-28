@@ -8,7 +8,7 @@
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
 // Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm,
 // poisons him and turns his run off for 12 ticks (the helm keeps both off); Ancient
-// Magicks miss it; melee from beside it while it flies is refused with the game's message; its setups are the wiki's (loadouts.js).
+// Magicks miss it, and the Eye of Ayak's special drains none of its Magic; melee from beside it while it flies is refused with the game's message; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -232,6 +232,37 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   };
   assert.equal(shieldAfter("Ice Barrage", { spellbook: "ancient", runePouch: { kind: "divine", slots: [{ id: 555 }, { id: 565 }, { id: 560 }] } }), 550);
   assert.ok(shieldAfter("Fire Surge", { spellbook: "standard", runePouch: { kind: "divine", slots: [{ id: 556 }, { id: 554 }, { id: 21880 }] } }) < 550);
+}
+
+// --- the Eye of Ayak's special drains nothing of it (WIKI); of a battery, it does ------------------------------
+{
+  const mage = { head: 21018, cape: 21791, amulet: 12002, weapon: 31113, body: 21021, legs: 21024, hands: 31106, boots: 31097, ring: 28313 };
+  // Two specials at the target while it flies (100% energy, 50 each); what they took off and drained.
+  const specials = (targetId) => {
+    const engine = fight({ equipment: mage, ammo: null });
+    while (state(engine).phase !== "flying") tick(engine);
+    const target = engine.worldState.actors.get(targetId);
+    const hp = target.vitals.hp;
+    let specs = 0;
+    for (let i = 0; i < 12 && specs < 2; i++) {
+      const player = engine.player();
+      if (!player.isSpecialAttackActive) engine.injectAction({ type: "specialAttackToggle" });
+      if (player.attackTarget !== targetId) engine.injectAction({ type: "attackTarget", targetId });
+      tick(engine);
+      specs += engine.getLastTickEvents().filter((event) => event.type === "attack_started" && event.sourceId === player.id && event.usingSpecialAttack).length;
+    }
+    // Their hits land, nothing after them.
+    engine.injectAction({ type: "attackTarget", targetId: null });
+    for (let i = 0; i < 4; i++) tick(engine);
+    return { specs, taken: hp - target.vitals.hp, drained: target.debuffs?.magicDrain ?? 0 };
+  };
+  const onBoss = specials(BOSS);
+  assert.equal(onBoss.specs, 2);
+  assert.ok(onBoss.taken > 0, JSON.stringify(onBoss));
+  assert.equal(onBoss.drained, 0);
+  const onBattery = specials("archive-battery-sw");
+  assert.equal(onBattery.specs, 2);
+  assert.ok(onBattery.taken > 0 && onBattery.drained > 0, JSON.stringify(onBattery));
 }
 
 // --- a battery's blast takes 40% of its shield ----------------------------------------
