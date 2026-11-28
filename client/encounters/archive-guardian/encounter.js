@@ -1,0 +1,711 @@
+// The Archive Guardian (https://oldschool.runescape.wiki/w/Archive_Guardian),
+// the first boss of The Fractured Archive raid ("TFA"), in its chamber. Solo:
+// the wiki's team scale 1, a shield of 550 and 1,100 hitpoints.
+//
+// Touched, it wakes, and five ticks later it flies:
+// - Flying, its shield takes the damage. Every 5 ticks it throws rocks at the
+//   player (up to 50; Protect from Missiles lets a fifth through), slams a
+//   target beside or under it, or, every few attacks, sows two mushrooms that
+//   burst when the player comes beside them (10 and poison within a tile, 3 to
+//   4 within two; the Serpentine helm keeps the poison off). Melee cannot reach
+//   it but a halberd's.
+// - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
+//   hitpoints take the damage, it does not attack, and vines grow beside the
+//   player, one every 3 ticks, each swiping its 3 x 3 three times. 35 ticks
+//   later it flies again with its shield whole, its Defence lower and its Magic
+//   higher by the damage it took.
+// - Below a third of its hitpoints it is enraged: it rises at once, then sows
+//   mushrooms and fires its Hyper Beam in turn until it dies (96, a third less
+//   through Protect from Magic). A shield broken while enraged leaves it on the
+//   ground, beaming, to its death.
+// - Four batteries (Inert Guardians) stand in the corners: destroyed while it
+//   flies, a blast takes 40% of its shield; while it is grounded, 15% of its
+//   hitpoints. The south-west and north-east are in melee's reach, the
+//   north-west in ranged and magic's only, the south-east in none: only the
+//   Hyper Beam's line destroys it.
+//
+// Sources: WIKI Archive_Guardian, Inert_Guardian and The_Fractured_Archive/Strategies
+// (read 2026-11-28). OBS (REC): ten recordings of the game, raids of The Fractured
+// Archive on 2026-11-27 by groups of 3 to 7 (none solo), each with a kill of the
+// Guardian: outside.wiki/vaerric/fight/ JifG6Bs1xiWcVmrCQTT9JA (read tick by tick:
+// the ids, tiles, vines, mushrooms and batteries), SDNGDuLB0ZpM8JXoBZexoQ,
+// qHgUGNhR7ZfjmWYq_5XCqg, SzJnqGtvPOfu5ngsx48nZQ, 6V1pT3z-dWB-HjUrDE8knA,
+// 4s6ZkBsFJJ86HEwjhtL6lw, bp4f8KmYqjsRgGBgkwxa3Q, and outside.wiki/sendtherapy/fight/
+// ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w, nWRWLSQJjIUNmfMTl-R2CQ (their
+// timings, counted across all ten). Where they and the wiki differ, they win and
+// the line says so. The boss and its batteries are not
+// in the monster table: their stats are the wiki's infoboxes. Numbers no source
+// gives are marked inferred.
+//
+// Not yet (each needs a source or a seam): the sweep of small rocks at players
+// behind it (a solo player is always its target, never behind it); the walls
+// that take a third off the Hyper Beam; its flight to chase a tank more than 5
+// tiles off; the mushrooms' run drain; the 80% fire weakness and the batteries'
+// flat armour (the engine applies neither for any monster); its immunity to the
+// Eye of Ayak's drain; the game's message when melee cannot reach it; its
+// animation 14750 (OBS (REC): twice in ten kills, nothing known of it).
+import { createSeededRandom } from "../../engine/random.js";
+import { getWeaponCategory } from "../../data/weaponCategories.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget } from "../shared/npcHelpers.js";
+import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
+import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
+import {
+  npcTypeIds, spotAnims, mushroomLocs, mapSquare, bossSize, batterySize, bossStart, playerStart, batteries,
+  sameTile, within, edgeDistance, chebyshev, centreOf,
+} from "./ids.js";
+import { archiveGuardianLoadouts } from "./loadouts.js";
+
+export const archiveGuardianKind = "archive_guardian";
+export const archiveGuardianMapSquare = mapSquare;
+export const bossActorId = "archive-guardian";
+
+const shieldHitpoints = 550; // WIKI: Flying, team size 1
+const groundedHitpoints = 1100; // WIKI: Grounded, team size 1
+const enrageBelow = 0.33; // WIKI: "Enrage begins when true HP reaches 33%"
+const wakeTicks = 5; // OBS (REC, 10 of 10)
+const wakeTick = 1; // inferred: it is touched as the fight-start countdown ends
+const firstAttackTicks = 4; // OBS (REC, 10 of 10): its first attack 4 ticks after it flies
+const attackSpeed = 5; // WIKI, OBS (REC): every 5 ticks
+const afterRiseTicks = 5; // OBS (REC, 20 of 20): its first attack 5 ticks after it rises
+// WIKI: "every 3-5 regular attacks". OBS (REC, 10 kills): the first after 4 to 6, and
+// the count starts again as it rises: then after 2 to 6.
+const firstMushroomsAfter = [4, 6];
+const mushroomEvery = [2, 6];
+const rockMax = 50; // WIKI: "up to 50+ damage"
+const rockPrayerLeaves = 0.2; // WIKI: Protect from Missiles reduces it to 20%; OBS (REC, 10 kills): at most 10 through it, about 160 throws
+const rockImpactTicks = 4; // OBS (REC, 12 of 12): the hit 4 ticks after the throw
+const rockFlight = { start: 48, end: 116, startHeight: 0, endHeight: 0, slope: 127 }; // OBS (REC, 21 of 21), cycles
+const slamMax = 50; // inferred: WIKI "heavy damage"; OBS (REC): 34 slams, one hit, of 47
+const slamImpactTicks = 1; // OBS (REC, 1 of 1): the hit a tick after it slams
+const landMax = 30; // WIKI: "players adjacent when it falls take up to 30"
+const groundedTicks = 35; // OBS (REC, 10 of 10 first groundings) (WIKI: 34)
+const vineFirstTicks = 5; // OBS (REC, 2 of 2): the first vines 5 ticks after it lands (WIKI: 6)
+const vineEveryTicks = 3; // WIKI, OBS (REC)
+const vineLastBeforeRise = 6; // OBS (REC): the last vines 6 ticks before it rises
+const vineSwipes = [3, 6, 9]; // OBS (REC, 16 vines): it swipes 3, 6 and 9 ticks after it grows
+const vineDespawnTicks = 12; // OBS (REC, 16 of 16): it sinks 12 ticks after it grows
+const vineGoneTicks = 13; // OBS (REC, 16 of 16): gone a tick after that
+const vineMax = 20; // WIKI: "up to 20 damage"
+const vineProtectedMax = 11; // WIKI: "around 11 with Protect from Melee"
+const mushroomsPerCast = 2; // WIKI: one beside the player, one up to 3 tiles away; OBS (REC): 6 for 3 players, 5 of 5 casts
+const mushroomRipeTicks = 3; // OBS (REC, 30 of 30)
+const mushroomBurstHitTicks = 1; // OBS (REC, 4 of 4): the hit a tick after it bursts
+const mushroomGoneTicks = 2; // OBS (REC, 7 of 7)
+const mushroomNearDamage = 10; // WIKI: within 1 tile
+const mushroomFarDamage = [3, 4]; // WIKI: within 2 tiles
+const mushroomPoison = 50; // WIKI: "poisoned starting at 10" (the engine's poison hits ceil(severity / 5))
+const serpentineHelms = new Set([12929, 12931, 13197, 13199, 23073, 25784, 25881]); // CACHE: serpentine, magma, tanzanite and their kin
+const beamImpactTicks = 10; // OBS (REC, 10 kills): the hit 10 ticks after the beam starts
+// OBS (REC, 10 kills): shared by those standing together, 64 in all through Protect from
+// Magic (32 and 32) and 42 through it and a wall (14 x 3, 6 x 7): 96, less a third for each
+// (WIKI infobox: "99+").
+const beamDamage = 96;
+const beamPrayerShare = 2 / 3; // WIKI: Protect from Magic takes a third off; OBS (REC): 14 each, through it and a wall
+const enragedMushroomToBeam = 5; // OBS (REC, 10 kills, every time)
+const enragedBeamToMushroom = 15; // OBS (REC, 10 kills, every time)
+const batteryHitpoints = 150; // WIKI: Inert Guardian
+const batteryShieldShare = 0.4; // WIKI: 40% of its maximum shield
+const batteryHealthShare = 0.15; // WIKI: 15% of its maximum health, the cap of the enraged overflow too
+const batteryWreckTicks = 3; // OBS (REC, 3 of 4): destroyed, its form changes 2 to 3 ticks on
+const deathTicks = 7; // OBS (REC, 10 of 10): its last form 7 ticks after its death
+const baseDefence = 260; // WIKI
+const defenceFloor = 156; // WIKI: hotfix of 21 October 2026, 60% of its Defence
+const baseMagic = 250; // WIKI
+const defenceLostPerHit = 130; // WIKI: Defence = 260 - 130 * damage / grounded_base_hp
+const magicGainedPerHit = 125; // WIKI: Magic = 250 + 125 * damage / grounded_base_hp
+
+// WIKI (Archive Guardian infobox): its levels and bonuses. Magic defence +130 in
+// the air, +50 grounded (changelog of 11 November 2026).
+const bossStats = (grounded) => ({
+  burnImmunity: null,
+  freezeResistance: 100,
+  poisonResistance: 100,
+  attributes: [],
+  levels: { attack: 250, strength: 240, defence: baseDefence, ranged: 280, magic: baseMagic },
+  offensive: { atk: 0, ranged: 350, magic: 350, str: 0, rangedStr: 55, magicStr: 55 },
+  defensive: { stab: 120, slash: 110, crush: 20, rangedLight: 55, rangedStandard: 120, rangedHeavy: 50, magic: grounded ? 50 : 130 },
+});
+// WIKI (Inert Guardian infobox).
+const batteryStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 100,
+  poisonResistance: 100,
+  attributes: [],
+  levels: { attack: 1, strength: 1, defence: 50, ranged: 1, magic: 50 },
+  offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
+  defensive: { stab: 0, slash: 20, crush: -20, rangedLight: 0, rangedStandard: 20, rangedHeavy: -20, magic: -20 },
+});
+
+const bossDefinition = defineNpc({ id: "archive-guardian", move: false, tick: ({ actor, context, config }) => config.bossTurn(actor, context) });
+const batteryDefinition = defineNpc({ id: "archive-guardian-battery", move: false });
+const vineDefinition = defineNpc({ id: "archive-guardian-vine", move: false });
+
+const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
+const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
+
+class ArchiveGuardianEncounter {
+  kind = archiveGuardianKind;
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([bossDefinition, batteryDefinition, vineDefinition].map((definition) => definition.register(this)));
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.phase = "dormant"; // "dormant" | "waking" | "flying" | "grounded" | "dead"
+    this.enraged = false;
+    this.shield = shieldHitpoints;
+    this.health = groundedHitpoints;
+    this.nextAt = Infinity;
+    this.attacksSinceMushrooms = 0;
+    this.mushroomsAfter = null; // drawn on its first turn
+    this.risen = false;
+    this.enragedNext = "mushrooms";
+    this.landedAt = null;
+    this.riseAt = null;
+    this.nextVineAt = null;
+    this.vineCount = 0;
+    this.vines = []; // { id, tile, bornAt }
+    this.mushrooms = []; // { tile, bornAt, burstAt }
+    this.beam = null; // { firedAt, landsAt }
+    this.batteriesLeft = new Set(batteries.map((battery) => battery.id));
+  }
+  randomInt([low, high]) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  pick(list) {
+    return list[Math.floor(this.random() * list.length)];
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  boss(world) {
+    return world.getNpc(bossActorId);
+  }
+
+  // --- what the engine always calls ---------------------------------------------
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return {};
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+  configureRunStart(mechanics, context) {
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+    const boss = context?.world.actors.get(bossActorId);
+    if (!boss) return;
+    boss.position = [...bossStart];
+    boss.previousPosition = [...bossStart];
+  }
+  createNpcs() {
+    return [
+      bossDefinition.createActor(
+        {
+          id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.dormant, archetypeId: "archive-guardian", size: bossSize, alive: true,
+          untargetable: true, // until it flies
+          position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
+          vitals: { hp: shieldHitpoints, maxHp: shieldHitpoints },
+          formulaStats: bossStats(false),
+          combat: { attackSpeed, attackRange: 15, attackStyle: "range", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        },
+        {},
+      ),
+      ...batteries.map((battery) =>
+        batteryDefinition.createActor(
+          {
+            id: battery.id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.batteryInactive, archetypeId: "archive-guardian-battery", size: batterySize, alive: true,
+            untargetable: true, // until the fight starts; the south-east one for good
+            position: [...battery.position], previousPosition: [...battery.position], facing: 0, history: new Map(),
+            vitals: { hp: batteryHitpoints, maxHp: batteryHitpoints },
+            formulaStats: batteryStats(),
+            combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+          },
+          {},
+        ),
+      ),
+    ];
+  }
+
+  // --- every tick ------------------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.context = context;
+    this.world = context.world;
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    const boss = this.boss(context.world);
+    if (boss?.alive && this.phase !== "dead") {
+      if (this.phase === "dormant" && context.tick >= wakeTick) this.wake(boss, context);
+      this.checkEnrage(boss, context);
+      if (this.phase === "grounded") this.tickGrounded(boss, context);
+      this.tickMushrooms(context);
+      this.tickVines(context);
+      this.holdDefenceFloor(boss);
+    }
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    return [];
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+  hurt(source, baseDamage, extra = {}) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position], ...extra });
+  }
+  visual(context, { animations: clips = [], graphics = [], projectiles = [] }) {
+    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });
+  }
+  message(context, text) {
+    context.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text }] });
+  }
+
+  // --- waking ------------------------------------------------------------------------
+  // Touched: OBS (REC) its wake and graphic, and 5 ticks later it flies and the batteries come alive.
+  wake(boss, context) {
+    this.phase = "waking";
+    this.visual(context, { animations: [[bossActorId, "wake"]], graphics: [onActor(spotAnims.wake, boss)] });
+    this.later(wakeTicks, (ctx) => {
+      const guardian = this.boss(ctx.world);
+      if (!guardian?.alive || this.phase !== "waking") return;
+      this.phase = "flying";
+      guardian.npcTypeId = npcTypeIds.flying;
+      guardian.untargetable = false;
+      this.nextAt = ctx.tick + firstAttackTicks;
+      for (const battery of batteries) {
+        const actor = ctx.world.getNpc(battery.id);
+        if (!actor?.alive) continue;
+        actor.npcTypeId = npcTypeIds.battery;
+        actor.untargetable = battery.reach === "none";
+      }
+    });
+  }
+
+  // --- its turn ----------------------------------------------------------------------
+  bossTurn(boss, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    const player = context.world.getPlayer();
+    if (!boss.alive || !player.alive || context.tick < this.nextAt) return none;
+    if (this.phase !== "flying" && !(this.phase === "grounded" && this.enraged)) return none;
+    if (this.enraged) return this.enragedTurn(boss, player, context);
+    this.nextAt = context.tick + attackSpeed;
+    if (this.mushroomsAfter === null) this.mushroomsAfter = this.randomInt(this.risen ? mushroomEvery : firstMushroomsAfter);
+    if (this.attacksSinceMushrooms >= this.mushroomsAfter) {
+      this.attacksSinceMushrooms = 0;
+      this.mushroomsAfter = this.randomInt(mushroomEvery);
+      this.sowMushrooms(boss, player, context);
+      return none;
+    }
+    this.attacksSinceMushrooms++;
+    // OBS (REC, 4 of 4): a target beside it is slammed; WIKI: one under it too.
+    if (edgeDistance(boss.position, bossSize, player.position) <= 1) {
+      this.slam(boss, player, context);
+      return none;
+    }
+    return { environmentalDamages: [], npcAttacks: [this.throwRocks(boss, player, context)] };
+  }
+  // OBS (REC): enraged, mushrooms, the beam 5 ticks later, mushrooms 15 after that.
+  enragedTurn(boss, player, context) {
+    if (this.enragedNext === "mushrooms") {
+      this.sowMushrooms(boss, player, context);
+      this.enragedNext = "beam";
+      this.nextAt = context.tick + enragedMushroomToBeam;
+    } else {
+      this.fireBeam(boss, player, context);
+      this.enragedNext = "mushrooms";
+      this.nextAt = context.tick + enragedBeamToMushroom;
+    }
+    return { environmentalDamages: [] };
+  }
+  throwRocks(boss, player, context) {
+    const attack = rollNpcAttack({
+      attacker: boss, target: player,
+      plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", maxHit: rockMax, impactDelayTicks: rockImpactTicks, sourceDeathPolicy: "persist" },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for the Archive Guardian");
+    const from = centreOf(boss.position);
+    const projectile = {
+      spotAnimId: spotAnims.rockProjectile, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player),
+      startDelayCycles: rockFlight.start, endDelayCycles: rockFlight.end, slope: rockFlight.slope, startOffset: 0, startHeight: rockFlight.startHeight, endHeight: rockFlight.endHeight,
+    };
+    emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "rocks", kind: "archive_guardian_rocks", impactDelayTicks: rockImpactTicks, projectiles: [projectile] });
+    this.visual(context, { graphics: [onActor(spotAnims.rocks, boss)] });
+    return { ...attack, prayerReduction: { type: "reduce", value: rockPrayerLeaves } };
+  }
+  slam(boss, player, context) {
+    emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "slam", kind: "archive_guardian_slam", impactDelayTicks: slamImpactTicks });
+    this.later(slamImpactTicks, (ctx) => {
+      const guardian = this.boss(ctx.world);
+      if (!guardian?.alive || this.phase !== "flying") return;
+      // WIKI: "triggered if the main target walks under the boss", and the tank who steps out again takes nothing.
+      if (within(guardian.position, bossSize, ctx.world.getPlayer().position)) this.hurt("Slam", [0, slamMax]);
+    });
+  }
+
+  // --- mushrooms ---------------------------------------------------------------------
+  sowMushrooms(boss, player, context) {
+    this.visual(context, { animations: [[bossActorId, "mushrooms"]], graphics: [onActor(spotAnims.mushrooms, boss)] });
+    const taken = new Set(this.mushrooms.map(({ tile }) => tile.join()));
+    const open = (tile) => !taken.has(tile.join()) && !within(boss.position, bossSize, tile) && isArenaFootprintWalkable(tile, 1);
+    const ring = (from, to) => {
+      const tiles = [];
+      for (let dx = -to; dx <= to; dx++) for (let dy = -to; dy <= to; dy++) {
+        const distance = Math.max(Math.abs(dx), Math.abs(dy));
+        const tile = [player.position[0] + dx, player.position[1] + dy];
+        if (distance >= from && distance <= to && open(tile)) tiles.push(tile);
+      }
+      return tiles;
+    };
+    for (const [from, to] of [[1, 1], [2, 3]].slice(0, mushroomsPerCast)) {
+      const tiles = ring(from, to);
+      if (!tiles.length) continue;
+      const tile = this.pick(tiles);
+      taken.add(tile.join());
+      this.mushrooms.push({ tile, bornAt: context.tick, burstAt: null });
+    }
+  }
+  // OBS (REC): a ripe mushroom bursts as the player comes beside it; one that nobody
+  // comes near stays, ripe, to the end of the fight (WIKI: 5 ticks).
+  tickMushrooms(context) {
+    const player = context.world.getPlayer();
+    for (const mushroom of this.mushrooms) {
+      if (mushroom.burstAt !== null || context.tick - mushroom.bornAt < mushroomRipeTicks) continue;
+      if (chebyshev(player.position, mushroom.tile) > 1) continue;
+      mushroom.burstAt = context.tick;
+      context.tickEvents.emit({ type: "archive_guardian_burst", tile: [...mushroom.tile] }); // its sound (audio.js)
+      this.later(mushroomBurstHitTicks, (ctx) => {
+        const you = ctx.world.getPlayer();
+        const distance = chebyshev(you.position, mushroom.tile);
+        if (distance <= 1) {
+          const poisoned = !serpentineHelms.has(you.equipment?.head);
+          this.hurt("Mushroom", mushroomNearDamage, poisoned ? { applyPoison: mushroomPoison } : {});
+        } else if (distance <= 2) this.hurt("Mushroom", mushroomFarDamage);
+      });
+      this.later(mushroomGoneTicks, () => {
+        this.mushrooms = this.mushrooms.filter((other) => other !== mushroom);
+      });
+    }
+  }
+
+  // --- the shield and the ground ---------------------------------------------------------
+  // A hit on the boss: while it flies, its shield; grounded, its hitpoints.
+  playerDamage(damage, target) {
+    if (target.id !== bossActorId) return damage;
+    if (this.phase === "dormant" || this.phase === "waking" || this.phase === "dead") return 0;
+    if (this.phase === "grounded") return damage;
+    if (damage < target.vitals.hp) return damage;
+    // The shield breaks. The hit shows in full, and none of it reaches its hitpoints (WIKI: no overflow).
+    this.breakShield(target, this.context);
+    target.vitals = { hp: this.health + damage, maxHp: groundedHitpoints };
+    return damage;
+  }
+  breakShield(boss, context) {
+    this.shield = 0;
+    this.phase = "grounded";
+    boss.npcTypeId = npcTypeIds.grounded;
+    boss.formulaStats.defensive.magic = bossStats(true).defensive.magic;
+    boss.vitals = { hp: this.health, maxHp: groundedHitpoints };
+    if (this.enraged) return; // OBS (REC): enraged, it changes form without falling, and stays down
+    this.landedAt = this.now;
+    this.riseAt = this.now + groundedTicks;
+    this.nextVineAt = this.now + vineFirstTicks;
+    this.nextAt = Infinity;
+    if (!context) return;
+    this.visual(context, { animations: [[bossActorId, "land"]], graphics: [onActor(spotAnims.land, boss), onTile(spotAnims.landDust, centreOf(boss.position), 0, -253)] });
+    const player = context.world.getPlayer();
+    if (edgeDistance(boss.position, bossSize, player.position) <= 1) this.hurt("Landing", [0, landMax]);
+  }
+  tickGrounded(boss, context) {
+    this.health = boss.vitals.hp;
+    if (this.enraged) return;
+    if (context.tick >= this.riseAt) return this.rise(boss, context);
+    if (context.tick >= this.nextVineAt && context.tick <= this.riseAt - vineLastBeforeRise) {
+      this.nextVineAt = context.tick + vineEveryTicks;
+      this.growVine(boss, context);
+    }
+  }
+  rise(boss, context) {
+    this.phase = "flying";
+    this.health = boss.vitals.hp;
+    this.shield = shieldHitpoints;
+    this.riseAt = null;
+    this.landedAt = null;
+    this.nextVineAt = null;
+    boss.npcTypeId = npcTypeIds.flying;
+    boss.vitals = { hp: this.shield, maxHp: shieldHitpoints };
+    // WIKI: its Defence and Magic by the damage taken, the lower Defence if a special drained it further.
+    const taken = groundedHitpoints - this.health;
+    const stats = boss.formulaStats;
+    stats.levels.defence = Math.max(defenceFloor, Math.min(stats.levels.defence, Math.floor(baseDefence - (defenceLostPerHit * taken) / groundedHitpoints)));
+    stats.levels.magic = Math.floor(baseMagic + (magicGainedPerHit * taken) / groundedHitpoints);
+    stats.defensive.magic = bossStats(false).defensive.magic;
+    this.nextAt = context.tick + afterRiseTicks;
+    this.risen = true;
+    this.attacksSinceMushrooms = 0;
+    this.mushroomsAfter = null; // OBS (REC): the count starts again
+    this.visual(context, { animations: [[bossActorId, "rise"]], graphics: [onActor(spotAnims.rise, boss)] });
+  }
+  checkEnrage(boss, context) {
+    if (this.enraged) return;
+    const health = this.phase === "grounded" ? boss.vitals.hp : this.health;
+    if (health >= groundedHitpoints * enrageBelow) return;
+    this.enraged = true;
+    this.enragedNext = "mushrooms";
+    // WIKI: reached while grounded, it leaves the ground at once.
+    if (this.phase === "grounded") this.rise(boss, context);
+  }
+  holdDefenceFloor(boss) {
+    const levels = boss.formulaStats?.levels;
+    if (levels && levels.defence < defenceFloor) levels.defence = defenceFloor;
+  }
+
+  // --- vines -------------------------------------------------------------------------------
+  // WIKI: on the side of the player away from the boss; any free tile beside him when that one is not.
+  growVine(boss, context) {
+    const player = context.world.getPlayer();
+    const [cx, cy] = centreOf(boss.position);
+    const away = [player.position[0] + Math.sign(player.position[0] - cx), player.position[1] + Math.sign(player.position[1] - cy)];
+    const free = (tile) => !within(boss.position, bossSize, tile) && isArenaFootprintWalkable(tile, 1) && !this.vines.some((vine) => sameTile(vine.tile, tile));
+    let tile = free(away) && !sameTile(away, player.position) ? away : null;
+    if (!tile) {
+      const beside = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const candidate = [player.position[0] + dx, player.position[1] + dy];
+        if ((dx || dy) && free(candidate)) beside.push(candidate);
+      }
+      if (!beside.length) return;
+      tile = this.pick(beside);
+    }
+    const id = `archive-guardian-vine-${++this.vineCount}`;
+    context.spawnNpc(vineDefinition.createActor(
+      {
+        id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.vine, archetypeId: "archive-guardian-vine", size: 1, alive: true, untargetable: true,
+        position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick,
+        vitals: { hp: 1, maxHp: 1 }, formulaStats: null,
+        combat: { attackSpeed: vineEveryTicks, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+      },
+      {},
+    ));
+    this.vines.push({ id, tile, bornAt: context.tick });
+    this.visual(context, { animations: [[id, "spawn"]], graphics: [onTile(spotAnims.vine, tile)] });
+  }
+  tickVines(context) {
+    const player = context.world.getPlayer();
+    for (const vine of [...this.vines]) {
+      const age = context.tick - vine.bornAt;
+      if (vineSwipes.includes(age)) {
+        this.visual(context, { animations: [[vine.id, "swipe"]] });
+        // WIKI: its 3 x 3.
+        if (chebyshev(player.position, vine.tile) <= 1) this.hurt("Vine", [0, player.activePrayer === "ProtectMelee" ? vineProtectedMax : vineMax]);
+      }
+      if (age === vineDespawnTicks) this.visual(context, { animations: [[vine.id, "despawn"]] });
+      if (age >= vineGoneTicks) this.removeVine(vine, context);
+    }
+  }
+  removeVine(vine, context) {
+    this.vines = this.vines.filter((other) => other !== vine);
+    if (context.world.getNpc(vine.id)) context.despawnNpc(vine.id);
+  }
+
+  // --- the Hyper Beam ------------------------------------------------------------------
+  fireBeam(boss, player, context) {
+    this.message(context, "The Archive Guardian focuses intently on you."); // WIKI: the message names the player
+    this.visual(context, { animations: [[bossActorId, "beam"]], graphics: [onActor(spotAnims.hyperBeam, boss)] });
+    this.beam = { firedAt: context.tick, landsAt: context.tick + beamImpactTicks };
+    this.later(beamImpactTicks, (ctx) => {
+      this.beam = null;
+      const guardian = this.boss(ctx.world);
+      const you = ctx.world.getPlayer();
+      if (!guardian?.alive || this.phase === "dead") return;
+      this.hurt("Hyper Beam", Math.floor(beamDamage * (you.activePrayer === "ProtectMagic" ? beamPrayerShare : 1)));
+      // WIKI: its line of fire, from the boss through the player, destroys the batteries it crosses.
+      for (const battery of this.batteriesOnLine(guardian, you.position, ctx.world)) this.destroyBattery(battery, ctx, { byBeam: true });
+    });
+  }
+  batteriesOnLine(boss, target, world) {
+    const [cx, cy] = centreOf(boss.position);
+    const dx = target[0] - cx;
+    const dy = target[1] - cy;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    if (steps === 0) return [];
+    const hit = [];
+    for (let step = 1; step <= 64; step++) {
+      const tile = [Math.round(cx + (dx * step) / steps), Math.round(cy + (dy * step) / steps)];
+      if (tile[0] < 0 || tile[1] < 0 || tile[0] > 63 || tile[1] > 63) break;
+      for (const battery of batteries) {
+        if (!this.batteriesLeft.has(battery.id) || hit.includes(battery)) continue;
+        if (world.getNpc(battery.id)?.alive && within(battery.position, batterySize, tile)) hit.push(battery);
+      }
+    }
+    return hit;
+  }
+
+  // --- the batteries ---------------------------------------------------------------------
+  // Destroyed: its blast hurts the boss (WIKI), and a few ticks later rubble stands
+  // where it stood (OBS (REC): its form changes; here the battery makes way for an
+  // actor of that form, which nothing removes). Killed by the player, the default
+  // scene plays its death; destroyed by the beam, it is played here.
+  destroyBattery(battery, context, { byBeam = false } = {}) {
+    if (!this.batteriesLeft.delete(battery.id)) return;
+    const actor = context.world.getNpc(battery.id);
+    if (actor && byBeam) {
+      actor.untargetable = true;
+      this.visual(context, { animations: [[battery.id, "destroyed"]] });
+    }
+    this.later(batteryWreckTicks, (ctx) => {
+      if (ctx.world.getNpc(battery.id)) ctx.despawnNpc(battery.id);
+      ctx.spawnNpc(batteryDefinition.createActor(
+        {
+          id: battery.id + "-rubble", kind: "npc", role: "minion", npcTypeId: npcTypeIds.batteryDestroyed, archetypeId: "archive-guardian-rubble", size: batterySize, alive: true, untargetable: true,
+          position: [...battery.position], previousPosition: [...battery.position], facing: 0, history: new Map(),
+          vitals: { hp: 1, maxHp: 1 }, formulaStats: null,
+          combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+        },
+        {},
+      ));
+    });
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.phase === "dead") return;
+    if (this.phase === "grounded") {
+      boss.vitals = { ...boss.vitals, hp: Math.max(1, boss.vitals.hp - Math.floor(groundedHitpoints * batteryHealthShare)) };
+      this.health = boss.vitals.hp;
+      return;
+    }
+    if (this.phase !== "flying") return;
+    const blast = Math.floor(shieldHitpoints * batteryShieldShare);
+    if (boss.vitals.hp > blast) {
+      boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - blast };
+      return;
+    }
+    // WIKI: enraged, what the shield cannot take reaches its hitpoints, at most 15% of them.
+    const overflow = this.enraged ? Math.min(blast - boss.vitals.hp, Math.floor(groundedHitpoints * batteryHealthShare)) : 0;
+    this.health = Math.max(1, this.health - overflow);
+    this.breakShield(boss, context);
+  }
+
+  // --- the player's hits -------------------------------------------------------------------
+  getEngineRules() {
+    return {
+      playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
+      validateAttack: (attackKind, targetId, rules) => {
+        if (!attackKind.startsWith("melee")) return null;
+        // WIKI: the north-west battery only in ranged and magic's reach.
+        if (targetId === "archive-battery-nw") return false;
+        // OBS (REC): "It's flying too high to hit using melee." WIKI: a halberd reaches it.
+        if (targetId === bossActorId && this.phase === "flying") return getWeaponCategory(rules?.player?.equipment?.weapon) === "polearm" ? null : false;
+        return null;
+      },
+    };
+  }
+  onNpcDefeated(defeat, context, completionOwnership) {
+    const battery = batteries.find((entry) => entry.id === defeat.npcId);
+    if (battery) {
+      this.destroyBattery(battery, context);
+      return;
+    }
+    if (defeat.npcId !== bossActorId) return;
+    this.phase = "dead";
+    this.tasks = [];
+    this.pending = [];
+    this.beam = null;
+    this.mushrooms = [];
+    for (const vine of [...this.vines]) this.removeVine(vine, context);
+    const boss = this.boss(context.world);
+    if (boss) this.visual(context, { graphics: [onActor(spotAnims.death, boss, 0, 200)] });
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId, ...batteries.map(({ id }) => id)] };
+  }
+  // The boss hitpoints control (and setBossHp): what it sets is what the bar shows,
+  // its shield while it flies, its hitpoints while it is grounded.
+  syncBossHp(hp) {
+    if (this.phase === "grounded") this.health = hp;
+  }
+  getOutcome() {
+    return this.outcome;
+  }
+  // The replay's auto markers (client/replay/markers.js).
+  getAutoMarkers() {
+    if (this.enraged) return [{ id: "enrage", label: "enrage" }];
+    return this.phase === "grounded" ? [{ id: "grounded", label: "grounded" }] : [];
+  }
+  // The scene draws the mushrooms from this (presentation.js); a script reads what is coming
+  // (tools/determinism/scenarios/archive-guardian.mjs).
+  getSnapshot() {
+    return {
+      kind: this.kind,
+      state: {
+        phase: this.phase,
+        enraged: this.enraged,
+        shield: this.phase === "flying" ? (this.world?.getNpc(bossActorId)?.vitals.hp ?? this.shield) : this.shield,
+        health: this.health,
+        nextAttackAt: this.nextAt,
+        riseAt: this.riseAt,
+        mushrooms: this.mushrooms.map(({ tile, bornAt, burstAt }) => ({
+          tile: [...tile],
+          stage: burstAt !== null ? "bursting" : this.now - bornAt >= mushroomRipeTicks ? "ripe" : "growing",
+        })),
+        vines: this.vines.map(({ tile, bornAt }) => ({ tile: [...tile], bornAt })),
+        beamLandsAt: this.beam?.landsAt ?? null,
+        batteries: batteries.filter(({ id }) => this.batteriesLeft.has(id)).map(({ id }) => id),
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel(npcId) {
+    if (npcId === bossActorId) return "Archive Guardian";
+    return npcId.startsWith("archive-battery") ? "Inert Guardian" : "Vine";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+}
+
+export const archiveGuardianDefinition = {
+  kind: archiveGuardianKind,
+  factory: () => new ArchiveGuardianEncounter(),
+  descriptor: {
+    kind: archiveGuardianKind,
+    displayName: "Archive Guardian",
+    description: "The Fractured Archive's first boss. Break its shield to ground it, dodge vines and mushrooms, destroy the batteries, and survive the Hyper Beam.",
+    mapSquare: archiveGuardianMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    collision: { mode: "auto", seed: playerStart },
+    victory: { title: "VICTORY", narrative: "ARCHIVE GUARDIAN DEFEATED", accent: "gold" },
+    isWorkInProgress: true,
+    loadouts: archiveGuardianLoadouts,
+  },
+  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+};
+export { archiveGuardianDefinition as definition };
+export const order = 86;
