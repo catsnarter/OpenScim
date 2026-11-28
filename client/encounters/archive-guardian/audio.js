@@ -2,13 +2,20 @@
 // section 5, `audio`). The layers of all encounters hear every event: a rule
 // answers `pass` to what is not its own.
 //
-// OBS (REC): the recording of encounter.js. Its other sounds came with its
+// OBS (REC): the recording of encounter.js. Its other sounds come with its
 // animations and its vines' (their frames' sounds, which the scene plays from
-// the cache), so only the mushrooms' burst is here: a map object's change, not
-// an animation of an actor.
-const everywhere = (id, delayCycles = 0) => ({ id, ...(delayCycles ? { delayCycles } : {}), channel: "sfx" });
+// the cache). Here are the two the game sends on a tile of their own: a
+// mushroom's burst, and a vine's growing out of the floor.
+//
+// Not heard: nine of its frames' sounds (12729 and 12730 of its rocks, 12741 of
+// its mushrooms, 12737 and 12739 of its waking, 12742 and 12743 of its chase,
+// 12744 and 12745 of its death) are Vorbis recordings in the cache, which the
+// synthesizer (client/audio/soundEffects.js) does not decode, so they are left
+// out of its cache groups.
+const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 
-const burstSound = everywhere(12175, 12); // OBS (REC, 7 of 7 bursts), 12 cycles after it bursts
+const burstSound = onTile(12175, 2, 12); // OBS (REC, 137 bursts): on its tile, range 2, 12 cycles after it bursts
+const vineSound = onTile(12218, 4); // OBS (REC, 563 vines): on its tile, range 4, as it grows
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
@@ -16,8 +23,12 @@ export const archiveGuardianAudio = {
   layerName: "archive_guardian",
   rules: {
     archive_guardian_burst: {
-      preloadIds: [burstSound.id],
-      resolve: () => play([burstSound]),
+      preloadIds: [12175],
+      resolve: (event) => play([burstSound(event.tile)]),
+    },
+    archive_guardian_vine: {
+      preloadIds: [12218],
+      resolve: (event) => play([vineSound(event.tile)]),
     },
   },
 };

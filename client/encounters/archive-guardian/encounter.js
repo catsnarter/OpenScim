@@ -656,6 +656,7 @@ class ArchiveGuardianEncounter {
     if (vine) faceActorToward(vine, player);
     this.vines.push({ id, tile, bornAt: context.tick });
     this.visual(context, { animations: [[id, "spawn"]], graphics: [onTile(spotAnims.vine, tile)] });
+    context.tickEvents.emit({ type: "archive_guardian_vine", tile: [...tile] }); // its sound (audio.js)
   }
   tickVines(context) {
     const player = context.world.getPlayer();

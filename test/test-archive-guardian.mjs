@@ -1,7 +1,7 @@
 // The Archive Guardian loads on its route and is drawn from the trimmed cache
 // (its chamber's map square, it, its batteries and its vines); its mushrooms
 // are drawn where they grow, as the game's objects; its batteries are drawn
-// burning once they come alive; it dies into the victory
+// burning once they come alive; a vine is heard as it grows; it dies into the victory
 // screen. The mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
 // test/test-archive-guardian-rules.mjs.
@@ -18,7 +18,18 @@ try {
   page.on("pageerror", (error) => errors.push(error.stack));
   // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
   page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
+  // The sounds it plays, by id (as test-phosanis-nightmare-attacks.mjs hears them).
+  await page.addInitScript(() => {
+    window.soundIds = new WeakMap();
+    window.playedSounds = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      playedSounds.push(soundIds.get(this.buffer));
+      return start.apply(this, args);
+    };
+  });
   for (const [path, marker, probe] of [
+    ["**/application.js*", "this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
     ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'archive_guardian') window.engine = this;"],
     // The first scene built is the fight's (a second, which draws nothing, follows it).
     ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
@@ -35,6 +46,8 @@ try {
   await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
   assert.equal(new URL(page.url()).pathname, "/archive-guardian/");
+  // A click lets the page's audio start, as a player's would.
+  await page.mouse.click(640, 700);
 
   // The first setup (loadouts.js): the Ascension crossbows with their bolts, the Serpentine helm.
   const setup = await page.evaluate(() => {
@@ -78,6 +91,8 @@ try {
     return { phase: engine.getEncounterSnapshot().state.phase, npcTypeId: engine.worldState.actors.get("archive-guardian").npcTypeId };
   });
   assert.deepEqual(grounded, { phase: "grounded", npcTypeId: 16660 });
+  // Grounded, the application's own loop runs on: the vines grow beside him, each with its sound (OBS: 12218).
+  await page.waitForFunction(() => playedSounds.includes(12218), null, { timeout: 30000 });
   await page.evaluate(() => engine.setBossHp(0));
   await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("ARCHIVE GUARDIAN DEFEATED"), null, { timeout: 120000 });
   assert.deepEqual(errors, []);
