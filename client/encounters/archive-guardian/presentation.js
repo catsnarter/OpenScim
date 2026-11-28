@@ -60,15 +60,27 @@ export const presentation = (BaseScene) => ({
       // The scene draws an NPC as the type it was first drawn as. The batteries come alive as the
       // fight starts (16661 to 16662: CACHE, the second model is their fire, and it plays 15024):
       // the old form is taken away and drawn again as the new (as Phosani's Nightmare's scene does).
+      // The boss changes form too (flying, grounded): the animation it is in the middle of (its Hyper Beam, when its
+      // shield breaks as it charges) goes on in the new form, which has the same models and animations, rather than
+      // being cut off with the old one.
       syncNpcInstances(npcs, ...rest) {
         const { instanceRegistry, dyingInstances } = this.npcInstanceManager;
+        const running = new Map();
         for (const npc of npcs ?? []) {
           if (!npc.alive) continue;
           const id = this.getNpcRenderInstanceId(npc.id);
           const drawn = instanceRegistry.get(id) ?? dyingInstances?.get(id)?.instance;
-          if (drawn && drawn.npcTypeId !== npc.npcTypeId && this.isNpcTypeLoaded(npc.npcTypeId)) this.npcInstanceManager.removeInstance(id);
+          if (!drawn || drawn.npcTypeId === npc.npcTypeId || !this.isNpcTypeLoaded(npc.npcTypeId)) continue;
+          const track = drawn.animController?.primaryTrack;
+          if (track && track.state !== "idle") running.set(id, track);
+          this.npcInstanceManager.removeInstance(id);
         }
-        return super.syncNpcInstances(npcs, ...rest);
+        const result = super.syncNpcInstances(npcs, ...rest);
+        for (const [id, track] of running) {
+          const controller = instanceRegistry.get(id)?.animController;
+          if (controller) controller.primaryTrack = track;
+        }
+        return result;
       }
     }
     return buildScene(ArchiveScene, renderConfig, context);

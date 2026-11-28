@@ -1,7 +1,7 @@
 // The Archive Guardian loads on its route and is drawn from the trimmed cache
 // (its chamber's map square, it, its batteries and its vines); its mushrooms
 // are drawn where they grow, as the game's objects; its batteries are drawn
-// burning once they come alive; its waking is heard (a Vorbis recording), and a vine as it grows; it dies into the victory
+// burning once they come alive; its waking is heard (a Vorbis recording), and a vine as it grows; its Hyper Beam goes on through a change of form; it dies into the victory
 // screen. The mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
 // test/test-archive-guardian-rules.mjs.
@@ -95,6 +95,19 @@ try {
   assert.deepEqual(grounded, { phase: "grounded", npcTypeId: 16660 });
   // Grounded, the application's own loop runs on: the vines grow beside him, each with its sound (OBS: 12218).
   await page.waitForFunction(() => playedSounds.includes(12218), null, { timeout: 30000 });
+
+  // Enraged, it rises and fires its Hyper Beam. Its shield broken as it charges, it is drawn in its grounded form, its
+  // beam's animation (14754) going on in it, not cut off with the old one.
+  await page.evaluate(() => { engine.injectAction({ type: "attackTarget", targetId: null }); engine.setBossHp(300); });
+  await page.waitForFunction(() => engine.getEncounterSnapshot().state.beamLandsAt !== null, null, { timeout: 30000 });
+  await page.evaluate(() => engine.setBossHp(1));
+  await page.waitForFunction(() => {
+    if (engine.player().attackTarget !== "archive-guardian") engine.injectAction({ type: "attackTarget", targetId: "archive-guardian" });
+    const drawn = scene.npcInstanceManager.instanceRegistry.get("primary-npc");
+    return drawn?.npcTypeId === 16660;
+  }, null, { timeout: 30000, polling: 100 });
+  const beamGoesOn = await page.evaluate(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc").animController.primaryTrack?.clip?.seqId);
+  assert.equal(beamGoesOn, 14754);
   await page.evaluate(() => engine.setBossHp(0));
   await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("ARCHIVE GUARDIAN DEFEATED"), null, { timeout: 120000 });
   assert.deepEqual(errors, []);
