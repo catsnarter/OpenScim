@@ -1,6 +1,7 @@
 // The Archive Guardian loads on its route and is drawn from the trimmed cache
 // (its chamber's map square, it, its batteries and its vines); its mushrooms
-// are drawn where they grow, as the game's objects; it dies into the victory
+// are drawn where they grow, as the game's objects; its batteries are drawn
+// burning once they come alive; it dies into the victory
 // screen. The mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
 // test/test-archive-guardian-rules.mjs.
@@ -19,7 +20,8 @@ try {
   page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
   for (const [path, marker, probe] of [
     ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'archive_guardian') window.engine = this;"],
-    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene = scene;"],
+    // The first scene built is the fight's (a second, which draws nothing, follows it).
+    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
   ]) {
     await page.route(path, async (route) => {
       const response = await route.fetch();
@@ -58,6 +60,12 @@ try {
   assert.equal(mushrooms.phase, "flying");
   assert.equal(mushrooms.count, 2);
   assert.deepEqual(mushrooms.locs, [62578]); // CACHE, OBS: a mushroom growing
+
+  // The batteries came alive as it flew, and are drawn so: the form with their fire (CACHE: 16662).
+  await page.waitForFunction(() => {
+    const drawn = [...scene.npcInstanceManager.instanceRegistry.entries()].filter(([id]) => id.startsWith("archive-battery"));
+    return drawn.length === 4 && drawn.every(([, instance]) => instance.npcTypeId === 16662);
+  }, null, { timeout: 10000 });
 
   // Its shield to 1 with the boss hitpoints control and an arrow: it falls. Grounded, killed;
   // the application's own loop plays its death and ends the fight.

@@ -54,7 +54,24 @@ const renderConfig = {
 export const presentation = (BaseScene) => ({
   kind: archiveGuardianKind,
   renderConfig,
-  sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
+  sceneBuilder(context) {
+    class ArchiveScene extends BaseScene {
+      // The scene draws an NPC as the type it was first drawn as. The batteries come alive as the
+      // fight starts (16661 to 16662: CACHE, the second model is their fire, and it plays 15024):
+      // the old form is taken away and drawn again as the new (as Phosani's Nightmare's scene does).
+      syncNpcInstances(npcs, ...rest) {
+        const { instanceRegistry, dyingInstances } = this.npcInstanceManager;
+        for (const npc of npcs ?? []) {
+          if (!npc.alive) continue;
+          const id = this.getNpcRenderInstanceId(npc.id);
+          const drawn = instanceRegistry.get(id) ?? dyingInstances?.get(id)?.instance;
+          if (drawn && drawn.npcTypeId !== npc.npcTypeId && this.isNpcTypeLoaded(npc.npcTypeId)) this.npcInstanceManager.removeInstance(id);
+        }
+        return super.syncNpcInstances(npcs, ...rest);
+      }
+    }
+    return buildScene(ArchiveScene, renderConfig, context);
+  },
   audio: archiveGuardianAudio,
   // The player comes in south of it: the camera looks north, over his shoulder, far
   // enough back for the whole of it to show (it stands taller than Vorkath's 420 frames).
