@@ -7,7 +7,8 @@
 // higher; standing under it the tick before its turn goads its slam, which lands on
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
 // Hyper Beam is a third less; a mushroom bursts beside a player without a Serpentine helm,
-// poisons him and turns his run off for 12 ticks (the helm keeps both off); its setups are the wiki's (loadouts.js).
+// poisons him and turns his run off for 12 ticks (the helm keeps both off); Ancient
+// Magicks miss it; its setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -41,14 +42,14 @@ const fight = ({ seed = 2, ...rest } = {}) => {
     Math.random = random;
   }
 };
-const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, inventory = [], seed = 2 } = {}) =>
+const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, inventory = [], seed = 2, supplies = {} } = {}) =>
   engineModule.createSimulationEngine({
     encounterConfig: { kind: "archive_guardian", mechanics: { infiniteHealth: true } },
     objTypeLoader,
     combatSeed: seed,
     inventory: inventory.map((id) => ({ id })),
     equipment,
-    combatSupplies: { ...engineModule.createEmptyCombatSupplies(), equippedAmmo: { id: ammo } },
+    combatSupplies: { ...engineModule.createEmptyCombatSupplies(), equippedAmmo: ammo === null ? null : { id: ammo }, ...supplies },
   });
 const state = (engine) => engine.getEncounterSnapshot().state;
 const boss = (engine) => engine.worldState.actors.get(BOSS);
@@ -177,6 +178,31 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   assert.equal(beamAt([31, 25]), 64);
   // East of it: its line runs into the low wall at 40,24. A third off again: 42.
   assert.equal(beamAt([35, 28]), 42);
+}
+
+// --- Ancient Magicks miss it (WIKI: immune); the other spellbooks' spells do not ------------------------------
+{
+  const rules = (engine) => engine.encounter.getEngineRules();
+  const engine = fight();
+  const ask = (player) => rules(engine).validateAttack("magic_fire", BOSS, { player });
+  assert.equal(ask({ manualCastSpell: "Ice Barrage", equipment: { weapon: 21006 }, combatSupplies: {} }), false);
+  assert.equal(ask({ manualCastSpell: "Fire Surge", equipment: { weapon: 21006 }, combatSupplies: {} }), null);
+  assert.equal(rules(engine).validateAttack("magic_fire", "archive-battery-sw", { player: { manualCastSpell: "Ice Barrage", equipment: {}, combatSupplies: {} } }), null);
+
+  // Cast at it while it flies, a minute each, in the Leviathan's magic setup with a Kodai wand: the barrages
+  // take nothing off its shield, the surges do.
+  const mage = { head: 21018, cape: 21791, amulet: 12002, weapon: 21006, body: 21021, legs: 21024, hands: 31106, boots: 31097, ring: 28313 };
+  const shieldAfter = (spellName, supplies) => {
+    const caster = fight({ equipment: mage, ammo: null, supplies });
+    while (state(caster).phase !== "flying") tick(caster);
+    for (let i = 0; i < 100; i++) {
+      if (caster.player().attackTarget !== BOSS) caster.injectAction({ type: "manualCast", targetId: BOSS, spellName });
+      tick(caster);
+    }
+    return boss(caster).vitals.hp;
+  };
+  assert.equal(shieldAfter("Ice Barrage", { spellbook: "ancient", runePouch: { kind: "divine", slots: [{ id: 555 }, { id: 565 }, { id: 560 }] } }), 550);
+  assert.ok(shieldAfter("Fire Surge", { spellbook: "standard", runePouch: { kind: "divine", slots: [{ id: 556 }, { id: 554 }, { id: 21880 }] } }) < 550);
 }
 
 // --- a battery's blast takes 40% of its shield ----------------------------------------

@@ -9,8 +9,9 @@
 //   to a player under it then, 27 through Protect from Melee: the tank who steps
 //   out at once takes nothing), or, every few attacks, sows two
 //   mushrooms that burst when the player comes beside them (10 and poison to a
-//   player still beside it, nothing to one who ran two tiles off; the Serpentine helm keeps the poison off). Melee cannot reach
-//   it but a halberd's. A player 5 tiles off its edge or out of its sight, and it
+//   player still beside it, and 12 ticks without run; nothing to one who ran two tiles
+//   off; the Serpentine helm spares him both). Melee cannot reach
+//   it but a halberd's; Ancient Magicks miss it. A player 5 tiles off its edge or out of its sight, and it
 //   flies to him in a tick.
 // - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
 //   hitpoints take the damage, it does not attack, and vines grow beside the
@@ -43,13 +44,13 @@
 // gives are marked inferred.
 //
 // Not yet (each needs a source or a seam): the sweep of small rocks at players
-// behind it (a solo player is always its target, never behind it); the
-// mushrooms' run drain; the 80% fire
-// weakness and the batteries'
+// behind it (a solo player is always its target, never behind it); the 80%
+// fire weakness and the batteries'
 // flat armour (the engine applies neither for any monster); its immunity to the
 // Eye of Ayak's drain; the game's message when melee cannot reach it.
 import { createSeededRandom } from "../../engine/random.js";
-import { getWeaponCategory } from "../../data/weaponCategories.js";
+import { getActiveSpell, getWeaponCategory } from "../../data/weaponCategories.js";
+import { getSpellDefinition } from "../../data/combatSpells.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
@@ -160,6 +161,14 @@ const batteryDefinition = defineNpc({ id: "archive-guardian-battery", move: fals
 const vineDefinition = defineNpc({ id: "archive-guardian-vine", move: false });
 
 const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+// The spell the player casts: one chosen from the spellbook, or the one his staff autocasts.
+const castsAncientMagicks = (player) => {
+  if (!player) return false;
+  const spell = player.manualCastSpell
+    ? getSpellDefinition(player.manualCastSpell)
+    : getActiveSpell({ weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex, selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook });
+  return spell?.spellbook === "ancient";
+};
 const footprintsOverlap = (a, aSize, b, bSize) => a[0] < b[0] + bSize && b[0] < a[0] + aSize && a[1] < b[1] + bSize && b[1] < a[1] + aSize;
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
@@ -720,6 +729,9 @@ class ArchiveGuardianEncounter {
     return {
       playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
       validateAttack: (attackKind, targetId, rules) => {
+        // WIKI: "immune to Ancient Magicks": a spell of that book splashes on it (inferred: a miss, as the
+        // engine gives a refused attack; the game's message for it is not known).
+        if (attackKind.startsWith("magic")) return targetId === bossActorId && castsAncientMagicks(rules?.player) ? false : null;
         if (!attackKind.startsWith("melee")) return null;
         // WIKI: the north-west battery only in ranged and magic's reach.
         if (targetId === "archive-battery-nw") return false;
