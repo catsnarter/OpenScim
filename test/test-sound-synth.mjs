@@ -39,6 +39,7 @@ import { browserOptions } from "../tools/browser.mjs";
 import { unpack, unzipCache } from "../tools/assets/cache.mjs";
 import { readCacheGroups } from "../tools/assets/cache-groups.mjs";
 import { SAMPLE_RATE, soundEffectWav, synthesizeSoundEffect } from "../client/audio/soundEffects.js";
+import { isVorbisSoundEffect } from "../client/audio/vorbis.js";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const cache = await unzipCache(fs.readFileSync(path.join(repo, "client/osrs-cache/disk.zip")));
@@ -66,6 +67,8 @@ const faint = new Map([[10352, 4], [3052, 5]]);
 test("every sound effect in the trimmed cache synthesizes to audible PCM", async () => {
   assert.equal(SAMPLE_RATE, 22050);
   for (const id of ids) {
+    // A recording is no program: test-sound-vorbis.mjs decodes those.
+    if (isVorbisSoundEffect(await effect(id))) continue;
     const pcm = synthesizeSoundEffect(await effect(id));
     assert.ok(pcm.length >= 1000 && pcm.length <= 10 * SAMPLE_RATE, id + ": " + pcm.length + " samples");
     assert.ok(pcm.some((sample) => Math.abs(sample) >= (faint.get(id) ?? AUDIBLE)), id + " is silent");
