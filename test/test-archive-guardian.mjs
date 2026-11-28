@@ -1,7 +1,7 @@
 // The Archive Guardian loads on its route and is drawn from the trimmed cache
 // (its chamber's map square, it, its batteries and its vines); its mushrooms
 // are drawn where they grow, as the game's objects; its batteries are drawn
-// burning once they come alive; a vine is heard as it grows; it dies into the victory
+// burning once they come alive; its waking is heard (a Vorbis recording), and a vine as it grows; it dies into the victory
 // screen. The mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
 // test/test-archive-guardian-rules.mjs.
@@ -48,6 +48,8 @@ try {
   assert.equal(new URL(page.url()).pathname, "/archive-guardian/");
   // A click lets the page's audio start, as a player's would.
   await page.mouse.click(640, 700);
+  // It wakes: among its sounds a Vorbis recording of the cache (12739, about 2 s), decoded (client/audio/vorbis.js).
+  await page.waitForFunction(() => playedSounds.includes(12739), null, { timeout: 30000 });
 
   // The first setup (loadouts.js): the Ascension crossbows with their bolts, the Serpentine helm.
   const setup = await page.evaluate(() => {
