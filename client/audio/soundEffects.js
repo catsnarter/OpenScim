@@ -373,10 +373,13 @@ function wavFile(rate, bits, length, fill) {
 // The index 4 file of effect `id` from a loaded CacheManager, or null when the
 // cache is not loaded or does not hold that effect (the trimmed cache carries
 // only the ids listed under "4" in tools/assets/cache-groups.json and the
-// files of tools/assets/cache-groups/).
+// files of tools/assets/cache-groups/). A program is its group's file 0; a
+// Vorbis recording is its group's only file, numbered 1 (CACHE, reference table
+// of index 4: 12729-12745, one file each, id 1).
 function fileFromCache(cacheManager, id) {
   try {
-    return cacheManager.cacheSystem.getIndex(4).getFile(id, 0) || null;
+    const index = cacheManager.cacheSystem.getIndex(4);
+    return index.getFile(id, 0) || index.getFile(id, 1) || null;
   } catch {
     return null;
   }
