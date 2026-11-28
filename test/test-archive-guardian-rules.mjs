@@ -77,6 +77,15 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   for (let i = 0; i < 60; i++) tick(beside, [31, 28]);
   assert.ok(slams(beside) >= 8, `beside it: ${slams(beside)} slams landed`);
 
+  // Through Protect from Melee, at most 27 (inferred, as the vines' 20 to 11).
+  const prayed = fight();
+  prayed.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
+  for (let i = 0; i < 120; i++) tick(prayed, [31, 28]);
+  const prayedSlams = prayed.damageHistory.filter((entry) => entry.source === "Slam");
+  assert.ok(prayedSlams.length >= 15);
+  assert.ok(prayedSlams.every((entry) => entry.activePrayer === "ProtectMelee" && entry.baseDamage <= 27), JSON.stringify(prayedSlams.map((entry) => entry.baseDamage)));
+  assert.ok(Math.max(...beside.damageHistory.filter((entry) => entry.source === "Slam").map((entry) => entry.baseDamage)) > 27);
+
   const under = fight();
   for (let i = 0; i < 60; i++) tick(under, [31, 31]);
   assert.equal(slams(under), 0);

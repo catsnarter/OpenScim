@@ -5,10 +5,10 @@
 // Touched, it wakes, and five ticks later it flies:
 // - Flying, its shield takes the damage. Every 5 ticks it throws rocks at the
 //   player (up to 50; Protect from Missiles lets a fifth through), slams a
-//   target beside or under it (up to 50 a tick on, beside or under it, unless
-//   he stood under it the tick before), or, every few attacks, sows two mushrooms that
-//   burst when the player comes beside them (10 and poison within a tile, 3 to
-//   4 within two; the Serpentine helm keeps the poison off). Melee cannot reach
+//   target beside or under it (up to 50 a tick on, 27 through Protect from Melee,
+//   unless he stood under it the tick before), or, every few attacks, sows two
+//   mushrooms that burst when the player comes beside them (10 and poison to a
+//   player still beside it, nothing to one who ran two tiles off; the Serpentine helm keeps the poison off). Melee cannot reach
 //   it but a halberd's.
 // - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
 //   hitpoints take the damage, it does not attack, and vines grow beside the
@@ -79,6 +79,7 @@ const rockPrayerLeaves = 0.2; // WIKI: Protect from Missiles reduces it to 20%; 
 const rockImpactTicks = 4; // OBS (REC, 12 of 12): the hit 4 ticks after the throw
 const rockFlight = { start: 48, end: 116, startHeight: 0, endHeight: 0, slope: 127 }; // OBS (REC, 21 of 21), cycles
 const slamMax = 50; // inferred: WIKI "heavy damage"; OBS (REC): 34 slams, one hit, of 47
+const slamProtectedMax = 27; // inferred: WIKI gives no figure; Protect from Melee takes it down as it does the vines' (20 to "around 11"): 50 x 11 / 20
 const slamImpactTicks = 1; // OBS (REC, 1 of 1): the hit a tick after it slams
 const landMax = 30; // WIKI: "players adjacent when it falls take up to 30"
 const groundedTicks = 35; // OBS (REC, 10 of 10 first groundings) (WIKI: 34)
@@ -95,7 +96,7 @@ const mushroomRipeTicks = 3; // OBS (REC, 30 of 30)
 const mushroomBurstHitTicks = 1; // OBS (REC, 4 of 4): the hit a tick after it bursts
 const mushroomGoneTicks = 2; // OBS (REC, 7 of 7)
 const mushroomNearDamage = 10; // WIKI: within 1 tile
-const mushroomFarDamage = [3, 4]; // WIKI: within 2 tiles
+// const mushroomFarDamage = [3, 4]; // WIKI: within 2 tiles, to the others near it (not modelled: solo there are none)
 const mushroomPoison = 50; // WIKI: "poisoned starting at 10" (the engine's poison hits ceil(severity / 5))
 const serpentineHelms = new Set([12929, 12931, 13197, 13199, 23073, 25784, 25881]); // CACHE: serpentine, magma, tanzanite and their kin
 const beamImpactTicks = 10; // OBS (REC, 10 kills): the hit 10 ticks after the beam starts
@@ -370,7 +371,8 @@ class ArchiveGuardianEncounter {
     this.later(slamImpactTicks, (ctx) => {
       const guardian = this.boss(ctx.world);
       if (!guardian?.alive || this.phase !== "flying") return;
-      if (!wasUnder && edgeDistance(guardian.position, bossSize, ctx.world.getPlayer().position) <= 1) this.hurt("Slam", [0, slamMax]);
+      const you = ctx.world.getPlayer();
+      if (!wasUnder && edgeDistance(guardian.position, bossSize, you.position) <= 1) this.hurt("Slam", [0, you.activePrayer === "ProtectMelee" ? slamProtectedMax : slamMax]);
     });
   }
 
@@ -408,10 +410,12 @@ class ArchiveGuardianEncounter {
       this.later(mushroomBurstHitTicks, (ctx) => {
         const you = ctx.world.getPlayer();
         const distance = chebyshev(you.position, mushroom.tile);
+        // WIKI: the player who popped it and ran two tiles off takes nothing; the 3 to 4 within two
+        // tiles is for the others near it (mushroomFarDamage), and solo there are none.
         if (distance <= 1) {
           const poisoned = !serpentineHelms.has(you.equipment?.head);
           this.hurt("Mushroom", mushroomNearDamage, poisoned ? { applyPoison: mushroomPoison } : {});
-        } else if (distance <= 2) this.hurt("Mushroom", mushroomFarDamage);
+        }
       });
       this.later(mushroomGoneTicks, () => {
         this.mushrooms = this.mushrooms.filter((other) => other !== mushroom);
@@ -541,7 +545,7 @@ class ArchiveGuardianEncounter {
 
   // --- the Hyper Beam ------------------------------------------------------------------
   fireBeam(boss, player, context) {
-    this.message(context, "The Archive Guardian focuses intently on you."); // WIKI: the message names the player
+    this.message(context, "The Archive Guardian focuses intently on you!"); // WIKI: in a group it names the player
     this.visual(context, { animations: [[bossActorId, "beam"]], graphics: [onActor(spotAnims.hyperBeam, boss)] });
     this.beam = { firedAt: context.tick, landsAt: context.tick + beamImpactTicks };
     this.later(beamImpactTicks, (ctx) => {
