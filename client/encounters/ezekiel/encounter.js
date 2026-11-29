@@ -73,7 +73,9 @@ const attackSpeed = 5; // WIKI, OBS (REC): every 5 ticks
 const cleavesBeforeSpecial = 2; // WIKI: the swords "after having performed two melee attacks"; OBS (REC, 18 of 18)
 const afterSpecialTicks = 7; // OBS (REC, 18 of 18): his next cleave 7 ticks after the special
 const specialTicks = 5; // OBS (REC): the special's animation, 5 ticks (he does not walk in it)
-const stunTicks = 8; // OBS (REC, 16 of 16): the stun's end (14693) 8 ticks after "Agh!"
+// OBS (REC, 16 of 16): the stun's end (14693) 8 ticks after "Agh!", the charged swords' (three raids charged them) as
+// the others'; the wiki's "stun him for longer" is not seen.
+const stunTicks = 8;
 const afterStunTicks = 12; // OBS (REC, 16 of 16): his next cleave 12 ticks after "Agh!"
 const cleaveMax = 77; // WIKI: his max hit (inferred to be the cleave's, his strongest seen)
 // OBS (REC, 32 splats on the player he targets, through Protect from Melee): 0 to 9.
@@ -95,9 +97,10 @@ const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks 
 const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
 const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit): 29
 const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit): 46
-const bleedHits = 7; // WIKI: "a bleed of 2". OBS (REC, 1 bleed): 7 splats of 2 over the 16 ticks after the hit
+// WIKI: "a bleed of 2". OBS (REC, 2 bleeds): splats of 2 at 3, 5, 6, 8, 10, 11 and 16 ticks after the hit (4s6ZkB), and
+// at 3, 4, 6, 8, 11 and 16 (EjrQqf): the first's.
+const bleedTicks = [3, 5, 6, 8, 10, 11, 16];
 const bleedDamage = 2;
-const bleedEvery = 2; // inferred: OBS (REC) 2 or 1 ticks apart, from 3 after the hit
 const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
 const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
 // OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
@@ -483,7 +486,7 @@ class EzekielEncounter {
     const player = context.world.getPlayer();
     if (inLane(sword.lane, player.position)) {
       this.hurt("Animated Sword", [0, charge > 0 ? chargedSwordMax : swordMax]);
-      for (let hit = 0; hit < bleedHits; hit++) this.later(3 + hit * bleedEvery, (ctx) => this.phase !== "dead" && this.hurt("Bleed", bleedDamage));
+      for (const ticks of bleedTicks) this.later(ticks, (ctx) => this.phase !== "dead" && this.hurt("Bleed", bleedDamage));
     } else if (this.tileBefore && inLane(sword.lane, this.tileBefore)) {
       this.giveEnergy(player); // WIKI: out of its path at the last tick (in it as the tick before last ended)
     }
@@ -550,17 +553,25 @@ class EzekielEncounter {
       const ezekiel = this.boss(ctx.world);
       if (ezekiel?.alive) this.visual(ctx, { animations: [[bossActorId, "enrage"]], graphics: spotAnims.enrage.map((id) => onActor(id, ezekiel)) });
     });
+    // OBS (REC, 4 of 4): he walks there (14684), in one tick.
+    this.visual(context, { animations: [[bossActorId, "walkToSide"]] });
     this.later(blockTicks, (ctx) => this.closeMiddle(ctx));
-    this.later(fallenSwordTicks, (ctx) => this.dropSwords(ctx));
+    this.later(fallenSwordTicks, (ctx) => {
+      this.bringIntoMiddle(ctx);
+      this.dropSwords(ctx);
+    });
     this.later(veeTicks, (ctx) => this.raiseVee(ctx));
     this.later(firstBurstTicks, (ctx) => this.lightning(ctx, this.burstSerial));
   }
-  // The 9 x 9 but its middle 3 x 3 is closed. WIKI: "bringing all players into a 3x3 arena": inferred, a player
-  // outside it then is put on its nearest tile.
-  closeMiddle(context) {
+  // The 9 x 9 but its middle 3 x 3 is closed.
+  closeMiddle() {
     this.blocked = new Set();
     for (let x = platform.low; x <= platform.high; x++) for (let y = platform.low; y <= platform.high; y++) if (!inMiddle([x, y])) this.blocked.add(x + "," + y);
     this.updateArena();
+  }
+  // WIKI: "bringing all players into a 3x3 arena". OBS (REC, 2 players, 4s6ZkB): outside it as the swords dropped (at
+  // 27,29 and 35,29), each was on its nearest tile (30,30 and 32,30) that tick.
+  bringIntoMiddle(context) {
     const player = context.world.getPlayer();
     if (!inMiddle(player.position)) {
       const clamp = (value) => Math.min(middle.high, Math.max(middle.low, value));

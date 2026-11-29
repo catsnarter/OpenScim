@@ -17,6 +17,7 @@ const bossClips = {
   stunned: seqIds.stunned,
   recover: seqIds.recover,
   enrage: seqIds.enrage,
+  walkToSide: seqIds.walk, // OBS (REC): as he goes to his side of the middle at his last phase
   stunnedPose: seqIds.stunnedPose,
   lastPhasePose: seqIds.lastPhasePose,
 };
