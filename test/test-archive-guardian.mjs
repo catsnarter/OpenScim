@@ -1,8 +1,8 @@
 // The Archive Guardian loads on its route and is drawn from the trimmed cache
 // (its chamber's map square, it, its batteries and its vines); its mushrooms
 // are drawn where they grow, as the game's objects; its batteries are drawn
-// burning once they come alive; its waking is heard (a Vorbis recording), and a vine as it grows; its Hyper Beam goes on through a change of form; it dies into the victory
-// screen. The mechanics themselves are digested by the determinism harness
+// burning once they come alive; its waking is heard (a Vorbis recording), and a vine as it grows; its Hyper Beam goes on through a change of form; it dies in its grounded form, its death
+// sounds heard, into the victory screen. The mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/archive-guardian.mjs) and fought out in
 // test/test-archive-guardian-rules.mjs.
 import assert from "node:assert/strict";
@@ -108,7 +108,13 @@ try {
   }, null, { timeout: 30000, polling: 100 });
   const beamGoesOn = await page.evaluate(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc").animController.primaryTrack?.clip?.seqId);
   assert.equal(beamGoesOn, 14754);
+  // Killed, it dies in its grounded form (14749), its two death sounds heard (Vorbis recordings, OBS: 12744 and 12745).
   await page.evaluate(() => engine.setBossHp(0));
+  await page.waitForFunction(() => {
+    const dying = scene.npcInstanceManager.dyingInstances?.get("primary-npc")?.instance;
+    return dying?.npcTypeId === 16660 && dying.animController?.primaryTrack?.clip?.seqId === 14749;
+  }, null, { timeout: 30000, polling: 50 });
+  await page.waitForFunction(() => playedSounds.includes(12744) && playedSounds.includes(12745), null, { timeout: 30000 });
   await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("ARCHIVE GUARDIAN DEFEATED"), null, { timeout: 120000 });
   assert.deepEqual(errors, []);
   console.log("archive guardian: ok");
