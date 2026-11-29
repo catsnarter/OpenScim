@@ -122,9 +122,12 @@ const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
 // stood on as the tick before ended, with a tile clicked that tick: the player is on it that tick (73 of 75; the 2
 // others clicked 4 tiles off and stopped 3 toward it), takes no hit and gets the special energy; a player who stood
 // through a burst took all three bolts and got none. 14706 for a dodge of 1 tile (28 of 28), 14705 for 2 or 3 (47 of
-// 47). inferred: no dodge where the attack strikes the tile it would land on, nor with Ezekiel clicked.
+// 47). Each turns him (OBS (REC), the angle he turns to that tick): 14705 toward where he goes, a roll (42 of 42 with
+// one), 14706 away from it, a backstep (27 of 27). inferred: no dodge where the attack strikes the tile it would land
+// on, nor with Ezekiel clicked.
 const dodgeReach = 3;
 const dodgeSeqs = { step: 14706, leap: 14705 };
+const dodgeCycles = 30; // inferred: covered in the tick (OBS (REC): there by the next)
 const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
 // OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
 // 75 to 89 from one the players hit once with a wind spell (62), 132 to 152 from one hit twice (120). inferred: its
@@ -234,7 +237,7 @@ class EzekielEncounter {
     this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
     this.swordCount = 0;
     this.swordSet = null; // { left, struck }
-    this.dodge = null; // { tick, from, to, seqId, facing }: the player's last dodge, and where he lands (moveDisplacedPlayer)
+    this.dodge = null; // { tick, to, seqId, facing }: the player's last dodge, where he lands and faces (moveDisplacedPlayer)
     this.playerAnimation = null; // { seqId, tick }: the last dodge's, which the scene plays on the player (presentation.js)
     this.place = null; // his side in the last phase
     this.lastPhaseAt = null; // the tick it begins, once he is below 35%
@@ -383,7 +386,11 @@ class EzekielEncounter {
     if (key(tile) === key(player.position) || unsafe(tile)) return false;
     const distance = Math.max(Math.abs(tile[0] - player.position[0]), Math.abs(tile[1] - player.position[1]));
     const seqId = distance > 1 ? dodgeSeqs.leap : dodgeSeqs.step;
-    this.dodge = { tick: context.tick, from: [...player.position], to: tile, seqId, facing: player.facing };
+    // The angle of his move (0 south, 512 west, 1024 north, as the engine's facing), or of its opposite.
+    const [dx, dy] = [tile[0] - player.position[0], tile[1] - player.position[1]];
+    const toward = Math.round((Math.atan2(-dx, -dy) * 1024) / Math.PI) & 2047;
+    const facing = seqId === dodgeSeqs.leap ? toward : (toward + 1024) & 2047;
+    this.dodge = { tick: context.tick, to: tile, seqId, facing };
     this.playerAnimation = { seqId, tick: context.tick };
     this.giveEnergy(player);
     context.tickEvents.emit({ type: "ezekiel_dodge", seqId }); // its sounds (audio.js)
@@ -396,7 +403,7 @@ class EzekielEncounter {
   // as it was).
   moveDisplacedPlayer(player, targetTile, place) {
     if (this.dodge?.tick !== this.now) return undefined;
-    place(this.dodge.to, player.facing);
+    place(this.dodge.to, this.dodge.facing);
     player.isRunning = false;
     return true;
   }
@@ -811,10 +818,11 @@ class EzekielEncounter {
           : null,
         middleClosed: this.blocked.size > 0,
         playerAnimation: this.playerAnimation && { ...this.playerAnimation },
-        // The dodge drawn as a roll: the scene slides him across the tick as he faced, with no walk or run of his under
-        // the dodge's animation. Chosen for how it reads: OBS (REC, 61 of 75 dodges) the recorder's pose that tick was
-        // his walk, under which the 1-tile dodge's animation (14706, masked) leaves his legs walking.
-        waveShove: this.dodge && { tick: this.dodge.tick, from: [...this.dodge.from], to: [...this.dodge.to], facing: this.dodge.facing },
+        // The dodge drawn as a forced move (as Yama's stone jumps): the scene's own movement of him (the camera's)
+        // covers it in the tick, with no walk or run of his under the dodge's animation. OBS (REC, 75 of 75): his
+        // drawn place is still where he was on the tick of the dodge and on the tile he clicked the next. Chosen
+        // for how it reads: OBS (REC, 61 of 75) the recorder's pose that tick was his walk.
+        forcedMoveCycles: this.dodge?.tick === this.now ? dodgeCycles : null,
         // The pose he holds (presentation.js): stunned, or from his enrage on; null, his stand.
         pose: this.phase === "last" && this.enragedAt !== null && this.now >= this.enragedAt ? "lastPhase" : this.phase === "fighting" && this.now < this.stunnedUntil ? "stunned" : null,
       },

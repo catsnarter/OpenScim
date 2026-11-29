@@ -193,10 +193,11 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(engine.player().specialAttack.energy, 55);
   assert.equal(engine.player().runEnergy?.energy, runEnergy);
   assert.deepEqual(state(engine).playerAnimation, { seqId: 14705, tick: fliesAt });
-  // Drawn as a roll: slid across the tick, with no walk under it (presentation's waveShove).
-  const { tick: shoveTick, from, to } = state(engine).waveShove;
-  assert.deepEqual({ shoveTick, from, to }, { shoveTick: fliesAt, from: laneTile, to: outTile });
   assert.ok(engine.getLastTickEvents().some((event) => event.type === "ezekiel_dodge" && event.seqId === 14705));
+  // Drawn as a forced move that tick (the scene's movement of him, with no walk under it).
+  assert.equal(state(engine).forcedMoveCycles, 30);
+  tick(engine, outTile);
+  assert.equal(state(engine).forcedMoveCycles, null);
 
   const early = fight({ seed: 10 });
   while (state(early).swords.length === 0) tick(early);
@@ -220,12 +221,16 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   tick(engine, along(edgeTile, 1));
   assert.deepEqual(engine.player().position, along(edgeTile, 1));
   assert.deepEqual(state(engine).playerAnimation, { seqId: 14706, tick: fliesAt });
+  // A backstep: he faces away from where he went (OBS: 27 of 27); a roll faces where he goes (42 of 42).
+  const away = Math.round((Math.atan2(along([0, 0], 1)[0], along([0, 0], 1)[1]) * 1024) / Math.PI) & 2047;
+  assert.equal(engine.player().facing, away);
 
   const far = fight({ seed: 10 });
   while (state(far).swords.length === 0) tick(far);
   while (far.worldState.tick < fliesAt - 1) tick(far, edgeTile);
   tick(far, along(edgeTile, 5));
   assert.deepEqual(far.player().position, along(edgeTile, 3));
+  assert.equal(far.player().facing, (away + 1024) & 2047);
   assert.equal(hitsFrom(far, "Animated Sword").length, 0);
 }
 {
