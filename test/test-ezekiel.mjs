@@ -1,10 +1,10 @@
 // Ezekiel loads on his route and is drawn from the trimmed cache (his room's
 // map square, he and his swords); his special's swords are drawn at the room's
 // edges and his call is heard; in his last phase the fallen swords and the V are
-// drawn and the lightning heard; he dies in his death animation into the victory
-// screen. The mechanics themselves are digested by the determinism harness
-// (tools/determinism/scenarios/ezekiel.mjs) and fought out in
-// test/test-ezekiel-rules.mjs.
+// drawn and the lightning heard, and a dodge played on the player and heard; he
+// dies in his death animation into the victory screen. The mechanics themselves
+// are digested by the determinism harness (tools/determinism/scenarios/ezekiel.mjs)
+// and fought out in test/test-ezekiel-rules.mjs.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { browserOptions } from "../tools/browser.mjs";
@@ -99,6 +99,15 @@ try {
   assert.equal(await stand(), 14696);
   await page.waitForFunction(() => [12401, 12402, 12403, 12420, 12422].every((id) => playedSounds.includes(id)), null, { timeout: 10000 });
   await page.waitForFunction(() => playedSounds.includes(12407), null, { timeout: 30000 });
+  // A dodge (the encounter's, as a bolt strikes: test-ezekiel-rules.mjs): its animation on the player (OBS: 14705, a
+  // dodge of 2 tiles or 3), from the trimmed cache, and its sounds (OBS: 11867 to 11869).
+  await page.evaluate(() => {
+    engine.encounter.playerAnimation = { seqId: 14705, tick: engine.worldState.tick };
+    engine.tickEvents.emit({ type: "ezekiel_dodge", seqId: 14705 });
+  });
+  await page.waitForFunction(() => scene.playedOnPlayer?.endsWith(":14705"), null, { timeout: 10000, polling: 50 });
+  assert.equal(await page.evaluate(() => [14705, 14706].map((id) => scene.playerAnimationSystem.loadSeqType(id)?.isSkeletalSeq())).then(String), "false,false");
+  await page.waitForFunction(() => [11867, 11868, 11869].every((id) => playedSounds.includes(id)), null, { timeout: 10000 });
 
   // Killed, he dies in his death animation (14697), into the victory screen.
   await page.evaluate(() => engine.setBossHp(0));

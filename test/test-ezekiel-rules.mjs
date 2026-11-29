@@ -3,8 +3,8 @@
 // his special 16); the cleave's 13 tiles, the 3 behind him safe, turning with
 // him, and little of it through Protect from Melee; his magic at a player not
 // beside him; the Star Explosion twice on its tiles; a sword's flight 14 ticks
-// after it came, its lane's damage and bleed, the special energy of a dodge at the
-// last tick; a sword through him stuns him ("Agh!") and puts off his next cleave
+// after it came, its lane's damage and bleed, the dodge out of it as it flies
+// (the leap, its animation and its special energy); a sword through him stuns him ("Agh!") and puts off his next cleave
 // by 12 ticks; none, and he heals and grows stronger; wind spells charge a sword
 // for their max and more, and a charged one strikes him harder; his Defence floor;
 // at 35% his last phase: to his side, the middle closed, the V, the lightning on
@@ -157,7 +157,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   for (const { effectiveDamage } of stars) assert.ok(effectiveDamage >= 20 && effectiveDamage <= 28, String(effectiveDamage));
 }
 // A sword flies 14 ticks after it came, across the room along its lane; a player in it is hit (up to 55, uncharged)
-// and bleeds 2, 7 times. Out of it as it flies, having been in it, and he gains 5% special energy.
+// and bleeds 2, 7 times. In it as the tick before ended, a tile clicked as it flies: the dodge (OBS, 75 of 75).
 {
   const engine = fight({ seed: 10 });
   while (state(engine).swords.length === 0) tick(engine);
@@ -175,24 +175,55 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(!engine.worldState.actors.get(sword.id), "gone 2 ticks after it flew");
 }
 {
-  // In the lane the tick before last, out as it flies: the energy.
+  // In the lane as the tick before ended, the tile beside it clicked as it flies: on that tile the same tick (2 tiles
+  // on: 14705), not hit, and 5% special energy. Out of it a tick early: neither hit nor energy.
   const engine = fight({ seed: 10 });
   while (state(engine).swords.length === 0) tick(engine);
   const { lane, fliesAt } = state(engine).swords[0];
-  const inLane = (tile) => tile[lane.axis] >= lane.low && tile[lane.axis] <= lane.high;
   const laneTile = lane.axis === 0 ? [lane.low + 1, 28] : [28, lane.low + 1];
   const outTile = lane.axis === 0 ? [lane.low >= 30 ? lane.low - 1 : lane.high + 1, 28] : [28, lane.low >= 30 ? lane.low - 1 : lane.high + 1];
-  while (engine.worldState.tick < fliesAt - 2) tick(engine, laneTile);
-  assert.ok(inLane(engine.player().position)); // in it as the tick before last ends
+  while (engine.worldState.tick < fliesAt - 1) tick(engine, laneTile);
+  assert.deepEqual(engine.player().position, laneTile);
   engine.player().specialAttack = { ...engine.player().specialAttack, energy: 50 };
-  tick(engine, outTile);
-  assert.ok(!inLane(engine.player().position), String(engine.player().position)); // out as the last ends
-  const before = engine.player().specialAttack.energy;
-  const swordHits = hitsFrom(engine, "Animated Sword").length;
+  const runEnergy = engine.player().runEnergy?.energy;
   tick(engine, outTile);
   assert.equal(engine.worldState.tick, fliesAt);
-  assert.equal(hitsFrom(engine, "Animated Sword").length, swordHits, "dodged");
-  assert.ok(engine.player().specialAttack.energy >= before + 5, `${before} -> ${engine.player().specialAttack.energy}`);
+  assert.deepEqual(engine.player().position, outTile, "landed the tick it flew");
+  assert.equal(hitsFrom(engine, "Animated Sword").length, 0, "dodged");
+  assert.equal(engine.player().specialAttack.energy, 55);
+  assert.equal(engine.player().runEnergy?.energy, runEnergy);
+  assert.deepEqual(state(engine).playerAnimation, { seqId: 14705, tick: fliesAt });
+  assert.ok(engine.getLastTickEvents().some((event) => event.type === "ezekiel_dodge" && event.seqId === 14705));
+
+  const early = fight({ seed: 10 });
+  while (state(early).swords.length === 0) tick(early);
+  while (early.worldState.tick < fliesAt - 1) tick(early, early.worldState.tick < fliesAt - 3 ? laneTile : outTile);
+  assert.deepEqual(early.player().position, outTile);
+  early.player().specialAttack = { ...early.player().specialAttack, energy: 50 };
+  tick(early, outTile);
+  assert.equal(hitsFrom(early, "Animated Sword").length, 0);
+  assert.equal(early.player().specialAttack.energy, 50, "no dodge, no energy");
+  assert.equal(state(early).playerAnimation, null);
+}
+{
+  // A dodge of 1 tile: 14706; a click 5 tiles off: 3 toward it (OBS: 2 clicks 4 off, 3 toward each).
+  const engine = fight({ seed: 10 });
+  while (state(engine).swords.length === 0) tick(engine);
+  const { lane, fliesAt } = state(engine).swords[0];
+  const edgeTile = lane.axis === 0 ? [lane.low >= 30 ? lane.low : lane.high, 28] : [28, lane.low >= 30 ? lane.low : lane.high];
+  const step = lane.low >= 30 ? -1 : 1;
+  const along = (tile, by) => (lane.axis === 0 ? [tile[0] + step * by, tile[1]] : [tile[0], tile[1] + step * by]);
+  while (engine.worldState.tick < fliesAt - 1) tick(engine, edgeTile);
+  tick(engine, along(edgeTile, 1));
+  assert.deepEqual(engine.player().position, along(edgeTile, 1));
+  assert.deepEqual(state(engine).playerAnimation, { seqId: 14706, tick: fliesAt });
+
+  const far = fight({ seed: 10 });
+  while (state(far).swords.length === 0) tick(far);
+  while (far.worldState.tick < fliesAt - 1) tick(far, edgeTile);
+  tick(far, along(edgeTile, 5));
+  assert.deepEqual(far.player().position, along(edgeTile, 3));
+  assert.equal(hitsFrom(far, "Animated Sword").length, 0);
 }
 {
   // Standing in its lane: hit, and the bleed.
@@ -328,28 +359,38 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const vee = engine.getState().npcs.filter((npc) => npc.npcTypeId === 16655);
   assert.equal(vee.length, 3);
   assert.equal(engine.getState().npcs.filter((npc) => npc.npcTypeId === 16654).length, 7);
-  // Each bolt strikes the tiles its unstruck sword leaves; on a safe tile, nothing and 5% special energy.
+  // Each bolt strikes the tiles its unstruck sword leaves.
   const { strikes, at } = state(engine).lightning;
   assert.deepEqual(strikes.map((strike) => strike.at), [at + 4, at + 5, at + 6]);
   for (const strike of strikes) assert.ok(strike.tiles.length === 6 || strike.tiles.length === 7);
   assert.ok(strikes.at(-1).tiles.length === 7, "the tip's (the middle) is never last");
   engine.injectAction({ type: "attackTarget", targetId: null });
-  // A bolt finds the player where the tick before ended. On the first bolt's tiles: struck (10 to 24, OBS).
+  // A bolt finds the player where the tick before ended. On the first bolt's tiles, and the second's: struck by the
+  // first (10 to 24, OBS); a safe tile clicked as the second strikes, the dodge: there, not hit, 5% special energy.
   const middleTiles = [];
   for (let x = 30; x <= 32; x++) for (let y = 30; y <= 32; y++) middleTiles.push([x, y]);
-  const struckTile = strikes[0].tiles.find((tile) => middleTiles.some((middleTile) => same(middleTile, tile)));
+  const strikesOn = (strike, tile) => strike.tiles.some((struck) => same(struck, tile));
+  const struckTile = middleTiles.find((tile) => strikesOn(strikes[0], tile) && strikesOn(strikes[1], tile));
   while (engine.worldState.tick < strikes[0].at) tick(engine, struckTile);
   const first = hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[0].at);
   assert.equal(first.length, 1);
   assert.ok(first[0].baseDamage >= 10 && first[0].baseDamage <= 24, String(first[0].baseDamage));
-  // Off the last bolt's tiles: nothing, and 5% special energy (WIKI).
-  const safeTile = middleTiles.find((tile) => !strikes[2].tiles.some((struck) => same(struck, tile)));
-  while (engine.worldState.tick < strikes[2].at - 1) tick(engine, safeTile);
-  assert.deepEqual(engine.player().position, safeTile);
+  const safeTile = middleTiles.find((tile) => !strikesOn(strikes[1], tile));
   engine.player().specialAttack = { ...engine.player().specialAttack, energy: 50 };
   tick(engine, safeTile);
+  assert.deepEqual(engine.player().position, safeTile);
+  assert.equal(hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[1].at).length, 0);
+  assert.equal(engine.player().specialAttack.energy, 55);
+  assert.equal(state(engine).playerAnimation.tick, strikes[1].at);
+  // Standing off the third's tiles: nothing, and no energy (OBS: none without a dodge); on them, a dodge again.
+  if (!strikesOn(strikes[2], safeTile)) {
+    tick(engine, safeTile);
+    assert.equal(engine.player().specialAttack.energy, 55);
+  } else {
+    tick(engine, middleTiles.find((tile) => !strikesOn(strikes[2], tile)));
+    assert.equal(engine.player().specialAttack.energy, 60);
+  }
   assert.equal(hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[2].at).length, 0);
-  assert.ok(engine.player().specialAttack.energy >= 55);
   // The next burst 11 ticks after.
   while (state(engine).lightning.at === at) tick(engine);
   assert.equal(state(engine).lightning.at, at + 11);

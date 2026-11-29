@@ -118,6 +118,13 @@ const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap 
 const bleedTicks = [3, 5, 6, 8, 10, 11, 16];
 const bleedDamage = 2;
 const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
+// The dodge. OBS (REC, 75 dodges in 4 raids): each on the tick a sword flew or a bolt struck through the tile the player
+// stood on as the tick before ended, with a tile clicked that tick: the player is on it that tick (73 of 75; the 2
+// others clicked 4 tiles off and stopped 3 toward it), takes no hit and gets the special energy; a player who stood
+// through a burst took all three bolts and got none. 14706 for a dodge of 1 tile (28 of 28), 14705 for 2 or 3 (47 of
+// 47). inferred: no dodge where the attack strikes the tile it would land on, nor with Ezekiel clicked.
+const dodgeReach = 3;
+const dodgeSeqs = { step: 14706, leap: 14705 };
 const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
 // OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
 // 75 to 89 from one the players hit once with a wind spell (62), 132 to 152 from one hit twice (120). inferred: its
@@ -227,8 +234,8 @@ class EzekielEncounter {
     this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
     this.swordCount = 0;
     this.swordSet = null; // { left, struck }
-    this.lastPlayerTile = null; // where the player stood as the last tick ended (where a hazard finds him)
-    this.tileBefore = null; // and as the one before it ended
+    this.dodge = null; // { tick, to, seqId }: the player's dodge this tick, and where he lands (moveDisplacedPlayer)
+    this.playerAnimation = null; // { seqId, tick }: the last dodge's, which the scene plays on the player (presentation.js)
     this.place = null; // his side in the last phase
     this.lastPhaseAt = null; // the tick it begins, once he is below 35%
     this.blocked = new Set();
@@ -335,8 +342,6 @@ class EzekielEncounter {
   }
   processPostTick(context) {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
-    this.tileBefore = this.lastPlayerTile;
-    this.lastPlayerTile = [...context.world.getPlayer().position];
     // A sword that flew this tick: drawn from the tile it left (flySword); the NPCs' turns reset it to where it is.
     for (const sword of this.swords) {
       const actor = sword.flewAt === context.tick ? context.world.getNpc(sword.id) : null;
@@ -358,6 +363,42 @@ class EzekielEncounter {
   }
   say(context, actorId, text) {
     context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId }, overheadText: text, overheadCycle: 5 });
+  }
+  // Whether this tick's attack hits the player: on a tile it strikes (`strikes`), as the last tick ended, and not
+  // dodging. `unsafe`: the tiles anything of this tick strikes, where no dodge lands.
+  attackHits(context, strikes, unsafe = strikes) {
+    if (this.dodge?.tick === context.tick) return strikes(this.dodge.to);
+    const player = context.world.getPlayer();
+    return Boolean(player?.alive) && strikes(player.position) && !this.tryDodge(context, player, unsafe);
+  }
+  tryDodge(context, player, unsafe) {
+    const target = context.inputs?.targetTile;
+    if (!target || player.attackTarget) return false;
+    let tile = [...player.position];
+    for (let step = 0; step < dodgeReach; step++) {
+      const next = [tile[0] + Math.sign(target[0] - tile[0]), tile[1] + Math.sign(target[1] - tile[1])];
+      if (key(next) === key(tile) || !this.isOpen(next)) break;
+      tile = next;
+    }
+    if (key(tile) === key(player.position) || unsafe(tile)) return false;
+    const distance = Math.max(Math.abs(tile[0] - player.position[0]), Math.abs(tile[1] - player.position[1]));
+    const seqId = distance > 1 ? dodgeSeqs.leap : dodgeSeqs.step;
+    this.dodge = { tick: context.tick, to: tile, seqId };
+    this.playerAnimation = { seqId, tick: context.tick };
+    this.giveEnergy(player);
+    context.tickEvents.emit({ type: "ezekiel_dodge", seqId }); // its sounds (audio.js)
+    return true;
+  }
+  isOpen(tile) {
+    return this.arenaWithBlockers()?.walkableTiles?.has(key(tile)) ?? true;
+  }
+  // The dodge's landing, in the tick (OBS (REC): the player's tile changes by up to 3 in one tick, his run energy
+  // as it was).
+  moveDisplacedPlayer(player, targetTile, place) {
+    if (this.dodge?.tick !== this.now) return undefined;
+    place(this.dodge.to, player.facing);
+    player.isRunning = false;
+    return true;
   }
   giveEnergy(player) {
     if (!player?.specialAttack) return;
@@ -509,12 +550,11 @@ class EzekielEncounter {
       const ezekiel = this.boss(context.world);
       if (ezekiel) context.tickEvents.emit({ type: "ezekiel_sword", tile: centreOf(ezekiel.position), variant: Math.floor(this.visualRandom() * 4) });
     }
-    const player = context.world.getPlayer();
-    if (inLane(sword.lane, player.position)) {
+    // WIKI: special energy for one out of its path at the last tick: the dodge (attackHits).
+    const flying = this.swords.filter((other) => other.fliesAt === context.tick);
+    if (this.attackHits(context, (tile) => inLane(sword.lane, tile), (tile) => flying.some((other) => inLane(other.lane, tile)))) {
       this.hurt("Animated Sword", [0, charge > 0 ? chargedSwordMax : swordMax]);
       for (const ticks of bleedTicks) this.later(ticks, (ctx) => this.phase !== "dead" && this.hurt("Bleed", bleedDamage));
-    } else if (this.tileBefore && inLane(sword.lane, this.tileBefore)) {
-      this.giveEnergy(player); // WIKI: out of its path at the last tick (in it as the tick before last ended)
     }
     const boss = this.boss(context.world);
     if (boss?.alive && footprintInLane(sword.lane, boss.position)) this.strike(boss, actor, charge, context);
@@ -681,10 +721,9 @@ class EzekielEncounter {
     unstruck.forEach((spared, slot) => {
       this.later(strikeTicks + slot, (ctx) => {
         if (this.phase !== "last") return;
-        const player = ctx.world.getPlayer();
-        const struck = this.struckTiles(spared).some(({ tile }) => tile[0] === player.position[0] && tile[1] === player.position[1]);
-        if (struck) this.hurt("Lightning", strikeDamage[slot]);
-        else this.giveEnergy(player); // WIKI: 5% special energy each, "when timed correctly"
+        // WIKI: 5% special energy each, "when timed correctly": the dodge (attackHits).
+        const struck = (tile) => this.struckTiles(spared).some((entry) => key(entry.tile) === key(tile));
+        if (this.attackHits(ctx, struck)) this.hurt("Lightning", strikeDamage[slot]);
       });
     });
     this.later(burstEvery, (ctx) => this.lightning(ctx, serial));
@@ -715,6 +754,7 @@ class EzekielEncounter {
   getEngineRules() {
     const windOnSword = (context, attack) => attack?.style === "magic" && isSword(attack.target) && castsWind(context?.player);
     return {
+      targetTile: true, // the tile the player clicked, as a hazard resolves: his dodge (attackHits)
       playerDamageOnNpc: (damage, { target, attack }) => {
         if (target?.id === bossActorId) return attack?.style === "magic" ? Math.floor(damage * magicTaken) : damage;
         if (!isSword(target)) return damage;
@@ -770,6 +810,7 @@ class EzekielEncounter {
           ? { at: this.burst.at, strikes: this.burst.unstruck.map((spared, slot) => ({ at: this.burst.at + strikeTicks + slot, tiles: this.struckTiles(spared).map(({ tile }) => [...tile]) })) }
           : null,
         middleClosed: this.blocked.size > 0,
+        playerAnimation: this.playerAnimation && { ...this.playerAnimation },
         // The pose he holds (presentation.js): stunned, or from his enrage on; null, his stand.
         pose: this.phase === "last" && this.enragedAt !== null && this.now >= this.enragedAt ? "lastPhase" : this.phase === "fighting" && this.now < this.stunnedUntil ? "stunned" : null,
       },

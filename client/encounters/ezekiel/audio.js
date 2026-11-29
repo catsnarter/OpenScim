@@ -11,6 +11,10 @@ const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles,
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 const litSounds = { left: 12413, tip: 12417, right: 12423 }; // OBS (REC, 32 bursts): on each sword as it is lit
+// OBS (REC, 75 dodges): the recorder's own, the frames' sounds of the dodge's animation (heard here, since the player's
+// are not played from the cache): 14705's 11867, 11868 and 11869 1, 9 and 19 cycles on (47 of 47); 14706's 11870 1 on
+// (28 of 28).
+const dodgeSounds = { 14705: [[11867, 1], [11868, 9], [11869, 19]], 14706: [[11870, 1]] };
 
 export const ezekielAudio = {
   layerName: "ezekiel",
@@ -34,6 +38,10 @@ export const ezekielAudio = {
     ezekiel_struck: {
       preloadIds: [12398],
       resolve: (event) => play([onTile(12398, 10)(event.tile)]),
+    },
+    ezekiel_dodge: {
+      preloadIds: [11867, 11868, 11869, 11870],
+      resolve: (event) => play((dodgeSounds[event.seqId] ?? []).map(([id, delayCycles]) => ({ id, delayCycles, channel: "sfx" }))),
     },
     // OBS (REC, 4 of 4): 12400 three times (range 15) on his middle as the V comes.
     ezekiel_vee: {

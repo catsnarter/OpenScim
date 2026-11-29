@@ -54,6 +54,17 @@ function withVeeSides(npcModelLoader) {
 }
 const lightningSwordClips = { idleSeqId: seqIds.lightningSword, attackClips: lightningClips };
 
+// The dodge's animation (encounter.js), once for the tick it names, on the player (as Yama's jump, yama/presentation.js).
+function playOnPlayer(compositor, animation) {
+  if (!animation || compositor.playedOnPlayer === animation.tick + ":" + animation.seqId) return;
+  const system = compositor.playerAnimationSystem;
+  const seqType = system?.loadSeqType(animation.seqId);
+  if (!seqType || !compositor.playerAnimController) return;
+  compositor.playedOnPlayer = animation.tick + ":" + animation.seqId;
+  const sequence = seqType.isSkeletalSeq() ? null : system.createSequenceFromSeqType(seqType);
+  if (sequence) compositor.playerAnimController.triggerAttackWithSequence(sequence);
+}
+
 const renderConfig = {
   terrainMapSquare: ezekielMapSquare,
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.ezekiel, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
@@ -85,6 +96,7 @@ export const presentation = (BaseScene) => ({
         });
         const result = super.syncNpcInstances(npcs, ...rest);
         this.holdBossPose(rest[1]?.encounter?.state?.pose ?? null);
+        playOnPlayer(this, rest[1]?.encounter?.state?.playerAnimation);
         for (const npc of npcs ?? []) {
           const clipName = holdClipOf(npc.id);
           if (!clipName) continue;
