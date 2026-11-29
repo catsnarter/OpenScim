@@ -21,7 +21,7 @@ const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
 const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
-const { sweepTiles, sweepDirection, insolenceTiles, islandOf } = await import("../client/encounters/ocellus/voidGeometry.js");
+const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick } = await import("../client/encounters/ocellus/voidGeometry.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -427,13 +427,15 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.ok(charged);
   // OBS (REC): his stance and walk 14860 as he holds it, until the quadrant goes.
   assert.equal(state(engine).bossPose, "obliterateHold");
-  // Across the north arm: onto 31,45, 31,48, 31,51 and off onto 29,51 (OBS (REC), a tick a jump).
+  // Across the north arm, one rock a click (OBS (REC), a tick a jump): from beside its landing (33,45) onto 31,45, then
+  // 31,48, 31,51 and, a click on the island beyond, off onto 29,51. A rock further along, or the island beyond from
+  // the first rock, does nothing.
   const path = [];
-  for (let i = 0; i < 5; i++) {
-    tick(engine, [27, 50]);
+  for (const click of [[31, 48], [31, 45], [31, 51], [27, 50], [31, 48], [31, 51], [27, 50]]) {
+    tick(engine, click);
     path.push(engine.player().position.join());
   }
-  assert.deepEqual(path.slice(0, 4), ["31,45", "31,48", "31,51", "29,51"]);
+  assert.deepEqual(path, ["34,46", "31,45", "31,45", "31,45", "31,48", "31,51", "29,51"]);
   walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 12, [27, 50]);
   assert.deepEqual(VOID(engine).destroyed, ["northEast"]);
   walkUntil(engine, (e) => VOID(e).obliterating === null, 8, [27, 50]);
@@ -465,7 +467,7 @@ const toVoid = (engine, stand = [40, 49]) => {
   for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
     boss(engine).vitals = { ...boss(engine).vitals, hp };
     walkUntil(engine, (e) => VOID(e).obliterating !== null, 40, (e) => e.player().position);
-    walkUntil(engine, (e) => (ended ||= said(e, "End...")) || VOID(e).obliterating === null, 30, next);
+    walkUntil(engine, (e) => (ended ||= said(e, "End...")) || VOID(e).obliterating === null, 30, (e) => nextClick(e.player().position, next));
   }
   walkUntil(engine, (e) => (ended ||= said(e, "End...")), 3, (e) => e.player().position);
   assert.ok(ended);

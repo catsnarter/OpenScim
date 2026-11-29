@@ -126,12 +126,18 @@ try {
     const locs = new Function("return " + drawn)();
     const v = () => engine.getEncounterSnapshot().state.void;
     let ruin = null;
-    for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
+    // One rock a click (voidPhase.js): each arm's rocks from the near end, then the island beyond.
+    const crossings = [[[31, 45], [31, 48], [31, 51], [27, 50]], [[27, 41], [24, 41], [21, 41], [21, 36]], [[31, 37], [31, 34], [31, 31], [35, 32]]];
+    for (const [hp, path] of [[3900, crossings[0]], [2600, crossings[1]], [1300, crossings[2]]]) {
+      const next = () => {
+        const [x, y] = engine.getState().playerPosition;
+        return path[path.findIndex((tile) => tile[0] === x && tile[1] === y) + 1];
+      };
       const boss = engine.worldState.actors.get("ocellus");
       boss.vitals = { ...boss.vitals, hp };
       for (let tick = 0; tick < 40 && v().obliterating === null; tick++) engine.advanceTick(engine.getState().playerPosition);
       for (let tick = 0; tick < 30 && v().obliterating !== null && engine.getEncounterSnapshot().state.phase !== "end"; tick++) {
-        engine.advanceTick(next);
+        engine.advanceTick(next());
         if (!ruin && v().ruins.length) ruin = locs().filter((id) => id >= 62937);
       }
     }

@@ -7,7 +7,7 @@
 // and not struck (their tiles, far end first, and the ticks to their strike).
 // Each script decides from it and the tick alone.
 import { attack, protect, setBossHp, item } from "./common.mjs";
-import { sweepTiles, sweepDirection, islandOf } from "../../../client/encounters/ocellus/voidGeometry.js";
+import { sweepTiles, sweepDirection, islandOf, nextClick } from "../../../client/encounters/ocellus/voidGeometry.js";
 
 const KIND = "ocellus";
 const BOSS = "ocellus";
@@ -106,7 +106,8 @@ function voidFighter(tick, api) {
   if (v.obliterating) {
     const to = nextIsland[v.obliterating.quadrant];
     if (player.attackTarget !== null) attack(api, null);
-    if (to) api.moveTo(to[0], to[1]);
+    // One rock a click (voidPhase.js).
+    if (to) api.moveTo(...nextClick([px, py], to));
     return;
   }
   if (v.quadrant === null) return;
