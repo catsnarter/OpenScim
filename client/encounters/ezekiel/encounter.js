@@ -337,6 +337,11 @@ class EzekielEncounter {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     this.tileBefore = this.lastPlayerTile;
     this.lastPlayerTile = [...context.world.getPlayer().position];
+    // A sword that flew this tick: drawn from the tile it left (flySword); the NPCs' turns reset it to where it is.
+    for (const sword of this.swords) {
+      const actor = sword.flewAt === context.tick ? context.world.getNpc(sword.id) : null;
+      if (actor) actor.previousPosition = [...sword.flewFrom];
+    }
     return [];
   }
   takeDueTask() {
@@ -485,16 +490,17 @@ class EzekielEncounter {
     this.swords.push(sword);
     this.later(flightTicks, (ctx) => this.flySword(sword, ctx));
   }
-  // It crosses the room in a tick (OBS (REC): its tile changes from one edge to the other); the scene draws it
-  // gliding there (crawlMovement).
+  // It crosses the room in a tick (OBS (REC): its tile changes from one edge to the other), and is drawn there within
+  // that tick: OBS (REC, 60 of 60 swords): the client's own position of it still at its edge on the tick it flies and
+  // at the far edge on the next, never between. The scene draws it from its tile to the other over the tick (its
+  // previous position, set again after the NPCs' turns: processPostTick), not over the 2 ticks of a crawl.
   flySword(sword, context) {
     const actor = context.world.getNpc(sword.id);
     if (!actor || this.phase !== "fighting") return;
     const charge = swordHitpoints - actor.vitals.hp;
-    const from = [...actor.position];
-    actor.previousPosition = [...sword.lane.to];
+    sword.flewFrom = [...actor.position];
+    sword.flewAt = context.tick;
     actor.position = [...sword.lane.to];
-    actor.crawlMovement = { from, to: [...sword.lane.to], startTick: context.tick };
     actor.untargetable = true;
     delete actor.chargeBar;
     // Its sound (audio.js): OBS (REC, 33 flights): one of four on his middle, once a tick however many fly.
