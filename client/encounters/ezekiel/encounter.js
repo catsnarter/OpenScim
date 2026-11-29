@@ -66,8 +66,15 @@ export const startAtLastPhaseKey = "ezekielStartAtLastPhase";
 export const specialNowCommand = { encounter: ezekielKind, type: "ezekiel-special-now" };
 export const lightningNowCommand = { encounter: ezekielKind, type: "ezekiel-lightning-now" };
 
-const hitpoints = 3000; // WIKI: team size 1 (and 2); CACHE: 3000
-const lastPhaseBelow = 0.35; // WIKI: "At 35% health"; OBS (REC, 4 of 4): his health bar at 24 of 70 as it began
+// WIKI: team size 1 (and 2); CACHE: 3000. The wiki's table checked: OBS (REC) the damage dealt to him in each raid, all of it,
+// comes to 5,610 in both raids of four (the table's four), and 8,130 and 9,390 in those of six and seven (1,260 a player more, as from three to four).
+const hitpoints = 3000;
+// WIKI: "At 35% health" (Strategies also says 33%). OBS (REC, 4 of 4, by the damage dealt to him, all of it): 35%; in 4s6ZkB it
+// began with 33.8% left.
+const lastPhaseBelow = 0.35;
+// OBS (REC, 4 of 4): it begins 2, 4, 2 and 3 ticks after the hit that took him below it, not on his beat. Here: seen a tick
+// after that hit (the hazards of a tick come before its hits), and 1 to 3 ticks more.
+const lastPhaseWait = [1, 3];
 const startTick = 1; // inferred: the fight starts as its countdown ends
 const greetingTicks = 2; // OBS (REC, 4 of 4): his line 2 ticks after the start
 const firstCleaveTicks = 6; // OBS (REC, 4 of 4): his first cleave 6 ticks after the start
@@ -223,6 +230,7 @@ class EzekielEncounter {
     this.lastPlayerTile = null; // where the player stood as the last tick ended (where a hazard finds him)
     this.tileBefore = null; // and as the one before it ended
     this.place = null; // his side in the last phase
+    this.lastPhaseAt = null; // the tick it begins, once he is below 35%
     this.blocked = new Set();
     this.vee = null; // { tip, left, right } actor ids
     this.fallen = [];
@@ -316,7 +324,10 @@ class EzekielEncounter {
     const boss = this.boss(context.world);
     if (this.phase === "waiting" && context.tick >= startTick && boss?.alive) this.begin(boss, context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
-    if (boss?.alive && this.phase === "fighting" && boss.vitals.hp < hitpoints * lastPhaseBelow) this.beginLastPhase(boss, context);
+    if (boss?.alive && this.phase === "fighting" && boss.vitals.hp < hitpoints * lastPhaseBelow) {
+      this.lastPhaseAt ??= context.tick + this.randomInt(lastPhaseWait);
+      if (context.tick >= this.lastPhaseAt) this.beginLastPhase(boss, context);
+    } else if (this.phase === "fighting") this.lastPhaseAt = null; // healed above it again (his strength, or the hitpoints control)
     this.holdDefenceFloor(boss);
     const damages = this.pending;
     this.pending = [];
