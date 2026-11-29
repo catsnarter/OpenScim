@@ -103,8 +103,8 @@ const starRingCycles = (distance) => (distance - 3) * 2;
 const cleaveCycles = [5, 7]; // OBS (REC, 962 tiles in 74 cleaves): each tile's graphic 5, 6 or 7 cycles on, as many of each
 const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes
 const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
-const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit): 29
-const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit): 46
+const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit, on a player praying Protect from Melee): 29
+const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit, praying as well): 46. Too few to say whether prayer cuts it
 // WIKI: "a bleed of 2". OBS (REC, 2 bleeds): splats of 2 at 3, 5, 6, 8, 10, 11 and 16 ticks after the hit (4s6ZkB), and
 // at 3, 4, 6, 8, 11 and 16 (EjrQqf): the first's.
 const bleedTicks = [3, 5, 6, 8, 10, 11, 16];
