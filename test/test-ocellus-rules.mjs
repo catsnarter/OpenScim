@@ -425,6 +425,8 @@ const toVoid = (engine, stand = [40, 49]) => {
   let charged = false;
   walkUntil(engine, (e) => (charged ||= said(e, "Obliteration...") || said(e, "Run... It matters not...")) && VOID(e).obliterating !== null, 10, [34, 46]);
   assert.ok(charged);
+  // OBS (REC): his stance and walk 14860 as he holds it, until the quadrant goes.
+  assert.equal(state(engine).bossPose, "obliterateHold");
   // Across the north arm: onto 31,45, 31,48, 31,51 and off onto 29,51 (OBS (REC), a tick a jump).
   const path = [];
   for (let i = 0; i < 5; i++) {
@@ -547,7 +549,9 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.equal(erupted[0].tick - outside.started, 29);
   assert.ok(outside.hits("Untether").every(({ effectiveDamage }) => effectiveDamage === 0)); // Protect from Magic
   let immune = false;
+  const poses = [];
   const under = specialFight("untether", (e, t) => {
+    if (t !== null) poses[t] = state(e).bossPose;
     if (t === 10) immune = e.encounter.getEngineRules().isPlayerAttackProtected("melee", boss(e));
     return "ProtectMagic";
   }, { limit: 600, stand: (e, t) => {
@@ -556,6 +560,9 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
     return t !== null && t >= 20 && t < 28 ? [at[0] + 1, at[1] + 1] : [at[0] + 1, at[1] - 1];
   } });
   assert.ok(immune);
+  // OBS (REC): his stance and walk 14858 from the cast to the tick after his slam (30 ticks), so he stays up.
+  assert.ok(poses.slice(0, 30).every((pose) => pose === "untetherFloat"), JSON.stringify(poses));
+  assert.equal(poses[30], null);
   assert.equal(under.hits("Void eruption").length, 0);
   assert.equal(under.hits("Untether").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
 }
@@ -591,6 +598,7 @@ const toCurses = (seed = 3) => {
   walkUntil(engine, (e) => CURSE(e).cycleTick === 0, 6, (e) => e.player().position);
   assert.equal(CURSE(engine).deflect, "melee");
   assert.equal(CURSE(engine).ring, "inner");
+  assert.equal(state(engine).bossPose, "curseHover"); // OBS (REC): his stance and walk as he floats
   const rules = engine.encounter.getEngineRules();
   const before = boss(engine).vitals.hp;
   // Deflect Melee: a melee hit on him is turned back on the player.

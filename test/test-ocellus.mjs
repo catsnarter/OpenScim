@@ -91,9 +91,13 @@ try {
     for (let tick = 0; tick < 40 && engine.getEncounterSnapshot().state.blade.charging.length === 0; tick++) engine.advanceTick(engine.getState().playerPosition);
     const encounter = engine.getEncounterSnapshot();
     const drawn = scene.sceneObjectController.update({ state: { encounter }, interpolatedTick: engine.worldState.tick });
-    return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort() };
+    // Each over its lane: the recording gives a portal's middle (31,40 for the lane 39 to 40), placed by its
+    // south-west tile (31,39; along the horizontal border, 33,41 at 32,41).
+    const at = (id) => drawn.find((object) => object.id === id)?.data;
+    const place = (data) => [data.localX, data.localY];
+    return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort(), vertical: place(at("ocellus-portal-31-40")), horizontal: place(at("ocellus-portal-33-41")) };
   });
-  assert.deepEqual(portals, { count: 24, locs: [62684, 62685] });
+  assert.deepEqual(portals, { count: 24, locs: [62684, 62685], vertical: [31, 39], horizontal: [32, 41] });
   // On to his third form (16677), in the north-east quadrant: the arms fall, and their rocks (62686 to 62690), the
   // fallen arms (62933 to 62936) and the quadrants' floor slabs (62924 to 62926, the map's hidden) are drawn as the
   // game's objects.
