@@ -85,6 +85,8 @@ export const lastPhasePlaces = {
 // at each other; three stand along one edge. Seen: the first five and the west and north edges. inferred: the south
 // and east edges, as the others turned; and the sixth, the pair of lanes left of the first three's (x 27 or 33 with
 // y 30 or 33: three of the four seen). The wiki's eleventh is not known.
+// A row of three flies in the order given (OBS (REC, 8 rows): the west edge north to south, the north edge west to
+// east; inferred: the south and east edges as listed).
 export const swordConfigurations = [
   [[27, 36], [27, 24], [24, 30], [36, 30]],
   [[33, 36], [33, 24], [24, 33], [36, 33]],

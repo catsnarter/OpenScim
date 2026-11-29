@@ -102,7 +102,7 @@ const starCycles = [36, 66, 96]; // OBS (REC): its three graphics, cycles after 
 // middle: 2 cycles later each tile out.
 const starRingCycles = (distance) => (distance - 3) * 2;
 const cleaveCycles = [5, 7]; // OBS (REC, 962 tiles in 74 cleaves): each tile's graphic 5, 6 or 7 cycles on, as many of each
-const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes
+const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes (a row of three: the first)
 const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
 const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit, on a player praying Protect from Melee): 29
 const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit, praying as well): 46. Too few to say whether prayer cuts it
@@ -438,14 +438,11 @@ class EzekielEncounter {
         if (ticks === starHitTicks.at(-1)) this.star = null;
       });
     }
-    // WIKI: four fly at once; three, one a tick after the other. OBS (REC): each 14 ticks after it came.
+    // OBS (REC, 18 sets): all of a set come the same tick. WIKI: four fly at once; three, one a tick after the other.
+    // OBS (REC, 8 rows of three): 14, 15 and 16 ticks after they came, in the order of their row (ids.js).
     const configuration = this.pick(swordConfigurations);
     this.swordSet = { left: configuration.length, struck: false };
-    configuration.forEach((position, index) => {
-      const delay = configuration.length === 3 ? index : 0;
-      if (delay === 0) this.summonSword(position, context);
-      else this.later(delay, (ctx) => this.phase === "fighting" && this.summonSword(position, ctx));
-    });
+    configuration.forEach((position, index) => this.summonSword(position, context, swordFlightTicks + (configuration.length === 3 ? index : 0)));
   }
   starTiles(boss) {
     const [cx, cy] = centreOf(boss.position);
@@ -458,7 +455,7 @@ class EzekielEncounter {
     }
     return tiles;
   }
-  summonSword(position, context) {
+  summonSword(position, context, flightTicks) {
     const id = `ezekiel-sword-${++this.swordCount}`;
     context.spawnNpc(swordDefinition.createActor(
       {
@@ -469,13 +466,13 @@ class EzekielEncounter {
       },
       {},
     ));
-    const sword = { id, position: [...position], lane: laneOf(position), comesAt: context.tick, fliesAt: context.tick + swordFlightTicks };
+    const sword = { id, position: [...position], lane: laneOf(position), comesAt: context.tick, fliesAt: context.tick + flightTicks };
     // OBS (REC, 64 swords): a bar over each from the tick it comes until it flies (WIKI: its charge bar, "the timer under
     // the sword's yellow charge bar"); here the renderer's timer bar, filling until it flies.
     const actor = context.world.getNpc(id);
     if (actor) actor.chargeBar = { fromTick: sword.comesAt, toTick: sword.fliesAt };
     this.swords.push(sword);
-    this.later(swordFlightTicks, (ctx) => this.flySword(sword, ctx));
+    this.later(flightTicks, (ctx) => this.flySword(sword, ctx));
   }
   // It crosses the room in a tick (OBS (REC): its tile changes from one edge to the other); the scene draws it
   // gliding there (crawlMovement).
