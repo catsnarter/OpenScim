@@ -176,7 +176,9 @@ export class BladePhase {
     this.next = { quadrant, lanes: setLanes(quadrant, null) };
     this.charging = this.next.lanes.map(({ tile }) => tile);
   }
-  // OBS (REC): each open portal fires across to the far wall, 6 cycles a tile (54 for 10 tiles, 84 for 15).
+  // OBS (REC): each open portal fires across to the far wall, 6 cycles a tile (54 for 10 tiles, 84 for 15), from a
+  // tile into the quadrant (an unseen NPC there, 16669) at the lane's upper row (or column) to the far wall's tile at
+  // its lower: across the lane's middle.
   fire(context) {
     const set = this.next;
     this.next = null;
@@ -188,7 +190,7 @@ export class BladePhase {
       let end = [border === "vertical" ? tile[0] : lane[0], border === "vertical" ? lane[0] : tile[1]];
       while (isFloor([end[0] + along[0], end[1] + along[1]])) end = [end[0] + along[0], end[1] + along[1]];
       const length = Math.max(Math.abs(end[0] - tile[0]), Math.abs(end[1] - tile[1]));
-      return { spotAnimId: spotAnims.laneProjectile, sourcePosition: [tile[0] + 0.5, tile[1] + 0.5], target: { kind: "tile", position: end }, startDelayCycles: 0, endDelayCycles: 6 * length, slope: 127, startOffset: 0, startHeight: 100, endHeight: 100 };
+      return { spotAnimId: spotAnims.laneProjectile, sourcePosition: border === "vertical" ? [tile[0] + sx + 0.5, tile[1] + 0.5] : [tile[0] + 0.5, tile[1] + sy + 0.5], target: { kind: "tile", position: end }, startDelayCycles: 0, endDelayCycles: 6 * length, slope: 127, startOffset: 0, startHeight: 100, endHeight: 100 };
     });
     this.e.visual(context, { projectiles });
     context.tickEvents.emit({ type: "ocellus_portal_set" });

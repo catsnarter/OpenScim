@@ -728,6 +728,8 @@ class OcellusEncounter {
         playerAnimation: voidState.playerAnimation,
         forcedMoveCycles: voidState.forcedMoveCycles,
         forcedMoveSteps: playerJump.steps,
+        // His stance and walk while he floats or holds (presentation.js): the name of his clip, or null.
+        bossPose: this.void.pose(this.now) ?? this.curse.pose(this.now),
       },
       visuals: {},
     };

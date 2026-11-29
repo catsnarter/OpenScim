@@ -310,6 +310,11 @@ export class CursePhase {
     else if (t > at.meleeRing[0] && t < at.release && (t - at.meleeRing[0] - 1) % 3 === 0) show(outerLoop);
     else if (t === at.release) show(outerClose);
   }
+  // OBS (REC, 2 raids): his stance and walk ("moves") 14864 from his float until he lands.
+  pose(now) {
+    const t = this.part(now);
+    return t !== null && t >= at.float && t < at.land ? "curseHover" : null;
+  }
   snapshot() {
     const now = this.e.now;
     const t = this.part(now);

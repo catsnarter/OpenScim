@@ -67,6 +67,7 @@ const groundDamage = [6, 7]; // WIKI: "up to 10" a tick; OBS (REC, 14 hits on pl
 // Magic stops them), each shown on the player 4 ticks before; then the ground erupts under every player off his
 // footprint (29 ticks in) and a tick later he slams his footprint, a player hit by both taking half the slam.
 const untetherFloat = [2, 29];
+const untetherPoseTicks = 30;
 const untetherMagicHits = [10, 14, 18, 22];
 const untetherMagicDamage = [12, 28]; // WIKI: max hit 36 (Magic); OBS (REC, 10 unprayed hits): 12 to 28
 const untetherPoolTicks = [6, 10, 14, 18]; // OBS (REC): 12 to 14 purple pools each time
@@ -593,6 +594,13 @@ export class VoidPhase {
     return false;
   }
 
+  // OBS (REC, 2 raids): his stance and walk ("moves") 14858 from Untether's cast until the tick after his slam (30
+  // ticks), and 14860 from "Obliteration..." until the quadrant goes (11).
+  pose(now) {
+    if (this.obliterating && now < this.obliterating.startedAt + obliteration.destroy) return "obliterateHold";
+    if (this.special?.name === "untether" && now - this.special.startedAt < untetherPoseTicks) return "untetherFloat";
+    return null;
+  }
   snapshot() {
     const now = this.e.now;
     const jumping = this.jump?.tick === now;
@@ -617,7 +625,8 @@ export class VoidPhase {
       rubble: this.rubble.map(({ tile, landsAt }) => ({ tile: [...tile], inTicks: landsAt - now })),
       floating: this.meleeImmune(now),
       thresholdsPassed: this.thresholdsPassed,
-      playerAnimation: jumping ? { seqId: playerJump.seqId, tick: now } : null,
+      // The last jump stays (as Yama's does), for a frame drawn a tick late: the scene plays it once (presentation.js).
+      playerAnimation: this.jump ? { seqId: playerJump.seqId, tick: this.jump.tick } : null,
       forcedMoveCycles: jumping ? playerJump.cycles : null,
     };
   }

@@ -22,7 +22,9 @@ const heightAt = (heights, x, y) => {
 
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 // His second phase's border portals, as the game's map objects (shape 10, each arm turned its own way): idle, or
-// open while they charge (from the encounter's snapshot).
+// open while they charge (from the encounter's snapshot). OBS (REC): each is 2 tiles along its border, over its lane,
+// the recording giving its middle (the lane's upper tile): the scene places it by its south-west tile, a tile back
+// along the border.
 const portal = ({ tile: [x, y], rotation }, open) => ({
   id: `ocellus-portal-${x}-${y}`,
   meshId: `ocellus-portal-${x}-${y}-${open ? "open" : "idle"}`,
@@ -30,7 +32,7 @@ const portal = ({ tile: [x, y], rotation }, open) => ({
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: "sceneMesh",
-  data: { kind: "loc", locId: open ? portalLocs.open : portalLocs.idle, modelType: 10, rotation, localX: x, localY: y, level: plane, seqId: -1 },
+  data: { kind: "loc", locId: open ? portalLocs.open : portalLocs.idle, modelType: 10, rotation, localX: rotation % 2 ? x : x - 1, localY: rotation % 2 ? y - 1 : y, level: plane, seqId: -1 },
 });
 // His third phase's objects (voidPhase.js): the rocks across the arms, falling as their quadrant goes; the arms
 // falling and fallen; each destroyed quadrant's ruin. A big object stands at the tile the recording gives, its middle:
@@ -110,8 +112,10 @@ const borderPortals = () => ({
 // A sequence of the encounter's on the player (a jump from rock to rock), once for the tick it names (as Yama's
 // presentation plays his: the compositor's player animation system and controller).
 let playedOnPlayer = null;
-function playOnPlayer(compositor, animation) {
+// Once, as its tick is drawn; a frame that comes more than 2 ticks late leaves it (the jump is over).
+function playOnPlayer(compositor, animation, now) {
   if (!animation || playedOnPlayer === animation.tick + ":" + animation.seqId) return;
+  if (now !== undefined && now - animation.tick > 2) return void (playedOnPlayer = animation.tick + ":" + animation.seqId);
   const system = compositor?.playerAnimationSystem;
   const seqType = system?.loadSeqType(animation.seqId);
   if (!seqType || !compositor.playerAnimController) return;
@@ -196,9 +200,24 @@ export const presentation = (BaseScene) => ({
       }
       build(input, ...rest) {
         const encounter = input?.simulationState?.encounter?.state;
-        playOnPlayer(this.compositor, encounter?.playerAnimation);
+        // (This scene is its own compositor: Yama's wraps one.)
+        playOnPlayer(this, encounter?.playerAnimation, encounter?.void?.now);
+        this.poseBoss(encounter?.bossPose ?? null);
         this.hideFloor(Boolean(encounter?.void?.split));
         return super.build(input, ...rest);
+      }
+      // OBS (REC): as he floats (Untether; his fourth phase) and holds his Obliteration, the game gives him another
+      // stance and walk (its "moves": 14858, 14864, 14860). The drawn NPC has one idle and walk for its type, so while
+      // the encounter names a pose they are the clip of that name (preloaded with his others, bossClips).
+      poseBoss(name) {
+        const controller = this.npcInstanceManager?.instanceRegistry?.get("primary-npc")?.animController;
+        if (!controller) return;
+        const own = (controller.ocellusOwnSet ??= controller.animationSet);
+        const clip = name ? own.attackClips?.[name] : undefined;
+        const pose = clip ? name : null;
+        if (controller.ocellusPose === pose) return;
+        controller.ocellusPose = pose;
+        controller.animationSet = clip ? { ...own, idle: clip, walk: clip } : own;
       }
       // OBS (REC): as the arms fall the game takes the room's floor objects away (the slabs of each quadrant as it is
       // destroyed); the map's are drawn by the loc renderer all fight, so it is told to hide them, and the slabs still
