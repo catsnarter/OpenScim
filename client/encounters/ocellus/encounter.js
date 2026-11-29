@@ -407,7 +407,7 @@ class OcellusEncounter {
     const [tip, body] = crackGraphics(crack.flow);
     this.cracks.push(crack);
     this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(i === 0 ? tip : body, tile, delay + i)) });
-    context.tickEvents.emit({ type: "ocellus_crack_telegraph", delayCycles: delay }); // its sound (audio.js)
+    context.tickEvents.emit({ type: "ocellus_crack_telegraph", tile: [...crack.tiles[0]], tick: context.tick, delayCycles: delay }); // its sound (audio.js)
   }
   strike(context, crack) {
     this.cracks = this.cracks.filter((other) => other !== crack);
@@ -415,7 +415,7 @@ class OcellusEncounter {
     if (!boss?.alive || this.shieldBroken) return;
     const [, , strike] = crackGraphics(crack.flow);
     this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(strike, tile, i)) });
-    context.tickEvents.emit({ type: "ocellus_crack", tile: [...crack.tiles[crack.tiles.length - 1]] }); // its sound (audio.js)
+    context.tickEvents.emit({ type: "ocellus_crack", tile: [...crack.tiles[crack.tiles.length - 1]], tick: context.tick }); // its sound (audio.js)
     const player = context.world.getPlayer();
     if (player.alive && crack.tiles.some((tile) => sameTile(tile, player.position))) {
       this.blocked++;

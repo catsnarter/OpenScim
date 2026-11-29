@@ -15,7 +15,12 @@
 const toPlayer = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 
-const crackSound = onTile(12512, 20); // OBS (REC, 7 of 7 strikes): range 20, on the tile beside him
+// OBS (REC, 246 strikes and 192 telegraphs in 6 raids): each sound is one of two, about half each, with no pattern
+// in the crack's direction or turn; inferred: chosen by the crack's tile and tick, which keeps the fight's own
+// random draws as they are.
+const either = ([a, b], { tile: [x, y], tick }) => ((x + y + tick) % 2 === 0 ? a : b);
+const strikeSounds = [12512, 12513]; // OBS (REC): range 20, by him
+const telegraphSounds = [12514, 12515]; // OBS (REC): to the player
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
@@ -33,12 +38,12 @@ export const ocellusAudio = {
     },
     // OBS (REC): as the telegraph shows (60 cycles on in a quadrant).
     ocellus_crack_telegraph: {
-      preloadIds: [12514],
-      resolve: (event) => play([toPlayer(12514, event.delayCycles)]),
+      preloadIds: telegraphSounds,
+      resolve: (event) => play([toPlayer(either(telegraphSounds, event), event.delayCycles)]),
     },
     ocellus_crack: {
-      preloadIds: [12512],
-      resolve: (event) => play([crackSound(event.tile)]),
+      preloadIds: strikeSounds,
+      resolve: (event) => play([onTile(either(strikeSounds, event), 20)(event.tile)]),
     },
   },
 };
