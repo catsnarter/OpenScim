@@ -29,7 +29,7 @@ import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile } from "./ids.js";
-import { islands, islandOf, counterClockwise, arms, landing, jumpReach, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
+import { islands, islandOf, counterClockwise, arms, landing, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
 
 // OBS (REC, 6 of 6), ticks from his third form.
 const script = { split: 1, armsSettle: 4, appear: 6, firstAttack: 10 };
@@ -541,44 +541,36 @@ export class VoidPhase {
   }
 
   // --- the player's feet: from rock to rock --------------------------------------------------------
-  // WIKI: "jumping the rocks"; OBS (REC): one rock a tick (12196). A rock clicked (or a tile on another island) from
-  // within reach of this island's end of that arm: he jumps onto it; from a rock, one rock on toward the click, and off
-  // the last onto its island. Out of reach he walks toward the end of the arm.
+  // WIKI: "jumping the rocks"; OBS (REC, 6 crossings in 2 raids; the rocks are "Gap", their one action "Jump"): one rock
+  // a click, a tick a jump (12196). From an island, only its end of an arm: the player goes to the tile 2 off that rock
+  // (its landing), and jumps on the tick he gets there, as the game's actions on an object do (OBS (REC): from 28,36,
+  // 27,44 and, running, 23,37, the landings 29,37, 27,43 and 21,39 a tick's steps off). On a rock, only the rock beside it along the arm; on the arm's last rock, a click on the island beyond
+  // jumps off onto its landing. Any other click on a rock, or from a rock, does nothing.
   moveDisplacedPlayer(player, targetTile, place, playerStep) {
     if (!this.split || !targetTile || player.attackTarget) return undefined;
     const here = player.position;
+    const clicked = this.intactRock(targetTile);
     const onRock = this.intactRock(here);
     if (onRock) {
       const { arm, index } = onRock;
-      const clicked = this.intactRock(targetTile);
-      let towards = null;
-      if (clicked?.name === onRock.name) towards = clicked.index;
-      else if (islandOf(targetTile) === arm.inner) towards = -1;
-      else if (islandOf(targetTile) === arm.outer) towards = arm.rocks.length;
-      if (towards === null || towards === index) return this.hold(player);
-      const next = index + Math.sign(towards - index);
-      const to = next < 0 ? landing(arm.rocks[0], arm.inner) : next >= arm.rocks.length ? landing(arm.rocks[arm.rocks.length - 1], arm.outer) : arm.rocks[next];
-      if (!this.standable(to)) return this.hold(player);
+      let to = null;
+      if (clicked?.name === onRock.name && Math.abs(clicked.index - index) === 1) to = arm.rocks[clicked.index];
+      else if (!clicked && index === 0 && islandOf(targetTile) === arm.inner) to = landing(arm.rocks[0], arm.inner);
+      else if (!clicked && index === arm.rocks.length - 1 && islandOf(targetTile) === arm.outer) to = landing(arm.rocks[index], arm.outer);
+      if (!to || !this.standable(to)) return this.hold(player);
       return this.leap(player, to, place);
     }
+    if (!clicked) return undefined;
     const island = islandOf(here);
-    if (!island) return undefined;
-    const target = this.intactRock(targetTile);
-    const armName = target ? target.name : this.armBetween(island, islandOf(targetTile));
-    if (!armName) return undefined;
-    const arm = arms[armName];
+    const { arm, index } = clicked;
     const end = arm.inner === island ? 0 : arm.outer === island ? arm.rocks.length - 1 : null;
-    if (end === null) return target ? this.hold(player) : undefined;
-    const rock = arm.rocks[end];
-    if (Math.max(Math.abs(rock[0] - here[0]), Math.abs(rock[1] - here[1])) <= jumpReach) return this.leap(player, rock, place);
-    // Walk toward the tile beside the rock (the engine takes the step: playerStep is its own).
+    if (end === null || index !== end) return this.hold(player);
+    const from = landing(arm.rocks[end], island);
     const run = (player.ctrlClickOverride ? !player.isRunEnabled : player.isRunEnabled) && player.runEnergy.energy > 0;
-    if (playerStep) Object.assign(playerStep, computePlayerStepToTile(here, landing(rock, island), run));
+    if (Math.max(Math.abs(from[0] - here[0]), Math.abs(from[1] - here[1])) <= (run ? 2 : 1)) return this.leap(player, arm.rocks[end], place);
+    // On toward the landing (the engine takes the step: playerStep is its own).
+    if (playerStep) Object.assign(playerStep, computePlayerStepToTile(here, from, run));
     return undefined;
-  }
-  armBetween(a, b) {
-    if (!a || !b || a === b || this.destroyed.includes(b)) return null;
-    return Object.keys(arms).find((name) => !this.fallenArms.includes(name) && ((arms[name].inner === a && arms[name].outer === b) || (arms[name].inner === b && arms[name].outer === a))) ?? null;
   }
   leap(player, to, place) {
     const [dx, dy] = [to[0] - player.position[0], to[1] - player.position[1]];

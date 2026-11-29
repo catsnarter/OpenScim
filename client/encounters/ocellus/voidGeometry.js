@@ -31,9 +31,21 @@ export const landing = (rock, quadrant) => {
   const [sx, sy] = sideOf[quadrant];
   return rock[0] === 31 ? [31 + 2 * sx, rock[1]] : [rock[0], 41 + 2 * sy];
 };
-// OBS (REC): from an island onto its rock from up to 3 tiles across and 4 along (23,37 to 21,41); inferred: no
-// further.
-export const jumpReach = 4;
+// For a script or a test: the tile to click, from where the player stands, for his next jump toward the tile `to` on
+// another island (voidPhase.js: one rock a click): the near end's rock, the next rock along, or `to` itself from the
+// last rock (or once there).
+export function nextClick(position, to) {
+  const dest = islandOf(to);
+  for (const arm of Object.values(arms)) {
+    const i = arm.rocks.findIndex((rock) => rock[0] === position[0] && rock[1] === position[1]);
+    if (i < 0) continue;
+    const next = i + (arm.outer === dest ? 1 : -1);
+    return next < 0 || next >= arm.rocks.length ? to : arm.rocks[next];
+  }
+  const island = islandOf(position);
+  const arm = Object.values(arms).find((a) => (a.inner === island && a.outer === dest) || (a.outer === island && a.inner === dest));
+  return !arm ? to : arm.inner === island ? arm.rocks[0] : arm.rocks[arm.rocks.length - 1];
+}
 
 // The tiles of his sweep from his south-west tile, the way he faces (one of eight), out to the island's edge, ring by
 // ring: OBS (REC, 131 sweeps) three tiles a ring, from beside his side, or his corner and the two beside it.
