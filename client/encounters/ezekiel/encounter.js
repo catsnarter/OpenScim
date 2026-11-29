@@ -57,6 +57,8 @@ import { ezekielLoadouts } from "./loadouts.js";
 export const ezekielKind = "ezekiel";
 export const ezekielMapSquare = mapSquare;
 export const bossActorId = "ezekiel";
+// A setup option for practice: the fight starts at his last phase (his hitpoints just under 35%).
+export const startAtLastPhaseKey = "ezekielStartAtLastPhase";
 
 const hitpoints = 3000; // WIKI: team size 1 (and 2); CACHE: 3000
 const lastPhaseBelow = 0.35; // WIKI: "At 35% health"; OBS (REC, 4 of 4): his health bar at 24 of 70 as it began
@@ -165,6 +167,7 @@ const footprintInLane = (lane, position) => position[lane.axis] <= lane.high && 
 
 class EzekielEncounter {
   kind = ezekielKind;
+  runStartMechanicsKeys = [startAtLastPhaseKey];
   constructor() {
     this.definitions = new NpcDefinitionRegistry([bossDefinition, swordDefinition].map((definition) => definition.register(this)));
     this.arenaBase = null;
@@ -218,7 +221,7 @@ class EzekielEncounter {
     return { encounterSeed: this.seed };
   }
   getDefaultMechanicsConfig() {
-    return {};
+    return { [startAtLastPhaseKey]: false };
   }
   getDefaultPlayerStart() {
     return [...playerStart];
@@ -230,6 +233,7 @@ class EzekielEncounter {
     return { bounds: null, collisionMap: null, walkableTiles: null };
   }
   configureRunStart(mechanics, context) {
+    this.startAtLastPhase = mechanics?.[startAtLastPhaseKey] === true;
     this.random = createSeededRandom(this.seed);
     this.startRun();
     const boss = context?.world.actors.get(bossActorId);
@@ -321,6 +325,8 @@ class EzekielEncounter {
   // --- the first phase -----------------------------------------------------------
   begin(boss, context) {
     this.phase = "fighting";
+    // Practice: his hitpoints a point under 35%, and the last phase begins on this tick (resolveHazards).
+    if (this.startAtLastPhase) boss.vitals = { ...boss.vitals, hp: Math.ceil(hitpoints * lastPhaseBelow) - 1 };
     this.nextAt = context.tick + firstCleaveTicks;
     this.later(greetingTicks, (ctx) => this.phase === "fighting" && this.say(ctx, bossActorId, this.pick(greetings)));
   }
@@ -431,6 +437,10 @@ class EzekielEncounter {
       {},
     ));
     const sword = { id, position: [...position], lane: laneOf(position), comesAt: context.tick, fliesAt: context.tick + swordFlightTicks };
+    // OBS (REC, 64 swords): a bar over each from the tick it comes until it flies (WIKI: its charge bar, "the timer under
+    // the sword's yellow charge bar"); here the renderer's timer bar, filling until it flies.
+    const actor = context.world.getNpc(id);
+    if (actor) actor.chargeBar = { fromTick: sword.comesAt, toTick: sword.fliesAt };
     this.swords.push(sword);
     this.later(swordFlightTicks, (ctx) => this.flySword(sword, ctx));
   }
@@ -445,6 +455,7 @@ class EzekielEncounter {
     actor.position = [...sword.lane.to];
     actor.crawlMovement = { from, to: [...sword.lane.to], startTick: context.tick };
     actor.untargetable = true;
+    delete actor.chargeBar;
     context.tickEvents.emit({ type: "ezekiel_sword", tile: centreOf(sword.lane.to, swordSize) }); // its sound (audio.js)
     const player = context.world.getPlayer();
     if (inLane(sword.lane, player.position)) {
@@ -705,7 +716,11 @@ export const ezekielDefinition = {
     isWorkInProgress: true,
     loadouts: ezekielLoadouts,
   },
-  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+  controls: {
+    defaultMechanicsConfig: { [startAtLastPhaseKey]: false },
+    mechanicsToggles: [{ key: startAtLastPhaseKey, label: "Start at his last phase", setup: true }],
+    debugActions: [],
+  },
 };
 export { ezekielDefinition as definition };
 export const order = 87;
