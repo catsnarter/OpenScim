@@ -238,6 +238,8 @@ export async function runScenario(scenario, { onTick, onRecorded, wantText } = {
       enableIntro: scenario.intro === true,
       stats: scenario.stats,
       startHp: scenario.startHp,
+      // A player carried from a fight before (client/engine/playerCarry.js).
+      ...(scenario.carriedPlayer ? { carriedPlayer: structuredClone(scenario.carriedPlayer) } : {}),
       ...loadout(),
       startPosition: scenario.start,
       combatSeed: scenario.seed,
