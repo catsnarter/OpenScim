@@ -23,30 +23,48 @@ const obligator = {
   inventory: [item.divineSuperCombat], // drunk before it starts (autoPrepot)
 };
 
-// A hazard of tick H finds the player where the tick before ended, and what he does now ends with the next tick:
-// so he dodges what lands the tick after next. While anything lands within four ticks he holds (no attack, which
-// would walk him back); he moves only when the tile he is on is struck the tick after next, to the nearest floor
-// tile that is not (a lane whose sword has flown is safe again). null when nothing is coming.
+// A hazard of tick H finds the player where the tick before ended, and what he does now ends with the next tick.
+// So he plans four ticks ahead: a tile for the end of each, at most two steps (a run) from the last, each clear of
+// what lands the tick after it (a lane whose sword then flies, the star's tiles as it strikes); fewest steps first.
+// A row of three is dodged so: he waits in the last lane to fly, then steps into one that has flown. While anything
+// lands within those ticks he holds (no attack, which would walk him back). null when nothing is coming.
 const floor = (tile) => tile[0] >= 27 && tile[0] <= 35 && tile[1] >= 27 && tile[1] <= 35;
+const lookAhead = 4;
 const dodge = (api) => {
   const { star, swords } = state(api);
   const tick = api.engine.worldState.tick;
   const player = api.player().position;
-  const soon = (at) => at > tick && at <= tick + 4;
+  const soon = (at) => at > tick && at <= tick + lookAhead + 1;
   if (!swords.some((sword) => soon(sword.fliesAt)) && !(star && star.hitsAt.some(soon))) return null;
-  const struck = (tile) =>
-    swords.some((sword) => sword.fliesAt === tick + 2 && inLane(sword.lane, tile)) || (star && star.hitsAt.includes(tick + 2) && star.tiles.some((t) => same(t, tile)));
-  if (!struck(player)) return player;
   const ezekiel = api.npcs().find((npc) => npc.id === BOSS);
-  let best = null;
+  const under = ([x, y]) => x >= ezekiel.position[0] && x < ezekiel.position[0] + 3 && y >= ezekiel.position[1] && y < ezekiel.position[1] + 3;
+  const struckAt = (tile, at) =>
+    swords.some((sword) => sword.fliesAt === at && inLane(sword.lane, tile)) || Boolean(star && star.hitsAt.includes(at) && star.tiles.some((t) => same(t, tile)));
+  // The tiles he may stand on as tick `end` ends: on the floor, not under him, not struck at end + 1.
+  const standable = (tile, end) => floor(tile) && !under(tile) && !struckAt(tile, end + 1);
+  // Fewest steps from `tile` (where tick `end` - 1 ended) through to the end of the look-ahead; Infinity if none.
+  const memo = new Map();
+  const cost = (tile, end) => {
+    if (end > tick + lookAhead) return 0;
+    const memoKey = tile.join() + "@" + end;
+    if (memo.has(memoKey)) return memo.get(memoKey);
+    let best = Infinity;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+      const next = [tile[0] + dx, tile[1] + dy];
+      if (!standable(next, end)) continue;
+      best = Math.min(best, Math.max(Math.abs(dx), Math.abs(dy)) + cost(next, end + 1));
+    }
+    memo.set(memoKey, best);
+    return best;
+  };
+  let choice = null;
   for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-    const tile = [player[0] + dx, player[1] + dy];
-    const under = tile[0] >= ezekiel.position[0] && tile[0] < ezekiel.position[0] + 3 && tile[1] >= ezekiel.position[1] && tile[1] < ezekiel.position[1] + 3;
-    if (under || !floor(tile) || struck(tile)) continue;
-    const distance = Math.max(Math.abs(dx), Math.abs(dy));
-    if (!best || distance < best.distance) best = { tile, distance };
+    const next = [player[0] + dx, player[1] + dy];
+    if (!standable(next, tick + 1)) continue;
+    const total = Math.max(Math.abs(dx), Math.abs(dy)) + cost(next, tick + 2);
+    if (!choice || total < choice.total) choice = { tile: next, total };
   }
-  return best?.tile ?? player;
+  return choice?.tile ?? player;
 };
 
 export const scenarios = [
@@ -66,8 +84,8 @@ export const scenarios = [
     },
   },
   {
-    // The same, stepping off the star and out of a lane as its sword is about to fly, then back to him. A row of
-    // three beside him is not always dodged so: the tiles out of its next lane are under him or too far.
+    // The same, stepping off the star and out of each lane as its sword is about to fly (a row of three too, lane
+    // by lane), then back to him.
     name: "ezekiel/dodges",
     kind: KIND,
     seed: 5,

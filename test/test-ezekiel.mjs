@@ -73,6 +73,18 @@ try {
     const types = [...scene.npcInstanceManager.instanceRegistry.values()].map((instance) => instance.npcTypeId);
     return types.filter((id) => id === 16654).length === 7 && types.filter((id) => id === 16655).length === 3;
   }, null, { timeout: 30000, polling: 100 });
+  // Each holds the pose of its block or of its place in the V (OBS: 14732 to 14744; 14713, 14721, 14725), not its
+  // type's one stand animation.
+  const poses = await page.evaluate(() => Object.fromEntries([...scene.npcInstanceManager.instanceRegistry.entries()]
+    .filter(([id]) => /^ezekiel-(fallen-sword|lightning-sword)/.test(id))
+    .map(([id, instance]) => [id.replace("ezekiel-", ""), instance.animController?.baseTrack?.clip?.seqId])));
+  const holds = { "27,33": 14732, "30,33": 14734, "33,33": 14736, "27,30": 14740, "33,30": 14738, "27,27": 14742, "30,27": 14744, "33,27": 14732 };
+  for (const [id, seqId] of Object.entries(poses)) {
+    const block = /^fallen-sword-(\d+)-(\d+)$/.exec(id);
+    const expected = block ? holds[block[1] + "," + block[2]] : { "lightning-sword-tip": 14713, "lightning-sword-left": 14721, "lightning-sword-right": 14725 }[id];
+    assert.equal(seqId, expected, id);
+  }
+  assert.equal(Object.keys(poses).length, 10);
   await page.waitForFunction(() => playedSounds.includes(12407), null, { timeout: 30000 });
 
   // Killed, he dies in his death animation (14697), into the victory screen.
