@@ -98,7 +98,8 @@ import {
   isSurgeEffectBlocked,
   applyConsumableEffects,
 } from "./consumables.js";
-import { canCastSpell } from "./spells.js";
+import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
+import { activateVengeance, tickVengeanceCooldown, vengeanceCast } from "./vengeance.js";
 import { isThrallSpell, getThrallCastRefusal, resurrectThrall, runThrallTurn, getThrallSnapshot } from "./thralls.js";
 import { applyPrayerActions, hasEnhancedPrayerRestoration } from "./prayers.js";
 import { resolveAttackResources } from "./attackResources.js";
@@ -760,6 +761,12 @@ function buildEngineState(worldState, engine) {
     isAlive: player.alive,
     markOfDarknessActive: player.combatTimers.markOfDarknessActiveTicks > 0,
     markOfDarknessTicksRemaining: player.combatTimers.markOfDarknessActiveTicks,
+    // The prayer regeneration potion's time left (consumables.js), for its infobox; only while it runs, so a
+    // state without one is as before.
+    ...((regeneration) => (regeneration ? { prayerRegenerationTicksRemaining: regeneration.ticksRemaining } : {}))(
+      player.activeEffects?.find((effect) => effect.type === "prayer_regeneration"),
+    ),
+    vengeanceActive: player.combatTimers.vengeanceActive === true,
     activePrayer: player.activePrayer,
     offensivePrayer: player.offensivePrayer,
     independentPrayers: player.independentPrayers,
@@ -1770,6 +1777,8 @@ var SimulationEngine = class {
       equipmentSlotClicks: equipmentSlotClicks,
       // Only on a tick with one, so that the inputs of every other tick stay as they were.
       ...(itemUses.length ? { itemUses: itemUses } : {}),
+      // The current walk/interaction destination, available before NPC turns (opt-in via encounterRules.targetTile).
+      ...(encounterRules?.targetTile ? { targetTile } : {}),
     };
     const npcMovements = new Map();
     const setProtectionPrayer = (prayer) => this.setProtectionPrayer(prayer);
@@ -2338,6 +2347,7 @@ var SimulationEngine = class {
       markOfDarknessActiveTicks: decrementTickCounter(combatTimers.markOfDarknessActiveTicks),
       deathChargeCooldownTicks: decrementTickCounter(combatTimers.deathChargeCooldownTicks),
       ...tickDeathChargeTimers(combatTimers),
+      vengeanceCooldownTicks: tickVengeanceCooldown(combatTimers.vengeanceCooldownTicks ?? 0),
     };
     const decayLockOutcome = tickStatDecayLocks(player.stats, player.combatTimers);
     player.stats = decayLockOutcome.stats;
@@ -2695,6 +2705,28 @@ var SimulationEngine = class {
       });
     }
   }
+  // Vengeance, of the Lunar spellbook (vengeance.js). Like Mark of Darkness it acts at once, between ticks: it
+  // waits for the next hit, which CombatSystem.applyHit rebounds.
+  castVengeance() {
+    const player = this.player();
+    if (
+      player.combatSupplies.spellbook !== "lunar" ||
+      !canCastSpell(VENGEANCE_SPELL, {
+        equipment: player.equipment,
+        inventory: player.inventory,
+        runePouch: player.combatSupplies.runePouch ?? null,
+        magicLevel: player.stats.magic.current,
+      })
+    ) {
+      return;
+    }
+    const activatedTimers = activateVengeance(player.combatTimers);
+    if (activatedTimers) {
+      player.combatTimers = activatedTimers;
+      this.tickEvents.emit({ type: "vengeance_cast" });
+      this.tickEvents.emit({ type: "spell_self_cast", ...vengeanceCast });
+    }
+  }
   // A resurrection of the Arceuus spellbook (thralls.js). Like Mark of
   // Darkness it acts at once, between ticks.
   castThrall(spellName) {
@@ -2762,6 +2794,9 @@ var SimulationEngine = class {
         break;
       case "castDeathCharge":
         this.castDeathCharge();
+        break;
+      case "castVengeance":
+        this.castVengeance();
         break;
       case "castThrall":
         this.castThrall(action.spell);

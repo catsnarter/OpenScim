@@ -15,7 +15,7 @@ export const encounterCategories = [
   { id: "dt2", label: "Desert Treasure II" },
   { id: "slayer", label: "Slayer" },
   { id: "boss", label: "Bosses" },
-  { id: "gwd", label: "God Wars" },
+  { id: "gwd", label: "GWD" },
   { id: "wilderness", label: "Wilderness" },
   { id: "minigame", label: "Minigames" },
   { id: "other", label: "Other" },
@@ -46,6 +46,7 @@ export const encounterCatalog = {
   mad_angel: { category: "boss", aliases: ["angel", "golem", "ardeaglais", "wyrmscraig", "fallen from grace"] },
   vorkath: { category: "boss", aliases: ["vork", "dragon", "zombified spawn", "dragon slayer ii", "ungael"] },
   brutus: { category: "boss", aliases: ["cow", "bull", "ides of milk", "lumbridge", "demonic brutus", "abyssal potato"] },
+  general_graardor: { category: "gwd", aliases: ["gwd", "god wars", "bandos", "graardor", "bando", "strongstack", "steelwill", "grimspike"] },
   corrupted_hunllef: { category: "minigame", aliases: ["gauntlet", "cg", "hunllef", "corrupted gauntlet", "prifddinas"] },
   sandbox: { category: "other", aliases: ["editor", "custom", "scenario", "build"] },
 };

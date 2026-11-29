@@ -113,6 +113,10 @@ export const sandboxCatalogExclusions = {
   15626: "Brutus's stomps and charge are his own encounter's (the tiles beside him, the lane he dashes down): he is fought in his cow field",
   15628: "Demonic Brutus's ghosts, phases and orbs are his own encounter's: he is fought in his cow field",
   15629: "Demonic Brutus's ghost: part of his specials",
+  2215: "General Graardor fights with ranged and melee attacks, bodyguards, and God Wars dungeon mechanics: he is fought in his own stronghold",
+  2216: "Sergeant Strongstack is a bodyguard of General Graardor: fought in Graardor's stronghold",
+  2217: "Sergeant Steelwill is a bodyguard of General Graardor: fought in Graardor's stronghold",
+  2218: "Sergeant Grimspike is a bodyguard of General Graardor: fought in Graardor's stronghold",
 };
 
 export const sandboxNpcCatalog = curatedNpcCatalog;
