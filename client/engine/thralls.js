@@ -9,6 +9,14 @@
 // - A thrall stays one tick per level of Magic as it is when cast (boosted).
 //   Another resurrection can be cast 16 ticks after the last; it replaces
 //   the thrall that is there.
+// - OBS (REC): sendtherapy's three Fractured Archive raids on outside.wiki
+//   (ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w, nWRWLSQJjIUNmfMTl-R2CQ),
+//   23 greater ghosts at Magic 99: each rose on its cast's tick beside the
+//   player, stayed 102 ticks (the wiki's 99, and 3), made its first attack
+//   4 or more ticks after it rose, every 4 after; "You resurrect a greater
+//   ghostly thrall." 5 ticks after the cast, as it finished rising, and "Your
+//   greater ghostly thrall returns to the grave." as it went. The skeleton's
+//   and the zombie's lines are the ghost's with their names (inferred).
 // - It attacks what the player attacks, every 4 ticks, for 0 to 3: it
 //   always hits and ignores defence. Its damage is the player's (it counts
 //   for the summoner), so its hits are queued with the player as source.
@@ -33,6 +41,9 @@ const THRALL_PRAYER_COST = 6;
 const THRALL_COOLDOWN_TICKS = 16;
 const THRALL_ATTACK_SPEED = 4;
 const THRALL_MAX_HIT = 3;
+const THRALL_EXTRA_TICKS = 3; // OBS: 102 ticks at Magic 99, 23 of 23
+const THRALL_FIRST_ATTACK_TICKS = 4; // OBS: the first attack 4 to 15 ticks after it rose, never sooner
+const THRALL_RISEN_MESSAGE_TICKS = 5; // OBS: 28 of 28 "You resurrect" lines, 5 ticks after the cast
 const RESURRECT_ANIMATION_ID = 8973;
 // The sounds the server sends (SoundEffectID: RESURRECT_GREATER_*_CAST_AND_FIRE
 // in thrallSpells, RESURRECT_END here). No thrall animation has sounds on its
@@ -52,6 +63,7 @@ const thrallSpells = {
     hitDelayTicks: 1,
     castSpotAnimId: 1873,
     castSoundId: 5063,
+    thrallName: "greater ghostly thrall",
     idleSeqId: 894,
     attackSeqId: 11101,
     projectile: { spotAnimId: 1907, timing: projectileTimings.magic_spell },
@@ -65,6 +77,7 @@ const thrallSpells = {
     hitDelayTicks: 2,
     castSpotAnimId: 1874,
     castSoundId: 5048,
+    thrallName: "greater skeletal thrall",
     idleSeqId: 13670,
     attackSeqId: 13672,
     projectile: { spotAnimId: 1906, timing: projectileTimings.arrow },
@@ -77,6 +90,7 @@ const thrallSpells = {
     hitDelayTicks: 1,
     castSpotAnimId: 1875,
     castSoundId: 5058,
+    thrallName: "greater zombified thrall",
     idleSeqId: 13675,
     attackSeqId: 13681,
   },
@@ -128,8 +142,10 @@ function resurrectThrall(player, spellName, tick) {
     previousPosition: [...spawnTile],
     facing: player.facing,
     spawnTick: tick,
-    expiresTick: tick + player.stats.magic.current,
-    nextAttackTick: tick + 1,
+    // It rises on the tick after this one, the cast's (the cast comes between ticks).
+    expiresTick: tick + 1 + player.stats.magic.current + THRALL_EXTRA_TICKS,
+    nextAttackTick: tick + 1 + THRALL_FIRST_ATTACK_TICKS,
+    risenMessageTick: tick + 1 + THRALL_RISEN_MESSAGE_TICKS,
   };
   const castEvent = { type: "spell_self_cast", animationId: RESURRECT_ANIMATION_ID, spotAnimId: spell.castSpotAnimId, soundId: spell.castSoundId };
   // ponytail: the thrall rises without its spawn animation (GHOST_UPDATE_THRALL_SPAWN and the skeleton's); played
@@ -181,11 +197,15 @@ function findThrallTarget(player, world, tick) {
 function runThrallTurn(player, { world, tick, random, combatSystem, tickEvents }) {
   const thrall = player.thrall;
   if (!thrall) return;
+  const thrallName = thrallSpells[thrall.spellName].thrallName;
   if (!player.alive || tick >= thrall.expiresTick) {
     delete player.thrall;
-    tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Your thrall returns to the grave." }] });
+    tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Your " + thrallName + " returns to the grave." }] });
     tickEvents.emit({ type: "thrall_despawned", soundId: THRALL_END_SOUND_ID });
     return;
+  }
+  if (tick === thrall.risenMessageTick) {
+    tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You resurrect a " + thrallName + "." }] });
   }
   const spell = thrallSpells[thrall.spellName];
   const target = findThrallTarget(player, world, tick);
