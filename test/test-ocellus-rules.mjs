@@ -16,6 +16,7 @@ import { loadEnvironment } from "../tools/determinism/harness.mjs";
 const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
 const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
+const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -223,22 +224,98 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.equal(state(engine).centresDone, 1);
 }
 
-// --- his shield gone: he breaks, and the phase ends -----------------------------------------------------------------
-{
-  const engine = fight();
+// --- his shield gone: he breaks, and 7 ticks later his second phase starts ------------------------------------------
+const BLADE = "ocellus-blade";
+const toBlade = (engine) => {
   until(engine, (e) => state(e).phase === "travel");
   engine.setBossHp(1);
   let heard = false;
   until(engine, (e) => state(e).phase === "broken", 60, (e) => {
-    if (e.player().attackTarget !== BOSS) e.injectAction({ type: "attackTarget", targetId: BOSS });
+    if (e.player().attackTarget !== BOSS && state(e).shield > 0) e.injectAction({ type: "attackTarget", targetId: BOSS });
     heard ||= said(e, "You... will disappear...");
   });
-  assert.ok(heard);
+  return heard;
+};
+{
+  const engine = fight();
+  assert.ok(toBlade(engine));
   assert.equal(state(engine).shield, 0);
   assert.equal(boss(engine).untargetable, true);
   assert.deepEqual(boss(engine).position, [30, 40]); // OBS (REC): he breaks in the centre
-  assert.equal(engine.getEncounterOutcome().phase, "resolving");
-  run(engine, 8);
+  assert.equal(engine.getEncounterOutcome().phase, "active");
+  const broke = engine.worldState.tick;
+  until(engine, (e) => state(e).phase === "blade", 10);
+  assert.equal(engine.worldState.tick - broke, 7); // OBS (REC, 6 of 6)
+  assert.equal(boss(engine).npcTypeId, 16675);
+  assert.deepEqual(boss(engine).vitals, { hp: 5250, maxHp: 5250 }); // WIKI: phases 2 to 4, team size 1
+  assert.equal(boss(engine).untargetable, true); // CACHE: no "Attack"
+  // OBS (REC, 6 of 6): "Your time... comes..." and the Blade, 7 ticks in.
+  let heard = false;
+  until(engine, (e) => Boolean(e.worldState.actors.get(BLADE)), 10, (e) => (heard ||= said(e, "Your time... comes...")));
+  heard ||= said(engine, "Your time... comes...");
+  assert.ok(heard);
+  // Its hits are stored and it does not die; as the first orange portal opens, half reaches him.
+  const blade = engine.worldState.actors.get(BLADE);
+  assert.deepEqual(blade.vitals, { hp: 1000, maxHp: 1000 });
+  const rules = engine.encounter.getEngineRules();
+  assert.equal(rules.playerDamageOnNpc(1500, { target: blade, attack: {} }), 1500);
+  assert.equal(state(engine).blade.stored, 1500);
+  until(engine, (e) => state(e).blade.stored === 0, 60);
+  assert.equal(boss(engine).vitals.hp, 5250 - 750);
+}
+
+// --- the portals' lanes ----------------------------------------------------------------------------------------------
+{
+  // OBS (REC: outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, its first set): in the south-west, the vertical border's
+  // third portal (31,36) and the horizontal border's third (26,41) closed; the recorder stood on 25,35, in the gap.
+  const lanes = setLanes("southWest", gapPatterns[0][0]);
+  assert.equal(lanes.length, 10);
+  for (const tile of [[25, 35], [26, 35], [25, 36], [26, 36]]) assert.equal(inLanes("southWest", lanes, tile), false, tile.join());
+  for (const tile of [[25, 37], [27, 35], [22, 30], [31, 35], [28, 41]]) assert.equal(inLanes("southWest", lanes, tile), true, tile.join());
+  assert.equal(inLanes("southWest", lanes, [25, 47]), false); // another quadrant
+  // OBS (REC): three patterns of five sets.
+  assert.equal(gapPatterns.length, 3);
+  assert.ok(gapPatterns.every((pattern) => pattern.length === 5));
+}
+{
+  // Standing still in a lane: hit, 20 to 25. In the gap: never.
+  const stand = (pick) => {
+    const engine = fight({ seed: 7 });
+    toBlade(engine);
+    until(engine, (e) => state(e).blade.nextLanes !== null, 40);
+    const { quadrant, lanes } = state(engine).blade.nextLanes;
+    const tile = pick(quadrant, lanes);
+    const from = engine.worldState.tick;
+    for (let i = 0; i < 12; i++) tick(engine, tile);
+    return hits(engine, "Portal", from);
+  };
+  const inside = stand((quadrant, lanes) => {
+    for (let x = 20; x < 43; x++) for (let y = 30; y < 52; y++) if (isFloor([x, y]) && inLanes(quadrant, lanes, [x, y]) && x !== 31 && y !== 41) return [x, y];
+  });
+  assert.ok(inside.length >= 1);
+  assert.ok(inside.every(({ effectiveDamage }) => effectiveDamage >= 20 && effectiveDamage <= 25));
+  const gap = stand((quadrant, lanes) => {
+    for (let x = 20; x < 43; x++) for (let y = 30; y < 52; y++) if (isFloor([x, y]) && !inLanes(quadrant, lanes, [x, y]) && quadrantOf([x, y]) === quadrant) return [x, y];
+  });
+  assert.ok(gap.length <= inside.length);
+}
+
+// --- the orange portal, and the end --------------------------------------------------------------------------------
+{
+  const engine = fight();
+  toBlade(engine);
+  // Waiting in the middle of the south-east quadrant, where its orange portal opens near.
+  until(engine, (e) => state(e).blade.orangePortal !== null, 80, (e) => tick(e, [37, 36]));
+  const { orangePortal, quadrant } = state(engine).blade;
+  until(engine, (e) => state(e).blade.orangePortal === null, 12, (e) => tick(e, orangePortal));
+  // OBS (REC): to the next quadrant clockwise.
+  const next = { southWest: "northWest", northWest: "northEast", northEast: "southEast", southEast: "southWest" };
+  assert.equal(quadrantOf(engine.player().position), next[quadrant]);
+  // OBS (REC, 6 of 6): "This... is enough...", and his third form 116 ticks in: the fight ends here.
+  until(engine, (e) => state(e).phase === "thirdForm", 120);
+  assert.equal(boss(engine).npcTypeId, 16677);
+  assert.equal(engine.worldState.actors.get(BLADE), undefined);
+  run(engine, 2);
   assert.equal(engine.getEncounterOutcome().phase, "victory");
 }
 

@@ -1,7 +1,9 @@
 // Ocellus loads on his route and is drawn from the trimmed cache (his chamber's
 // map square, on plane 1, and him); his fighting form is drawn as the fight
 // starts; his attacks are heard as he travels, and a crack's strike; his shield
-// broken, he breaks in the centre (14814) into the victory screen. The mechanics
+// broken, he breaks in the centre (14814); his second form and the Blade are
+// drawn, and the border portals as the game's objects; his third form ends the
+// fight, into the victory screen. The mechanics
 // themselves are digested by the determinism harness
 // (tools/determinism/scenarios/ocellus.mjs) and fought out in
 // test/test-ocellus-rules.mjs.
@@ -75,7 +77,27 @@ try {
     return engine.getEncounterSnapshot().state.phase === "broken";
   }, null, { timeout: 60000, polling: 100 });
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.primaryTrack?.clip?.seqId === 14814, null, { timeout: 30000, polling: 50 });
-  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("OCELLUS'S FIRST PHASE CLEARED"), null, { timeout: 120000 });
+
+  // His second phase: his form 16675, the Blade drawn (CACHE: 16676), and the border portals drawn as the game's
+  // objects, idle (62684) and charging (62685).
+  await page.waitForFunction(() => engine.worldState.actors.has("ocellus-blade"), null, { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const drawn = [...scene.npcInstanceManager.instanceRegistry.values()].map((instance) => instance.npcTypeId);
+    return drawn.includes(16675) && drawn.includes(16676);
+  }, null, { timeout: 30000 });
+  const portals = await page.evaluate(() => {
+    for (let tick = 0; tick < 40 && engine.getEncounterSnapshot().state.blade.charging.length === 0; tick++) engine.advanceTick(engine.getState().playerPosition);
+    const encounter = engine.getEncounterSnapshot();
+    const drawn = scene.sceneObjectController.update({ state: { encounter }, interpolatedTick: engine.worldState.tick });
+    return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort() };
+  });
+  assert.deepEqual(portals, { count: 24, locs: [62684, 62685] });
+  // On to his third form (16677), which ends the fight for now: the application's own loop shows it.
+  await page.evaluate(() => {
+    for (let tick = 0; tick < 200 && engine.getEncounterSnapshot().state.phase !== "thirdForm"; tick++) engine.advanceTick(engine.getState().playerPosition);
+  });
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16677, null, { timeout: 30000 });
+  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("OCELLUS'S FIRST TWO PHASES CLEARED"), null, { timeout: 120000 });
   assert.deepEqual(errors, []);
   console.log("ocellus: ok");
 } finally {
