@@ -59,6 +59,10 @@ export const ezekielMapSquare = mapSquare;
 export const bossActorId = "ezekiel";
 // A setup option for practice: the fight starts at his last phase (his hitpoints just under 35%).
 export const startAtLastPhaseKey = "ezekielStartAtLastPhase";
+// Debug actions for practice: his special now (in the first phase, while no swords are out), and the next burst of
+// lightning now (in the last, once the V stands).
+export const specialNowCommand = { encounter: ezekielKind, type: "ezekiel-special-now" };
+export const lightningNowCommand = { encounter: ezekielKind, type: "ezekiel-lightning-now" };
 
 const hitpoints = 3000; // WIKI: team size 1 (and 2); CACHE: 3000
 const lastPhaseBelow = 0.35; // WIKI: "At 35% health"; OBS (REC, 4 of 4): his health bar at 24 of 70 as it began
@@ -201,6 +205,7 @@ class EzekielEncounter {
     this.vee = null; // { tip, left, right } actor ids
     this.fallen = [];
     this.burst = null; // { at, unstruck: [...] }
+    this.burstSerial = 0; // a burst asked for now starts the beat again: the one before it is dropped
     this.updateArena();
   }
   randomInt([low, high]) {
@@ -528,7 +533,7 @@ class EzekielEncounter {
     this.later(blockTicks, (ctx) => this.closeMiddle(ctx));
     this.later(fallenSwordTicks, (ctx) => this.dropSwords(ctx));
     this.later(veeTicks, (ctx) => this.raiseVee(ctx));
-    this.later(firstBurstTicks, (ctx) => this.lightning(ctx));
+    this.later(firstBurstTicks, (ctx) => this.lightning(ctx, this.burstSerial));
   }
   // The 9 x 9 but its middle 3 x 3 is closed. WIKI: "bringing all players into a 3x3 arena": inferred, a player
   // outside it then is put on its nearest tile.
@@ -597,9 +602,9 @@ class EzekielEncounter {
     return tiles;
   }
   // WIKI: each burst has each pattern once, and the tip's (the "middle") never last. OBS (REC, 32 bursts): so.
-  lightning(context) {
+  lightning(context, serial) {
     const boss = this.boss(context.world);
-    if (!boss?.alive || this.phase !== "last") return;
+    if (!boss?.alive || this.phase !== "last" || serial !== this.burstSerial) return;
     const orders = [["tip", "left", "right"], ["tip", "right", "left"], ["left", "tip", "right"], ["right", "tip", "left"]];
     const unstruck = this.pick(orders);
     this.burst = { at: context.tick, unstruck };
@@ -624,7 +629,28 @@ class EzekielEncounter {
         else this.giveEnergy(player); // WIKI: 5% special energy each, "when timed correctly"
       });
     });
-    this.later(burstEvery, (ctx) => this.lightning(ctx));
+    this.later(burstEvery, (ctx) => this.lightning(ctx, serial));
+  }
+
+  // --- debug actions --------------------------------------------------------------------
+  // Run at the start of the next tick; null when it does not apply now.
+  executeCommand(command, context) {
+    if (command?.encounter !== ezekielKind) return null;
+    const boss = context.world.getNpc(bossActorId);
+    if (!boss?.alive) return null;
+    if (command.type === specialNowCommand.type) {
+      if (this.phase !== "fighting" || this.swords.length > 0 || this.next === "swords") return null;
+      this.next = "special";
+      this.nextAt = context.tick;
+      return { gameEvents: [] };
+    }
+    if (command.type === lightningNowCommand.type) {
+      if (this.phase !== "last" || !this.vee) return null;
+      const serial = ++this.burstSerial;
+      this.tasks.push({ tick: context.tick, task: (ctx) => this.lightning(ctx, serial) });
+      return { gameEvents: [] };
+    }
+    return null;
   }
 
   // --- the player's hits -------------------------------------------------------------
@@ -715,11 +741,26 @@ export const ezekielDefinition = {
     victory: { title: "VICTORY", narrative: "EZEKIEL DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: ezekielLoadouts,
+    // The middle 3 x 3 of his last phase, and the tile the recorded tank stood on for his first cleaves.
+    tileMarkerPresets: [
+      {
+        id: "ezekiel_middle", name: "Last phase middle", description: "The 3 x 3 his last phase holds the player in; the far row from him is safe when the tip of the V is not struck",
+        link: "https://oldschool.runescape.wiki/w/The_Fractured_Archive/Strategies",
+        markers: [30, 31, 32].flatMap((x) => [30, 31, 32].map((y) => [x, y, "#9930C0FF"])),
+      },
+      {
+        id: "ezekiel_tank", name: "Tank tile", description: "South of him as he stands at the start, where the recorded tank took his first cleaves (OBS)",
+        markers: [[33, 31, "#CCFFD030", "Tank"]],
+      },
+    ],
   },
   controls: {
     defaultMechanicsConfig: { [startAtLastPhaseKey]: false },
     mechanicsToggles: [{ key: startAtLastPhaseKey, label: "Start at his last phase", setup: true }],
-    debugActions: [],
+    debugActions: [
+      { command: specialNowCommand, label: "His special now" },
+      { command: lightningNowCommand, label: "Lightning now" },
+    ],
   },
 };
 export { ezekielDefinition as definition };
