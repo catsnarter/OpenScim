@@ -79,7 +79,11 @@ const specialTicks = 5; // OBS (REC): the special's animation, 5 ticks (he does 
 const stunTicks = 8;
 const afterStunTicks = 12; // OBS (REC, 16 of 16): his next cleave 12 ticks after "Agh!"
 const cleaveMax = 77; // WIKI: his max hit (inferred to be the cleave's, his strongest seen)
-// OBS (REC, 32 splats on the player he targets, through Protect from Melee): 0 to 9.
+// OBS (REC, 74 splats on the player he targets, each praying Protect from Melee): 0 to 9, every 0 a blue one. Checked
+// against the model in each tank's own gear (from the recordings), with Piety or Zeal and a boosted Defence as they had:
+// the two Elder maul tanks (55 splats), 37% and 53% zeros and means 2.7 and 1.5, against the model's 28% and 50%, 3.4
+// and 2.3, within its spread. The recorder (19 splats in Torva, with the Obligator) took no more than 4: unexplained
+// (no item of theirs cuts damage, and he hit the others of that raid as hard as in the rest).
 const cleavePrayerLeaves = 9 / cleaveMax;
 const magicMax = 77; // inferred: WIKI "a powerful magic attack that targets all players", his max hit; never seen
 const magicImpactTicks = 2; // inferred
