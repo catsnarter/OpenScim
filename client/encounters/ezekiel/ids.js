@@ -81,13 +81,15 @@ export const lastPhasePlaces = {
 // The swords of his special, by their south-west tiles (WIKI: three or four, "at the edges of the arena in one of
 // eleven possible configurations"). OBS (REC, 18 specials in 4 raids): each pair of four shares a lane and the two fly
 // at each other; three stand along one edge. Seen: the first five and the west and north edges. inferred: the south
-// and east edges, as the others turned; the wiki's other two are not known.
+// and east edges, as the others turned; and the sixth, the pair of lanes left of the first three's (x 27 or 33 with
+// y 30 or 33: three of the four seen). The wiki's eleventh is not known.
 export const swordConfigurations = [
   [[27, 36], [27, 24], [24, 30], [36, 30]],
   [[33, 36], [33, 24], [24, 33], [36, 33]],
   [[33, 36], [33, 24], [24, 30], [36, 30]],
   [[24, 32], [36, 32], [24, 28], [36, 28]],
   [[32, 36], [32, 24], [28, 36], [28, 24]],
+  [[27, 36], [27, 24], [24, 33], [36, 33]],
   [[24, 33], [24, 30], [24, 27]],
   [[27, 36], [30, 36], [33, 36]],
   [[27, 24], [30, 24], [33, 24]],
