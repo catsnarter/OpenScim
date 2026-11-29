@@ -334,4 +334,36 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   run(plain, 14);
   assert.equal(state(plain).phase, "fighting");
 }
+// --- practice: the debug actions and the tile markers -------------------------------------
+{
+  const { debugActions } = ezekielDefinition.controls;
+  const special = debugActions.find((action) => action.label === "His special now").command;
+  const lightning = debugActions.find((action) => action.label === "Lightning now").command;
+  const command = (engine, encounterCommand) => engine.injectAction({ type: "encounterCommand", command: encounterCommand });
+  // His special now: on the next tick, before his first cleave (due at tick 7).
+  const engine = fight({ seed: 15 });
+  run(engine, 3);
+  command(engine, special);
+  tick(engine);
+  tick(engine);
+  assert.ok(state(engine).swords.length > 0 && state(engine).star, "the special came at once");
+  assert.ok(engine.worldState.tick < 7);
+  // Lightning now: a burst on the next tick, and the beat goes on from it, 11 ticks on.
+  const last = fight({ seed: 15, mechanics: { ezekielStartAtLastPhase: true } });
+  run(last, 10); // the V stands 8 ticks into the last phase
+  command(last, lightning);
+  tick(last);
+  tick(last);
+  const at = state(last).lightning.at;
+  assert.equal(at, last.worldState.tick - 1);
+  run(last, 11);
+  assert.equal(state(last).lightning.at, at + 11, "one beat, from the burst asked for");
+  run(last, 11);
+  assert.equal(state(last).lightning.at, at + 22);
+}
+{
+  const presets = ezekielDefinition.descriptor.tileMarkerPresets;
+  assert.deepEqual(presets.map((preset) => preset.id), ["ezekiel_middle", "ezekiel_tank"]);
+  assert.equal(presets[0].markers.length, 9);
+}
 console.log("ezekiel rules: ok");
