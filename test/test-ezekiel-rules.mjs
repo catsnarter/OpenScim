@@ -193,6 +193,9 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   run(engine, 18, (e) => tick(e, laneTile) && false);
   assert.ok(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt).length >= 7);
   for (const { baseDamage } of hitsFrom(engine, "Bleed")) assert.equal(baseDamage, 2);
+  // OBS: 3, 5, 6, 8, 10, 11 and 16 ticks after the hit.
+  const first = hit[0].tick;
+  assert.deepEqual(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > first && entry.tick <= first + 16).map((entry) => entry.tick - first).slice(0, 7), [3, 5, 6, 8, 10, 11, 16]);
 }
 // A sword through him: "Agh!", the stun, its strike on him a tick on; his next cleave 12 ticks after (OBS, 16 of 16).
 {
@@ -419,6 +422,28 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(state(last).pose, null); // he moves, then enrages
   run(last, 2);
   assert.equal(state(last).pose, "lastPhase");
+}
+
+// --- into the last phase: his walk, the middle closed at 5 ticks, the player brought in at 6 (OBS) ------------------
+{
+  const engine = fight({ seed: 18 });
+  run(engine, 3);
+  engine.setBossHp(1040);
+  // The player out at the floor's south-west corner as it begins.
+  let walked = false;
+  for (let i = 0; i < 6 && state(engine).phase !== "last"; i++) {
+    tick(engine, [27, 27]);
+    walked ||= engine.getLastTickEvents().some((event) => event.animations?.some((clip) => clip.actorId === BOSS && clip.clipId === "walkToSide"));
+  }
+  const start = engine.worldState.tick;
+  assert.equal(state(engine).phase, "last");
+  assert.ok(walked, "he walks to his side");
+  while (engine.worldState.tick < start + 5) tick(engine, [27, 27]);
+  assert.ok(state(engine).middleClosed);
+  const [ox, oy] = engine.player().position;
+  assert.ok(!(ox >= 30 && ox <= 32 && oy >= 30 && oy <= 32), "still out as it closes");
+  tick(engine);
+  assert.deepEqual(engine.player().position, [Math.min(32, Math.max(30, ox)), Math.min(32, Math.max(30, oy))]); // its nearest tile
 }
 
 // --- the boss hitpoints presets and the route's texts ---------------------------------------
