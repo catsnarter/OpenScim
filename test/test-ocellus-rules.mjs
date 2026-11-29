@@ -1,4 +1,4 @@
-// Ocellus's rules (client/encounters/ocellus/), his first phase, each fought out
+// Ocellus's rules (client/encounters/ocellus/), his first three phases, each fought out
 // in the engine on the trimmed cache: he starts with his line, his fighting form
 // and, 4 ticks later, sets off with Protect from Melee, a tile a tick, an attack
 // every 5 ticks (Protect from Magic stops the orange, Protect from Missiles the
@@ -7,8 +7,12 @@
 // heals Ocellus; his slam hurts a player within 2 tiles of his edge, not one at
 // 3; a third of his shield gone, he charges, teleports to the centre and turns
 // clockwise through four rounds, then releases one blow for a centre blocked and
-// eight for one missed; his shield gone, he breaks and the phase ends; the room
-// is his plane 1's floor; his setups are the wiki's (loadouts.js).
+// eight for one missed; his shield gone, he breaks; the Blade's phase (its
+// lanes, the orange portals); his third phase (voidPhase.js): the arms fall, he
+// comes to the player's quadrant, his void shot, melee and sweep (the band is the
+// recordings'), each threshold's charge, the jump across an arm, the quadrant
+// destroyed, and "End..." after the third; the room is his plane 1's floor; his
+// setups are the wiki's (loadouts.js).
 // Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -17,6 +21,7 @@ const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
 const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
+const { sweepTiles, sweepDirection, islandOf } = await import("../client/encounters/ocellus/voidGeometry.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -63,9 +68,9 @@ const fight = ({ seed = 2, ...rest } = {}) => {
     Math.random = random;
   }
 };
-const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2 } = {}) =>
+const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, startAt = "phase1" } = {}) =>
   engineModule.createSimulationEngine({
-    encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: true } },
+    encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: true, ocellusStartPhase: startAt } },
     objTypeLoader,
     combatSeed: seed,
     inventory: [],
@@ -311,12 +316,174 @@ const toBlade = (engine) => {
   // OBS (REC): to the next quadrant clockwise.
   const next = { southWest: "northWest", northWest: "northEast", northEast: "southEast", southEast: "southWest" };
   assert.equal(quadrantOf(engine.player().position), next[quadrant]);
-  // OBS (REC, 6 of 6): "This... is enough...", and his third form 116 ticks in: the fight ends here.
-  until(engine, (e) => state(e).phase === "thirdForm", 120);
+  // OBS (REC, 6 of 6): "This... is enough...", and his third form 116 ticks in.
+  until(engine, (e) => state(e).phase === "void", 120);
   assert.equal(boss(engine).npcTypeId, 16677);
   assert.equal(engine.worldState.actors.get(BLADE), undefined);
-  run(engine, 2);
+  assert.equal(engine.getEncounterOutcome().phase, "active");
+}
+
+// --- his third phase: the sweep's band is the recordings' -------------------------------------------------------------
+{
+  const ring = (rings) => rings.map((tiles) => tiles.map((tile) => tile.join()).join(" "));
+  // OBS (REC: 4s6ZkB, P3+19): from 37,46 to the south-east, out to the island's edge.
+  assert.deepEqual(ring(sweepTiles([37, 46], [1, -1], "northEast")), ["40,45 39,45 40,46", "41,44 40,44 41,45", "42,43 41,43 42,44", "43,43"]);
+  // OBS (REC: 5 sweeps from 24,46 to the north-east): 2,3 3,2 3,3, then 3,4 4,3 4,4 ...
+  assert.deepEqual(ring(sweepTiles([24, 46], [1, 1], "northWest")).slice(0, 2), ["27,49 26,49 27,48", "28,50 27,50 28,49"]);
+  // OBS (REC: from 36,46 to the north): rows of three above him.
+  assert.deepEqual(ring(sweepTiles([36, 46], [0, 1], "northEast"))[0], "36,49 37,49 38,49");
+  assert.deepEqual(sweepDirection([36, 46], [40, 50]), [1, 1]);
+  assert.deepEqual(sweepDirection([36, 46], [37, 50]), [0, 1]);
+  assert.deepEqual(sweepDirection([36, 46], [33, 47]), [-1, 0]);
+  assert.equal(islandOf([31, 45]), null); // an arm
+  assert.equal(islandOf([33, 43]), "northEast");
+}
+
+// --- his third phase: the arms fall, he comes to the player's quadrant, and fights there -------------------------------
+const VOID = (engine) => state(engine).void;
+// A tick at a time, the player clicking a tile (or the one a function picks).
+const go = (engine, to) => tick(engine, typeof to === "function" ? to(engine) : to);
+const walk = (engine, ticks, to) => {
+  for (let i = 0; i < ticks; i++) go(engine, to);
+};
+const walkUntil = (engine, done, limit, to) => {
+  for (let i = 0; i < limit && !done(engine); i++) go(engine, to);
+  assert.ok(done(engine), "never came");
+};
+const toVoid = (engine, stand = [40, 49]) => {
+  toBlade(engine);
+  walkUntil(engine, (e) => state(e).phase === "void", 200, stand);
+};
+{
+  const engine = fight();
+  toVoid(engine);
+  const started = engine.worldState.tick;
+  assert.equal(VOID(engine).split, false);
+  tick(engine);
+  assert.equal(VOID(engine).split, true); // OBS (REC, 6 of 6): a tick after his third form
+  assert.equal(VOID(engine).rocks.length, 12);
+  walkUntil(engine, (e) => VOID(e).quadrant !== null, 10, [40, 49]);
+  assert.equal(engine.worldState.tick - started, 6); // OBS (REC, 6 of 6)
+  assert.equal(VOID(engine).quadrant, "northEast"); // the player's
+  assert.deepEqual(boss(engine).position, [36, 46]);
+  assert.equal(boss(engine).untargetable, false);
+  // Far from him at his first attack (10 ticks in): a void shot, 2 ticks later.
+  const from = engine.worldState.tick;
+  walk(engine, 7, [42, 44]);
+  const shots = hits(engine, "Void shot", from);
+  assert.equal(shots.length, 1);
+  assert.ok(shots[0].effectiveDamage >= 14 && shots[0].effectiveDamage <= 29, String(shots[0].effectiveDamage));
+  assert.equal(shots[0].tick - started, 12);
+}
+{
+  // Beside him: his melee, every 3 ticks; through Protect from Melee no more than 7 (OBS (REC)).
+  const engine = fight({ seed: 5 });
+  toVoid(engine, [37, 45]);
+  const from = engine.worldState.tick;
+  walk(engine, 40, (e) => {
+    if (e.player().activePrayer !== "ProtectMelee") e.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
+    return [37, 45];
+  });
+  const melee = hits(engine, "Ocellus", from);
+  assert.ok(melee.length >= 4, String(melee.length));
+  assert.ok(melee.every(({ effectiveDamage }) => effectiveDamage <= 7));
+}
+{
+  // A player standing in the sweep's band is hit, 22 to 28 (OBS (REC)); one who steps out of it on his swing's tick
+  // (it is aimed at where he stood the tick before, and hits where he stands after) is not.
+  const swept = (dodge) => {
+    const engine = fight({ seed: 5 });
+    toVoid(engine, [39, 49]);
+    const from = engine.worldState.tick;
+    walk(engine, 30, (e) => {
+      const here = e.player().position;
+      const next = VOID(e).next;
+      if (!dodge || next?.action !== "sweep" || next.inTicks !== 1) return [39, 49];
+      const at = boss(e).position;
+      const band = sweepTiles(at, sweepDirection(at, here), VOID(e).quadrant).flat();
+      const inBand = (tile) => band.some((t) => t[0] === tile[0] && t[1] === tile[1]);
+      return [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => [here[0] + dx, here[1] + dy]).find((tile) => islandOf(tile) && !inBand(tile) && !(tile[0] >= at[0] && tile[0] <= at[0] + 2 && tile[1] >= at[1] && tile[1] <= at[1] + 2)) ?? here;
+    });
+    return hits(engine, "Sweep", from);
+  };
+  const standing = swept(false);
+  assert.ok(standing.length >= 1);
+  assert.ok(standing.every(({ effectiveDamage }) => effectiveDamage >= 22 && effectiveDamage <= 28));
+  assert.equal(swept(true).length, 0);
+}
+
+// --- his third phase: a threshold, the charge, the jump across, the quadrant destroyed --------------------------------
+{
+  const engine = fight({ seed: 3 });
+  toVoid(engine, [34, 46]);
+  walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [34, 46]);
+  const ocellus = boss(engine);
+  const rules = engine.encounter.getEngineRules();
+  ocellus.vitals = { ...ocellus.vitals, hp: 3900 }; // under 75%
+  // WIKI: from the threshold, the damage on him is halved.
+  assert.equal(rules.playerDamageOnNpc(100, { target: ocellus, attack: {} }), 50);
+  let charged = false;
+  walkUntil(engine, (e) => (charged ||= said(e, "Obliteration...") || said(e, "Run... It matters not...")) && VOID(e).obliterating !== null, 10, [34, 46]);
+  assert.ok(charged);
+  // Across the north arm: onto 31,45, 31,48, 31,51 and off onto 29,51 (OBS (REC), a tick a jump).
+  const path = [];
+  for (let i = 0; i < 5; i++) {
+    tick(engine, [27, 50]);
+    path.push(engine.player().position.join());
+  }
+  assert.deepEqual(path.slice(0, 4), ["31,45", "31,48", "31,51", "29,51"]);
+  walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 12, [27, 50]);
+  assert.deepEqual(VOID(engine).destroyed, ["northEast"]);
+  walkUntil(engine, (e) => VOID(e).obliterating === null, 8, [27, 50]);
+  assert.equal(hits(engine, "The void").length, 0);
+  assert.equal(VOID(engine).quadrant, "northWest"); // where the player went
+  assert.deepEqual(boss(engine).position, [24, 46]);
+  assert.equal(rules.playerDamageOnNpc(100, { target: ocellus, attack: {} }), 100);
+  // The north and east arms fall.
+  walk(engine, 4, [27, 50]);
+  assert.ok(VOID(engine).rocks.every(({ arm }) => arm === "west" || arm === "south"));
+}
+{
+  // Left on the quadrant as it goes: the void takes him.
+  const engine = fight({ seed: 3 });
+  toVoid(engine, [40, 49]);
+  walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [40, 49]);
+  boss(engine).vitals = { ...boss(engine).vitals, hp: 3900 };
+  walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 20, [40, 49]);
+  walk(engine, 1, [40, 49]);
+  assert.ok(hits(engine, "The void").length >= 1);
+}
+{
+  // The third quadrant destroyed: "End...", and the fight ends here for now.
+  const engine = fight({ seed: 3 });
+  toVoid(engine, [34, 46]);
+  walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [34, 46]);
+  let ended = false;
+  // North-east to north-west (the north arm), to south-west (the west arm), to south-east (the south arm).
+  for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
+    boss(engine).vitals = { ...boss(engine).vitals, hp };
+    walkUntil(engine, (e) => VOID(e).obliterating !== null, 40, (e) => e.player().position);
+    walkUntil(engine, (e) => (ended ||= said(e, "End...")) || VOID(e).obliterating === null, 30, next);
+  }
+  walkUntil(engine, (e) => (ended ||= said(e, "End...")), 3, (e) => e.player().position);
+  assert.ok(ended);
+  assert.deepEqual(VOID(engine).destroyed, ["northEast", "northWest", "southWest"]);
+  assert.equal(hits(engine, "The void").length, 0);
+  walk(engine, 2, (e) => e.player().position);
   assert.equal(engine.getEncounterOutcome().phase, "victory");
+}
+{
+  // The practice choice: from his second phase, or his third (the player put on the nearest island as the arms fall).
+  const blade = fight({ startAt: "blade" });
+  walk(blade, 2, (e) => e.player().position);
+  assert.equal(state(blade).phase, "blade");
+  assert.equal(boss(blade).npcTypeId, 16675);
+  const third = fight({ startAt: "void" });
+  walkUntil(third, (e) => VOID(e).quadrant !== null, 10, (e) => e.player().position);
+  assert.equal(state(third).phase, "void");
+  assert.equal(boss(third).npcTypeId, 16677);
+  assert.deepEqual(boss(third).vitals, { hp: 5250, maxHp: 5250 });
+  assert.ok(islandOf(third.player().position));
 }
 
 console.log("ocellus rules: ok");
