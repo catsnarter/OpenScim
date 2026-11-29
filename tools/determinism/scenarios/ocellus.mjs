@@ -1,0 +1,115 @@
+// Ocellus (client/encounters/ocellus/), his first phase. He stands with his
+// south-west tile at 30,37 (3 x 3); the player comes in at 31,33, south of him.
+// The snapshot tells what a player watches for: his phase ("dormant", "travel",
+// "gather", "charge", "centre", "breaking", "broken"), the quadrant he heads
+// for, his shield, his prayer, and the cracks that have shown and not struck
+// (their tiles, far end first, and the ticks to their strike). Each script decides from it and the tick alone.
+import { attack, protect, setBossHp, item } from "./common.mjs";
+
+const KIND = "ocellus";
+const BOSS = "ocellus";
+
+const state = (api) => api.engine.getEncounterSnapshot().state;
+
+// One of the wiki's ranged weapons, the Twisted bow, with the Masori set.
+const twistedBow = {
+  equipment: {
+    weapon: item.twistedBow, head: item.masoriMask, body: item.masoriBody, legs: item.masoriChaps, hands: item.zaryteVambraces,
+    boots: 31097, amulet: 33639, cape: 28951, ring: item.venatorRing,
+  },
+  supplies: { equippedAmmo: { id: item.dragonArrow } },
+  inventory: [item.rangingPotion], // drunk before it starts (autoPrepot)
+};
+
+const edge = (position, [x, y]) => Math.max(Math.max(position[0] - x, 0, x - (position[0] + 2)), Math.max(position[1] - y, 0, y - (position[1] + 2)));
+// Where to block the next crack he can still reach (a crack strikes on where he stood as the tick before ended,
+// so one due in less than 2 ticks is past moving for). A crack ends beside him and its tiles go out a tile at a
+// time (far end first). The centre's second crack strikes with his slam, so it is blocked from its third tile
+// out, beyond the slam's 2 tiles; every other from its near end (OBS (REC): the raiders' way), and 2 tiles out
+// again before he slams.
+const reachable = (cracks) => cracks.filter(({ inTicks }) => inTicks >= 2);
+function blockingTile(crack) {
+  const { tiles, withSlam } = crack;
+  return withSlam ? tiles[tiles.length - 3] : tiles[tiles.length - 1];
+}
+// Block every crack as it comes, out of reach of the slam, shooting him between; Protect from Missiles or Magic
+// by turns (his attacks are drawn at random).
+function blocker(tick, api) {
+  const snapshot = state(api);
+  const { phase } = snapshot;
+  const cracks = reachable(snapshot.cracks);
+  if (phase === "dormant" || phase === "waiting") return;
+  if (tick % 10 === 0) protect(api, tick % 20 === 0 ? "ProtectMagic" : "ProtectRange");
+  const ocellus = api.npcs().find((npc) => npc.id === BOSS);
+  const [px, py] = api.player().position;
+  let goal = null;
+  if (cracks.length > 0) goal = blockingTile(cracks[0]);
+  else if ((phase === "gather" || phase === "centre") && edge(ocellus.position, [px, py]) <= 2) {
+    // Out of his slam: straight away from his middle, to 3 tiles off his edge.
+    const out = [Math.sign(px - ocellus.position[0] - 1), Math.sign(py - ocellus.position[1] - 1)];
+    goal = [px, py];
+    while (edge(ocellus.position, goal) < 3) goal = [goal[0] + out[0], goal[1] + out[1]];
+  }
+  if (goal) {
+    if (px !== goal[0] || py !== goal[1]) {
+      if (api.player().attackTarget !== null) attack(api, null);
+      api.moveTo(goal[0], goal[1]);
+    }
+    return;
+  }
+  if (api.player().attackTarget !== BOSS) attack(api, BOSS);
+}
+
+export const scenarios = [
+  {
+    // His first quadrant: he travels with Protect from Melee, throwing his attacks; the player follows him
+    // there, stands on each of the seven cracks as it strikes (3 to 5 each), out of the slam, and shoots him.
+    name: "ocellus/quadrant-blocked",
+    kind: KIND,
+    seed: 3,
+    ticks: 70,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...twistedBow,
+    script: blocker,
+  },
+  {
+    // His shield at a third gone with the boss hitpoints control: at his first turn he charges and teleports to
+    // the centre. Four rounds of two cracks, each blocked; "Death... awaits...", one blow. His shield to 1, and
+    // the next arrow breaks it: he breaks in the centre, the end of the phase.
+    name: "ocellus/centre-release",
+    kind: KIND,
+    seed: 4,
+    ticks: 120,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...twistedBow,
+    script(tick, api) {
+      if (tick === 2) setBossHp(api, 1600);
+      // Ready by his south-west corner, where the first crack of the centre ends.
+      if (tick === 1) api.moveTo(29, 38);
+      const { centresDone, release } = state(api);
+      if (release && centresDone === 1 && api.npcs().find((npc) => npc.id === BOSS).vitals.hp > 1) setBossHp(api, 1);
+      blocker(tick, api);
+    },
+  },
+  {
+    // He stands still at the door, unprayed: his attacks land; every crack goes unblocked and heals him;
+    // sent to the centre, he releases "Embrace... annihilation...", eight blows. Infinite health.
+    name: "ocellus/unblocked",
+    kind: KIND,
+    seed: 5,
+    ticks: 100,
+    mechanics: { infiniteHealth: true },
+    ...twistedBow,
+    script(tick, api) {
+      if (tick === 2) setBossHp(api, 1600);
+    },
+  },
+  // A fresh fight: dormant, his line, setting off.
+  {
+    name: "ocellus/start",
+    kind: KIND,
+    seed: 1,
+    ticks: 12,
+    script() {},
+  },
+];
