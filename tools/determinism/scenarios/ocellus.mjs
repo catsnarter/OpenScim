@@ -62,7 +62,53 @@ function blocker(tick, api) {
   if (api.player().attackTarget !== BOSS) attack(api, BOSS);
 }
 
+// His second phase: in the lanes about to fire, step to the nearest tile of the quadrant they miss (where the two
+// closed lanes cross, or any tile no lane covers); through the orange portal when it opens; the Blade otherwise.
+const BLADE = "ocellus-blade";
+const middle = [31, 41];
+const quadrantOf = ([x, y]) => (y < middle[1] ? (x < middle[0] ? "southWest" : "southEast") : x < middle[0] ? "northWest" : "northEast");
+const inLanes = ({ quadrant, lanes }, [x, y]) =>
+  x === middle[0] || y === middle[1] || (quadrantOf([x, y]) === quadrant && lanes.some(({ border, lane }) => lane.includes(border === "vertical" ? y : x)));
+function bladeFighter(api) {
+  const { blade } = state(api);
+  const [px, py] = api.player().position;
+  const goTo = ([x, y]) => {
+    if (api.player().attackTarget !== null) attack(api, null);
+    if (px !== x || py !== y) api.moveTo(x, y);
+  };
+  if (blade.orangePortal) return goTo(blade.orangePortal);
+  if (blade.nextLanes && inLanes(blade.nextLanes, [px, py])) {
+    let best = null;
+    for (let x = 20; x <= 42; x++) for (let y = 30; y <= 52; y++) {
+      if (quadrantOf([x, y]) !== quadrantOf([px, py]) || inLanes(blade.nextLanes, [x, y])) continue;
+      const d = Math.max(Math.abs(x - px), Math.abs(y - py));
+      if (Math.abs(x - middle[0]) > 11 || Math.abs(y - middle[1]) > 11) continue;
+      if (!best || d < best.d) best = { tile: [x, y], d };
+    }
+    if (best) return goTo(best.tile);
+  }
+  if (api.npcs().some((npc) => npc.id === BLADE && npc.alive) && api.player().attackTarget !== BLADE) attack(api, BLADE);
+}
+
 export const scenarios = [
+  {
+    // His shield to 1 at once with the boss hitpoints control, an arrow, and he breaks in the centre. His second
+    // phase: the player steps out of each set's lanes into its gap, shoots the Blade between, and goes through
+    // each orange portal; half the Blade's stored damage reaches him as each opens. It ends as his third form comes.
+    name: "ocellus/blade",
+    kind: KIND,
+    seed: 6,
+    ticks: 170,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...twistedBow,
+    script(tick, api) {
+      const { phase, shield, blade } = state(api);
+      if (blade.active) return bladeFighter(api);
+      if (phase !== "travel" && phase !== "gather" && phase !== "charge" && phase !== "centre") return;
+      if (shield > 1) setBossHp(api, 1);
+      if (api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
   {
     // His first quadrant: he travels with Protect from Melee, throwing his attacks; the player follows him
     // there, stands on each crack as it strikes (3 to 5 each; the first strikes before he has come from the
@@ -78,7 +124,7 @@ export const scenarios = [
   {
     // His shield at a third gone with the boss hitpoints control: at his first turn he charges and teleports to
     // the centre. Four rounds of two cracks, each blocked; "Death... awaits...", one blow. His shield to 1, and
-    // the next arrow breaks it: he breaks in the centre, the end of the phase.
+    // the next arrow breaks it: he breaks in the centre, and his second phase begins.
     name: "ocellus/centre-release",
     kind: KIND,
     seed: 4,
