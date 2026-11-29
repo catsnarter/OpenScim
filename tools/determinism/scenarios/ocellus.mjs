@@ -110,8 +110,23 @@ function voidFighter(tick, api) {
     return;
   }
   if (v.quadrant === null) return;
-  const prayer = edge(ocellus.position, [px, py]) <= 1 ? "ProtectMelee" : "ProtectMagic";
+  // Void Spin: the overhead down the tick before each explosion (5, 8, 11 ticks in, one a quadrant destroyed), up on it
+  // (a click acts on the next tick); Untether: Protect from Magic, under him from 20 ticks in, out as the ground erupts.
+  const t = v.specialTick;
+  const explosions = [5, 8, 11].slice(0, v.destroyed.length + 1);
+  if (v.special === "spin" && explosions.includes(t + 2)) {
+    if (player.activePrayer) protect(api, player.activePrayer);
+    return;
+  }
+  const prayer = v.special === "untether" ? "ProtectMagic" : edge(ocellus.position, [px, py]) <= 1 || v.special === "spin" ? "ProtectMelee" : "ProtectMagic";
   if (player.activePrayer !== prayer) protect(api, prayer);
+  if (v.special === "untether" && t >= 20 && t < 30) {
+    const [bx, by] = ocellus.position;
+    const to = t < 28 ? [bx + 1, by + 1] : [bx + 1, by - 1];
+    if (player.attackTarget !== null) attack(api, null);
+    if (px !== to[0] || py !== to[1]) api.moveTo(to[0], to[1]);
+    return;
+  }
   if (v.next?.action === "sweep" && v.next.inTicks === 1) {
     const band = sweepTiles(ocellus.position, sweepDirection(ocellus.position, [px, py]), v.quadrant).flat();
     const inBand = ([x, y]) => band.some((tile) => tile[0] === x && tile[1] === y);
