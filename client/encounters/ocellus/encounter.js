@@ -126,24 +126,29 @@ const leftOf = ([dx, dy]) => [-dy, dx];
 const clockwise = ([dx, dy]) => [dy, -dx];
 const facings = [[0, -1], [-1, 0], [0, 1], [1, 0]];
 
-// A quadrant's crack, far end first: OBS (REC) his middle row from the room's inside, his middle column, the
-// diagonal to his inner corner and the two beside it, each 8 tiles long and ending beside him.
+// A quadrant's crack, far end first: OBS (REC) his middle row from the room's inside, his middle column, those
+// two a tile toward the room's inside, the diagonal to his inner corner and the two beside it, each 8 tiles long
+// and ending beside him.
 export function quadrantCrack(position, [sx, sy], shape) {
   const cx = sx > 0 ? position[0] + bossSize - 1 : position[0];
   const cy = sy > 0 ? position[1] + bossSize - 1 : position[1];
   const tile = (k) => {
     if (shape === "row") return [cx + sx * k, position[1] + 1];
+    if (shape === "rowInner") return [cx + sx * k, cy];
     if (shape === "column") return [position[0] + 1, cy + sy * k];
+    if (shape === "columnInner") return [cx, cy + sy * k];
     if (shape === "diagonalInner") return [cx + sx * (k - 1), cy + sy * k];
     if (shape === "diagonalOuter") return [cx + sx * k, cy + sy * (k - 1)];
     return [cx + sx * k, cy + sy * k];
   };
   const tiles = [];
   for (let k = quadrantCrackLength; k >= 1; k--) tiles.push(tile(k));
-  const flow = shape === "row" ? [-sx, 0] : shape === "column" ? [0, -sy] : [-sx, -sy];
+  const flow = shape.startsWith("row") ? [-sx, 0] : shape.startsWith("column") ? [0, -sy] : [-sx, -sy];
   return { tiles, flow };
 }
-export const crackShapes = ["row", "column", "diagonal", "diagonalInner", "diagonalOuter"];
+// OBS (REC, 152 quadrant cracks in 6 raids): how often each shape came.
+export const crackShapeWeights = { row: 38, rowInner: 12, column: 31, columnInner: 9, diagonal: 22, diagonalInner: 24, diagonalOuter: 16 };
+export const crackShapes = Object.keys(crackShapeWeights);
 // A centre crack: OBS (REC) from the tile beyond his front corner on the side he faces, diagonally out, 6 tiles.
 export function centreCrack(facing, side) {
   const middle = [centre[0] + 1, centre[1] + 1];
@@ -189,6 +194,11 @@ class OcellusEncounter {
   }
   pick(list) {
     return list[Math.floor(this.random() * list.length)];
+  }
+  pickShape() {
+    const total = Object.values(crackShapeWeights).reduce((sum, weight) => sum + weight, 0);
+    let roll = this.random() * total;
+    return crackShapes.find((shape) => (roll -= crackShapeWeights[shape]) < 0) ?? crackShapes[0];
   }
   later(ticks, task) {
     this.tasks.push({ tick: this.now + ticks, task });
@@ -391,7 +401,7 @@ class OcellusEncounter {
     this.visual(context, { animations: [[bossActorId, "gather"]] });
     for (let i = 0; i < cracksPerQuadrant; i++) {
       const telegraphAt = i * crackEveryTicks;
-      const crack = { ...quadrantCrack(boss.position, quadrant.inward, this.pick(crackShapes)), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
+      const crack = { ...quadrantCrack(boss.position, quadrant.inward, this.pickShape()), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
       this.later(telegraphAt, (ctx) => this.telegraph(ctx, crack, telegraphDelay));
       this.later(telegraphAt + quadrantStrikeTicks, (ctx) => {
         this.strike(ctx, crack);

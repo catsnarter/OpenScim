@@ -64,7 +64,8 @@ function blocker(tick, api) {
 export const scenarios = [
   {
     // His first quadrant: he travels with Protect from Melee, throwing his attacks; the player follows him
-    // there, stands on each of the seven cracks as it strikes (3 to 5 each), out of the slam, and shoots him.
+    // there, stands on each crack as it strikes (3 to 5 each; the first strikes before he has come from the
+    // door, and heals him), steps out of the slam, and shoots him between.
     name: "ocellus/quadrant-blocked",
     kind: KIND,
     seed: 3,

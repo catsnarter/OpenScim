@@ -35,6 +35,9 @@ assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "diagonal")), "34,38 33
 assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "diagonalInner")), "33,38 32,39 31,40 30,41 29,42 28,43 27,44 26,45");
 assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "diagonalOuter")), "34,39 33,40 32,41 31,42 30,43 29,44 28,45 27,46");
 assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "column")), "25,38 25,39 25,40 25,41 25,42 25,43 25,44 25,45");
+// OBS (REC, 21 of 152): the row and the column a tile toward the room's inside.
+assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "rowInner")), "34,46 33,46 32,46 31,46 30,46 29,46 28,46 27,46");
+assert.equal(tiles(quadrantCrack(nw.position, nw.inward, "columnInner")), "26,38 26,39 26,40 26,41 26,42 26,43 26,44 26,45");
 assert.deepEqual(quadrantCrack(nw.position, nw.inward, "row").flow, [-1, 0]);
 // OBS (REC, ticks 81 to 111): the centre's rounds, facing west, north, east, south: each from its front corners.
 assert.equal(tiles(centreCrack([-1, 0], "left")), "24,35 25,36 26,37 27,38 28,39 29,40");
