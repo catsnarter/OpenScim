@@ -120,6 +120,9 @@ const healShare = 0.1; // inferred: WIKI "heals a significant amount"; never see
 const strengthenLevels = [10, 40]; // WIKI: "roughly 10-40 levels"
 const strengthenCap = 2; // WIKI: 200% of the level he started with
 const defenceCap = 1.5; // WIKI: 150% for his Defence
+// WIKI (Ezekiel, Mechanics): "an extremely high magic resistance that reduces roughly 85% of incoming damage". Not in the
+// recordings: no player there cast at him (the recorder's own hits are all melee).
+const magicTaken = 0.15;
 const defenceFloor = 120; // WIKI: hotfix of 21 October 2026, 60% of his Defence
 const lastPhaseMoveTicks = 0; // OBS (REC, 4 of 4): he goes to his side at once
 const enrageTicks = 3; // OBS (REC, 4 of 4): his enrage 3 ticks after
@@ -698,6 +701,7 @@ class EzekielEncounter {
     const windOnSword = (context, attack) => attack?.style === "magic" && isSword(attack.target) && castsWind(context?.player);
     return {
       playerDamageOnNpc: (damage, { target, attack }) => {
+        if (target?.id === bossActorId) return attack?.style === "magic" ? Math.floor(damage * magicTaken) : damage;
         if (!isSword(target)) return damage;
         // WIKI: wind spells "125% more" on a sword; it is not killed, only charged (inferred: it keeps a hitpoint).
         const wind = isWindSpell(attack?.spellId);

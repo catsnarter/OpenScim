@@ -266,6 +266,14 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(engine.worldState.actors.get(id).vitals.hp, Math.max(1, 120 - 54 * casts.length));
 }
 
+// His magic resistance (WIKI): 85% of a spell's damage on him taken off; his melee damage as it is.
+{
+  const engine = fight();
+  const { playerDamageOnNpc } = encounter(engine).getEngineRules();
+  assert.equal(playerDamageOnNpc(40, { target: boss(engine), attack: { style: "magic", spellId: "Fire Surge" } }), 6);
+  assert.equal(playerDamageOnNpc(40, { target: boss(engine), attack: { style: "melee" } }), 40);
+}
+
 // --- his Defence floor -------------------------------------------------------------------
 {
   const engine = fight();
