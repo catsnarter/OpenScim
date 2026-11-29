@@ -59,6 +59,7 @@ const wakeTick = 1; // inferred: the fight starts as the countdown ends
 const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
 const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
 const attackMax = 36; // WIKI: max hit 36
+const sameStyleAgain = 39 / 57; // OBS (REC): see attack()
 // OBS (REC, 293 attacks): the projectile from his middle tile lands 95 cycles on up to 4 tiles away (253), 125 at
 // 5 to 7 (40), and the hit comes in the tick it lands (3 and 4 ticks). inferred: 30 more for each 4 tiles past that.
 const attackFlightEnd = (distance) => 65 + 30 * Math.max(1, Math.ceil(distance / 4));
@@ -182,6 +183,7 @@ class OcellusEncounter {
     this.thresholdsPassed = 0;
     this.centresDone = 0;
     this.prayingMelee = false;
+    this.lastStyle = null;
     this.cracks = []; // { tiles, flow, strikeAt }
     this.centreUnblocked = 0;
     this.blocked = 0;
@@ -364,9 +366,12 @@ class OcellusEncounter {
     boss.facing = orientation(direction);
     boss.lockedFacing = boss.facing;
   }
-  // OBS (REC, about even across 6 raids): the orange or the blue.
+  // The orange or the blue. OBS (REC, 63 throws at the recorders in 6 raids): his first of the fight either, about
+  // as often; after that the same as the last 39 times in 57. He does not choose against the player's prayer:
+  // of the 36 throws made while a protection prayer was up, 25 were the style it stops.
   attack(boss, player, context) {
-    const magic = this.random() < 0.5;
+    const magic = this.lastStyle === null ? this.random() < 0.5 : (this.random() < sameStyleAgain) === (this.lastStyle === "magic");
+    this.lastStyle = magic ? "magic" : "ranged";
     const from = [boss.position[0] + 1, boss.position[1] + 1];
     const flightEnd = attackFlightEnd(Math.max(Math.abs(player.position[0] - from[0]), Math.abs(player.position[1] - from[1])));
     const impactDelayTicks = Math.floor(flightEnd / 30);

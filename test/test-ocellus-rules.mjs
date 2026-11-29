@@ -142,6 +142,10 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.ok(open.some(({ attackType }) => attackType === "magic") && open.some(({ attackType }) => attackType === "range"));
   assert.ok(Math.max(...open.map(({ effectiveDamage }) => effectiveDamage)) <= 36); // WIKI
   assert.ok(open.some(({ effectiveDamage }) => effectiveDamage > 0));
+  // OBS (REC): streaky, the same style again 39 times in 57.
+  const styles = [...attacks(null), ...attacks("ProtectMagic"), ...attacks("ProtectRange")].map(({ attackType }) => attackType);
+  const again = styles.slice(1).filter((style, i) => style === styles[i]).length / (styles.length - 1);
+  assert.ok(again > 0.55 && again < 0.85, String(again));
   const magic = attacks("ProtectMagic");
   assert.ok(magic.filter(({ attackType }) => attackType === "magic").every(({ effectiveDamage }) => effectiveDamage === 0));
   const range = attacks("ProtectRange");
