@@ -66,9 +66,10 @@ function playOnPlayer(compositor, animation) {
 }
 
 // A sword's timer (encounter.js): the renderer's timer bar (the Doom of Mokhaiotl's charge, filling) drawn as the
-// game's videos show it, red over black and emptying; 60 wide, as the recorded bar. The red and the dark back of the
-// health bar's sprites.
-const swordBar = { width: 60, frontImage: "/assets/ui/healthbar/default_back_60px.png", backImage: "/assets/ui/healthbar/dark_back_60px.png" };
+// game's videos show it, red over black and emptying; 60 wide, as the recorded bar. In the classic look: flat colours,
+// the classic health bar's red (#ff0000, as the scene's own classic bars) over black, not the HD sprites.
+const flat = (colour) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="5" preserveAspectRatio="none"><rect width="60" height="5" fill="${colour}"/></svg>`)}`;
+const swordBar = { width: 60, frontImage: flat("#ff0000"), backImage: flat("#000000") };
 function withSwordTimers(overlay) {
   const draw = overlay.npcOverheadsAndBars.bind(overlay);
   overlay.npcOverheadsAndBars = (frame, ...rest) => {
