@@ -33,9 +33,7 @@
 // Not seen in any recording, and modelled from the wiki alone: his magic attack (the tank
 // was always beside him) and his heal when no sword strikes him (one did, 17 times of 17).
 // Left out: the wiki's lower damage to him in his last phase (OBS (REC, 4 of 4): the recorder's hits on him
-// as high in it as before it, at most 51 to 56 against 52 to 61), Protect from Magic against the lightning
-// (WIKI: "slightly reduces the damage"; OBS (REC, EjrQqf, the recorder out of prayer): one burst without it,
-// 21, 11 and 5, against 21, 9 and 3 with it; too little to model), and
+// as high in it as before it, at most 51 to 56 against 52 to 61), and
 // "attacking him mid-strike deals the player one instance of damage" (not seen).
 //
 // Not yet (each needs a seam): his 25% earth weakness and the swords' air weakness as the
@@ -153,8 +151,12 @@ const veeTicks = 8; // OBS (REC, 4 of 4): the V under him 8 ticks after
 const firstBurstTicks = 12; // OBS (REC, 4 of 4): the first lightning 12 ticks after
 const burstEvery = 11; // OBS (REC, 32 bursts): every 11 ticks
 const strikeTicks = 4; // OBS (REC): the first bolt 4 ticks after its swords are lit, the others a tick apart each
-// OBS (REC, 33 bolts on a player, most of them through Protect from Magic): by the bolt, first to last.
-const strikeDamage = [[10, 24], [6, 17], [2, 9]];
+// A bolt's damage, by the bolt, first to last. OBS (REC, 33 bolts on a player, most of them through Protect from
+// Magic): 10 to 24, 6 to 17 and 2 to 9; one burst without it (EjrQqf, the recorder out of prayer): 21, 11 and 5,
+// against 21, 9 and 3 with it. WIKI: Protect from Magic "slightly reduces the damage". inferred: it leaves four
+// fifths (as the Star Explosion's Protect from Melee), of rolls whose four fifths are the recorded ranges.
+const strikeDamage = [[13, 30], [8, 22], [3, 12]];
+const lightningPrayerLeaves = 0.8;
 const deathTicks = 10; // OBS (REC, 4 of 4): the room is done 10 ticks after his death
 const swordsGoneAfterDeath = 1; // OBS (REC, 4 of 4)
 
@@ -741,7 +743,7 @@ class EzekielEncounter {
         if (this.phase !== "last") return;
         // WIKI: 5% special energy each, "when timed correctly": the dodge (attackHits).
         const struck = (tile) => this.struckTiles(spared).some((entry) => key(entry.tile) === key(tile));
-        if (this.attackHits(ctx, struck)) this.hurt("Lightning", strikeDamage[slot]);
+        if (this.attackHits(ctx, struck)) this.hurt("Lightning", strikeDamage[slot], { attackType: "magic", prayerReduction: { type: "reduce", value: lightningPrayerLeaves } });
       });
     });
     this.later(burstEvery, (ctx) => this.lightning(ctx, serial));
