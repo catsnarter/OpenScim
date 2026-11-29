@@ -208,13 +208,19 @@ function findThrallTarget(player, world, tick) {
  * to the player) and attacks it when in reach.
  */
 function runThrallTurn(player, { world, tick, random, combatSystem, tickEvents }) {
+  // OBS: the line and the sound of its going come the tick after it has gone (18 of 18 that ran their time).
+  const gone = player.thrallGone;
+  if (gone && tick >= gone.tick) {
+    delete player.thrallGone;
+    tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Your " + gone.thrallName + " returns to the grave." }] });
+    tickEvents.emit({ type: "thrall_despawned", soundId: THRALL_END_SOUND_ID });
+  }
   const thrall = player.thrall;
   if (!thrall) return;
   const thrallName = thrallSpells[thrall.spellName].thrallName;
   if (!player.alive || tick >= thrall.expiresTick) {
     delete player.thrall;
-    tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Your " + thrallName + " returns to the grave." }] });
-    tickEvents.emit({ type: "thrall_despawned", soundId: THRALL_END_SOUND_ID });
+    player.thrallGone = { tick: tick + 1, thrallName };
     return;
   }
   if (tick === thrall.risenMessageTick) {

@@ -35,7 +35,9 @@ const ticksWith = (ticks, test) => ticks.map((tick, index) => (tick && test(tick
   assert.deepEqual(ticksWith(ticks, (tick) => tick.messages.includes("You resurrect a greater ghostly thrall.")), [cast + 5]);
   assert.ok(ticks[cast + 101].thrall);
   assert.equal(ticks[cast + 102].thrall, null);
-  assert.deepEqual(ticks[cast + 102].messages, ["Your greater ghostly thrall returns to the grave."]);
+  // OBS: its line the tick after it has gone.
+  assert.deepEqual(ticks[cast + 102].messages, []);
+  assert.deepEqual(ticks[cast + 103].messages, ["Your greater ghostly thrall returns to the grave."]);
 }
 
 {
