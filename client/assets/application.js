@@ -4,6 +4,7 @@ import { soundEffectResponse, soundEffectUrl } from "/audio/soundEffects.js";
 import { colosseumLobbyLabel, getLobbyFights } from "/encounters/colosseum/lobby.js";
 import { sandboxEntryKind } from "/encounters/sandbox/menuImport.js";
 import { EncounterPicker } from "/ui/encounterPicker.js";
+import { WelcomeWindow } from "/account/welcomeWindow.js";
 import { attackRangesOptions, attackRangesDefaults, updateAttackRanges, listenForAttackRangesHotkey, describeHotkey } from "/plugins/attackRanges.js";
 import { projectileOverrideOptions, projectileOverrideDefaults, updateProjectileOverride } from "/plugins/projectileOverride.js";
 // Plugins that keep their own settings (client/plugins/pluginStore.js): an entry each in the Plugins panel.
@@ -14,8 +15,11 @@ import { defenceTrackerStore, setDefenceTrackerEngine } from "/plugins/defenceTr
 import { replayMarkerStore, listenForReplayKeys } from "/replay/markers.js";
 import { attackTimerMetronomeStore, setAttackTimerHdHealthBars } from "/plugins/attackTimerMetronome.js";
 if (typeof window !== "undefined") listenForBlindfold(window);
+import { wasdCameraStore, listenForWasdCamera } from "/plugins/wasdCamera.js";
+// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as its arrow.
+if (typeof window !== "undefined") listenForWasdCamera(window);
 import { showPluginsPausedHint } from "/plugins/pluginsPausedHint.js";
-import { setLobbyPresenceActive, stopLobbyFollow } from "/net/lobbyLink.js";
+import { setLobbyPresenceActive, setSiteSessionActive, stopLobbyFollow } from "/net/lobbyLink.js";
 import { thrallSpells, THRALL_END_SOUND_ID } from "/engine/thralls.js";
 const zebakSoundSearch = location.pathname === "/zebak/" ? new URLSearchParams(location.search).get("sound") : null;
 import { toEsModule } from "./rolldown-runtime.js";
@@ -7742,6 +7746,23 @@ var VERIFIED_WEAPONS = {
     projectile: "none",
     special: ["checked by the owner, 2026-11-23"],
   },
+  // Checked in the simulator by the project's owner, 2026-11-29: the sceptre as its (a) version, Invocate (client/
+  // data/specialAttackDefinitions.js), and the Sanguinesti staff's attacks and heal.
+  27665: {
+    ...Sce("Accursed sceptre"),
+    special: [bce, gce],
+  },
+  24425: {
+    ...Sce("Eldritch nightmare staff"),
+    special: ["checked by the owner, 2026-11-29"],
+  },
+  22323: {
+    name: "Sanguinesti staff",
+    animation: ["checked by the owner, 2026-11-29"],
+    sound: ["checked by the owner, 2026-11-29"],
+    projectile: ["checked by the owner, 2026-11-29"],
+    special: "none",
+  },
   27275: {
     name: "Tumeken's shadow",
     animation: [SOUND_AUDIT],
@@ -7766,10 +7787,8 @@ function Mce(h2) {
 var CHINCHOMPA_SOUNDS_UNMODELLED = "Throw and explosion sounds not modeled.";
 var CHINCHOMPA_GRAPHICS_UNVERIFIED = "Projectile graphic unverified.";
 var WEAPON_VERIFICATION_LIMITATIONS = {
-  27665: ["The sceptre starts charged. Casts do not consume revenant ether."],
   29000: ["Special attack unavailable."],
   24424: ["Special attack unavailable."],
-  24425: ["Special attack unavailable."],
   27610: [
     "Charges not tracked; always charged.",
     "Ricochet target choice approximated.",
@@ -17368,6 +17387,30 @@ function Spe({
     hiddenKinds: [nexusKind],
   });
 }
+// The welcome is a module (client/account/welcomeWindow.js), shown in the lobby to a player signed out while the
+// server offers sign-in, and only while no other window is open (canShow); a static site has no providers, so no
+// welcome. Until a choice is made: Discord or GitHub, a guest name, or "Continue without an account" for this page load.
+// It has no close: Escape stops at it, so no window under it closes either.
+function WelcomeGate({ canShow: canShow }) {
+  const { user: user, loading: loading, providers: providers, signIn: signIn, setUser: setUser } = Lye();
+  const [dismissed, setDismissed] = (0, React.useState)(false);
+  const isOpen = canShow && !dismissed && !loading && user === null && providers.length > 0;
+  const cardRef = (0, React.useRef)(null);
+  useCenteredModalSnap(cardRef, isOpen);
+  dC(ESC_PRIORITY.ENCOUNTER_PICKER, isOpen, () => {});
+  if (!isOpen) {
+    return null;
+  }
+  return (0, jsxRuntime.jsx)(WelcomeWindow, {
+    overlayProps: sheet.overlay,
+    cardProps: sheet.card,
+    cardRef: cardRef,
+    providers: providers,
+    signIn: signIn,
+    setUser: setUser,
+    onContinue: () => setDismissed(true),
+  });
+}
 function CountdownBeats({ from: from, activeIndex: activeIndex, className: className }) {
   const h6 = (function (h7) {
     const h8 = [];
@@ -22057,6 +22100,13 @@ var Yme = [
     }),
     ...blindfoldStore.options.map((option) =>
       _me("blindfold", "Blindfold", option.label, { description: option.info, keywords: [] }),
+    ),
+    plugin("wasdCamera", "WASD Camera", {
+      description: "Press Enter to chat; until then W, A, S and D turn the camera.",
+      keywords: ["wasd", "camera", "press enter to chat", "chat lock", "key remapping", "remap", "arrow keys"],
+    }),
+    ...wasdCameraStore.options.map((option) =>
+      _me("wasdCamera", "WASD Camera", option.label, { description: option.info, keywords: [] }),
     ),
     plugin("defenceTracker", "Defence Tracker", {
       description: "Shows the Defence level an NPC has left after the attacks that drain it, over its head and as an info box.",
@@ -28139,6 +28189,13 @@ var PluginsPanelContent = (0, React.memo)(
                         ],
                       }),
                     }),
+                    // WASD Camera keeps its own settings (client/plugins/wasdCamera.js).
+                    (0, jsxRuntime.jsx)(PluginStoreEntry, {
+                      label: "WASD Camera",
+                      store: wasdCameraStore,
+                      expanded: l6.wasdCamera,
+                      onToggleExpand: () => lx("wasdCamera"),
+                    }),
                     (0, jsxRuntime.jsxs)(PluginRow, {
                       label: "XP Drops",
                       pluginKey: "xpDrops",
@@ -31560,6 +31617,8 @@ function AuthProvider({ children: children }) {
   return (0, jsxRuntime.jsx)(Rye.Provider, {
     value: {
       user: h4,
+      // The user, set from outside the provider's own fetches (the guest sign-in, client/net/guest.js).
+      setUser: h5,
       loading: h6,
       providers: providers,
       authError: authError,
@@ -39318,7 +39377,7 @@ function useEncounterManager({
     const { x: iq, y: ir } = i0;
     let is = false;
     cacheManagerRef.current
-      .loadMapLocs(iq, ir, i1)
+      .loadMapLocs(iq, ir, i1, hY?.floorLevel)
       .then((it) => {
         if (!is) {
           hD({
@@ -39361,6 +39420,7 @@ function useEncounterManager({
         seedX: it[0],
         seedY: it[1],
         mapSquareOffsets: ir.mapSquareOffsets,
+        floorLevel: ir.floorLevel,
         extraLocs: iu,
         excludedStaticLocIds: ir.collision?.excludedStaticLocIds,
       })
@@ -51235,6 +51295,14 @@ function AppShell({ devHarness: devHarness } = {}) {
     setLobbyPresenceActive(lobbyPresenceActive);
   }, [lobbyPresenceActive]);
   (0, React.useEffect)(() => () => setLobbyPresenceActive(false), []);
+  // The site's session (client/net/lobbyLink.js): signed in, on every page, a replay included (only the
+  // lobby's room is left for one); the clan's chat is on it, and the lobby above joins its room on the same
+  // socket. Stopped on signing out.
+  const siteActive = !!lobbyUser;
+  (0, React.useEffect)(() => {
+    setSiteSessionActive(siteActive);
+  }, [siteActive]);
+  (0, React.useEffect)(() => () => setSiteSessionActive(false), []);
   const ru = (0, React.useRef)(simulationState);
   ru.current = simulationState;
   const rv = $ke({
@@ -52533,6 +52601,9 @@ function AppShell({ devHarness: devHarness } = {}) {
           encounterRegistry: cE,
           npcModelLoader: loaders.npcModelLoader,
           animationSystem: animationSystem,
+        }),
+        (0, jsxRuntime.jsx)(WelcomeGate, {
+          canShow: sceneState.kind === "lobby" && !replay.replayMode && !oF && oG === 0,
         }),
         hN &&
           (() => {

@@ -31,10 +31,12 @@
 //
 // Player ids belong to one connection, so the block list is by name,
 // compared case-insensitively, kept in storage under BLOCKED_STORAGE_KEY.
-// Leaving the room (room_lost, or a join of another instance) clears the
-// log and the overhead text.
+// Losing the room (room_lost, or a join of another instance) clears the
+// log and the overhead text; leaving it on purpose (room_lost "left") clears
+// the overhead text only.
 import { NOTICE_CHAT_OFF, NOTICE_CHAT_ON, NAME_MAX_CHARS } from "./protocol.js";
 import { parseChatEffects } from "./chatText.js";
+import { censorChat } from "./chatFilter.js";
 
 // OBS (the game's client): it keeps the last 100 messages of each type, and
 // shows them in the order they came. Here a type is a line's kind.
@@ -168,13 +170,15 @@ export function createChatStore({ now = Date.now, storage = defaultStorage(), is
       if (overhead.delete(msg.id)) publish();
     },
     chat(msg) {
+      // The word filter (chatFilter.js) before anything shows it; the name stays as sent, for the block list.
+      const text = censorChat(msg.text);
       const line = Object.freeze({
         seq: ++seq,
         kind: "public",
         id: msg.id,
         name: msg.name,
-        text: msg.text,
-        display: Object.freeze(parseChatEffects(msg.text)),
+        text,
+        display: Object.freeze(parseChatEffects(text)),
         tick: msg.tick,
         at: now(),
         mine: msg.id === ownId,
@@ -191,9 +195,17 @@ export function createChatStore({ now = Date.now, storage = defaultStorage(), is
   };
 
   const handle = (event) => {
+    if (event?.clan) return; // a clan line's refusal: clanStore.js shows it
     if (event?.type === "room_lost") {
       roomId = null;
-      clear();
+      // Left on purpose (the lobby closed for a fight): the log stays, to be read
+      // on the other pages; only the text above the heads goes.
+      if (event.reason === "left") {
+        if (overhead.size) {
+          overhead = new Map();
+          publish();
+        }
+      } else clear();
       return;
     }
     if (event?.type === "message") apply[event.msg?.t]?.(event.msg);
@@ -214,6 +226,15 @@ export function createChatStore({ now = Date.now, storage = defaultStorage(), is
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    // The text above a player known by his name (a party's member in a fight, drawn by his slot, not his id).
+    overheadForName(name, at = now()) {
+      let found = null;
+      for (const line of overhead.values()) if (line.name === name && (!found || line.at > found.at)) found = line;
+      return found ? this.overheadFor(found.id, at) : null;
+    },
+    get ownId() {
+      return ownId;
     },
     overheadFor(id, at = now()) {
       const line = overhead.get(id);
