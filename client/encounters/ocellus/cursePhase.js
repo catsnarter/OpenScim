@@ -179,7 +179,7 @@ export class CursePhase {
     const e = this.e;
     if (!player.alive) return;
     context.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Ocellus manipulates your lifeforce!" }] });
-    const tile = inRing ? this.mirrored(boss, player.position) : this.farSide(boss, player.position);
+    const tile = this.standable(inRing ? this.mirrored(boss, player.position) : this.farSide(boss, player.position));
     e.visual(context, { graphics: [e.onActor(curseSpots.siphon, player), e.onTile(inRing ? curseSpots.fragmentRing : curseSpots.fragment, tile, 30)] });
     e.later(siphonHitTicks, (ctx) => {
       const target = ctx.world.getPlayer();
@@ -188,6 +188,20 @@ export class CursePhase {
       this.fragment = { tile, amount, until: ctx.tick + fragmentTicks };
       e.hurt("Soul Siphon", [amount, amount]);
     });
+  }
+  // A tile the player can walk onto as the void is now: the one given, else the nearest such (inferred: off the
+  // island's edge no recording shows one).
+  standable(tile) {
+    const ok = ([x, y]) => islandOf([x, y]) === this.e.void.quadrant && isFloor([x, y]) && this.allowed([x, y]);
+    if (ok(tile)) return tile;
+    const r = islands[this.e.void.quadrant];
+    let best = null;
+    for (let x = r.minX; x <= r.maxX; x++) for (let y = r.minY; y <= r.maxY; y++) {
+      if (!ok([x, y])) continue;
+      const d = Math.max(Math.abs(x - tile[0]), Math.abs(y - tile[1]));
+      if (!best || d < best.d) best = { tile: [x, y], d };
+    }
+    return best ? best.tile : tile;
   }
   mirrored(boss, [x, y]) {
     const [cx, cy] = [boss.position[0] + 1, boss.position[1] + 1];
@@ -203,12 +217,12 @@ export class CursePhase {
     for (let r = 2; r <= 5; r++) {
       for (let s = -2; s <= 2; s++) {
         const tile = away[0] ? [cx + away[0] * (r + 1), cy + s] : [cx + s, cy + away[1] * (r + 1)];
-        if (islandOf(tile) === island && edgeDistance(boss.position, bossSize, tile) >= 2) tiles.push(tile);
+        if (islandOf(tile) === island && isFloor(tile) && edgeDistance(boss.position, bossSize, tile) >= 2) tiles.push(tile);
       }
     }
     const far = tiles.filter((tile) => Math.max(Math.abs(tile[0] - from[0]), Math.abs(tile[1] - from[1])) >= 6);
     const pool = far.length ? far : tiles;
-    return pool.length ? pool[Math.floor(this.e.random() * pool.length)] : this.mirrored(this.e.boss(this.e.world), from);
+    return pool.length ? pool[Math.floor(this.e.random() * pool.length)] : this.mirrored(boss, from);
   }
   // OBS (REC): walked onto, it gives back what it took (a heal splat the tick after he stands on it, 30 of 30).
   fragmentTick(context, t, player, boss) {
