@@ -86,7 +86,11 @@ const ring = [[1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3, 0], [3, -1], [2, -1], 
 const starReach = 4; // OBS (REC, 18 stars): the tiles 4 steps or fewer (|dx| + |dy|) from his middle, his own not
 const starHitTicks = [3, 5]; // OBS (REC, 7 hits): twice, 3 and 5 ticks on (WIKI: "two ticks apart")
 const starDamage = [20, 35]; // WIKI: 25 to 35. OBS (REC, 7 hits): 20 to 28: the least is theirs
-const starCycles = [36, 66, 96]; // OBS (REC): its three graphics, cycles after the cast
+const starCycles = [36, 66, 96]; // OBS (REC): its three graphics, cycles after the cast (on the tiles 3 from his middle)
+// OBS (REC, 527 tiles in 18 stars): each tile's graphics 34, 36 and 38 cycles on at 2, 3 and 4 tiles (Chebyshev) from his
+// middle: 2 cycles later each tile out.
+const starRingCycles = (distance) => (distance - 3) * 2;
+const cleaveCycles = [5, 7]; // OBS (REC, 962 tiles in 74 cleaves): each tile's graphic 5, 6 or 7 cycles on, as many of each
 const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes
 const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
 const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit): 29
@@ -180,6 +184,9 @@ class EzekielEncounter {
   reset(seeds) {
     this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
     this.random = createSeededRandom(this.seed);
+    // The graphics' and sounds' own draws (which delay, which bolt, which sound): from a generator of their own, so
+    // that they leave the fight's rolls as they are.
+    this.visualRandom = createSeededRandom(this.seed ^ 0x5eed);
     this.outcome = { phase: "active" };
     this.startRun();
   }
@@ -206,6 +213,8 @@ class EzekielEncounter {
     this.fallen = [];
     this.burst = null; // { at, unstruck: [...] }
     this.burstSerial = 0; // a burst asked for now starts the beat again: the one before it is dropped
+    this.enragedAt = null;
+    this.swordSoundAt = null;
     this.updateArena();
   }
   randomInt([low, high]) {
@@ -240,6 +249,7 @@ class EzekielEncounter {
   configureRunStart(mechanics, context) {
     this.startAtLastPhase = mechanics?.[startAtLastPhaseKey] === true;
     this.random = createSeededRandom(this.seed);
+    this.visualRandom = createSeededRandom(this.seed ^ 0x5eed);
     this.startRun();
     const boss = context?.world.actors.get(bossActorId);
     if (!boss) return;
@@ -369,7 +379,8 @@ class EzekielEncounter {
   cleave(boss, player, context) {
     const tiles = this.cleaveTiles(boss);
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "cleave", kind: "ezekiel_cleave", impactDelayTicks: 0 });
-    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.cleave, tile, 5)) }); // OBS (REC): 5 to 7 cycles on
+    const delay = () => cleaveCycles[0] + Math.floor(this.visualRandom() * (cleaveCycles[1] - cleaveCycles[0] + 1));
+    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.cleave, tile, delay())) });
     if (!tiles.some((tile) => tile[0] === player.position[0] && tile[1] === player.position[1])) return null;
     const attack = rollNpcAttack({
       attacker: boss, target: player,
@@ -401,7 +412,9 @@ class EzekielEncounter {
     context.tickEvents.emit({ type: "ezekiel_special", tile: centreOf(boss.position) }); // its sounds (audio.js)
     const tiles = this.starTiles(boss);
     this.star = { tiles, hitsAt: starHitTicks.map((ticks) => context.tick + ticks) };
-    this.visual(context, { graphics: tiles.flatMap((tile) => spotAnims.star.map((spotAnimId, index) => onTile(spotAnimId, tile, starCycles[index]))) });
+    const [cx, cy] = centreOf(boss.position);
+    const ring = (tile) => starRingCycles(Math.max(Math.abs(tile[0] - cx), Math.abs(tile[1] - cy)));
+    this.visual(context, { graphics: tiles.flatMap((tile) => spotAnims.star.map((spotAnimId, index) => onTile(spotAnimId, tile, starCycles[index] + ring(tile)))) });
     const taken = new Set(tiles.map(key));
     for (const ticks of starHitTicks) {
       this.later(ticks, (ctx) => {
@@ -461,7 +474,12 @@ class EzekielEncounter {
     actor.crawlMovement = { from, to: [...sword.lane.to], startTick: context.tick };
     actor.untargetable = true;
     delete actor.chargeBar;
-    context.tickEvents.emit({ type: "ezekiel_sword", tile: centreOf(sword.lane.to, swordSize) }); // its sound (audio.js)
+    // Its sound (audio.js): OBS (REC, 33 flights): one of four on his middle, once a tick however many fly.
+    if (this.swordSoundAt !== context.tick) {
+      this.swordSoundAt = context.tick;
+      const ezekiel = this.boss(context.world);
+      if (ezekiel) context.tickEvents.emit({ type: "ezekiel_sword", tile: centreOf(ezekiel.position), variant: Math.floor(this.visualRandom() * 4) });
+    }
     const player = context.world.getPlayer();
     if (inLane(sword.lane, player.position)) {
       this.hurt("Animated Sword", [0, charge > 0 ? chargedSwordMax : swordMax]);
@@ -482,6 +500,7 @@ class EzekielEncounter {
     this.swordSet.struck = true;
     this.say(context, bossActorId, "Agh!");
     context.tickEvents.emit({ type: "ezekiel_stunned", tile: centreOf(boss.position) }); // its sounds (audio.js)
+    this.later(1, (ctx) => ctx.tickEvents.emit({ type: "ezekiel_struck", tile: centreOf(boss.position) }));
     this.visual(context, { animations: [[bossActorId, "stunned"]] });
     this.stunnedUntil = context.tick + stunTicks;
     this.later(stunTicks, (ctx) => this.phase === "fighting" && this.visual(ctx, { animations: [[bossActorId, "recover"]] }));
@@ -526,6 +545,7 @@ class EzekielEncounter {
     boss.position = [...place.position];
     boss.crawlMovement = { from, to: [...place.position], startTick: context.tick + lastPhaseMoveTicks };
     boss.facing = place.facing;
+    this.enragedAt = context.tick + enrageTicks;
     this.later(enrageTicks, (ctx) => {
       const ezekiel = this.boss(ctx.world);
       if (ezekiel?.alive) this.visual(ctx, { animations: [[bossActorId, "enrage"]], graphics: spotAnims.enrage.map((id) => onActor(id, ezekiel)) });
@@ -617,7 +637,7 @@ class EzekielEncounter {
         if (sword) graphics.push(onActor(lightningSwords[part].struck, sword, slot * 30)); // OBS (REC): 30 cycles a bolt
       }
       // OBS (REC): the bolts' graphics, 124 cycles on for the row by him, 2 more for each row on.
-      for (const { depth, tile } of this.struckTiles(spared)) graphics.push(onTile(this.pick(spotAnims.lightning), tile, 124 + slot * 30 + depth * 2));
+      for (const { depth, tile } of this.struckTiles(spared)) graphics.push(onTile(spotAnims.lightning[Math.floor(this.visualRandom() * 2)], tile, 124 + slot * 30 + depth * 2));
     });
     this.visual(context, { graphics });
     context.tickEvents.emit({ type: "ezekiel_lightning", unstruck: [...unstruck], swords: Object.fromEntries(Object.entries(this.vee).map(([part, id]) => [part, [...(context.world.getNpc(id)?.position ?? [31, 31])]])), middle: [31, 31], boss: centreOf(boss.position) });
@@ -712,6 +732,8 @@ class EzekielEncounter {
           ? { at: this.burst.at, strikes: this.burst.unstruck.map((spared, slot) => ({ at: this.burst.at + strikeTicks + slot, tiles: this.struckTiles(spared).map(({ tile }) => [...tile]) })) }
           : null,
         middleClosed: this.blocked.size > 0,
+        // The pose he holds (presentation.js): stunned, or from his enrage on; null, his stand.
+        pose: this.phase === "last" && this.enragedAt !== null && this.now >= this.enragedAt ? "lastPhase" : this.phase === "fighting" && this.now < this.stunnedUntil ? "stunned" : null,
       },
       visuals: {},
     };
@@ -742,6 +764,14 @@ export const ezekielDefinition = {
     victory: { title: "VICTORY", narrative: "EZEKIEL DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: ezekielLoadouts,
+    seo: {
+      title: "Ezekiel Simulator",
+      description: "Practice Ezekiel of The Fractured Archive in your browser: his cleave, the Star Explosion, the Animated Swords to turn on him, and the lightning of his last phase.",
+      h1: "Ezekiel Boss Simulator",
+      intro: "Ezekiel, a justiciar of Saradomin, is a boss of The Fractured Archive raid. Stand behind his cleave, step off his Star Explosion, line his Animated Swords up with him to stun him, and read the swords under him to dodge his lightning in the last 3 x 3.",
+      keywords: ["Ezekiel", "The Fractured Archive", "OSRS raid", "Animated Sword", "Ezekiel simulator"],
+      noindex: true,
+    },
     // The middle 3 x 3 of his last phase, and the tile the recorded tank stood on for his first cleaves.
     tileMarkerPresets: [
       {
@@ -757,6 +787,12 @@ export const ezekielDefinition = {
   },
   controls: {
     defaultMechanicsConfig: { [startAtLastPhaseKey]: false },
+    // The boss hitpoints control's presets: his last phase begins below 35% (1,050).
+    bossHpPresets: [
+      { label: "Full", hp: hitpoints, hint: "His first phase: the cleave, the star and the swords." },
+      { label: "Just above 35%", hp: 1060, hint: "A hit or two from his last phase." },
+      { label: "Last phase (34%)", hp: 1049, hint: "He goes to the side of the middle, which closes; then the lightning." },
+    ],
     mechanicsToggles: [{ key: startAtLastPhaseKey, label: "Start at his last phase", setup: true }],
     debugActions: [
       { command: specialNowCommand, label: "His special now" },

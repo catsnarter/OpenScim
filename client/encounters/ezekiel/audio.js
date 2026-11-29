@@ -25,10 +25,15 @@ export const ezekielAudio = {
       preloadIds: [7115, 12455],
       resolve: (event) => play([onTile(7115, 10)(event.tile), onTile(12455, 20)(event.tile)]),
     },
-    // OBS (REC): a sword flying, one of 12458 to 12461 (range 10) on his middle: here 12460, the most heard.
+    // OBS (REC, 33 flights): as swords fly, one of 12458 to 12461 (range 10) on his middle, once that tick.
     ezekiel_sword: {
-      preloadIds: [12460],
-      resolve: (event) => play([onTile(12460, 10)(event.tile)]),
+      preloadIds: [12458, 12459, 12460, 12461],
+      resolve: (event) => play([onTile(12458 + (event.variant ?? 2), 10)(event.tile)]),
+    },
+    // OBS (REC, 8 of 17 stuns): 12398 (range 10) on him a tick after "Agh!", as the sword's strike lands.
+    ezekiel_struck: {
+      preloadIds: [12398],
+      resolve: (event) => play([onTile(12398, 10)(event.tile)]),
     },
     // OBS (REC, 4 of 4): 12400 three times (range 15) on his middle as the V comes.
     ezekiel_vee: {

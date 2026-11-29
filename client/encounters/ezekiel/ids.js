@@ -19,8 +19,10 @@ export const seqIds = {
   cleave: 14685, // OBS (REC, 74 cleaves in 4 raids)
   special: 14687, // OBS (REC, 18 of 18): the Star Explosion and the swords
   stunned: 14691, // OBS (REC, 17 of 17): "Agh!", a sword struck him
+  stunnedPose: 14692, // OBS (REC, 17 of 17): the pose he holds, stunned, until he recovers
   recover: 14693, // OBS (REC, 16 of 16): 8 ticks after it
   enrage: 14694, // OBS (REC, 4 of 4): his last phase begins
+  lastPhasePose: 14696, // OBS (REC, 4 of 4): the pose he holds from his enrage to his death
   death: 14697, // OBS (REC, 4 of 4)
   animatedSword: 14707, // CACHE
   fallenSword: 14729, // CACHE

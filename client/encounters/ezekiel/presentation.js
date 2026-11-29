@@ -17,7 +17,11 @@ const bossClips = {
   stunned: seqIds.stunned,
   recover: seqIds.recover,
   enrage: seqIds.enrage,
+  stunnedPose: seqIds.stunnedPose,
+  lastPhasePose: seqIds.lastPhasePose,
 };
+// His stand by the pose the encounter says he holds (its snapshot's pose).
+const bossPoseClips = { stunned: "stunnedPose", lastPhase: "lastPhasePose" };
 // The fixtures' clips are named by their animation (encounter.js: "drop14731", "risetip", "falltip"), and the poses
 // they hold after it ("hold14732", "holdtip"), which the scene below makes each one's stand.
 const fallenClips = Object.fromEntries(Object.values(fallenSwordDrops).flatMap(({ drop, hold }) => [["drop" + drop, drop], ["hold" + hold, hold]]));
@@ -53,6 +57,7 @@ export const presentation = (BaseScene) => ({
       // comes with playing over it until it ends.
       syncNpcInstances(npcs, ...rest) {
         const result = super.syncNpcInstances(npcs, ...rest);
+        this.holdBossPose(rest[1]?.encounter?.state?.pose ?? null);
         for (const npc of npcs ?? []) {
           const clipName = holdClipOf(npc.id);
           if (!clipName) continue;
@@ -63,6 +68,16 @@ export const presentation = (BaseScene) => ({
           controller.baseTrack = controller.makeIdleTrack();
         }
         return result;
+      }
+      // OBS (REC): stunned he holds 14692 until he recovers, and from his enrage to his death 14696, not his stand.
+      holdBossPose(pose) {
+        const controller = this.npcInstanceManager.instanceRegistry.get(this.getNpcRenderInstanceId(bossActorId))?.animController;
+        if (!controller?.animationSet) return;
+        this.bossStand ??= controller.animationSet.idle;
+        const clip = pose ? controller.animationSet.attackClips?.[bossPoseClips[pose]] : this.bossStand;
+        if (!clip || controller.animationSet.idle === clip) return;
+        controller.animationSet = { ...controller.animationSet, idle: clip };
+        controller.baseTrack = controller.makeIdleTrack();
       }
     }
     return buildScene(EzekielScene, renderConfig, context);
