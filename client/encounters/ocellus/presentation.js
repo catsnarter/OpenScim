@@ -71,13 +71,17 @@ const voidObjects = (v) => [
 ];
 // His fourth phase's void under him (OBS (REC): 26209 on his footprint's tiles) is not drawn: its model is the same
 // starfield, which the scene would draw white, and he stands over those tiles.
-const voidModel = 62686; // CACHE: the void graphics' model, theirs alone
+// CACHE: his graphics' models with the void's starfield texture (215) on their faces: his fourth phase's void (62686,
+// 4367 to 4372), Untether's void under him (62702, 4319) and his mark (62703, 4321), the Void Blasts' (62698, 4325 to
+// 4330), and 62371 (4307), 62763 (4305) and 62672 (4276).
+const voidModels = new Set([62686, 62702, 62703, 62698, 62371, 62763, 62672]);
+const voidTexture = 215;
 // The void's faces: the rim's hue and saturation (CACHE: 51158) near black (lightness 3 of 127), as the recordings' void
 // looks (black, starred); a colour of 0 is drawn as nothing.
 const voidColour = (51158 & ~127) | 3;
-// His fourth phase's void graphics (curseSpots.innerVoid, outerVoid) are a starfield texture (215) with a purple rim.
-// The scene draws graphics untextured, a textured face taking its light level for its colour (near white); here the
-// model's textured faces are made plain faces of near black, so the void shows dark with its rim, without the stars,
+// His void graphics are a starfield texture (215) with a purple rim. The scene draws graphics untextured, a textured
+// face taking its light level for its colour (near white); here those models' starfield faces are made plain faces of
+// near black, so the void shows dark with its rim, without the stars,
 // over the floor it takes. (OcellusScene calls this as the graphics' loader is bound, before any is built.)
 function darkenVoid(loader) {
   const models = loader?.modelLoader;
@@ -87,10 +91,10 @@ function darkenVoid(loader) {
   const darkened = new WeakSet();
   models.getModel = (id, ...more) => {
     const model = getModel(id, ...more);
-    if (id !== voidModel || !model || darkened.has(model)) return model;
+    if (!voidModels.has(id) || !model || darkened.has(model)) return model;
     darkened.add(model);
     for (let face = 0; face < model.faceCount; face++) {
-      if (!(model.faceTextures?.[face] >= 0)) continue;
+      if (model.faceTextures?.[face] !== voidTexture) continue;
       model.faceTextures[face] = -1;
       if (model.faceRenderTypes) model.faceRenderTypes[face] = 0;
       model.faceColors[face] = voidColour;
