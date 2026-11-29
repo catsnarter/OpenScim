@@ -1,0 +1,80 @@
+// Ocellus's third phase: its islands, the rocks across the arms, his sweep's band (voidPhase.js plays them out). Plain
+// geometry, for the encounter, its tests and its scripts (tools/determinism/scenarios/ocellus.mjs).
+import { isFloor, bossSize } from "./ids.js";
+
+// OBS (REC: every tile the players stood on in their phases 3): the four islands; the arms between them (x 30 to
+// 32, y 40 to 42) are void.
+export const islands = {
+  northEast: { minX: 33, maxX: 43, minY: 43, maxY: 52 },
+  northWest: { minX: 19, maxX: 29, minY: 43, maxY: 52 },
+  southWest: { minX: 19, maxX: 29, minY: 29, maxY: 39 },
+  southEast: { minX: 33, maxX: 43, minY: 29, maxY: 39 },
+};
+export const inRect = ([x, y], r) => x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY;
+export const islandOf = (tile) => (isFloor(tile) ? (Object.keys(islands).find((name) => inRect(tile, islands[name])) ?? null) : null);
+// OBS (REC: 4 raids NE, NW, SW, SE; 1 NE, SE, SW, NW; 1 SE, NE, NW, SW): he goes where the team went, mostly
+// counter-clockwise; this order picks his quadrant when the player is on none (inferred).
+export const counterClockwise = ["northEast", "northWest", "southWest", "southEast"];
+
+// OBS (REC: 34 jumps of the recorders, 12196 each): an arm's three rocks, from the end by one quadrant (`inner`, the
+// room's middle) to the end by the other (`outer`). Each quadrant reaches one arm at its inner end and the next at its
+// outer: from the north-east the team jumped onto 31,45 and off 31,51 onto 29,51, two tiles off the rock.
+export const arms = {
+  north: { rocks: [[31, 45], [31, 48], [31, 51]], inner: "northEast", outer: "northWest", locIds: [62688, 62686, 62690] },
+  west: { rocks: [[27, 41], [24, 41], [21, 41]], inner: "northWest", outer: "southWest", locIds: [62687, 62686, 62689] },
+  south: { rocks: [[31, 37], [31, 34], [31, 31]], inner: "southWest", outer: "southEast", locIds: [62690, 62686, 62688] },
+  east: { rocks: [[35, 41], [38, 41], [41, 41]], inner: "southEast", outer: "northEast", locIds: [62689, 62686, 62687] },
+};
+const sideOf = { northEast: [1, 1], northWest: [-1, 1], southWest: [-1, -1], southEast: [1, -1] };
+// Where a jump off a rock lands: two tiles off it, on the quadrant's side (OBS (REC), 12 of 12).
+export const landing = (rock, quadrant) => {
+  const [sx, sy] = sideOf[quadrant];
+  return rock[0] === 31 ? [31 + 2 * sx, rock[1]] : [rock[0], 41 + 2 * sy];
+};
+// OBS (REC): from an island onto its rock from up to 3 tiles across and 4 along (23,37 to 21,41); inferred: no
+// further.
+export const jumpReach = 4;
+
+// The tiles of his sweep from his south-west tile, the way he faces (one of eight), out to the island's edge, ring by
+// ring: OBS (REC, 131 sweeps) three tiles a ring, from beside his side, or his corner and the two beside it.
+export function sweepTiles(position, [dx, dy], island) {
+  const [x, y] = position;
+  const rings = [];
+  for (let s = 1; s < 16; s++) {
+    let ring;
+    if (dx !== 0 && dy !== 0) {
+      const corner = [dx > 0 ? x + bossSize - 1 : x, dy > 0 ? y + bossSize - 1 : y];
+      const tip = [corner[0] + s * dx, corner[1] + s * dy];
+      ring = [tip, [tip[0] - dx, tip[1]], [tip[0], tip[1] - dy]];
+    } else if (dx !== 0) {
+      const column = dx > 0 ? x + bossSize - 1 + s : x - s;
+      ring = [0, 1, 2].map((k) => [column, y + k]);
+    } else {
+      const row = dy > 0 ? y + bossSize - 1 + s : y - s;
+      ring = [0, 1, 2].map((k) => [x + k, row]);
+    }
+    const kept = ring.filter((tile) => islandOf(tile) === island);
+    if (!kept.length) break;
+    rings.push(kept);
+  }
+  return rings;
+}
+// The way of eight nearest to the player from his middle (OBS (REC): his sweep goes the way he faces, rounded).
+export function sweepDirection(position, target) {
+  const vx = target[0] - (position[0] + 1);
+  const vy = target[1] - (position[1] + 1);
+  if (vx === 0 && vy === 0) return [0, -1];
+  const octant = Math.round(Math.atan2(vy, vx) / (Math.PI / 4));
+  const angle = (octant * Math.PI) / 4;
+  return [Math.round(Math.cos(angle)), Math.round(Math.sin(angle))];
+}
+// Beside his footprint, not diagonally (inferred: the game's melee rule).
+export const meleeReach = (position, [x, y]) => {
+  const [bx, by] = position;
+  const inX = x >= bx && x < bx + bossSize;
+  const inY = y >= by && y < by + bossSize;
+  return (inX && (y === by - 1 || y === by + bossSize)) || (inY && (x === bx - 1 || x === bx + bossSize));
+};
+export const footprintIn = ([x, y], island) => [[x, y], [x + bossSize - 1, y + bossSize - 1]].every((tile) => inRect(tile, islands[island]) && isFloor(tile));
+export const covers = ([bx, by], [x, y]) => x >= bx && x < bx + bossSize && y >= by && y < by + bossSize;
+export const orientation = ([dx, dy]) => (Math.round(Math.atan2(-dx, -dy) * (2048 / (Math.PI * 2))) + 2048) % 2048;

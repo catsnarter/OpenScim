@@ -52,6 +52,66 @@ export const spotAnims = {
   enough: [4281, 4282, 4283], // OBS (REC): on him then
 };
 
+// OBS (REC, 6 raids): his third phase's sequences, by what the presentation calls them.
+export const voidSeqs = {
+  voidMelee: 14842, // his melee
+  voidShot: 14851, // the void shot, when he cannot reach
+  sweep: 14846,
+  spin: 14869, // Void Spin
+  spinPulse: 14870, // from his second quadrant on
+  spinEnd: 14871,
+  untether: 14857,
+  untetherFloat: 14858,
+  untetherSlam: 14861,
+  insolence: 14848,
+  obliterate: 14859, // "Obliteration..."
+  obliterateHold: 14860,
+  destroy: 14862, // the quadrant destroyed
+};
+export const voidWalk = 14849; // OBS (REC): his pose as he moves in his third form
+export const voidSpots = {
+  voidShotCast: 4294, // OBS (REC): on him, 30 cycles on
+  voidShot: 4297, // OBS (REC): the projectile, at each player
+  sweep: 4335, // OBS (REC): the sweep's band, ring by ring
+  charge: 4331, // OBS (REC): on him as he charges
+  chargeHold: 4332,
+  destroy: [4334, 4333], // OBS (REC): on him as the quadrant goes
+  split: [4391, 4392, 4393, 4390], // OBS (REC): out along the arms every 3 tiles as they fall
+  splitMiddle: 4390, // OBS (REC): on the middle tile then
+};
+// OBS (REC: the objects of 6 raids' phases 3, each at the tile the recording gives: its middle, of a size w x l): the
+// arms falling (with their sequences) and fallen, and each quadrant's ruin as it is destroyed (15030).
+export const voidLocs = {
+  armsFalling: [
+    { locId: 62929, tile: [31, 33], size: [3, 11], seqId: 15042 },
+    { locId: 62930, tile: [23, 41], size: [11, 3], seqId: 15043 },
+    { locId: 62931, tile: [31, 49], size: [3, 11], seqId: 15044 },
+    { locId: 62932, tile: [39, 41], size: [11, 3], seqId: 15045 },
+  ],
+  armsFallen: [
+    { locId: 62933, tile: [31, 33], size: [3, 11], seqId: 15046 },
+    { locId: 62934, tile: [23, 41], size: [11, 3], seqId: 15047 },
+    { locId: 62935, tile: [31, 49], size: [3, 11], seqId: 15048 },
+    { locId: 62936, tile: [39, 41], size: [11, 3], seqId: 15049 },
+  ],
+  ruins: {
+    southWest: [{ locId: 62937, tile: [25, 31], size: [9, 6] }, { locId: 62938, tile: [21, 36], size: [6, 8] }, { locId: 62939, tile: [27, 37], size: [8, 8] }],
+    northWest: [{ locId: 62940, tile: [21, 47], size: [6, 9] }, { locId: 62941, tile: [26, 52], size: [8, 6] }, { locId: 62942, tile: [27, 46], size: [8, 8] }],
+    northEast: [{ locId: 62943, tile: [37, 52], size: [9, 6] }, { locId: 62944, tile: [42, 47], size: [6, 8] }, { locId: 62945, tile: [36, 46], size: [8, 8] }],
+    southEast: [{ locId: 62946, tile: [42, 35], size: [6, 9] }, { locId: 62947, tile: [37, 31], size: [8, 6] }, { locId: 62948, tile: [36, 37], size: [8, 8] }],
+  },
+  ruinSeqId: 15030,
+  rockFalling: [15054, 15053, 15052], // OBS (REC): an arm's rocks as they fall, from its inner end
+};
+// The player's jump from rock to rock: OBS (REC) 12196, as at Yama's stones; a forced move of 30 cycles in steps at
+// its frames' ends (CACHE: frames of 3, 5, 4, 4, 2, 4, 4, 4, 3 and 4 cycles), as Yama's fullFightData.js has it.
+const jumpFrames = [3, 5, 4, 4, 2, 4, 4, 4, 3, 4];
+export const playerJump = {
+  seqId: 12196,
+  cycles: 30,
+  steps: jumpFrames.map((_, i) => jumpFrames.slice(0, i + 1).reduce((sum, cycles) => sum + cycles, 0)).filter((cycle) => cycle < 30),
+};
+
 // OBS (REC): the border's portals (map objects of shape 10), one every 2 tiles on each of the four arms between
 // the quadrants: idle, and open (charging) for the 4 ticks before they fire.
 export const portalLocs = { idle: 62684, open: 62685 };
