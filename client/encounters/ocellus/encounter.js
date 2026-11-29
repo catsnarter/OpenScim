@@ -1,0 +1,663 @@
+// Ocellus (https://oldschool.runescape.wiki/w/Ocellus), the last boss of The
+// Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale
+// 1, a first phase of 2,500.
+//
+// This is his first phase, to the breaking of its shield; his second, third and
+// fourth (the Blade and its portals, the quadrants he destroys, Ancient Curses)
+// are not built yet, and the fight ends as his shield breaks.
+//
+// The fight starts, and four ticks later he sets off for a quadrant:
+// - Travelling, he prays Protect from Melee and throws an attack every 5 ticks:
+//   an orange one that Protect from Magic stops, or a blue one that Protect
+//   from Missiles stops (up to 36).
+// - In the quadrant he stops, drops his prayer and gathers energy: seven cracks,
+//   one every 2 ticks, run along the floor to him, each striking 5 ticks after
+//   it shows. The player on one as it strikes blocks it (3 to 5 to him); one he
+//   misses heals Ocellus a little. Then a slam of the two tiles round him (up to
+//   35), and he travels on to the next quadrant, counter-clockwise.
+// - A third of his shield gone, and again three quarters, he teleports to the
+//   centre: four rounds of two cracks from his front corners, turning clockwise,
+//   each round with its slam; then he releases what he gathered, one blow to the
+//   player if he blocked nearly all, more the fewer he blocked.
+// - His shield gone, he says so, goes to the centre and breaks: the end of this
+//   first phase.
+//
+// Sources: WIKI Ocellus and The_Fractured_Archive/Strategies (read 2026-11-28).
+// OBS (REC): six recordings of the game, raids of The Fractured Archive on
+// 2026-11-27 by groups of 3 to 7 (none solo), each with a kill of Ocellus:
+// outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw (read tick by tick: the ids,
+// tiles, cracks and timings) and bp4f8KmYqjsRgGBgkwxa3Q, outside.wiki/sendtherapy/
+// fight/ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w and nWRWLSQJjIUNmfMTl-R2CQ, and
+// a sixth raid of vaerric's (the timings, counted across all six). Where they and
+// the wiki differ, they win and the line says so. He is not in the monster table:
+// his stats are the wiki's infobox. Numbers no source gives are marked inferred.
+//
+// Left out: the "healing charges" that blocking a crack gives (WIKI: they heal the
+// player as he attacks; OBS (REC): heal splats of 3 to 25, no rule found), the
+// censers, and his 20% demonbane resistance (the engine has no resistance to give
+// a monster).
+import { createSeededRandom } from "../../engine/random.js";
+import { CollisionFlag } from "../../engine/collision.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget } from "../shared/npcHelpers.js";
+import { emitInfernoVisual } from "../inferno/events.js";
+import {
+  npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
+  isFloor, floorBounds, edgeDistance, sameTile,
+} from "./ids.js";
+import { ocellusLoadouts } from "./loadouts.js";
+
+export const ocellusKind = "ocellus";
+export const ocellusMapSquare = mapSquare;
+export const bossActorId = "ocellus";
+
+const shieldHitpoints = 2500; // WIKI: phase 1, team size 1
+const thresholds = [2 / 3, 1 / 4]; // WIKI: "At 66%", "At 25%"; OBS (REC, 6 raids): a third, then three quarters, of the shield gone
+const wakeTick = 1; // inferred: the fight starts as the countdown ends
+const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
+const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
+const attackMax = 36; // WIKI: max hit 36
+const attackImpactTicks = 3; // OBS (REC, 52 of 63 attacks): the hit 3 ticks after the throw (4 when far)
+const attackFlight = { start: 30, end: 95, startHeight: 578, endHeight: 124, slope: 40 }; // OBS (REC), cycles
+const cracksPerQuadrant = 7; // WIKI, OBS (REC)
+const crackEveryTicks = 2; // OBS (REC)
+const quadrantCrackLength = 8; // OBS (REC): tiles
+const centreCrackLength = 6; // OBS (REC)
+const quadrantStrikeTicks = 5; // OBS (REC): each strikes 5 ticks after its telegraph
+const telegraphDelay = 60; // OBS (REC): the telegraph shows 60 cycles after it is sent
+const sayOnStrike = 6; // OBS (REC, 6 raids): his line comes with the sixth strike
+const quadrantSlamTicks = 18; // OBS (REC): the slam 18 ticks after he starts gathering
+const afterSlamTicks = 3; // OBS (REC): he travels on 3 ticks after it
+const slamHitTicks = 1; // OBS (REC): the ring drawn, and its hit, a tick after the slam
+const slamRange = 2; // WIKI: "within two tiles"; OBS (REC, 5 hits): each on a player within 2 tiles of his edge on the slam's tick
+const slamDamage = [25, 35]; // WIKI: up to 35; OBS (REC, 5 hits): 27 to 34; inferred: from 25
+const blockDamage = [3, 5]; // OBS (REC, every block): 3 to 5
+const unblockedHeal = 2; // OBS (REC): a crack some of the team missed healed him 1 to 4; inferred: 2 solo
+const chargeToTeleportTicks = 4; // OBS (REC, 12 of 12)
+const teleportToRoundTicks = 4; // OBS (REC, 12 of 12)
+const centreRounds = 4; // WIKI, OBS (REC)
+const roundTicks = 8; // OBS (REC): a round every 8 ticks
+const centreStrikes = [4, 6]; // OBS (REC): the two cracks strike 4 and 6 ticks into the round, the second with the slam
+const releaseSayTicks = 8; // OBS (REC, 8 of 8): his line 8 ticks into the last round
+const releaseTicks = 10; // OBS (REC, 8 of 8): the release 10 ticks into it
+const releaseHitTicks = 1; // OBS (REC): the hit a tick after its graphic
+const releaseDamage = [17, 19]; // WIKI, OBS (REC, 32 hits): 17 to 19
+const afterReleaseTicks = 7; // OBS (REC, 8 of 8)
+// WIKI: the fewer cracks of the centre he blocked, the more blows. OBS (REC, 8 releases): every one "Death...
+// awaits...", one blow. inferred: the counts of the others, and where each starts.
+const releases = [
+  { unblockedAtMost: 1, say: "Death... awaits...", blows: 1 },
+  { unblockedAtMost: 4, say: "Eradicate...", blows: 4 },
+  { unblockedAtMost: Infinity, say: "Embrace... annihilation...", blows: 8 },
+];
+const quadrantLines = ["You... fail...", "Pointless...", "Unworthy..."]; // OBS (REC)
+const breakSay = "You... will disappear..."; // OBS (REC, 6 of 6)
+const breakInCentreTicks = 3; // OBS (REC): in the centre, he breaks 3 ticks after his line
+const breakChargeTicks = 2; // OBS (REC, 2 of 2): elsewhere, he charges 2 ticks after it, teleports, and breaks
+const breakAfterTeleportTicks = 2; // OBS (REC, 2 of 2)
+const phaseTwoTicks = 7; // OBS (REC, 6 of 6): his next form 7 ticks after he breaks
+const baseDefence = 215; // WIKI
+const defenceFloor = 129; // WIKI: 60% of it
+
+// WIKI (Ocellus infobox, phase 1).
+const bossStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 0,
+  poisonResistance: 100,
+  attributes: ["demon"],
+  levels: { attack: 1, strength: 1, defence: baseDefence, ranged: 250, magic: 350 },
+  offensive: { atk: 1, ranged: 150, magic: 150, str: 1, rangedStr: 0, magicStr: 0 },
+  defensive: { stab: 150, slash: 95, crush: 60, rangedLight: 50, rangedStandard: 135, rangedHeavy: 50, magic: 100 },
+});
+
+const bossDefinition = defineNpc({ id: "ocellus", move: false, tick: ({ actor, context, config }) => config.bossTurn(actor, context) });
+const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
+const onTile = (spotAnimId, position, delayCycles = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height: 0, delayCycles, onGround: true });
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const scale = (a, k) => [a[0] * k, a[1] * k];
+// OSRS orientation of a way he faces: 0 south, 512 west, 1024 north, 1536 east.
+const orientation = ([dx, dy]) => (Math.round(Math.atan2(-dx, -dy) * (2048 / (Math.PI * 2))) + 2048) % 2048;
+const leftOf = ([dx, dy]) => [-dy, dx];
+const clockwise = ([dx, dy]) => [dy, -dx];
+const facings = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+
+// A quadrant's crack, far end first: OBS (REC) his middle row from the room's inside, his middle column, the
+// diagonal to his inner corner and the two beside it, each 8 tiles long and ending beside him.
+export function quadrantCrack(position, [sx, sy], shape) {
+  const cx = sx > 0 ? position[0] + bossSize - 1 : position[0];
+  const cy = sy > 0 ? position[1] + bossSize - 1 : position[1];
+  const tile = (k) => {
+    if (shape === "row") return [cx + sx * k, position[1] + 1];
+    if (shape === "column") return [position[0] + 1, cy + sy * k];
+    if (shape === "diagonalInner") return [cx + sx * (k - 1), cy + sy * k];
+    if (shape === "diagonalOuter") return [cx + sx * k, cy + sy * (k - 1)];
+    return [cx + sx * k, cy + sy * k];
+  };
+  const tiles = [];
+  for (let k = quadrantCrackLength; k >= 1; k--) tiles.push(tile(k));
+  const flow = shape === "row" ? [-sx, 0] : shape === "column" ? [0, -sy] : [-sx, -sy];
+  return { tiles, flow };
+}
+export const crackShapes = ["row", "column", "diagonal", "diagonalInner", "diagonalOuter"];
+// A centre crack: OBS (REC) from the tile beyond his front corner on the side he faces, diagonally out, 6 tiles.
+export function centreCrack(facing, side) {
+  const middle = [centre[0] + 1, centre[1] + 1];
+  const diagonal = side === "left" ? add(facing, leftOf(facing)) : add(facing, scale(leftOf(facing), -1));
+  const near = add(add(middle, diagonal), facing);
+  const tiles = [];
+  for (let k = centreCrackLength - 1; k >= 0; k--) tiles.push(add(near, scale(diagonal, k)));
+  return { tiles, flow: scale(diagonal, -1) };
+}
+
+class OcellusEncounter {
+  kind = ocellusKind;
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([bossDefinition].map((definition) => definition.register(this)));
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.phase = "dormant"; // "dormant" | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken"
+    this.slotAt = Infinity;
+    this.heading = null; // the quadrant he travels to
+    this.lastQuadrant = null;
+    this.thresholdsPassed = 0;
+    this.centresDone = 0;
+    this.prayingMelee = false;
+    this.cracks = []; // { tiles, flow, strikeAt }
+    this.centreUnblocked = 0;
+    this.blocked = 0;
+    this.unblocked = 0;
+    this.lastRelease = null;
+    this.shieldBroken = false;
+  }
+  randomInt([low, high]) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  pick(list) {
+    return list[Math.floor(this.random() * list.length)];
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  boss(world) {
+    return world.getNpc(bossActorId);
+  }
+
+  // --- what the engine always calls ---------------------------------------------
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return {};
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  // OBS (REC): the room is on plane 1, and the application builds an arena from plane 0, so the encounter
+  // makes its own from the floor of plane 1 (ids.js), as Phosani's Nightmare does for her plane 3.
+  getArenaConfig() {
+    return (this.arena ??= buildArena());
+  }
+  configureRunStart(mechanics, context) {
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+    const boss = context?.world.actors.get(bossActorId);
+    if (!boss) return;
+    Object.assign(boss, { position: [...bossStart], previousPosition: [...bossStart], npcTypeId: npcTypeIds.dormant, untargetable: true, overheadPrayers: undefined, lockedFacing: undefined });
+  }
+  createNpcs() {
+    return [
+      bossDefinition.createActor(
+        {
+          id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.dormant, archetypeId: "ocellus", size: bossSize, alive: true,
+          untargetable: true, // until the fight starts
+          position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
+          vitals: { hp: shieldHitpoints, maxHp: shieldHitpoints },
+          formulaStats: bossStats(),
+          combat: { attackSpeed: slotTicks, attackRange: 15, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        },
+        {},
+      ),
+    ];
+  }
+
+  // --- every tick ------------------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.context = context;
+    this.world = context.world;
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    const boss = this.boss(context.world);
+    if (boss?.alive) {
+      if (this.phase === "dormant" && context.tick >= wakeTick) this.start(boss, context);
+      boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
+      this.holdDefenceFloor(boss);
+      this.syncShieldBar(boss);
+    }
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    this.syncShieldBar(this.boss(context.world));
+    return [];
+  }
+  // The boss bar shows his shield in the shield's colour, and a shield bar stands over him (as the Archive
+  // Guardian's): his shield is his vitals in this phase.
+  syncShieldBar(boss) {
+    if (!boss) return;
+    if (!boss.alive || this.phase === "dormant") return void delete boss.shieldBar;
+    const value = this.shieldBroken ? 0 : boss.vitals.hp;
+    boss.shieldBar = { ratio: value / shieldHitpoints, value, max: shieldHitpoints };
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+  hurt(source, baseDamage, extra = {}) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position], ...extra });
+  }
+  visual(context, { animations: clips = [], graphics = [], projectiles = [] }) {
+    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });
+  }
+  say(context, boss, text) {
+    context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId: boss.id }, overheadText: text, overheadCycle: 5 }); // inferred: as long as other bosses' lines
+    context.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: `Ocellus: ${text}` }] });
+  }
+
+  // --- the start ---------------------------------------------------------------------
+  // OBS (REC, 6 of 6): "Now... ascension...", his fighting form, and 4 ticks later he sets off.
+  start(boss, context) {
+    this.phase = "waiting";
+    boss.npcTypeId = npcTypeIds.phase1;
+    boss.untargetable = false;
+    this.say(context, boss, "Now... ascension...");
+    // OBS (REC): his first quadrant the north-west in 3 raids, the north-east in 2 (the south-west in 1); inferred:
+    // one of the northern two.
+    this.heading = this.random() < 0.5 ? "northWest" : "northEast";
+    this.later(firstTravelTicks, (ctx) => this.setOff(ctx));
+  }
+  // He sets off: a slot at once (OBS (REC): his travel animation and his first attack on the same tick).
+  setOff(context) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    this.phase = "travel";
+    this.prayingMelee = true; // WIKI: he moves with Protect from Melee active
+    this.slotAt = context.tick;
+    this.travelStarted = false;
+  }
+
+  // --- his turn: travelling ------------------------------------------------------------
+  bossTurn(boss, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    if (!boss.alive || this.phase !== "travel") return none;
+    const player = context.world.getPlayer();
+    this.step(boss, context);
+    if (context.tick < this.slotAt) return none;
+    this.slotAt = context.tick + slotTicks;
+    if (this.thresholdsPassed < thresholds.length && boss.vitals.hp <= Math.floor(shieldHitpoints * thresholds[this.thresholdsPassed])) {
+      this.charge(boss, context);
+      return none;
+    }
+    const destination = quadrants[this.heading].position;
+    if (sameTile(boss.position, destination)) {
+      this.arrive(boss, context);
+      return none;
+    }
+    if (!this.travelStarted) {
+      this.travelStarted = true;
+      this.visual(context, { animations: [[bossActorId, "travel"]] });
+    }
+    if (!player.alive) return none;
+    return { environmentalDamages: [], npcAttacks: [this.attack(boss, player, context)] };
+  }
+  // A tile a tick, diagonally first, to the quadrant (OBS (REC): 9 tiles in 9 ticks from his start to the
+  // north-west); he faces the way he goes. His facing is his own all fight (lockedFacing: the engine would turn
+  // him to the player).
+  step(boss, context) {
+    const destination = quadrants[this.heading].position;
+    if (sameTile(boss.position, destination)) return;
+    const next = [boss.position[0] + Math.sign(destination[0] - boss.position[0]), boss.position[1] + Math.sign(destination[1] - boss.position[1])];
+    this.face(boss, [next[0] - boss.position[0], next[1] - boss.position[1]]);
+    context.world.occupancy?.step(boss, boss.position, next);
+    boss.previousPosition = [...boss.position];
+    boss.position = next;
+  }
+  face(boss, direction) {
+    boss.facing = orientation(direction);
+    boss.lockedFacing = boss.facing;
+  }
+  // OBS (REC, about even across 6 raids): the orange or the blue.
+  attack(boss, player, context) {
+    const magic = this.random() < 0.5;
+    const attack = rollNpcAttack({
+      attacker: boss, target: player,
+      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic" : "range_arrow", maxHit: attackMax, impactDelayTicks: attackImpactTicks, sourceDeathPolicy: "persist" },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for Ocellus");
+    const from = [boss.position[0] + 1, boss.position[1] + 1];
+    const projectile = {
+      spotAnimId: magic ? spotAnims.magicProjectile : spotAnims.rangedProjectile, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player),
+      startDelayCycles: attackFlight.start, endDelayCycles: attackFlight.end, slope: attackFlight.slope, startOffset: 0, startHeight: attackFlight.startHeight, endHeight: attackFlight.endHeight,
+    };
+    this.visual(context, { projectiles: [projectile], graphics: [onActor(magic ? spotAnims.magicCast : spotAnims.rangedCast, boss)] });
+    context.tickEvents.emit({ type: magic ? "ocellus_magic" : "ocellus_ranged" }); // its sounds (audio.js)
+    return attack;
+  }
+
+  // --- a quadrant ------------------------------------------------------------------------
+  arrive(boss, context) {
+    this.phase = "gather";
+    this.prayingMelee = false; // WIKI: when he stops he deactivates his prayer
+    this.visual(context, { animations: [[bossActorId, "arrive"]] });
+    this.later(1, (ctx) => this.gatherInQuadrant(ctx));
+  }
+  gatherInQuadrant(context) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    const quadrant = quadrants[this.heading];
+    this.lastQuadrant = this.heading;
+    this.face(boss, quadrant.inward);
+    this.visual(context, { animations: [[bossActorId, "gather"]] });
+    for (let i = 0; i < cracksPerQuadrant; i++) {
+      const telegraphAt = i * crackEveryTicks;
+      const crack = { ...quadrantCrack(boss.position, quadrant.inward, this.pick(crackShapes)), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
+      this.later(telegraphAt, (ctx) => this.telegraph(ctx, crack, telegraphDelay));
+      this.later(telegraphAt + quadrantStrikeTicks, (ctx) => {
+        this.strike(ctx, crack);
+        if (i + 1 === sayOnStrike) this.say(ctx, this.boss(ctx.world), this.pick(quadrantLines));
+      });
+    }
+    this.later(quadrantSlamTicks, (ctx) => this.slam(ctx));
+    this.later(quadrantSlamTicks + afterSlamTicks, (ctx) => {
+      this.heading = quadrantOrder[(quadrantOrder.indexOf(this.lastQuadrant) + 1) % quadrantOrder.length];
+      this.setOff(ctx);
+    });
+  }
+
+  // --- cracks ------------------------------------------------------------------------------
+  // OBS (REC): the telegraph's tip at the far end and its body toward him, a cycle a tile; the strike runs along
+  // it from the far end in 7 cycles.
+  telegraph(context, crack, delay) {
+    if (this.shieldBroken) return;
+    const [tip, body] = crackGraphics(crack.flow);
+    this.cracks.push(crack);
+    this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(i === 0 ? tip : body, tile, delay + i)) });
+    context.tickEvents.emit({ type: "ocellus_crack_telegraph", delayCycles: delay }); // its sound (audio.js)
+  }
+  strike(context, crack) {
+    this.cracks = this.cracks.filter((other) => other !== crack);
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    const [, , strike] = crackGraphics(crack.flow);
+    this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(strike, tile, i)) });
+    context.tickEvents.emit({ type: "ocellus_crack", tile: [...crack.tiles[crack.tiles.length - 1]] }); // its sound (audio.js)
+    const player = context.world.getPlayer();
+    if (player.alive && crack.tiles.some((tile) => sameTile(tile, player.position))) {
+      this.blocked++;
+      this.hurt("Crack", blockDamage);
+      return;
+    }
+    this.unblocked++;
+    if (this.phase === "centre") this.centreUnblocked++;
+    // WIKI: an unblocked crack heals him slightly.
+    boss.vitals = { ...boss.vitals, hp: Math.min(shieldHitpoints, boss.vitals.hp + unblockedHeal) };
+    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount: unblockedHeal, hitsplatType: "heal" });
+  }
+  // OBS (REC): the slam, and a tick later its ring drawn and its hit on a player who was within 2 tiles of his edge
+  // as he slammed.
+  slam(context) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    this.visual(context, { animations: [[bossActorId, "slam"]], graphics: [onActor(spotAnims.slam, boss)] });
+    const player = context.world.getPlayer();
+    const caught = player.alive && edgeDistance(boss.position, bossSize, player.position) <= slamRange;
+    this.later(slamHitTicks, (ctx) => {
+      if (this.shieldBroken) return;
+      const ring = [];
+      for (let x = boss.position[0] - slamRange; x < boss.position[0] + bossSize + slamRange; x++) {
+        for (let y = boss.position[1] - slamRange; y < boss.position[1] + bossSize + slamRange; y++) {
+          if (edgeDistance(boss.position, bossSize, [x, y]) === 0 || !isFloor([x, y])) continue;
+          ring.push(onTile(slamRing[(x * 7 + y * 13) % slamRing.length], [x, y], (x + y) % 2 ? 2 : 0));
+        }
+      }
+      this.visual(ctx, { graphics: ring });
+      if (caught) this.hurt("Slam", slamDamage);
+    });
+  }
+
+  // --- the centre --------------------------------------------------------------------------
+  // WIKI: at 66% and at 25% of his shield; OBS (REC): at the slot after the threshold is passed, he charges, and 4
+  // ticks later teleports to the centre.
+  charge(boss, context) {
+    this.thresholdsPassed++;
+    this.phase = "charge";
+    this.prayingMelee = false;
+    this.visual(context, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, boss)] });
+    this.later(chargeToTeleportTicks, (ctx) => {
+      if (this.shieldBroken) return;
+      const ocellus = this.boss(ctx.world);
+      this.teleport(ocellus, ctx);
+      this.later(teleportToRoundTicks, (c) => this.centreRound(c, 0, this.firstFacing()));
+    });
+  }
+  teleport(boss, context) {
+    context.world.occupancy?.step(boss, boss.position, centre);
+    boss.position = [...centre];
+    boss.previousPosition = [...centre];
+    this.visual(context, { animations: [[bossActorId, "teleport"]], graphics: [onActor(spotAnims.teleport, boss)] });
+  }
+  // OBS (REC, 12 centres): his first round's front-left corner toward the quadrant he was last in (the south-west
+  // before his start).
+  firstFacing() {
+    const last = quadrants[this.lastQuadrant ?? "southWest"].inward.map((v) => -v);
+    return facings.find((facing) => sameTile(add(facing, leftOf(facing)), last));
+  }
+  centreRound(context, round, facing) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    this.phase = "centre";
+    if (round === 0) this.centreUnblocked = 0;
+    this.face(boss, facing);
+    this.visual(context, { animations: [[bossActorId, "gather"]] });
+    // OBS (REC): the front-left crack's telegraph at once, the front-right's 60 cycles on; they strike 4 and 6
+    // ticks into the round.
+    const cracks = ["left", "right"].map((side, i) => ({ ...centreCrack(facing, side), strikeAt: this.now + centreStrikes[i], withSlam: i === 1 }));
+    cracks.forEach((crack, i) => {
+      this.telegraph(context, crack, i * telegraphDelay);
+      this.later(centreStrikes[i], (ctx) => this.strike(ctx, crack));
+    });
+    this.later(centreStrikes[1], (ctx) => this.slam(ctx));
+    if (round + 1 < centreRounds) {
+      this.later(roundTicks, (ctx) => this.centreRound(ctx, round + 1, clockwise(facing)));
+      return;
+    }
+    this.later(releaseSayTicks, (ctx) => {
+      const ocellus = this.boss(ctx.world);
+      if (!ocellus?.alive || this.shieldBroken) return;
+      this.lastRelease = releases.find(({ unblockedAtMost }) => this.centreUnblocked <= unblockedAtMost);
+      this.say(ctx, ocellus, this.lastRelease.say);
+    });
+    this.later(releaseTicks, (ctx) => this.release(ctx));
+  }
+  // OBS (REC): his release, its graphic on the player, and a tick later the blow.
+  release(context) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.shieldBroken) return;
+    const player = context.world.getPlayer();
+    const { blows } = this.lastRelease;
+    this.visual(context, { animations: [[bossActorId, "release"]], graphics: player.alive ? [onActor(spotAnims.release, player)] : [] });
+    this.later(releaseHitTicks, () => {
+      if (this.shieldBroken) return;
+      for (let i = 0; i < blows; i++) this.hurt("Release", releaseDamage);
+    });
+    this.centresDone++;
+    this.later(afterReleaseTicks, (ctx) => this.setOff(ctx));
+  }
+
+  // --- his shield ----------------------------------------------------------------------------
+  // A hit on him takes his shield. The hit that breaks it shows in full; he stays, at the last point of his
+  // vitals, untargetable, to break.
+  playerDamage(damage, target) {
+    if (target.id !== bossActorId) return damage;
+    if (this.phase === "dormant" || this.shieldBroken) return 0;
+    if (damage < target.vitals.hp) return damage;
+    target.vitals = { ...target.vitals, hp: damage + 1 };
+    this.breakShield(target, this.context);
+    return damage;
+  }
+  // OBS (REC, 6 of 6): "You... will disappear...", and in the centre he breaks 3 ticks later; elsewhere (2 of 2)
+  // he charges, teleports there, and breaks. His next form 7 ticks after.
+  breakShield(boss, context) {
+    this.shieldBroken = true;
+    boss.untargetable = true;
+    this.prayingMelee = false;
+    this.tasks = [];
+    this.cracks = [];
+    const wasPhase = this.phase;
+    this.phase = "breaking";
+    if (!context) return;
+    this.say(context, boss, breakSay);
+    const breakNow = (ctx) => {
+      this.phase = "broken";
+      this.visual(ctx, { animations: [[bossActorId, "break"]] });
+      this.outcome = { phase: "resolving", decisiveTick: ctx.tick, completionTick: ctx.tick + phaseTwoTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+    };
+    if (sameTile(boss.position, centre) && (wasPhase === "centre" || wasPhase === "charge")) {
+      this.later(breakInCentreTicks, breakNow);
+      return;
+    }
+    this.later(breakChargeTicks, (ctx) => {
+      const ocellus = this.boss(ctx.world);
+      this.visual(ctx, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, ocellus)] });
+      this.later(chargeToTeleportTicks - 1, (c) => {
+        this.teleport(this.boss(c.world), c);
+        this.later(breakAfterTeleportTicks, breakNow);
+      });
+    });
+  }
+  holdDefenceFloor(boss) {
+    const levels = boss.formulaStats?.levels;
+    if (levels && levels.defence < defenceFloor) levels.defence = defenceFloor;
+  }
+
+  // --- the player's hits -------------------------------------------------------------------
+  getEngineRules() {
+    return {
+      // WIKI: Protect from Melee as he travels.
+      isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && this.prayingMelee,
+      playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
+    };
+  }
+  onNpcDefeated() {}
+  // The boss hitpoints control (and setBossHp): what it sets is his shield.
+  syncBossHp() {}
+  getOutcome() {
+    return this.outcome;
+  }
+  // The replay's auto markers (client/replay/markers.js).
+  getAutoMarkers() {
+    if (this.phase === "centre") return [{ id: "centre", label: "centre" }];
+    return this.shieldBroken ? [{ id: "shield-broken", label: "shield broken" }] : [];
+  }
+  // A script reads what is coming (tools/determinism/scenarios/ocellus.mjs); the tests read the rest.
+  getSnapshot() {
+    return {
+      kind: this.kind,
+      state: {
+        phase: this.phase,
+        heading: this.heading,
+        shield: this.shieldBroken ? 0 : (this.world?.getNpc(bossActorId)?.vitals.hp ?? shieldHitpoints),
+        prayingMelee: this.prayingMelee,
+        thresholdsPassed: this.thresholdsPassed,
+        centresDone: this.centresDone,
+        // Each crack shown and not struck: its tiles (far end first), the ticks to its strike, and whether his slam
+        // comes with it.
+        cracks: this.cracks.map(({ tiles, strikeAt, withSlam }) => ({ tiles: tiles.map((tile) => [...tile]), inTicks: strikeAt - this.now, withSlam })),
+        blocked: this.blocked,
+        unblocked: this.unblocked,
+        release: this.lastRelease?.say ?? null,
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel() {
+    return "Ocellus";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+}
+
+// The floor of plane 1 as an arena: every tile that is not floor blocked.
+function buildArena() {
+  const size = 64;
+  const flags = new Int32Array(size * size);
+  const walkableTiles = new Set();
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (isFloor([x, y])) walkableTiles.add(x + "," + y);
+      else flags[x + y * size] |= CollisionFlag.OBJECT;
+    }
+  }
+  const getFlag = (x, y) => (x < 0 || x >= size || y < 0 || y >= size ? -1 : flags[x + y * size]);
+  return {
+    bounds: { ...floorBounds, width: floorBounds.maxX - floorBounds.minX + 1, height: floorBounds.maxY - floorBounds.minY + 1 },
+    walkableTiles,
+    collisionMap: {
+      sizeX: size, sizeY: size, flags, getFlag,
+      hasFlag: (x, y, mask) => { const flag = getFlag(x, y); return flag !== -1 && (flag & mask) !== 0; },
+      flag(x, y, mask) { if (getFlag(x, y) !== -1) flags[x + y * size] |= mask; },
+      unflag(x, y, mask) { if (getFlag(x, y) !== -1) flags[x + y * size] &= ~mask; },
+    },
+  };
+}
+
+const phasePresets = [
+  { label: "Phase 1 (full)", hp: shieldHitpoints, hint: "His shield whole, before he sets off." },
+  { label: "First centre (1,666)", hp: Math.floor(shieldHitpoints * thresholds[0]), hint: "A third of his shield gone: he teleports to the centre at his next turn." },
+  { label: "Second centre (625)", hp: Math.floor(shieldHitpoints * thresholds[1]), hint: "Three quarters gone: the centre again." },
+];
+
+export const ocellusDefinition = {
+  kind: ocellusKind,
+  factory: () => new OcellusEncounter(),
+  descriptor: {
+    kind: ocellusKind,
+    displayName: "Ocellus",
+    description: "The Fractured Archive's last boss, his first phase: block his cracks in each quadrant, step out of his slam, pray against his attacks as he travels, and survive the centre's release, to break his shield.",
+    mapSquare: ocellusMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    // OBS (REC): the room is on plane 1 (encounter.getArenaConfig).
+    collision: { mode: "custom" },
+    victory: { title: "SHIELD BROKEN", narrative: "OCELLUS'S FIRST PHASE CLEARED", accent: "gold" },
+    isWorkInProgress: true,
+    loadouts: ocellusLoadouts,
+  },
+  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], bossHpPresets: phasePresets, debugActions: [] },
+};
+export { ocellusDefinition as definition };
+export const order = 87;
