@@ -32,9 +32,10 @@
 //
 // Not seen in any recording, and modelled from the wiki alone: his magic attack (the tank
 // was always beside him) and his heal when no sword strikes him (one did, 17 times of 17).
-// Left out: the wiki's lower damage to him in his last phase (the recordings' splats show no
-// cut), Protect from Magic against the lightning (WIKI: "slightly reduces the damage"; OBS (REC, EjrQqf, the recorder
-// out of prayer): one burst without it, 21, 11 and 5, against 21, 9 and 3 with it; too little to model), and
+// Left out: the wiki's lower damage to him in his last phase (OBS (REC, 4 of 4): the recorder's hits on him
+// as high in it as before it, at most 51 to 56 against 52 to 61), Protect from Magic against the lightning
+// (WIKI: "slightly reduces the damage"; OBS (REC, EjrQqf, the recorder out of prayer): one burst without it,
+// 21, 11 and 5, against 21, 9 and 3 with it; too little to model), and
 // "attacking him mid-strike deals the player one instance of damage" (not seen).
 //
 // Not yet (each needs a seam): his 25% earth weakness and the swords' air weakness as the
