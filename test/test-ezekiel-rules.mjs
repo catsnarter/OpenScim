@@ -249,6 +249,23 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(now.ranged, levels.ranged);
   assert.ok(now.defence <= 300); // WIKI: 150% of his Defence at most
 }
+// A row of three (OBS): all come the same tick, and fly 14, 15 and 16 ticks after it, along the row; four fly at 14.
+{
+  let checked = 0;
+  for (let seed = 1; seed <= 40 && checked < 2; seed++) {
+    const engine = fight({ seed });
+    while (state(engine).swords.length === 0 && engine.worldState.tick < 60) tick(engine);
+    const swords = state(engine).swords;
+    if (swords.length === 0) continue;
+    const came = engine.worldState.tick;
+    const flies = swords.map((sword) => sword.fliesAt - came);
+    if (swords.length === 3) {
+      assert.deepEqual(flies, [14, 15, 16], String(seed));
+      checked++;
+    } else assert.deepEqual(flies, [14, 14, 14, 14], String(seed));
+  }
+  assert.equal(checked, 2, "no row of three");
+}
 // Wind Surge on a sword: always its max, and 125% more (WIKI): 24 x 2.25 = 54. The charged sword strikes him harder.
 {
   const engine = fight({ seed: 12, equipment: { weapon: 1405 }, inventory: [12791], supplies: { runePouch: { kind: "standard", slots: [{ id: 21880 }, null, null] }, spellbook: "standard" } });
