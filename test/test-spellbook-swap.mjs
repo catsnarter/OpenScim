@@ -58,8 +58,8 @@ assert.deepEqual(ticks[changed + 200].messages, ["You ran out of time and your s
 assert.equal(ticks[changed + 200].swap, undefined);
 console.log("ok");
 
-// The cast holds the player's next attack until 4 ticks after it (WIKI: "prevent interaction for 4 ticks"; OBS):
-// Tumeken's shadow attacks every 5 ticks, on 1 and 6; the swap cast on 8 puts the next one on 12, not 11.
+// The cast leaves the player's attacks as they are (OBS; the wiki's "prevent interaction for 4 ticks" is not what
+// the recordings show): Tumeken's shadow attacks every 5 ticks, on 1, 6 and 11, the swap cast on 8 between them.
 {
   const base = scenarios.find((scenario) => scenario.name === "engine/spellbook-swap");
   const attackTicks = [];
@@ -86,6 +86,6 @@ console.log("ok");
   const before = attackTicks.filter((tick) => tick < swapTick);
   const after = attackTicks.filter((tick) => tick >= swapTick);
   assert.ok(before.length >= 1, JSON.stringify(attackTicks));
-  assert.equal(after[0], Math.max(swapTick + 4, before.at(-1) + 5), `attacks ${JSON.stringify(attackTicks)}, swap on ${swapTick}`);
+  assert.equal(after[0], before.at(-1) + 5, `attacks ${JSON.stringify(attackTicks)}, swap on ${swapTick}`);
 }
-console.log("ok: the hold");
+console.log("ok: no hold");

@@ -102,7 +102,7 @@ import {
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
 import { activateVengeance, tickVengeanceCooldown, vengeanceCast, vengeanceExperience } from "./vengeance.js";
 import { applyPlayerCarry, capturePlayerCarry } from "./playerCarry.js";
-import { SPELLBOOK_SWAP_SPELL, SPELLBOOK_SWAP_BUSY_TICKS, spellbookSwapCast, canStartSpellbookSwap, startSpellbookSwap, tickSpellbookSwap, noteSpellCastForSwap } from "./spellbookSwap.js";
+import { SPELLBOOK_SWAP_SPELL, spellbookSwapCast, canStartSpellbookSwap, startSpellbookSwap, tickSpellbookSwap, noteSpellCastForSwap } from "./spellbookSwap.js";
 import { isThrallSpell, getThrallCastRefusal, resurrectThrall, runThrallTurn, getThrallSnapshot } from "./thralls.js";
 import { applyPrayerActions, hasEnhancedPrayerRestoration } from "./prayers.js";
 import { resolveAttackResources } from "./attackResources.js";
@@ -2974,7 +2974,7 @@ var SimulationEngine = class {
     }
   }
   // Spellbook Swap, of the Lunar spellbook (spellbookSwap.js), to `spellbook`. Like Vengeance it is cast between
-  // ticks; it holds the player's next attack until 4 ticks after it.
+  // ticks, and leaves the player's attacks as they are.
   castSpellbookSwap(spellbook) {
     const player = this.player();
     if (
@@ -2991,8 +2991,6 @@ var SimulationEngine = class {
     }
     const castTick = this.worldState.tick + 1;
     startSpellbookSwap(player, spellbook, castTick);
-    const nextAttackTick = this.combatSystem.getNextAttackTick(player.id) ?? 0;
-    this.combatSystem.delayNextAttack(player.id, castTick + SPELLBOOK_SWAP_BUSY_TICKS - Math.max(nextAttackTick, castTick), castTick);
     this.tickEvents.emit({ type: "spell_self_cast", ...spellbookSwapCast });
   }
   emitTeleportCastEvent() {
