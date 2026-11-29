@@ -65,6 +65,23 @@ function playOnPlayer(compositor, animation) {
   if (sequence) compositor.playerAnimController.triggerAttackWithSequence(sequence);
 }
 
+// A sword's timer (encounter.js): the renderer's timer bar (the Doom of Mokhaiotl's charge, filling) drawn as the
+// game's videos show it, red over black and emptying; 60 wide, as the recorded bar. The red and the dark back of the
+// health bar's sprites.
+const swordBar = { width: 60, frontImage: "/assets/ui/healthbar/default_back_60px.png", backImage: "/assets/ui/healthbar/dark_back_60px.png" };
+function withSwordTimers(overlay) {
+  const draw = overlay.npcOverheadsAndBars.bind(overlay);
+  overlay.npcOverheadsAndBars = (frame, ...rest) => {
+    const result = draw(frame, ...rest);
+    for (const bar of frame.timerBars ?? []) {
+      if (!bar.key?.startsWith("npc-chargebar-ezekiel-sword-")) continue;
+      Object.assign(bar, swordBar, { ratio: 1 - bar.ratio });
+    }
+    return result;
+  };
+  overlay.ezekielSwordTimers = true;
+}
+
 const renderConfig = {
   terrainMapSquare: ezekielMapSquare,
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.ezekiel, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
@@ -90,6 +107,7 @@ export const presentation = (BaseScene) => ({
         return super.loadNpcType(npcTypeId, withVeeSides(npcModelLoader), ...rest);
       }
       syncNpcInstances(allNpcs, ...rest) {
+        if (this.uiOverlayRenderer && !this.uiOverlayRenderer.ezekielSwordTimers) withSwordTimers(this.uiOverlayRenderer);
         const npcs = allNpcs?.map((npc) => {
           const type = veeTypeOf(npc.id);
           return type && this.isNpcTypeLoaded(type) ? { ...npc, npcTypeId: type } : npc;

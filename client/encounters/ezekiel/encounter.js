@@ -534,10 +534,12 @@ class EzekielEncounter {
       {},
     ));
     const sword = { id, position: [...position], lane: laneOf(position), comesAt: context.tick, fliesAt: context.tick + flightTicks };
-    // OBS (REC, 64 swords): a bar over each from the tick it comes until it flies (WIKI: its charge bar, "the timer under
-    // the sword's yellow charge bar"); here the renderer's timer bar, filling until it flies.
+    // Its timer: OBS (REC, 48 of 48 spawns) a bar 60 wide over each from the tick it comes, going to 0 (WIKI: "the timer
+    // under the sword's yellow charge bar"; the charge bar, 70 wide, on a charged sword only); the game's videos: red,
+    // emptying, and the sword flies a tick or so after it is empty. Here the renderer's timer bar, empty a tick before
+    // it flies, drawn red and emptying (presentation.js).
     const actor = context.world.getNpc(id);
-    if (actor) actor.chargeBar = { fromTick: sword.comesAt, toTick: sword.fliesAt };
+    if (actor) actor.chargeBar = { fromTick: sword.comesAt, toTick: sword.fliesAt - 1 };
     this.swords.push(sword);
     this.later(flightTicks, (ctx) => this.flySword(sword, ctx));
   }

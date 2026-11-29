@@ -166,8 +166,9 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const actor = engine.worldState.actors.get(sword.id);
   assert.equal(actor.npcTypeId, 16653);
   assert.ok(sword.position[0] === 24 || sword.position[0] === 36 || sword.position[1] === 24 || sword.position[1] === 36);
-  // Its timer bar, from the tick it came until it flies (OBS: a bar over each sword; the renderer's chargeBar).
-  assert.deepEqual(engine.getState().npcs.find((npc) => npc.id === sword.id).chargeBar, { fromTick: sword.fliesAt - 14, toTick: sword.fliesAt });
+  // Its timer bar, from the tick it came, empty a tick before it flies (OBS: a bar over each sword; the renderer's
+  // chargeBar, drawn emptying: presentation.js).
+  assert.deepEqual(engine.getState().npcs.find((npc) => npc.id === sword.id).chargeBar, { fromTick: sword.fliesAt - 14, toTick: sword.fliesAt - 1 });
   while (engine.worldState.tick < sword.fliesAt) tick(engine);
   assert.deepEqual(engine.worldState.actors.get(sword.id).position, sword.lane.to);
   assert.equal(engine.worldState.actors.get(sword.id).chargeBar, undefined);
