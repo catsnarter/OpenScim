@@ -1,0 +1,150 @@
+// Ezekiel (client/encounters/ezekiel/). He stands with his south-west tile at
+// 32,32 (3 x 3); the player comes in at 33,28, south of him, on a floor 27 to 35
+// square whose middle 3 x 3 (30 to 32) holds him in the last phase. The
+// snapshot tells what a player watches for: his phase ("waiting", "fighting",
+// "last", "dead"), his next attack, the star's tiles, the swords and the tick
+// each flies, the lightning's strikes and their tiles. Each script decides from
+// it and the tick alone.
+import { attack, castOn, protect, setBossHp, item } from "./common.mjs";
+
+const KIND = "ezekiel";
+const BOSS = "ezekiel";
+
+const state = (api) => api.engine.getEncounterSnapshot().state;
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const inLane = (lane, tile) => tile[lane.axis] >= lane.low && tile[lane.axis] <= lane.high;
+
+// The wiki's first weapon, the Obligator, with the Inquisitor's set.
+const obligator = {
+  equipment: {
+    weapon: 34715, head: 24419, body: 24420, legs: 24421, hands: item.ferociousGloves,
+    boots: 31097, amulet: item.amuletOfRancour, cape: item.infernalCape, ring: item.ultorRing,
+  },
+  inventory: [item.divineSuperCombat], // drunk before it starts (autoPrepot)
+};
+
+// A hazard of tick H finds the player where the tick before ended, and what he does now ends with the next tick:
+// so he dodges what lands the tick after next. While anything lands within four ticks he holds (no attack, which
+// would walk him back); he moves only when the tile he is on is struck the tick after next, to the nearest floor
+// tile that is not (a lane whose sword has flown is safe again). null when nothing is coming.
+const floor = (tile) => tile[0] >= 27 && tile[0] <= 35 && tile[1] >= 27 && tile[1] <= 35;
+const dodge = (api) => {
+  const { star, swords } = state(api);
+  const tick = api.engine.worldState.tick;
+  const player = api.player().position;
+  const soon = (at) => at > tick && at <= tick + 4;
+  if (!swords.some((sword) => soon(sword.fliesAt)) && !(star && star.hitsAt.some(soon))) return null;
+  const struck = (tile) =>
+    swords.some((sword) => sword.fliesAt === tick + 2 && inLane(sword.lane, tile)) || (star && star.hitsAt.includes(tick + 2) && star.tiles.some((t) => same(t, tile)));
+  if (!struck(player)) return player;
+  const ezekiel = api.npcs().find((npc) => npc.id === BOSS);
+  let best = null;
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+    const tile = [player[0] + dx, player[1] + dy];
+    const under = tile[0] >= ezekiel.position[0] && tile[0] < ezekiel.position[0] + 3 && tile[1] >= ezekiel.position[1] && tile[1] < ezekiel.position[1] + 3;
+    if (under || !floor(tile) || struck(tile)) continue;
+    const distance = Math.max(Math.abs(dx), Math.abs(dy));
+    if (!best || distance < best.distance) best = { tile, distance };
+  }
+  return best?.tile ?? player;
+};
+
+export const scenarios = [
+  {
+    // The tank's first cycles: Protect from Melee, beside him, the Obligator, never moving: his cleaves through the
+    // prayer, the star on him twice, the swords through him and through his lanes; every sword that flies through
+    // Ezekiel stuns him. Infinite health.
+    name: "ezekiel/tank-stands",
+    kind: KIND,
+    seed: 3,
+    ticks: 160,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...obligator,
+    script(tick, api) {
+      if (tick === 1) protect(api, "ProtectMelee");
+      if (state(api).phase === "fighting" && api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
+  {
+    // The same, stepping off the star and out of a lane as its sword is about to fly, then back to him. A row of
+    // three beside him is not always dodged so: the tiles out of its next lane are under him or too far.
+    name: "ezekiel/dodges",
+    kind: KIND,
+    seed: 5,
+    ticks: 160,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...obligator,
+    script(tick, api) {
+      if (tick === 1) protect(api, "ProtectMelee");
+      if (state(api).phase !== "fighting") return;
+      const away = dodge(api);
+      if (away) {
+        if (api.player().attackTarget !== null) attack(api, null);
+        api.moveTo(...away);
+        return;
+      }
+      if (api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
+  {
+    // Wind Surge on each sword as it comes, with a staff of air: charged swords, that strike him harder and the
+    // player in their lanes harder too.
+    name: "ezekiel/charged-swords",
+    kind: KIND,
+    seed: 7,
+    ticks: 120,
+    mechanics: { infiniteHealth: true },
+    equipment: { weapon: 1405 }, // Mystic air staff
+    supplies: { runePouch: { kind: "standard", slots: [{ id: 21880 }, null, null] }, spellbook: "standard" },
+    inventory: [12791],
+    script(tick, api) {
+      if (state(api).phase !== "fighting") return;
+      const sword = state(api).swords.find((entry) => api.engine.worldState.actors.get(entry.id)?.vitals.hp === 120);
+      if (sword && api.player().attackTarget !== sword.id) castOn(api, sword.id, "Wind Surge");
+    },
+  },
+  {
+    // To his death, cut short with the boss hitpoints control: at 1,100 the next hits take him below 35%: his last
+    // phase; once its lightning has begun, 400. Held in the middle, the player stands where the next bolt does not strike, and
+    // hits him between bolts. Protect from Magic.
+    name: "ezekiel/last-phase",
+    kind: KIND,
+    seed: 4,
+    ticks: 300,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...obligator,
+    script(tick, api) {
+      const { phase, lightning } = state(api);
+      const hp = api.npcs().find((npc) => npc.id === BOSS)?.vitals.hp ?? 0;
+      if (phase === "fighting" && tick > 8 && hp > 1100) setBossHp(api, 1100);
+      if (lightning && hp > 400) setBossHp(api, 400); // after the first burst, the rest cut short too
+      if (phase === "last" && api.player().activePrayer !== "ProtectMagic") protect(api, "ProtectMagic");
+      const now = api.engine.worldState.tick;
+      const strike = lightning?.strikes.find((entry) => entry.at === now + 2);
+      if (strike) {
+        const safe = [];
+        for (let x = 30; x <= 32; x++) for (let y = 30; y <= 32; y++) if (!strike.tiles.some((tile) => same(tile, [x, y]))) safe.push([x, y]);
+        const here = api.player().position;
+        if (!safe.some((tile) => same(tile, here))) {
+          if (api.player().attackTarget !== null) attack(api, null);
+          api.moveTo(...safe[0]);
+          return;
+        }
+      }
+      // Between bursts he hits him; while a bolt is to come, he holds.
+      if (lightning?.strikes.some((entry) => entry.at > now && entry.at <= now + 4)) {
+        if (api.player().attackTarget !== null) attack(api, null);
+        return;
+      }
+      if (phase !== "dead" && api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
+  // A fresh fight: his greeting and his first cleave.
+  {
+    name: "ezekiel/start",
+    kind: KIND,
+    seed: 1,
+    ticks: 12,
+    script() {},
+  },
+];

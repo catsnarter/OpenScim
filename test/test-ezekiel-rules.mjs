@@ -1,0 +1,319 @@
+// Ezekiel's rules (client/encounters/ezekiel/), each fought out in the engine on
+// the trimmed cache: his beat (his line 2 ticks in, cleaves 6 and 11 ticks in,
+// his special 16); the cleave's 13 tiles, the 3 behind him safe, turning with
+// him, and little of it through Protect from Melee; his magic at a player not
+// beside him; the Star Explosion twice on its tiles; a sword's flight 14 ticks
+// after it came, its lane's damage and bleed, the special energy of a dodge at the
+// last tick; a sword through him stuns him ("Agh!") and puts off his next cleave
+// by 12 ticks; none, and he heals and grows stronger; wind spells charge a sword
+// for their max and more, and a charged one strikes him harder; his Defence floor;
+// at 35% his last phase: to his side, the middle closed, the V, the lightning on
+// the tiles its unstruck sword shows, every 11 ticks; his death; his setups
+// (loadouts.js). Plain Node with the harness's module hooks and the trimmed cache.
+import assert from "node:assert/strict";
+import { loadEnvironment } from "../tools/determinism/harness.mjs";
+
+const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
+const { ezekielDefinition } = await import("../client/encounters/ezekiel/encounter.js");
+
+// --- the setups ----------------------------------------------------------------
+const loadouts = ezekielDefinition.descriptor.loadouts;
+assert.deepEqual(Object.keys(loadouts), ["max", "recorded", "budget"]);
+for (const [key, { inventory }] of Object.entries(loadouts)) assert.ok(inventory.length <= 28, key);
+assert.equal(loadouts.max.equipment.weapon, 34715); // WIKI: the Obligator, his first weapon
+assert.equal(loadouts.max.inventory[0], 21003); // WIKI: the Elder maul for his Defence
+assert.equal(loadouts.max.inventory.length, 28);
+assert.equal(loadouts.recorded.equipment.weapon, 34715); // OBS: the tank's Obligator
+
+await prepareArena("ezekiel");
+const BOSS = "ezekiel";
+// The encounter draws its own seed from Math.random as it is made: a seeded one for that, as the harness does.
+const seededRandom = (seed) => () => ((seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 2 ** 32);
+const fight = ({ seed = 2, ...rest } = {}) => {
+  const random = Math.random;
+  Math.random = seededRandom(seed);
+  try {
+    return makeFight({ seed, ...rest });
+  } finally {
+    Math.random = random;
+  }
+};
+const makeFight = ({ equipment = { weapon: 34715 }, inventory = [], seed = 2, supplies = {} } = {}) =>
+  engineModule.createSimulationEngine({
+    encounterConfig: { kind: "ezekiel", mechanics: { infiniteHealth: true } },
+    objTypeLoader,
+    combatSeed: seed,
+    inventory: inventory.map((id) => ({ id })),
+    equipment,
+    combatSupplies: { ...engineModule.createEmptyCombatSupplies(), ...supplies },
+  });
+const state = (engine) => engine.getEncounterSnapshot().state;
+const boss = (engine) => engine.worldState.actors.get(BOSS);
+const encounter = (engine) => engine.encounter;
+const tick = (engine, tile) => engine.advanceTick(tile ?? engine.getState().playerPosition);
+const run = (engine, ticks, each = () => {}) => {
+  for (let i = 0; i < ticks; i++) {
+    each(engine);
+    tick(engine);
+  }
+};
+const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTarget", targetId: id });
+const said = (engine) => engine.getLastTickEvents().filter((event) => event.type === "overhead_text").map((event) => event.overheadText);
+const hitsFrom = (engine, source) => engine.damageHistory.filter((entry) => entry.source === source && entry.targetId === "player");
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
+
+// --- his beat ----------------------------------------------------------------------
+// OBS (REC, 4 of 4): his line 2 ticks after the start (tick 1), cleaves 6 and 11 ticks in, the special 16.
+{
+  const engine = fight();
+  const lines = [];
+  const turns = [];
+  for (let i = 0; i < 20; i++) {
+    tick(engine);
+    lines.push(...said(engine).map((text) => [engine.worldState.tick, text]));
+    if (engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === BOSS)) turns.push(engine.worldState.tick);
+    if (engine.getLastTickEvents().some((event) => event.type === "ezekiel_special")) turns.push("special@" + engine.worldState.tick);
+  }
+  assert.equal(lines[0][0], 3);
+  assert.ok(["Your defence of this place ends with me.", "To stand against good is to be evil, regardless of reason.", "You choose to stand against me? Fall then."].includes(lines[0][1]));
+  assert.deepEqual(turns, [7, 12, "special@17"]);
+}
+
+// --- the cleave ------------------------------------------------------------------------
+// OBS (REC, 74 cleaves): the 16 tiles round him but the 3 opposite his facing.
+{
+  const engine = fight();
+  const ezekiel = boss(engine);
+  ezekiel.position = [30, 30];
+  const tiles = (facing) => {
+    ezekiel.facing = facing;
+    return encounter(engine).cleaveTiles(ezekiel).map((tile) => tile.join());
+  };
+  const south = tiles(0);
+  assert.equal(south.length, 13);
+  for (const safe of ["30,33", "31,33", "32,33"]) assert.ok(!south.includes(safe), safe); // facing south, the north side's middle
+  assert.ok(south.includes("29,33") && south.includes("33,33")); // the corners are struck
+  const west = tiles(512);
+  for (const safe of ["33,30", "33,31", "33,32"]) assert.ok(!west.includes(safe), safe); // facing west, the east side's
+  const between = tiles(366); // OBS (REC, 4s6ZkB t303): o366, the north-east corner and the two below it safe
+  for (const safe of ["33,31", "33,32", "33,33"]) assert.ok(!between.includes(safe), safe);
+}
+// Beside him, through Protect from Melee: 0 to 9 (OBS, 32 splats); without it, more.
+{
+  const prayed = fight({ seed: 6 });
+  prayMelee(prayed);
+  run(prayed, 200, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
+  const throughPrayer = hitsFrom(prayed, "Ezekiel").map((entry) => entry.effectiveDamage);
+  assert.ok(throughPrayer.length >= 15, String(throughPrayer.length));
+  assert.ok(Math.max(...throughPrayer) <= 9, String(throughPrayer));
+  const bare = fight({ seed: 6 });
+  run(bare, 60, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
+  assert.ok(Math.max(...hitsFrom(bare, "Ezekiel").map((entry) => entry.effectiveDamage)) > 9);
+}
+// A player not beside him on his turn: his magic instead (WIKI), Protect from Magic answering it.
+{
+  const engine = fight({ seed: 8 });
+  const corners = [[27, 27], [35, 35]];
+  let goal = corners[0];
+  for (let i = 0; i < 40; i++) {
+    if (same(engine.player().position, goal)) goal = goal === corners[0] ? corners[1] : corners[0];
+    tick(engine, goal);
+  }
+  const magic = engine.damageHistory.filter((entry) => entry.source === "Ezekiel" && entry.attackType === "magic");
+  assert.ok(magic.length > 0, "no magic attack");
+}
+
+// --- the special: the star and the swords -----------------------------------------------
+// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 20 to 35.
+{
+  const engine = fight({ seed: 9 });
+  while (!state(engine).star) tick(engine);
+  const { tiles, hitsAt } = state(engine).star;
+  const [cx, cy] = [boss(engine).position[0] + 1, boss(engine).position[1] + 1];
+  for (const [x, y] of tiles) assert.ok(Math.abs(x - cx) + Math.abs(y - cy) <= 4 && x >= 27 && x <= 35 && y >= 27 && y <= 35);
+  const castAt = engine.worldState.tick;
+  assert.deepEqual(hitsAt, [castAt + 3, castAt + 5]);
+  const onStar = tiles.some((tile) => same(tile, engine.player().position));
+  run(engine, 6);
+  const stars = hitsFrom(engine, "Star Explosion");
+  if (onStar) {
+    assert.deepEqual(stars.map((entry) => entry.tick), hitsAt);
+    for (const { baseDamage } of stars) assert.ok(baseDamage >= 20 && baseDamage <= 35);
+  } else assert.equal(stars.length, 0);
+}
+// A sword flies 14 ticks after it came, across the room along its lane; a player in it is hit (up to 55, uncharged)
+// and bleeds 2, 7 times. Out of it as it flies, having been in it, and he gains 5% special energy.
+{
+  const engine = fight({ seed: 10 });
+  while (state(engine).swords.length === 0) tick(engine);
+  const sword = state(engine).swords[0];
+  assert.equal(sword.fliesAt, engine.worldState.tick + 14);
+  const actor = engine.worldState.actors.get(sword.id);
+  assert.equal(actor.npcTypeId, 16653);
+  assert.ok(sword.position[0] === 24 || sword.position[0] === 36 || sword.position[1] === 24 || sword.position[1] === 36);
+  while (engine.worldState.tick < sword.fliesAt) tick(engine);
+  assert.deepEqual(engine.worldState.actors.get(sword.id).position, sword.lane.to);
+  run(engine, 3);
+  assert.ok(!engine.worldState.actors.get(sword.id), "gone 2 ticks after it flew");
+}
+{
+  // In the lane the tick before last, out as it flies: the energy.
+  const engine = fight({ seed: 10 });
+  while (state(engine).swords.length === 0) tick(engine);
+  const { lane, fliesAt } = state(engine).swords[0];
+  const inLane = (tile) => tile[lane.axis] >= lane.low && tile[lane.axis] <= lane.high;
+  const laneTile = lane.axis === 0 ? [lane.low + 1, 28] : [28, lane.low + 1];
+  const outTile = lane.axis === 0 ? [lane.low >= 30 ? lane.low - 1 : lane.high + 1, 28] : [28, lane.low >= 30 ? lane.low - 1 : lane.high + 1];
+  while (engine.worldState.tick < fliesAt - 2) tick(engine, laneTile);
+  assert.ok(inLane(engine.player().position)); // in it as the tick before last ends
+  engine.player().specialAttack = { ...engine.player().specialAttack, energy: 50 };
+  tick(engine, outTile);
+  assert.ok(!inLane(engine.player().position), String(engine.player().position)); // out as the last ends
+  const before = engine.player().specialAttack.energy;
+  const swordHits = hitsFrom(engine, "Animated Sword").length;
+  tick(engine, outTile);
+  assert.equal(engine.worldState.tick, fliesAt);
+  assert.equal(hitsFrom(engine, "Animated Sword").length, swordHits, "dodged");
+  assert.ok(engine.player().specialAttack.energy >= before + 5, `${before} -> ${engine.player().specialAttack.energy}`);
+}
+{
+  // Standing in its lane: hit, and the bleed.
+  const engine = fight({ seed: 10 });
+  while (state(engine).swords.length === 0) tick(engine);
+  const { lane, fliesAt } = state(engine).swords[0];
+  const laneTile = lane.axis === 0 ? [lane.low + 1, 28] : [28, lane.low + 1];
+  while (engine.worldState.tick < fliesAt) tick(engine, laneTile);
+  const hit = hitsFrom(engine, "Animated Sword").filter((entry) => entry.tick === fliesAt);
+  assert.ok(hit.length >= 1);
+  for (const { baseDamage } of hit) assert.ok(baseDamage <= 55);
+  run(engine, 18, (e) => tick(e, laneTile) && false);
+  assert.ok(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt).length >= 7);
+  for (const { baseDamage } of hitsFrom(engine, "Bleed")) assert.equal(baseDamage, 2);
+}
+// A sword through him: "Agh!", the stun, its strike on him a tick on; his next cleave 12 ticks after (OBS, 16 of 16).
+{
+  const engine = fight({ seed: 11 });
+  let aghAt = null;
+  for (let i = 0; i < 120 && aghAt === null; i++) {
+    tick(engine);
+    if (said(engine).includes("Agh!")) aghAt = engine.worldState.tick;
+  }
+  assert.ok(aghAt !== null, "no sword struck him");
+  assert.equal(state(engine).stunnedUntil, aghAt + 8);
+  let nextCleave = null;
+  for (let i = 0; i < 20 && nextCleave === null; i++) {
+    tick(engine);
+    if (engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === BOSS)) nextCleave = engine.worldState.tick;
+  }
+  assert.equal(nextCleave, aghAt + 12);
+  assert.ok(engine.damageHistory.some((entry) => entry.source === "Animated Sword" && entry.targetId === BOSS && entry.tick === aghAt + 1));
+}
+// No sword through him: "Saradomin, give me strength.", he heals and his levels (not Ranged) rise (WIKI).
+{
+  const engine = fight({ seed: 11 });
+  while (state(engine).swords.length === 0) tick(engine);
+  run(engine, 3);
+  for (const sword of encounter(engine).swords) sword.lane = { ...sword.lane, low: 90, high: 92 }; // lanes that miss him
+  boss(engine).vitals = { ...boss(engine).vitals, hp: 2000 };
+  const levels = { ...boss(engine).formulaStats.levels };
+  let healed = false;
+  for (let i = 0; i < 20 && !healed; i++) {
+    tick(engine);
+    healed = said(engine).includes("Saradomin, give me strength.");
+  }
+  assert.ok(healed);
+  assert.ok(boss(engine).vitals.hp > 2000);
+  const now = boss(engine).formulaStats.levels;
+  for (const skill of ["attack", "strength", "defence", "magic"]) assert.ok(now[skill] >= levels[skill] + 10, skill);
+  assert.equal(now.ranged, levels.ranged);
+  assert.ok(now.defence <= 300); // WIKI: 150% of his Defence at most
+}
+// Wind Surge on a sword: always its max, and 125% more (WIKI): 24 x 2.25 = 54. The charged sword strikes him harder.
+{
+  const engine = fight({ seed: 12, equipment: { weapon: 1405 }, inventory: [12791], supplies: { runePouch: { kind: "standard", slots: [{ id: 21880 }, null, null] }, spellbook: "standard" } });
+  while (state(engine).swords.length === 0) tick(engine);
+  const { id, fliesAt } = state(engine).swords[0];
+  const casts = [];
+  while (engine.worldState.tick < fliesAt - 1) {
+    if (engine.player().attackTarget !== id && engine.worldState.actors.get(id)?.vitals.hp === 120) engine.injectAction({ type: "manualCast", targetId: id, spellName: "Wind Surge" });
+    tick(engine);
+    casts.push(...engine.damageHistory.filter((entry) => entry.targetId === id && entry.tick === engine.worldState.tick).map((entry) => entry.effectiveDamage));
+  }
+  assert.ok(casts.length >= 1);
+  for (const damage of casts) assert.equal(damage, 54);
+  // It is charged, not killed: it keeps a hitpoint.
+  assert.equal(engine.worldState.actors.get(id).vitals.hp, Math.max(1, 120 - 54 * casts.length));
+}
+
+// --- his Defence floor -------------------------------------------------------------------
+{
+  const engine = fight();
+  boss(engine).formulaStats.levels.defence = 40;
+  tick(engine);
+  assert.equal(boss(engine).formulaStats.levels.defence, 120); // WIKI: 60% of 200
+}
+
+// --- the last phase ----------------------------------------------------------------------
+{
+  const engine = fight({ seed: 13 });
+  run(engine, 10, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
+  engine.setBossHp(1040); // below 35% of 3,000
+  tick(engine);
+  const start = engine.worldState.tick;
+  assert.equal(state(engine).phase, "last");
+  assert.equal(state(engine).swords.length, 0);
+  const place = boss(engine).position.join();
+  assert.ok(["27,30", "30,27", "33,30", "30,33"].includes(place), place);
+  run(engine, 5);
+  assert.ok(state(engine).middleClosed); // OBS: 5 ticks on
+  const [px, py] = engine.player().position;
+  assert.ok(px >= 30 && px <= 32 && py >= 30 && py <= 32, "held in the middle");
+  run(engine, 3, (e) => tick(e, [27, 27]) && false); // he cannot walk out
+  const [qx, qy] = engine.player().position;
+  assert.ok(qx >= 30 && qx <= 32 && qy >= 30 && qy <= 32, "still in the middle");
+  while (!state(engine).lightning) tick(engine);
+  assert.equal(state(engine).lightning.at, start + 12); // OBS: 12 ticks on
+  const vee = engine.getState().npcs.filter((npc) => npc.npcTypeId === 16655);
+  assert.equal(vee.length, 3);
+  assert.equal(engine.getState().npcs.filter((npc) => npc.npcTypeId === 16654).length, 7);
+  // Each bolt strikes the tiles its unstruck sword leaves; on a safe tile, nothing and 5% special energy.
+  const { strikes, at } = state(engine).lightning;
+  assert.deepEqual(strikes.map((strike) => strike.at), [at + 4, at + 5, at + 6]);
+  for (const strike of strikes) assert.ok(strike.tiles.length === 6 || strike.tiles.length === 7);
+  assert.ok(strikes.at(-1).tiles.length === 7, "the tip's (the middle) is never last");
+  engine.injectAction({ type: "attackTarget", targetId: null });
+  // A bolt finds the player where the tick before ended. On the first bolt's tiles: struck (10 to 24, OBS).
+  const middleTiles = [];
+  for (let x = 30; x <= 32; x++) for (let y = 30; y <= 32; y++) middleTiles.push([x, y]);
+  const struckTile = strikes[0].tiles.find((tile) => middleTiles.some((middleTile) => same(middleTile, tile)));
+  while (engine.worldState.tick < strikes[0].at) tick(engine, struckTile);
+  const first = hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[0].at);
+  assert.equal(first.length, 1);
+  assert.ok(first[0].baseDamage >= 10 && first[0].baseDamage <= 24, String(first[0].baseDamage));
+  // Off the last bolt's tiles: nothing, and 5% special energy (WIKI).
+  const safeTile = middleTiles.find((tile) => !strikes[2].tiles.some((struck) => same(struck, tile)));
+  while (engine.worldState.tick < strikes[2].at - 1) tick(engine, safeTile);
+  assert.deepEqual(engine.player().position, safeTile);
+  engine.player().specialAttack = { ...engine.player().specialAttack, energy: 50 };
+  tick(engine, safeTile);
+  assert.equal(hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[2].at).length, 0);
+  assert.ok(engine.player().specialAttack.energy >= 55);
+  // The next burst 11 ticks after.
+  while (state(engine).lightning.at === at) tick(engine);
+  assert.equal(state(engine).lightning.at, at + 11);
+  // His death: "...Formidable.", the middle open again, a sword where he stood, and the room done 10 ticks on.
+  engine.setBossHp(0);
+  let deathAt = null;
+  for (let i = 0; i < 5 && deathAt === null; i++) {
+    tick(engine);
+    if (said(engine).includes("...Formidable.")) deathAt = engine.worldState.tick;
+  }
+  assert.ok(deathAt !== null);
+  assert.equal(state(engine).middleClosed, false);
+  assert.ok(engine.getState().npcs.some((npc) => npc.npcTypeId === 16656));
+  run(engine, 11);
+  assert.equal(engine.getEncounterOutcome().phase, "victory");
+  assert.equal(engine.getState().npcs.filter((npc) => npc.npcTypeId === 16654 || npc.npcTypeId === 16655).length, 0);
+}
+console.log("ezekiel rules: ok");

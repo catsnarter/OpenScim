@@ -1,0 +1,89 @@
+// Ezekiel loads on his route and is drawn from the trimmed cache (his room's
+// map square, he and his swords); his special's swords are drawn at the room's
+// edges and his call is heard; in his last phase the fallen swords and the V are
+// drawn and the lightning heard; he dies in his death animation into the victory
+// screen. The mechanics themselves are digested by the determinism harness
+// (tools/determinism/scenarios/ezekiel.mjs) and fought out in
+// test/test-ezekiel-rules.mjs.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { browserOptions } from "../tools/browser.mjs";
+
+const origin = process.env.TEST_ORIGIN;
+const browser = await chromium.launch(browserOptions);
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
+  page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
+  // The sounds it plays, by id (as test-archive-guardian.mjs hears them).
+  await page.addInitScript(() => {
+    window.soundIds = new WeakMap();
+    window.playedSounds = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      playedSounds.push(soundIds.get(this.buffer));
+      return start.apply(this, args);
+    };
+  });
+  for (const [path, marker, probe] of [
+    ["**/application.js*", "this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
+    ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'ezekiel') window.engine = this;"],
+    // The first scene built is the fight's (a second, which draws nothing, follows it).
+    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
+  ]) {
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      assert.ok(body.includes(marker));
+      await route.fulfill({ response, body: body.replace(marker, marker + probe) });
+    });
+  }
+
+  await page.goto(origin + "/ezekiel/");
+  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
+  assert.equal(new URL(page.url()).pathname, "/ezekiel/");
+  // A click lets the page's audio start, as a player's would.
+  await page.mouse.click(640, 700);
+
+  // The first setup (loadouts.js): the Obligator and the Inquisitor's helm.
+  const setup = await page.evaluate(() => {
+    const { equipment } = engine.player();
+    return { weapon: equipment.weapon, head: equipment.head };
+  });
+  assert.deepEqual(setup, { weapon: 34715, head: 24419 });
+
+  // His special: the swords come at the room's edges, drawn as the game's Animated Swords (16653), and his call is
+  // heard (OBS: 12454).
+  await page.evaluate(() => engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true }));
+  await page.waitForFunction(() => {
+    const drawn = [...scene.npcInstanceManager.instanceRegistry.entries()].filter(([id]) => id.startsWith("ezekiel-sword-"));
+    return drawn.length >= 3 && drawn.every(([, instance]) => instance.npcTypeId === 16653);
+  }, null, { timeout: 60000, polling: 100 });
+  await page.waitForFunction(() => playedSounds.includes(12454), null, { timeout: 10000 });
+
+  // Below 35% with the boss hitpoints control: his last phase. The fallen swords (16654) and the V (16655) are drawn,
+  // and the lightning heard (OBS: 12407, each bolt).
+  await page.evaluate(() => engine.setBossHp(1000));
+  await page.waitForFunction(() => engine.getEncounterSnapshot().state.phase === "last", null, { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const types = [...scene.npcInstanceManager.instanceRegistry.values()].map((instance) => instance.npcTypeId);
+    return types.filter((id) => id === 16654).length === 7 && types.filter((id) => id === 16655).length === 3;
+  }, null, { timeout: 30000, polling: 100 });
+  await page.waitForFunction(() => playedSounds.includes(12407), null, { timeout: 30000 });
+
+  // Killed, he dies in his death animation (14697), into the victory screen.
+  await page.evaluate(() => engine.setBossHp(0));
+  await page.waitForFunction(() => {
+    const dying = scene.npcInstanceManager.dyingInstances?.get("primary-npc")?.instance;
+    return dying?.animController?.primaryTrack?.clip?.seqId === 14697;
+  }, null, { timeout: 30000, polling: 50 });
+  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("EZEKIEL DEFEATED"), null, { timeout: 120000 });
+  assert.deepEqual(errors, []);
+  console.log("ezekiel: ok");
+} finally {
+  await browser.close();
+}
