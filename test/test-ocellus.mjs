@@ -1,0 +1,83 @@
+// Ocellus loads on his route and is drawn from the trimmed cache (his chamber's
+// map square, on plane 1, and him); his fighting form is drawn as the fight
+// starts; his attacks are heard as he travels, and a crack's strike; his shield
+// broken, he breaks in the centre (14814) into the victory screen. The mechanics
+// themselves are digested by the determinism harness
+// (tools/determinism/scenarios/ocellus.mjs) and fought out in
+// test/test-ocellus-rules.mjs.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { browserOptions } from "../tools/browser.mjs";
+
+const origin = process.env.TEST_ORIGIN;
+const browser = await chromium.launch(browserOptions);
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
+  page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
+  // The sounds it plays, by id (as test-archive-guardian.mjs hears them).
+  await page.addInitScript(() => {
+    window.soundIds = new WeakMap();
+    window.playedSounds = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      playedSounds.push(soundIds.get(this.buffer));
+      return start.apply(this, args);
+    };
+  });
+  for (const [path, marker, probe] of [
+    ["**/application.js*", "this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
+    ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'ocellus') window.engine = this;"],
+    // The first scene built is the fight's (a second, which draws nothing, follows it).
+    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
+  ]) {
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      assert.ok(body.includes(marker));
+      await route.fulfill({ response, body: body.replace(marker, marker + probe) });
+    });
+  }
+
+  await page.goto(origin + "/ocellus/");
+  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
+  assert.equal(new URL(page.url()).pathname, "/ocellus/");
+  // A click lets the page's audio start, as a player's would.
+  await page.mouse.click(640, 700);
+
+  // The first setup (loadouts.js): the Ascension crossbows with their bolts.
+  const setup = await page.evaluate(() => {
+    const { equipment, combatSupplies } = engine.player();
+    return { weapon: equipment.weapon, ammo: combatSupplies.equippedAmmo.id };
+  });
+  assert.deepEqual(setup, { weapon: 34681, ammo: 34696 });
+
+  // The scene stands on plane 1's terrain (presentation.js), not plane 0's.
+  assert.equal(await page.evaluate(() => typeof scene.resolveSurfaceHeight), "function");
+
+  // The fight starts: he is drawn in his fighting form (CACHE: 16674), and as he travels his attacks are heard
+  // (OBS: 12519 the orange, 12516 the blue).
+  await page.evaluate(() => engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true }));
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16674, null, { timeout: 30000 });
+  await page.waitForFunction(() => playedSounds.includes(12519) || playedSounds.includes(12516), null, { timeout: 30000 });
+  // In the quadrant he gathers, and a crack's strike is heard on the tile beside him (OBS: 12512).
+  await page.waitForFunction(() => playedSounds.includes(12512), null, { timeout: 60000 });
+
+  // His shield to 1 with the boss hitpoints control and a bolt: he breaks in the centre, and the application's
+  // own loop ends the fight.
+  await page.evaluate(() => engine.setBossHp(1));
+  await page.waitForFunction(() => {
+    if (engine.player().attackTarget !== "ocellus" && engine.getEncounterSnapshot().state.shield > 0) engine.injectAction({ type: "attackTarget", targetId: "ocellus" });
+    return engine.getEncounterSnapshot().state.phase === "broken";
+  }, null, { timeout: 60000, polling: 100 });
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.primaryTrack?.clip?.seqId === 14814, null, { timeout: 30000, polling: 50 });
+  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("OCELLUS'S FIRST PHASE CLEARED"), null, { timeout: 120000 });
+  assert.deepEqual(errors, []);
+  console.log("ocellus: ok");
+} finally {
+  await browser.close();
+}
