@@ -1,0 +1,711 @@
+// Ezekiel (https://oldschool.runescape.wiki/w/Ezekiel), a boss of The Fractured
+// Archive raid ("TFA"): the second room of the solo raid's layout. Solo: the
+// wiki's team scale 1, 3,000 hitpoints.
+//
+// He walks after the player and, on a beat the recordings show to the tick:
+// - two cleaves, five ticks apart: a melee sweep of the 16 tiles round him but
+//   the 3 behind (up to 77; Protect from Melee lets little through). With the
+//   player not beside him, a magic attack instead;
+// - then his special: the Star Explosion, the tiles within four steps of him,
+//   twice, 3 and 5 ticks on (20 to 35), and three or four Animated Swords at the
+//   room's edges. Each flies across the room 14 ticks after it comes, along its
+//   lane three tiles wide: up to 55 and a bleed to a player in it (70 once
+//   charged), +5% special energy to one who stepped out of it as it flew. A sword
+//   whose lane he stands in strikes him ("Agh!"): its damage, more the more the
+//   player charged it (wind spells most), and he is stunned for 8 ticks. No
+//   sword on him, and he heals and grows stronger;
+// - at 35% of his hitpoints his last phase: he goes to a side of the middle,
+//   swords fall round the middle 3 x 3 and hold the player there, and every 11
+//   ticks he calls three bolts of lightning, a tick apart; the two swords of
+//   the V under him that are struck show where each lands, and the one that is
+//   not, where it does not.
+//
+// Sources: WIKI Ezekiel, Animated_Sword, Transcript:Ezekiel and The_Fractured_Archive/Strategies
+// (read 2026-11-28). OBS (REC): four recordings of the game, raids of The Fractured Archive
+// on 2026-11-27 by groups of 4 to 7 (none solo), each with a kill of Ezekiel:
+// outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw (read tick by tick) and outside.wiki/
+// sendtherapy/fight/ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w and nWRWLSQJjIUNmfMTl-R2CQ
+// (their timings, tiles and hits counted across all four). His script ran the same in all
+// four, to the tick. Where they and the wiki differ, they win and the line says so. He is
+// not in the monster table: his stats are the wiki's infobox (and the cache's levels).
+// Numbers no source gives are marked inferred.
+//
+// Not seen in any recording, and modelled from the wiki alone: his magic attack (the tank
+// was always beside him) and his heal when no sword strikes him (one did, 17 times of 17).
+// Left out: the wiki's lower damage to him in his last phase (the recordings' splats show no
+// cut), Protect from Magic against the lightning (no recording shows a bolt without it), and
+// "attacking him mid-strike deals the player one instance of damage" (not seen).
+//
+// Not yet (each needs a seam): his 25% earth weakness and the swords' air weakness as the
+// engine's (#199); here wind spells on a sword are handled by the encounter's rules.
+import { createSeededRandom } from "../../engine/random.js";
+import { CollisionFlag } from "../../engine/collision.js";
+import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
+import { getActiveSpell } from "../../data/weaponCategories.js";
+import { combatSpells, getSpellDefinition } from "../../data/combatSpells.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
+import { getNpcPursuitMoves } from "../shared/npcMovement.js";
+import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
+import {
+  npcTypeIds, spotAnims, fallenSwordDrops, lightningSwords, mapSquare, bossSize, swordSize, bossStart, playerStart,
+  roomLow, roomHigh, platform, middle, lastPhasePlaces, swordConfigurations, within, edgeDistance, centreOf,
+} from "./ids.js";
+import { ezekielLoadouts } from "./loadouts.js";
+
+export const ezekielKind = "ezekiel";
+export const ezekielMapSquare = mapSquare;
+export const bossActorId = "ezekiel";
+
+const hitpoints = 3000; // WIKI: team size 1 (and 2); CACHE: 3000
+const lastPhaseBelow = 0.35; // WIKI: "At 35% health"; OBS (REC, 4 of 4): his health bar at 24 of 70 as it began
+const startTick = 1; // inferred: the fight starts as its countdown ends
+const greetingTicks = 2; // OBS (REC, 4 of 4): his line 2 ticks after the start
+const firstCleaveTicks = 6; // OBS (REC, 4 of 4): his first cleave 6 ticks after the start
+const attackSpeed = 5; // WIKI, OBS (REC): every 5 ticks
+const cleavesBeforeSpecial = 2; // WIKI: the swords "after having performed two melee attacks"; OBS (REC, 18 of 18)
+const afterSpecialTicks = 7; // OBS (REC, 18 of 18): his next cleave 7 ticks after the special
+const specialTicks = 5; // OBS (REC): the special's animation, 5 ticks (he does not walk in it)
+const stunTicks = 8; // OBS (REC, 16 of 16): the stun's end (14693) 8 ticks after "Agh!"
+const afterStunTicks = 12; // OBS (REC, 16 of 16): his next cleave 12 ticks after "Agh!"
+const cleaveMax = 77; // WIKI: his max hit (inferred to be the cleave's, his strongest seen)
+// OBS (REC, 32 splats on the player he targets, through Protect from Melee): 0 to 9.
+const cleavePrayerLeaves = 9 / cleaveMax;
+const magicMax = 77; // inferred: WIKI "a powerful magic attack that targets all players", his max hit; never seen
+const magicImpactTicks = 2; // inferred
+// OBS (REC, 74 cleaves): the 16 tiles round him, clockwise from the middle of his north side; the 3 safe are those
+// opposite his facing, the middle one round(facing / 128) steps on from there (facing south, the middle three north).
+const ring = [[1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3, 0], [3, -1], [2, -1], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [-1, 2], [-1, 3], [0, 3]];
+const starReach = 4; // OBS (REC, 18 stars): the tiles 4 steps or fewer (|dx| + |dy|) from his middle, his own not
+const starHitTicks = [3, 5]; // OBS (REC, 7 hits): twice, 3 and 5 ticks on (WIKI: "two ticks apart")
+const starDamage = [20, 35]; // WIKI: 25 to 35. OBS (REC, 7 hits): 20 to 28: the least is theirs
+const starCycles = [36, 66, 96]; // OBS (REC): its three graphics, cycles after the cast
+const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes
+const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
+const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit): 29
+const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit): 46
+const bleedHits = 7; // WIKI: "a bleed of 2". OBS (REC, 1 bleed): 7 splats of 2 over the 16 ticks after the hit
+const bleedDamage = 2;
+const bleedEvery = 2; // inferred: OBS (REC) 2 or 1 ticks apart, from 3 after the hit
+const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
+const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
+// OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
+// 75 to 89 from one the players hit once with a wind spell (62), 132 to 152 from one hit twice (120). inferred: its
+// own 14 to 32, and what it took.
+const swordStrike = [14, 32];
+const windMultiplier = 2.25; // WIKI: wind spells "125% more" on the swords, and always their max hit
+const healShare = 0.1; // inferred: WIKI "heals a significant amount"; never seen
+const strengthenLevels = [10, 40]; // WIKI: "roughly 10-40 levels"
+const strengthenCap = 2; // WIKI: 200% of the level he started with
+const defenceCap = 1.5; // WIKI: 150% for his Defence
+const defenceFloor = 120; // WIKI: hotfix of 21 October 2026, 60% of his Defence
+const lastPhaseMoveTicks = 0; // OBS (REC, 4 of 4): he goes to his side at once
+const enrageTicks = 3; // OBS (REC, 4 of 4): his enrage 3 ticks after
+const blockTicks = 5; // OBS (REC, 4 of 4): the middle's blockers 5 ticks after
+const fallenSwordTicks = 6; // OBS (REC, 4 of 4): the seven swords drop 6 ticks after
+const veeTicks = 8; // OBS (REC, 4 of 4): the V under him 8 ticks after
+const firstBurstTicks = 12; // OBS (REC, 4 of 4): the first lightning 12 ticks after
+const burstEvery = 11; // OBS (REC, 32 bursts): every 11 ticks
+const strikeTicks = 4; // OBS (REC): the first bolt 4 ticks after its swords are lit, the others a tick apart each
+// OBS (REC, 33 bolts on a player, most of them through Protect from Magic): by the bolt, first to last.
+const strikeDamage = [[10, 24], [6, 17], [2, 9]];
+const deathTicks = 10; // OBS (REC, 4 of 4): the room is done 10 ticks after his death
+const swordsGoneAfterDeath = 1; // OBS (REC, 4 of 4)
+
+const greetings = ["Your defence of this place ends with me.", "To stand against good is to be evil, regardless of reason.", "You choose to stand against me? Fall then."]; // WIKI (Transcript), OBS (REC)
+const specialLines = ["Divine consequence!", "Divine judgement!", "Your evil plots end at me!"]; // WIKI (Transcript), OBS (REC)
+
+const baseLevels = { attack: 250, strength: 150, defence: 200, ranged: 80, magic: 200 }; // WIKI, CACHE
+const bossStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 0, // WIKI
+  poisonResistance: 100, // WIKI: immune to poison and venom
+  attributes: [],
+  levels: { ...baseLevels },
+  offensive: { atk: 280, ranged: 0, magic: 250, str: 80, rangedStr: 0, magicStr: 30 }, // WIKI
+  defensive: { stab: 150, slash: 90, crush: 35, rangedLight: 445, rangedStandard: 370, rangedHeavy: 320, magic: 200 }, // WIKI
+});
+// WIKI (Animated Sword), CACHE: its levels. Its ranged defence is not legible on the wiki: inferred, as its others.
+const swordStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 100,
+  poisonResistance: 100,
+  attributes: ["flying"],
+  levels: { attack: 1, strength: 1, defence: 115, ranged: 1, magic: 90 },
+  offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
+  defensive: { stab: 100, slash: 100, crush: 100, rangedLight: 100, rangedStandard: 100, rangedHeavy: 100, magic: 100 },
+});
+
+const bossDefinition = defineNpc({
+  id: "ezekiel",
+  move: ({ actor, context, config }) => (config.mayWalk(context) ? getNpcPursuitMoves(actor, context) : []),
+  tick: ({ actor, context, config }) => config.bossTurn(actor, context),
+});
+const swordDefinition = defineNpc({ id: "ezekiel-sword", move: false });
+
+const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+const playerSpell = (player) => {
+  if (!player) return null;
+  if (player.manualCastSpell) return getSpellDefinition(player.manualCastSpell) ?? null;
+  return getActiveSpell({ weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex, selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook });
+};
+// The spell table's element (getSpellDefinition gives none).
+const isWindSpell = (name) => combatSpells.some((spell) => spell.name === name && spell.element === "air");
+const castsWind = (player) => isWindSpell(playerSpell(player)?.name);
+const isSword = (actor) => actor?.archetypeId === "ezekiel-animated-sword";
+const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
+const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
+const key = (tile) => tile.join();
+const inMiddle = ([x, y]) => x >= middle.low && x <= middle.high && y >= middle.low && y <= middle.high;
+// A sword's lane: it flies along x from the west or east edge, else along y; three tiles wide.
+const laneOf = ([x, y]) => (x === roomLow || x === roomHigh ? { axis: 1, low: y, high: y + swordSize - 1, to: [roomLow + roomHigh - x, y] } : { axis: 0, low: x, high: x + swordSize - 1, to: [x, roomLow + roomHigh - y] });
+const inLane = (lane, tile) => tile[lane.axis] >= lane.low && tile[lane.axis] <= lane.high;
+const footprintInLane = (lane, position) => position[lane.axis] <= lane.high && position[lane.axis] + bossSize - 1 >= lane.low;
+
+class EzekielEncounter {
+  kind = ezekielKind;
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([bossDefinition, swordDefinition].map((definition) => definition.register(this)));
+    this.arenaBase = null;
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.phase = "waiting"; // "waiting" | "fighting" | "last" | "dead"
+    this.next = "cleave"; // "cleave" | "special" | "swords"
+    this.cleavesLeft = cleavesBeforeSpecial;
+    this.nextAt = Infinity;
+    this.lastAttackAt = null;
+    this.specialUntil = -1;
+    this.stunnedUntil = -1;
+    this.star = null; // { tiles, hitsAt }
+    this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
+    this.swordCount = 0;
+    this.swordSet = null; // { left, struck }
+    this.lastPlayerTile = null; // where the player stood as the last tick ended (where a hazard finds him)
+    this.tileBefore = null; // and as the one before it ended
+    this.place = null; // his side in the last phase
+    this.blocked = new Set();
+    this.vee = null; // { tip, left, right } actor ids
+    this.fallen = [];
+    this.burst = null; // { at, unstruck: [...] }
+    this.updateArena();
+  }
+  randomInt([low, high]) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  pick(list) {
+    return list[Math.floor(this.random() * list.length)];
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  boss(world) {
+    return world.getNpc(bossActorId);
+  }
+
+  // --- what the engine always calls ---------------------------------------------
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return {};
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+  configureRunStart(mechanics, context) {
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+    const boss = context?.world.actors.get(bossActorId);
+    if (!boss) return;
+    boss.position = [...bossStart];
+    boss.previousPosition = [...bossStart];
+  }
+  createNpcs() {
+    return [
+      bossDefinition.createActor(
+        {
+          id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.ezekiel, archetypeId: "ezekiel", size: bossSize, alive: true,
+          position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
+          vitals: { hp: hitpoints, maxHp: hitpoints },
+          formulaStats: bossStats(),
+          combat: { attackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        },
+        {},
+      ),
+    ];
+  }
+
+  // --- the middle's blockers (his last phase) -------------------------------------
+  // The arena from the map, and the tiles the game's blockers (OBS (REC): object 26209, unseen) close.
+  refineArenaConfig(arena) {
+    this.arenaBase = arena;
+    return this.arenaWithBlockers();
+  }
+  arenaWithBlockers() {
+    const base = this.arenaBase;
+    if (!base?.collisionMap || this.blocked.size === 0) return base;
+    const blocked = this.blocked;
+    const map = base.collisionMap;
+    const getFlag = (x, y) => (blocked.has(x + "," + y) && map.getFlag(x, y) !== -1 ? map.getFlag(x, y) | CollisionFlag.OBJECT : map.getFlag(x, y));
+    return {
+      bounds: base.bounds,
+      walkableTiles: base.walkableTiles ? new Set([...base.walkableTiles].filter((tile) => !blocked.has(tile))) : null,
+      collisionMap: { sizeX: map.sizeX, sizeY: map.sizeY, getFlag, hasFlag: (x, y, mask) => { const flag = getFlag(x, y); return flag !== -1 && (flag & mask) !== 0; } },
+    };
+  }
+  updateArena() {
+    if (this.arenaBase) setArenaConfig(this.arenaWithBlockers(), getArenaDefaultWalkable());
+  }
+
+  // --- every tick ------------------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.context = context;
+    this.world = context.world;
+    const boss = this.boss(context.world);
+    if (this.phase === "waiting" && context.tick >= startTick && boss?.alive) this.begin(boss, context);
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    if (boss?.alive && this.phase === "fighting" && boss.vitals.hp < hitpoints * lastPhaseBelow) this.beginLastPhase(boss, context);
+    this.holdDefenceFloor(boss);
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    this.tileBefore = this.lastPlayerTile;
+    this.lastPlayerTile = [...context.world.getPlayer().position];
+    return [];
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+  hurt(source, baseDamage) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position] });
+  }
+  visual(context, { animations: clips = [], graphics = [], projectiles = [] }) {
+    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });
+  }
+  say(context, actorId, text) {
+    context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId }, overheadText: text, overheadCycle: 5 });
+  }
+  giveEnergy(player) {
+    if (!player?.specialAttack) return;
+    player.specialAttack = { ...player.specialAttack, energy: Math.min(100, player.specialAttack.energy + dodgeEnergy) };
+  }
+  holdDefenceFloor(boss) {
+    const levels = boss?.formulaStats?.levels;
+    if (levels && levels.defence < defenceFloor) levels.defence = defenceFloor;
+  }
+
+  // --- the first phase -----------------------------------------------------------
+  begin(boss, context) {
+    this.phase = "fighting";
+    this.nextAt = context.tick + firstCleaveTicks;
+    this.later(greetingTicks, (ctx) => this.phase === "fighting" && this.say(ctx, bossActorId, this.pick(greetings)));
+  }
+  // He walks after the player but in his special, stunned, and in his last phase.
+  mayWalk(context) {
+    return this.phase === "fighting" && context.tick >= this.specialUntil && context.tick >= this.stunnedUntil;
+  }
+  bossTurn(boss, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    const player = context.world.getPlayer();
+    if (this.phase !== "fighting" || !boss.alive || !player.alive || context.tick < this.nextAt) return none;
+    this.lastAttackAt = context.tick;
+    if (this.next === "special") {
+      this.special(boss, player, context);
+      this.next = "swords";
+      this.cleavesLeft = cleavesBeforeSpecial;
+      this.nextAt = context.tick + afterSpecialTicks;
+      return none;
+    }
+    // A cleave, before the special or before the swords fly.
+    this.cleavesLeft--;
+    if (this.next === "cleave" && this.cleavesLeft === 0) this.next = "special";
+    this.nextAt = this.next === "swords" && this.cleavesLeft === 0 ? Infinity : context.tick + attackSpeed;
+    faceActorToward(boss, player);
+    const attack = edgeDistance(boss.position, bossSize, player.position) === 1 ? this.cleave(boss, player, context) : this.magic(boss, player, context);
+    return { environmentalDamages: [], npcAttacks: attack ? [attack] : [] };
+  }
+  // The tiles round him that his cleave strikes: all 16 but the 3 behind him.
+  cleaveTiles(boss) {
+    const middleSafe = Math.round(boss.facing / 128) % ring.length;
+    const safe = new Set([-1, 0, 1].map((step) => (middleSafe + step + ring.length) % ring.length));
+    return ring.filter((_, index) => !safe.has(index)).map(([dx, dy]) => [boss.position[0] + dx, boss.position[1] + dy]);
+  }
+  cleave(boss, player, context) {
+    const tiles = this.cleaveTiles(boss);
+    emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "cleave", kind: "ezekiel_cleave", impactDelayTicks: 0 });
+    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.cleave, tile, 5, -253)) }); // OBS (REC): 5 to 7 cycles on
+    if (!tiles.some((tile) => tile[0] === player.position[0] && tile[1] === player.position[1])) return null;
+    const attack = rollNpcAttack({
+      attacker: boss, target: player,
+      plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: cleaveMax, impactDelayTicks: 0, sourceDeathPolicy: "cancel-before-impact" },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for Ezekiel");
+    return { ...attack, prayerReduction: { type: "reduce", value: cleavePrayerLeaves } };
+  }
+  // WIKI: "If he cannot cleave the tank, he uses a powerful magic attack". inferred: its animation his special's, its
+  // timing and its answer to Protect from Magic a monster's usual.
+  magic(boss, player, context) {
+    emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "magic", kind: "ezekiel_magic", impactDelayTicks: magicImpactTicks });
+    const attack = rollNpcAttack({
+      attacker: boss, target: player,
+      plan: { formulaStyle: "magic", damageType: "magic", attackKind: "magic_fire", maxHit: magicMax, impactDelayTicks: magicImpactTicks, sourceDeathPolicy: "persist" },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for Ezekiel");
+    return attack;
+  }
+
+  // --- the special: the Star Explosion and the swords --------------------------------
+  special(boss, player, context) {
+    faceActorToward(boss, player);
+    this.specialUntil = context.tick + specialTicks;
+    this.say(context, bossActorId, this.pick(specialLines));
+    this.visual(context, { animations: [[bossActorId, "special"]], graphics: [onActor(spotAnims.special, boss)] });
+    context.tickEvents.emit({ type: "ezekiel_special", tile: centreOf(boss.position) }); // its sounds (audio.js)
+    const tiles = this.starTiles(boss);
+    this.star = { tiles, hitsAt: starHitTicks.map((ticks) => context.tick + ticks) };
+    this.visual(context, { graphics: tiles.flatMap((tile) => spotAnims.star.map((spotAnimId, index) => onTile(spotAnimId, tile, starCycles[index], -250))) });
+    const taken = new Set(tiles.map(key));
+    for (const ticks of starHitTicks) {
+      this.later(ticks, (ctx) => {
+        if (this.phase !== "fighting") return;
+        if (taken.has(key(ctx.world.getPlayer().position))) this.hurt("Star Explosion", starDamage);
+        if (ticks === starHitTicks.at(-1)) this.star = null;
+      });
+    }
+    // WIKI: four fly at once; three, one a tick after the other. OBS (REC): each 14 ticks after it came.
+    const configuration = this.pick(swordConfigurations);
+    this.swordSet = { left: configuration.length, struck: false };
+    configuration.forEach((position, index) => {
+      const delay = configuration.length === 3 ? index : 0;
+      if (delay === 0) this.summonSword(position, context);
+      else this.later(delay, (ctx) => this.phase === "fighting" && this.summonSword(position, ctx));
+    });
+  }
+  starTiles(boss) {
+    const [cx, cy] = centreOf(boss.position);
+    const tiles = [];
+    for (let dx = -starReach; dx <= starReach; dx++) for (let dy = -starReach; dy <= starReach; dy++) {
+      const tile = [cx + dx, cy + dy];
+      if (Math.abs(dx) + Math.abs(dy) > starReach || within(boss.position, bossSize, tile)) continue;
+      if (tile[0] < platform.low || tile[0] > platform.high || tile[1] < platform.low || tile[1] > platform.high) continue;
+      tiles.push(tile);
+    }
+    return tiles;
+  }
+  summonSword(position, context) {
+    const id = `ezekiel-sword-${++this.swordCount}`;
+    context.spawnNpc(swordDefinition.createActor(
+      {
+        id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.animatedSword, archetypeId: "ezekiel-animated-sword", size: swordSize, alive: true,
+        position: [...position], previousPosition: [...position], facing: 0, history: new Map(), spawnTick: context.tick,
+        vitals: { hp: swordHitpoints, maxHp: swordHitpoints }, formulaStats: swordStats(),
+        combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+      },
+      {},
+    ));
+    const sword = { id, position: [...position], lane: laneOf(position), comesAt: context.tick, fliesAt: context.tick + swordFlightTicks };
+    this.swords.push(sword);
+    this.later(swordFlightTicks, (ctx) => this.flySword(sword, ctx));
+  }
+  // It crosses the room in a tick (OBS (REC): its tile changes from one edge to the other); the scene draws it
+  // gliding there (crawlMovement).
+  flySword(sword, context) {
+    const actor = context.world.getNpc(sword.id);
+    if (!actor || this.phase !== "fighting") return;
+    const charge = swordHitpoints - actor.vitals.hp;
+    const from = [...actor.position];
+    actor.previousPosition = [...sword.lane.to];
+    actor.position = [...sword.lane.to];
+    actor.crawlMovement = { from, to: [...sword.lane.to], startTick: context.tick };
+    actor.untargetable = true;
+    context.tickEvents.emit({ type: "ezekiel_sword", tile: centreOf(sword.lane.to, swordSize) }); // its sound (audio.js)
+    const player = context.world.getPlayer();
+    if (inLane(sword.lane, player.position)) {
+      this.hurt("Animated Sword", [0, charge > 0 ? chargedSwordMax : swordMax]);
+      for (let hit = 0; hit < bleedHits; hit++) this.later(3 + hit * bleedEvery, (ctx) => this.phase !== "dead" && this.hurt("Bleed", bleedDamage));
+    } else if (this.tileBefore && inLane(sword.lane, this.tileBefore)) {
+      this.giveEnergy(player); // WIKI: out of its path at the last tick (in it as the tick before last ended)
+    }
+    const boss = this.boss(context.world);
+    if (boss?.alive && footprintInLane(sword.lane, boss.position)) this.strike(boss, actor, charge, context);
+    this.later(swordGoneTicks, (ctx) => this.removeSword(sword, ctx));
+    this.swordSet.left--;
+    if (this.swordSet.left === 0 && !this.swordSet.struck) this.strengthen(boss, context);
+  }
+  // A sword strikes him: its damage, and he is stunned (OBS (REC): "Agh!" the tick it flies, its hit a tick on).
+  strike(boss, actor, charge, context) {
+    context.queueNpcHit({ attackerId: actor.id, targetId: bossActorId, style: "typeless", attackKind: "typeless", rolledDamage: this.randomInt(swordStrike) + charge, accuracySucceeded: true, impactDelayTicks: 1, sourceDeathPolicy: "persist" });
+    if (this.swordSet.struck) return;
+    this.swordSet.struck = true;
+    this.say(context, bossActorId, "Agh!");
+    context.tickEvents.emit({ type: "ezekiel_stunned", tile: centreOf(boss.position) }); // its sounds (audio.js)
+    this.visual(context, { animations: [[bossActorId, "stunned"]] });
+    this.stunnedUntil = context.tick + stunTicks;
+    this.later(stunTicks, (ctx) => this.phase === "fighting" && this.visual(ctx, { animations: [[bossActorId, "recover"]] }));
+    this.next = "cleave";
+    this.cleavesLeft = cleavesBeforeSpecial;
+    this.nextAt = context.tick + afterStunTicks;
+  }
+  // WIKI: no sword struck him: "Saradomin, give me strength.", he heals and his levels (but Ranged) rise. inferred: when
+  // the last has flown; his next cleave on his beat.
+  strengthen(boss, context) {
+    if (!boss?.alive || this.phase !== "fighting") return;
+    this.say(context, bossActorId, "Saradomin, give me strength.");
+    boss.vitals = { ...boss.vitals, hp: Math.min(boss.vitals.maxHp, boss.vitals.hp + Math.floor(hitpoints * healShare)) };
+    const levels = boss.formulaStats.levels;
+    for (const skill of ["attack", "strength", "defence", "magic"]) {
+      const cap = Math.floor(baseLevels[skill] * (skill === "defence" ? defenceCap : strengthenCap));
+      levels[skill] = Math.min(cap, levels[skill] + this.randomInt(strengthenLevels));
+    }
+    this.next = "cleave";
+    this.cleavesLeft = cleavesBeforeSpecial;
+    this.nextAt = Math.max(context.tick + 1, (this.lastAttackAt ?? context.tick) + attackSpeed);
+  }
+  removeSword(sword, context) {
+    this.swords = this.swords.filter((other) => other !== sword);
+    if (context.world.getNpc(sword.id)) context.despawnNpc(sword.id);
+  }
+
+  // --- the last phase ----------------------------------------------------------------
+  beginLastPhase(boss, context) {
+    this.phase = "last"; // what is still due of the first (a bleed) runs on; the rest asks the phase
+    this.star = null;
+    for (const sword of [...this.swords]) this.removeSword(sword, context);
+    this.nextAt = Infinity;
+    // OBS (REC, 4 of 4): to the side of the middle he is nearest, at once.
+    const place = Object.values(lastPhasePlaces).reduce((best, candidate) => {
+      const distance = Math.max(Math.abs(candidate.position[0] - boss.position[0]), Math.abs(candidate.position[1] - boss.position[1]));
+      return !best || distance < best.distance ? { ...candidate, distance } : best;
+    }, null);
+    this.place = place;
+    const from = [...boss.position];
+    boss.previousPosition = [...place.position];
+    boss.position = [...place.position];
+    boss.crawlMovement = { from, to: [...place.position], startTick: context.tick + lastPhaseMoveTicks };
+    boss.facing = place.facing;
+    this.later(enrageTicks, (ctx) => {
+      const ezekiel = this.boss(ctx.world);
+      if (ezekiel?.alive) this.visual(ctx, { animations: [[bossActorId, "enrage"]], graphics: spotAnims.enrage.map((id) => onActor(id, ezekiel)) });
+    });
+    this.later(blockTicks, (ctx) => this.closeMiddle(ctx));
+    this.later(fallenSwordTicks, (ctx) => this.dropSwords(ctx));
+    this.later(veeTicks, (ctx) => this.raiseVee(ctx));
+    this.later(firstBurstTicks, (ctx) => this.lightning(ctx));
+  }
+  // The 9 x 9 but its middle 3 x 3 is closed. WIKI: "bringing all players into a 3x3 arena": inferred, a player
+  // outside it then is put on its nearest tile.
+  closeMiddle(context) {
+    this.blocked = new Set();
+    for (let x = platform.low; x <= platform.high; x++) for (let y = platform.low; y <= platform.high; y++) if (!inMiddle([x, y])) this.blocked.add(x + "," + y);
+    this.updateArena();
+    const player = context.world.getPlayer();
+    if (!inMiddle(player.position)) {
+      const clamp = (value) => Math.min(middle.high, Math.max(middle.low, value));
+      context.teleportPlayer([clamp(player.position[0]), clamp(player.position[1])]);
+    }
+  }
+  dropSwords(context) {
+    const blocks = [];
+    for (const x of [27, 30, 33]) for (const y of [27, 30, 33]) {
+      if ((x === 30 && y === 30) || (x === this.place.position[0] && y === this.place.position[1])) continue;
+      blocks.push([x, y]);
+    }
+    this.fallen = blocks.map((position, index) => {
+      const id = `ezekiel-fallen-sword-${index}`;
+      context.spawnNpc(swordDefinition.createActor(this.fixture(id, npcTypeIds.fallenSword, swordSize, position, context), {}));
+      this.visual(context, { animations: [[id, "drop" + fallenSwordDrops[key(position)]]] });
+      return id;
+    });
+  }
+  // OBS (REC): the tip in front of his middle, toward the players; the others at his sides.
+  orientation() {
+    const facing = this.place.facing;
+    const forward = facing === 1536 ? [1, 0] : facing === 512 ? [-1, 0] : facing === 1024 ? [0, 1] : [0, -1];
+    const left = [-forward[1], forward[0]];
+    return { forward, left };
+  }
+  raiseVee(context) {
+    const [cx, cy] = centreOf(this.place.position);
+    const { forward, left } = this.orientation();
+    const tiles = { tip: [cx + forward[0], cy + forward[1]], left: [cx + left[0], cy + left[1]], right: [cx - left[0], cy - left[1]] };
+    this.vee = {};
+    for (const [part, tile] of Object.entries(tiles)) {
+      const id = `ezekiel-lightning-sword-${part}`;
+      context.spawnNpc(swordDefinition.createActor({ ...this.fixture(id, npcTypeIds.lightningSword, 1, tile, context), facing: this.place.facing }, {}));
+      this.vee[part] = id;
+      this.visual(context, { animations: [[id, "rise" + part]] });
+    }
+    context.tickEvents.emit({ type: "ezekiel_vee", tile: [cx, cy] }); // its sound (audio.js)
+  }
+  fixture(id, npcTypeId, size, position, context) {
+    return {
+      id, kind: "npc", role: "minion", npcTypeId, archetypeId: "ezekiel-fixture", size, alive: true, untargetable: true,
+      position: [...position], previousPosition: [...position], facing: 0, history: new Map(), spawnTick: context.tick,
+      vitals: { hp: 1, maxHp: 1 }, formulaStats: null,
+      combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+    };
+  }
+  // The middle's tiles a bolt strikes, by the sword that is not struck. OBS (REC, 96 bolts in 32 bursts, from the west
+  // and the south): with the tip unstruck, the two rows nearest him; with a side's, all but that side's two far tiles.
+  struckTiles(unstruck) {
+    const { forward, left } = this.orientation();
+    const tiles = [];
+    for (let depth = 0; depth < 3; depth++) for (let side = -1; side <= 1; side++) {
+      if (unstruck === "tip" && depth === 2) continue;
+      if (unstruck === "left" && side === 1 && depth > 0) continue;
+      if (unstruck === "right" && side === -1 && depth > 0) continue;
+      tiles.push({ depth, tile: [31 + forward[0] * (depth - 1) + left[0] * side, 31 + forward[1] * (depth - 1) + left[1] * side] });
+    }
+    return tiles;
+  }
+  // WIKI: each burst has each pattern once, and the tip's (the "middle") never last. OBS (REC, 32 bursts): so.
+  lightning(context) {
+    const boss = this.boss(context.world);
+    if (!boss?.alive || this.phase !== "last") return;
+    const orders = [["tip", "left", "right"], ["tip", "right", "left"], ["left", "tip", "right"], ["right", "tip", "left"]];
+    const unstruck = this.pick(orders);
+    this.burst = { at: context.tick, unstruck };
+    const graphics = [];
+    unstruck.forEach((spared, slot) => {
+      for (const part of ["tip", "left", "right"]) {
+        if (part === spared) continue;
+        const sword = context.world.getNpc(this.vee[part]);
+        if (sword) graphics.push(onActor(lightningSwords[part].struck, sword, slot * 30)); // OBS (REC): 30 cycles a bolt
+      }
+      // OBS (REC): the bolts' graphics, 124 cycles on for the row by him, 2 more for each row on.
+      for (const { depth, tile } of this.struckTiles(spared)) graphics.push(onTile(this.pick(spotAnims.lightning), tile, 124 + slot * 30 + depth * 2, -250));
+    });
+    this.visual(context, { graphics });
+    context.tickEvents.emit({ type: "ezekiel_lightning", unstruck: [...unstruck], swords: Object.fromEntries(Object.entries(this.vee).map(([part, id]) => [part, [...(context.world.getNpc(id)?.position ?? [31, 31])]])), middle: [31, 31], boss: centreOf(boss.position) });
+    unstruck.forEach((spared, slot) => {
+      this.later(strikeTicks + slot, (ctx) => {
+        if (this.phase !== "last") return;
+        const player = ctx.world.getPlayer();
+        const struck = this.struckTiles(spared).some(({ tile }) => tile[0] === player.position[0] && tile[1] === player.position[1]);
+        if (struck) this.hurt("Lightning", strikeDamage[slot]);
+        else this.giveEnergy(player); // WIKI: 5% special energy each, "when timed correctly"
+      });
+    });
+    this.later(burstEvery, (ctx) => this.lightning(ctx));
+  }
+
+  // --- the player's hits -------------------------------------------------------------
+  getEngineRules() {
+    const windOnSword = (context, attack) => attack?.style === "magic" && isSword(attack.target) && castsWind(context?.player);
+    return {
+      playerDamageOnNpc: (damage, { target, attack }) => {
+        if (!isSword(target)) return damage;
+        // WIKI: wind spells "125% more" on a sword; it is not killed, only charged (inferred: it keeps a hitpoint).
+        const wind = isWindSpell(attack?.spellId);
+        const dealt = wind ? Math.floor(damage * windMultiplier) : damage;
+        return Math.min(dealt, target.vitals.hp - 1);
+      },
+      playerAlwaysAccurate: (context, attack) => windOnSword(context, attack), // WIKI: wind spells always hit it
+      playerMinimumHit: (maximum, context, attack) => (windOnSword(context, attack) ? maximum : 0), // WIKI: and for their max
+    };
+  }
+  onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId !== bossActorId) return;
+    this.phase = "dead";
+    this.tasks = [];
+    this.pending = [];
+    this.star = null;
+    this.burst = null;
+    const boss = this.boss(context.world);
+    for (const sword of [...this.swords]) this.removeSword(sword, context);
+    this.say(context, bossActorId, "...Formidable."); // WIKI (Transcript), OBS (REC, 4 of 4)
+    if (this.vee) for (const [part, id] of Object.entries(this.vee)) this.visual(context, { animations: [[id, "fall" + part]] });
+    this.blocked = new Set();
+    this.updateArena();
+    // OBS (REC, 4 of 4): a sword stands where he stood; the others are gone a tick on.
+    if (boss) context.spawnNpc(swordDefinition.createActor(this.fixture("ezekiel-sword", npcTypeIds.sword, swordSize, boss.position, context), {}));
+    const fixtures = [...(this.fallen ?? []), ...Object.values(this.vee ?? {})];
+    this.later(swordsGoneAfterDeath, (ctx) => { for (const id of fixtures) if (ctx.world.getNpc(id)) ctx.despawnNpc(id); });
+    this.fallen = [];
+    this.vee = null;
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+  }
+  getOutcome() {
+    return this.outcome;
+  }
+  getAutoMarkers() {
+    return this.phase === "last" ? [{ id: "last-phase", label: "last phase" }] : [];
+  }
+  // A script reads what is coming (tools/determinism/scenarios/ezekiel.mjs).
+  getSnapshot() {
+    return {
+      kind: this.kind,
+      state: {
+        phase: this.phase,
+        next: this.next,
+        nextAttackAt: this.nextAt,
+        stunnedUntil: this.stunnedUntil,
+        star: this.star && { tiles: this.star.tiles.map((tile) => [...tile]), hitsAt: [...this.star.hitsAt] },
+        swords: this.swords.map(({ id, position, lane, fliesAt }) => ({ id, position: [...position], lane: { ...lane, to: [...lane.to] }, fliesAt })),
+        lightning: this.burst && this.phase === "last"
+          ? { at: this.burst.at, strikes: this.burst.unstruck.map((spared, slot) => ({ at: this.burst.at + strikeTicks + slot, tiles: this.struckTiles(spared).map(({ tile }) => [...tile]) })) }
+          : null,
+        middleClosed: this.blocked.size > 0,
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel(npcId) {
+    if (npcId === bossActorId) return "Ezekiel";
+    return "Animated Sword";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+}
+
+export const ezekielDefinition = {
+  kind: ezekielKind,
+  factory: () => new EzekielEncounter(),
+  descriptor: {
+    kind: ezekielKind,
+    displayName: "Ezekiel",
+    description: "The Fractured Archive's justiciar of Saradomin. Stand behind his cleave, turn his swords on him, and dodge his lightning in the last 3 x 3.",
+    mapSquare: ezekielMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    collision: { mode: "auto", seed: playerStart },
+    victory: { title: "VICTORY", narrative: "EZEKIEL DEFEATED", accent: "gold" },
+    isWorkInProgress: true,
+    loadouts: ezekielLoadouts,
+  },
+  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+};
+export { ezekielDefinition as definition };
+export const order = 87;

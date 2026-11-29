@@ -1,0 +1,99 @@
+// Ezekiel's ids and his room's tiles. The ids are the game cache's (CACHE:
+// `node tools/cache-objects.mjs npc 16652 16653 16654 16655 16656`) and the
+// recordings' (OBS (REC): outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, a
+// raid of The Fractured Archive by four, game revision 243, his room from tick
+// 280 to 551, read tick by tick; the same ids in the three of sendtherapy, below).
+// The room is an instance of map square 63,86 (region 16214), level 0, copied
+// unrotated: a tile here is the recording's world tile minus (4032, 5504).
+export const npcTypeIds = {
+  ezekiel: 16652, // CACHE "Ezekiel", 3 x 3, stands 14683, walks 14684
+  animatedSword: 16653, // CACHE "Animated Sword", 3 x 3, stands 14707: the swords of his special
+  fallenSword: 16654, // CACHE, 3 x 3, stands 14729; OBS (REC): the seven that drop round the middle in his last phase
+  lightningSword: 16655, // CACHE, 1 x 1, stands 14713; OBS (REC): the three in a V under him in his last phase
+  sword: 16656, // CACHE "Sword", 3 x 3, stands 14690; OBS (REC): where he stood, as he dies
+};
+
+export const seqIds = {
+  idle: 14683, // CACHE, OBS (REC): his pose standing
+  walk: 14684, // CACHE, OBS (REC): his pose walking
+  cleave: 14685, // OBS (REC, 74 cleaves in 4 raids)
+  special: 14687, // OBS (REC, 18 of 18): the Star Explosion and the swords
+  stunned: 14691, // OBS (REC, 17 of 17): "Agh!", a sword struck him
+  recover: 14693, // OBS (REC, 16 of 16): 8 ticks after it
+  enrage: 14694, // OBS (REC, 4 of 4): his last phase begins
+  death: 14697, // OBS (REC, 4 of 4)
+  animatedSword: 14707, // CACHE
+  fallenSword: 14729, // CACHE
+  lightningSword: 14713, // CACHE
+  sword: 14690, // CACHE
+};
+
+// OBS (REC, 4 of 4, the same in both rooms seen): the animation each fallen sword drops with, by its block's south-west tile
+// (a 3 x 3 of the 9 x 9 middle).
+export const fallenSwordDrops = {
+  "27,33": 14731, "30,33": 14733, "33,33": 14735,
+  "27,30": 14739, "33,30": 14737,
+  "27,27": 14741, "30,27": 14743, "33,27": 14731,
+};
+// OBS (REC, 4 of 4): the V's swords, the tip toward the middle and the two at his sides (left and right as he faces
+// it): their animations as they come and as he dies, and the spot animation on each as it is struck.
+export const lightningSwords = {
+  tip: { rise: 14710, fall: 14712, struck: 4182 },
+  left: { rise: 14718, fall: 14720, struck: 4190 },
+  right: { rise: 14722, fall: 14724, struck: 4194 },
+};
+
+export const spotAnims = {
+  special: 4169, // OBS (REC, 18 of 18): on him as he casts
+  star: [4170, 4171, 4172], // OBS (REC): on each tile of the star, 36, 66 and 96 cycles on
+  cleave: 4394, // OBS (REC): on each of the 13 tiles it strikes, 253 below
+  enrage: [4175, 4177], // OBS (REC, 4 of 4): on him as his last phase begins
+  lightning: [4197, 4198], // OBS (REC): on each tile struck, the one or the other at random
+};
+
+export const mapSquare = { x: 63, y: 86 }; // OBS (REC): the scene's templates
+export const bossSize = 3; // CACHE
+export const swordSize = 3; // CACHE
+export const bossStart = [32, 32]; // OBS (REC, 4 of 4): his south-west tile as the room is entered
+// inferred: the tank stood south of him for his first cleaves (OBS (REC): 4s6ZkB, at 33,31 and 32,30); the player comes in
+// three tiles south of him.
+export const playerStart = [33, 28];
+
+// CACHE (the map's collision): the floor is the 9 x 9 from 27 to 35; OBS (REC, 18 stars): the star is cut off at its
+// edges. OBS (REC, 64 swords): the swords stand off it, their south-west tiles at x (or y) 24 and 36, and fly from the
+// one to the other.
+export const roomLow = 24;
+export const roomHigh = 36;
+export const platform = { low: 27, high: 35 };
+export const middle = { low: 30, high: 32 }; // OBS (REC): the 3 x 3 the players are held in at the last
+// OBS (REC, 4 of 4): his south-west tile in his last phase, by the side of the middle he went to; and his facing there.
+export const lastPhasePlaces = {
+  west: { position: [27, 30], facing: 1536 },
+  south: { position: [30, 27], facing: 1024 },
+  east: { position: [33, 30], facing: 512 }, // inferred: as the west, turned
+  north: { position: [30, 33], facing: 0 }, // inferred: as the south, turned
+};
+
+// The swords of his special, by their south-west tiles (WIKI: three or four, "at the edges of the arena in one of
+// eleven possible configurations"). OBS (REC, 18 specials in 4 raids): each pair of four shares a lane and the two fly
+// at each other; three stand along one edge. Seen: the first five and the west and north edges. inferred: the south
+// and east edges, as the others turned; the wiki's other two are not known.
+export const swordConfigurations = [
+  [[27, 36], [27, 24], [24, 30], [36, 30]],
+  [[33, 36], [33, 24], [24, 33], [36, 33]],
+  [[33, 36], [33, 24], [24, 30], [36, 30]],
+  [[24, 32], [36, 32], [24, 28], [36, 28]],
+  [[32, 36], [32, 24], [28, 36], [28, 24]],
+  [[24, 33], [24, 30], [24, 27]],
+  [[27, 36], [30, 36], [33, 36]],
+  [[27, 24], [30, 24], [33, 24]],
+  [[36, 33], [36, 30], [36, 27]],
+];
+
+export const sameTile = (a, b) => a[0] === b[0] && a[1] === b[1];
+export const within = (position, size, [x, y]) => x >= position[0] && x < position[0] + size && y >= position[1] && y < position[1] + size;
+// Edge to edge, Chebyshev: 0 under it, 1 beside it (diagonally too).
+export const edgeDistance = (position, size, [x, y]) =>
+  Math.max(Math.max(position[0] - x, 0, x - (position[0] + size - 1)), Math.max(position[1] - y, 0, y - (position[1] + size - 1)));
+export const chebyshev = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+export const centreOf = (position, size = bossSize) => [position[0] + (size >> 1), position[1] + (size >> 1)];
