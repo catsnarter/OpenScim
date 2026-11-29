@@ -38,7 +38,8 @@ function blocker(tick, api) {
   const snapshot = state(api);
   const { phase } = snapshot;
   const cracks = reachable(snapshot.cracks);
-  if (phase === "dormant" || phase === "waiting") return;
+  // Nothing before he sets off, nor once he breaks (the fight is over).
+  if (phase === "dormant" || phase === "waiting" || phase === "breaking" || phase === "broken") return;
   if (tick % 10 === 0) protect(api, tick % 20 === 0 ? "ProtectMagic" : "ProtectRange");
   const ocellus = api.npcs().find((npc) => npc.id === BOSS);
   const [px, py] = api.player().position;
