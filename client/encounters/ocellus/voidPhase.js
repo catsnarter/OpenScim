@@ -179,6 +179,22 @@ export class VoidPhase {
     // OBS (REC: 4s6ZkB): he first moves 2 ticks after he appears.
     this.busyUntil = context.tick + 1;
   }
+  // A practice start in his fourth phase: the arena as his third phase leaves it, three quadrants gone and every rock
+  // fallen, he and the player on the last one (the south-east, as in 4 raids of 6).
+  skipToLast(context) {
+    const last = "southEast";
+    this.started = context.tick;
+    this.split = true;
+    this.splitAt = context.tick;
+    this.armsSettled = true;
+    this.destroyed = counterClockwise.filter((name) => name !== last);
+    for (const name of this.destroyed) this.destroyedAt[name] = context.tick;
+    this.fallenArms = Object.keys(arms);
+    this.thresholdsPassed = 3;
+    this.updateArena();
+    this.appear(context, last);
+    context.teleportPlayer([33, 30]);
+  }
   startCycle(context) {
     this.step = 0;
     this.nextAt = context.tick;
@@ -211,14 +227,18 @@ export class VoidPhase {
   }
   // The walkable tiles: the islands still standing, and the rocks still up (as Yama's stones: a click on one is kept,
   // and with the void round it, it is jumped to, never walked to).
-  updateArena() {
-    const base = this.e.getArenaConfig();
+  // (encounter.refineArenaConfig: the engine takes it again as a replay is rebuilt.)
+  refine(base) {
+    if (!this.split) return base;
     const walkableTiles = new Set([...base.walkableTiles].filter((key) => {
       const island = islandOf(key.split(",").map(Number));
       return island !== null && !this.destroyed.includes(island);
     }));
     for (const [name, arm] of Object.entries(arms)) if (!this.fallenArms.includes(name)) for (const rock of arm.rocks) walkableTiles.add(rock.join());
-    setArenaConfig({ ...base, walkableTiles }, getArenaDefaultWalkable());
+    return { ...base, walkableTiles };
+  }
+  updateArena() {
+    setArenaConfig(this.e.refineArenaConfig(this.e.getArenaConfig()), getArenaDefaultWalkable());
   }
 
   // --- every tick --------------------------------------------------------------------

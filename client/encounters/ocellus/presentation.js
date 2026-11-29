@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -44,7 +44,19 @@ const voidLoc = (key, { locId, tile: [x, y], size: [w, l] = [1, 1], seqId = -1, 
   classification: "sceneMesh",
   data: { kind: "loc", locId, modelType, rotation, localX: x - (w >> 1), localY: y - (l >> 1), level: plane, seqId, ...(seqId >= 0 && startTick !== undefined ? { animationStartTick: startTick } : {}) },
 });
+// A quadrant's floor slab, where the map has it (by its south-west tile).
+const slab = ({ locId, at: [x, y], rotation }, key) => ({
+  id: `ocellus-slab-${key}-${locId}`,
+  meshId: `ocellus-slab-${key}-${locId}`,
+  materialId: "osrs-npc",
+  modelMatrix: identity,
+  lifecycle: { kind: "sync" },
+  classification: "sceneMesh",
+  data: { kind: "loc", locId, modelType: 10, rotation, localX: x, localY: y, level: plane, seqId: -1 },
+});
 const voidObjects = (v) => [
+  // The quadrants' floor, the map's taken away (OcellusScene): every slab but those of a destroyed quadrant.
+  ...Object.entries(floorSlabs).flatMap(([quadrant, slabs]) => (v.ruins.includes(quadrant) ? [] : slabs.map((each) => slab(each, quadrant)))),
   ...v.rocks.map((rock) => voidLoc(`rock-${rock.fallingAt ?? "up"}`, { locId: rock.locId, tile: rock.tile, seqId: rock.fallingAt === null ? -1 : voidLocs.rockFalling[rock.index] }, 22, rock.fallingAt ?? undefined)),
   ...(v.armsSettled ? voidLocs.armsFallen : voidLocs.armsFalling).map((arm) => voidLoc(v.armsSettled ? "arm" : "arm-falling", arm, 10, v.splitAt)),
   ...v.ruins.flatMap((quadrant) => voidLocs.ruins[quadrant].map((ruin) => voidLoc("ruin", { ...ruin, seqId: voidLocs.ruinSeqId }, 10, v.destroyedAt[quadrant]))),
@@ -55,6 +67,35 @@ const voidObjects = (v) => [
     return voidLoc(`${piece.kind}-${piece.from}${fading ? "-fading" : ""}`, tile, 22, fading ? piece.until - 1 : undefined);
   }),
 ];
+// His fourth phase's void under him (OBS (REC): 26209 on his footprint's tiles) is not drawn: its model is the same
+// starfield, which the scene would draw white, and he stands over those tiles.
+const voidModel = 62686; // CACHE: the void graphics' model, theirs alone
+// The void's faces: the rim's hue and saturation (CACHE: 51158) near black (lightness 3 of 127), as the recordings' void
+// looks (black, starred); a colour of 0 is drawn as nothing.
+const voidColour = (51158 & ~127) | 3;
+// His fourth phase's void graphics (curseSpots.innerVoid, outerVoid) are a starfield texture (215) with a purple rim.
+// The scene draws graphics untextured, a textured face taking its light level for its colour (near white); here the
+// model's textured faces are made plain faces of near black, so the void shows dark with its rim, without the stars,
+// over the floor it takes. (OcellusScene calls this as the graphics' loader is bound, before any is built.)
+function darkenVoid(loader) {
+  const models = loader?.modelLoader;
+  if (!models || models.ocellusDark) return;
+  models.ocellusDark = true;
+  const getModel = models.getModel.bind(models);
+  const darkened = new WeakSet();
+  models.getModel = (id, ...more) => {
+    const model = getModel(id, ...more);
+    if (id !== voidModel || !model || darkened.has(model)) return model;
+    darkened.add(model);
+    for (let face = 0; face < model.faceCount; face++) {
+      if (!(model.faceTextures?.[face] >= 0)) continue;
+      model.faceTextures[face] = -1;
+      if (model.faceRenderTypes) model.faceRenderTypes[face] = 0;
+      model.faceColors[face] = voidColour;
+    }
+    return model;
+  };
+}
 const borderPortals = () => ({
   consumeEvents() {},
   update({ state }) {
@@ -92,6 +133,7 @@ const bossClips = {
   enough: seqIds.enough,
   phase3Start: seqIds.phase3Start,
   ...voidSeqs,
+  ...curseSeqs,
 };
 const crackSpots = ["0,1", "0,-1", "-1,0", "1,0", "1,1", "1,-1", "-1,-1", "-1,1"].flatMap((flow) => crackGraphics(flow.split(",").map(Number)));
 
@@ -101,7 +143,7 @@ const renderConfig = {
   // own height.
   locRender: { bounds: null, levels: [0, 1, 2, 3] },
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.phase1, basePosition: bossStart, size: bossSize },
-  spotAnimIds: [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...crackSpots, ...slamRing])],
+  spotAnimIds: [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...Object.values(curseSpots).flat(), ...crackSpots, ...slamRing])],
   createSceneObjectController: borderPortals,
   preloadNpcTypes: [
     { npcTypeId: npcTypeIds.dormant, idleSeqId: seqIds.idle, walkSeqId: seqIds.move, attackClips: bossClips },
@@ -117,6 +159,18 @@ export const presentation = (BaseScene) => ({
   renderConfig,
   sceneBuilder(context) {
     class OcellusScene extends BaseScene {
+      constructor(...args) {
+        super(...args);
+        // The graphics' loader is bound before any is built: the void's model is darkened as it comes (darkenVoid).
+        const graphics = this.spotAnimRenderer;
+        if (graphics?.bindLoader) {
+          const bind = graphics.bindLoader.bind(graphics);
+          graphics.bindLoader = (loader, ...more) => {
+            darkenVoid(loader);
+            return bind(loader, ...more);
+          };
+        }
+      }
       // OBS (REC): the player, Ocellus and his graphics stand on plane 1.
       setTerrainHeightsAndBounds(map, bounds) {
         super.setTerrainHeightsAndBounds(map, bounds);
@@ -141,8 +195,30 @@ export const presentation = (BaseScene) => ({
         return super.syncNpcInstances(npcs, ...rest);
       }
       build(input, ...rest) {
-        playOnPlayer(this.compositor, input?.simulationState?.encounter?.state?.playerAnimation);
+        const encounter = input?.simulationState?.encounter?.state;
+        playOnPlayer(this.compositor, encounter?.playerAnimation);
+        this.hideFloor(Boolean(encounter?.void?.split));
         return super.build(input, ...rest);
+      }
+      // OBS (REC): as the arms fall the game takes the room's floor objects away (the slabs of each quadrant as it is
+      // destroyed); the map's are drawn by the loc renderer all fight, so it is told to hide them, and the slabs still
+      // standing are drawn by the encounter (voidObjects).
+      hideFloor(hidden) {
+        const renderer = this.locRenderer;
+        if (!renderer || this.floorHidden === hidden) return;
+        this.floorHidden = hidden;
+        if (!renderer.ocellusHide) {
+          const setHidden = renderer.setHiddenLocIds.bind(renderer);
+          const extra = new Set(floorLocIds);
+          let last = null;
+          renderer.ocellusHide = { hidden: false };
+          renderer.setHiddenLocIds = (ids) => {
+            if (!renderer.ocellusHide.hidden) return setHidden(ids);
+            if (last?.from !== ids) last = { from: ids, set: new Set([...(ids ?? []), ...extra]) };
+            return setHidden(last.set);
+          };
+        }
+        renderer.ocellusHide.hidden = hidden;
       }
     }
     return buildScene(OcellusScene, renderConfig, context);
@@ -153,7 +229,7 @@ export const presentation = (BaseScene) => ({
   presentation: {
     title: "Ocellus",
     tagline: "The Fractured Archive",
-    blurb: "His first three phases: the quadrants and their cracks, his slam and the centre's release; the Blade, its portals' lanes and the orange portals; then the void, his sweeps and the quadrants he destroys, rock to rock.",
+    blurb: "The whole fight: the quadrants and their cracks, his slam and the centre's release; the Blade, its portals' lanes and the orange portals; the void, his sweeps, specials and the quadrants he destroys, rock to rock; and Ancient Curses, his Soul Siphon, void chains and Void Blasts.",
     wikiUrl: "https://oldschool.runescape.wiki/w/Ocellus",
     portrait: { npcTypeId: npcTypeIds.phase1, framing: { yaw: -30, pitch: -12, focusHeight: 0.5, span: 0.8 } },
   },

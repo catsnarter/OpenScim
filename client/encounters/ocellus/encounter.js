@@ -2,9 +2,9 @@
 // Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale
 // 1, a first phase of 2,500.
 //
-// This is his first three phases; his fourth (Ancient Curses) is not built yet,
-// and the fight ends as it comes. His second phase, the Blade, is bladePhase.js;
-// his third, the quadrants he destroys, voidPhase.js.
+// The whole fight, four phases: his second, the Blade, is bladePhase.js; his
+// third, the quadrants he destroys, voidPhase.js; his fourth, Ancient Curses,
+// cursePhase.js.
 //
 // The fight starts, and four ticks later he sets off for a quadrant:
 // - Travelling, he prays Protect from Melee and throws an attack every 5 ticks:
@@ -46,11 +46,12 @@ import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
-  isFloor, floorBounds, edgeDistance, sameTile, playerJump,
+  isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots,
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
 import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
 import { VoidPhase, voidDefenceFloor } from "./voidPhase.js";
+import { CursePhase } from "./cursePhase.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 
 export const ocellusKind = "ocellus";
@@ -106,6 +107,7 @@ const breakInCentreTicks = 3; // OBS (REC): in the centre, he breaks 3 ticks aft
 const breakChargeTicks = 2; // OBS (REC, 2 of 2): elsewhere, he charges 2 ticks after it, teleports, and breaks
 const breakAfterTeleportTicks = 2; // OBS (REC, 2 of 2)
 const phaseTwoTicks = 7; // OBS (REC, 6 of 6): his next form 7 ticks after he breaks
+const deathTicks = 8; // OBS (REC, 6 of 6): his death's sequence a tick after, for 7 ticks
 const baseDefence = 215; // WIKI
 const defenceFloor = 129; // WIKI: 60% of it
 
@@ -171,6 +173,7 @@ class OcellusEncounter {
     this.definitions = new NpcDefinitionRegistry([bossDefinition, bladeDefinition].map((definition) => definition.register(this)));
     this.blade = new BladePhase(this);
     this.void = new VoidPhase(this);
+    this.curse = new CursePhase(this);
     this.reset();
   }
   reset(seeds) {
@@ -199,6 +202,8 @@ class OcellusEncounter {
     this.shieldBroken = false;
     this.blade?.reset();
     this.void?.reset();
+    this.curse?.reset();
+    this.dead = false;
   }
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -236,6 +241,11 @@ class OcellusEncounter {
   getArenaConfig() {
     return (this.arena ??= buildArena());
   }
+  // His third and fourth phases take floor away (voidPhase.js, cursePhase.js); the engine takes this again as a replay
+  // is rebuilt.
+  refineArenaConfig(arena) {
+    return this.curse.refine(this.void.refine(arena));
+  }
   configureRunStart(mechanics, context) {
     this.random = createSeededRandom(this.seed);
     this.startRun();
@@ -271,12 +281,14 @@ class OcellusEncounter {
     const boss = this.boss(context.world);
     if (boss?.alive) {
       if (this.phase === "dormant" && context.tick >= wakeTick) {
-        if (this.startPhase === "blade" || this.startPhase === "void") this.startLater(boss, context);
+        if (this.startPhase === "blade" || this.startPhase === "void" || this.startPhase === "curses") this.startLater(boss, context);
         else this.start(boss, context);
       }
       if (this.blade.active) this.blade.tick(context);
-      if (this.void.active) this.void.tick(context);
-      boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
+      if (this.void.active && !this.curse.active) this.void.tick(context);
+      if (this.curse.active) this.curse.tick(context);
+      if (this.curse.active) boss.overheadPrayers = this.curse.deflecting(context.tick) ? [this.curse.deflecting(context.tick)] : undefined;
+      if (!this.curse.active) boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
     }
@@ -336,6 +348,13 @@ class OcellusEncounter {
     if (this.startPhase === "blade") {
       this.phase = "blade";
       this.blade.start(context);
+      return;
+    }
+    if (this.startPhase === "curses") {
+      boss.npcTypeId = npcTypeIds.phase3;
+      boss.vitals = { hp: Math.floor(remainderHitpointsSolo * 0.25), maxHp: remainderHitpointsSolo };
+      this.void.skipToLast(context);
+      this.endPhaseThree(context);
       return;
     }
     this.endPhaseTwo(context);
@@ -575,10 +594,11 @@ class OcellusEncounter {
   // --- his shield ----------------------------------------------------------------------------
   // A hit on him takes his shield. The hit that breaks it shows in full; he stays, at the last point of his
   // vitals, untargetable, to break.
-  playerDamage(damage, target) {
+  playerDamage(damage, target, attack) {
     if (target.id === bladeActorId) return this.blade.playerDamage(damage, target);
     if (target.id !== bossActorId) return damage;
     if (this.phase === "void") return this.void.playerDamage(damage, target);
+    if (this.phase === "curses") return this.curse.playerDamage(damage, attack);
     if (this.phase === "dormant" || this.shieldBroken) return 0;
     if (damage < target.vitals.hp) return damage;
     target.vitals = { ...target.vitals, hp: damage + 1 };
@@ -626,13 +646,12 @@ class OcellusEncounter {
     this.visual(context, { animations: [[bossActorId, "phase3Start"]] });
     this.void.start(context);
   }
-  // OBS (REC, 6 of 6): "End...", his fourth phase, 18 ticks after his third charge. The fight ends here for now.
+  // OBS (REC, 6 of 6): "End...", his fourth phase, 18 ticks after his third charge (cursePhase.js).
   endPhaseThree(context) {
     const boss = this.boss(context.world);
-    this.phase = "end";
-    boss.untargetable = true;
+    this.phase = "curses";
     this.say(context, boss, "End...");
-    this.outcome = { phase: "resolving", decisiveTick: context.tick, completionTick: context.tick + 1, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+    this.curse.start(context);
   }
   // The player's feet in his third phase: from rock to rock (voidPhase.js).
   moveDisplacedPlayer(player, targetTile, place, playerStep) {
@@ -655,10 +674,22 @@ class OcellusEncounter {
     return {
       // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
-      playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
+      playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
     };
   }
-  onNpcDefeated() {}
+  // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later, for 7 ticks.
+  onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId !== bossActorId || this.dead) return;
+    this.dead = true;
+    this.tasks = [];
+    this.pending = [];
+    this.later(1, (ctx) => {
+      const boss = this.boss(ctx.world);
+      if (boss) this.visual(ctx, { animations: [[bossActorId, "death"]], graphics: curseSpots.death.map((id) => onActor(id, boss)) });
+    });
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+  }
   // The boss hitpoints control (and setBossHp): what it sets is his shield.
   syncBossHp() {}
   getOutcome() {
@@ -667,6 +698,7 @@ class OcellusEncounter {
   // The replay's auto markers (client/replay/markers.js).
   getAutoMarkers() {
     if (this.phase === "centre") return [{ id: "centre", label: "centre" }];
+    if (this.curse.active) return [{ id: "curses", label: "Ancient Curses" }];
     if (this.void.active) return [{ id: "void", label: "the void" }];
     if (this.blade.active) return [{ id: "blade", label: "the Blade" }];
     return this.shieldBroken ? [{ id: "shield-broken", label: "shield broken" }] : [];
@@ -691,6 +723,7 @@ class OcellusEncounter {
         release: this.lastRelease?.say ?? null,
         blade: this.blade.snapshot(),
         void: voidState,
+        curse: this.curse.snapshot(),
         // The player's jump, for the scene (presentation.js) and its path follower (rendering.js: a forced move).
         playerAnimation: voidState.playerAnimation,
         forcedMoveCycles: voidState.forcedMoveCycles,
@@ -741,6 +774,7 @@ const startPhases = [
   { value: "phase1", label: "Phase 1" },
   { value: "blade", label: "Phase 2" },
   { value: "void", label: "Phase 3" },
+  { value: "curses", label: "Phase 4" },
 ];
 const phasePresets = [
   { label: "Phase 1 (full)", hp: shieldHitpoints, hint: "His shield whole, before he sets off." },
@@ -755,13 +789,13 @@ export const ocellusDefinition = {
   descriptor: {
     kind: ocellusKind,
     displayName: "Ocellus",
-    description: "The Fractured Archive's last boss, his first two phases: block his cracks, step out of his slam and survive the centre's release to break his shield; then strike the Blade through the portals' lanes, quadrant to quadrant.",
+    description: "The Fractured Archive's last boss: block his cracks and survive the centre's release to break his shield; strike the Blade through the portals' lanes; jump the rocks as he destroys the quadrants; then pray against his Void Blasts and take back your siphoned soul.",
     mapSquare: ocellusMapSquare,
     playerStart,
     loadsMapLocs: true,
     // OBS (REC): the room is on plane 1 (encounter.getArenaConfig).
     collision: { mode: "custom" },
-    victory: { title: "THE QUADRANTS FELL", narrative: "OCELLUS'S FIRST THREE PHASES CLEARED", accent: "gold" },
+    victory: { title: "OCELLUS DEFEATED", narrative: "THE FRACTURED ARCHIVE'S LAST GUARDIAN FALLS", accent: "gold" },
     isWorkInProgress: true,
     loadouts: ocellusLoadouts,
   },

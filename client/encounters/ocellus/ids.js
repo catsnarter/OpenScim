@@ -124,6 +124,48 @@ export const playerJump = {
   steps: jumpFrames.map((_, i) => jumpFrames.slice(0, i + 1).reduce((sum, cycles) => sum + cycles, 0)).filter((cycle) => cycle < 30),
 };
 
+// OBS (REC, 6 raids): his fourth phase's sequences, spot animations and objects.
+export const curseSeqs = {
+  curseFloat: 14863, // he floats, the void under him
+  curseHover: 14864,
+  curseLand: 14865,
+  curseBlast: 14844, // a Void Blast
+  curseSiphon: 14855, // the second Soul Siphon of a cycle
+  curseRelease: 14856,
+  death: 14872,
+};
+export const curseSpots = {
+  siphon: 4313, // on the player, as his hitpoints are taken
+  siphonCast: 4315, // on him
+  fragment: 4311, // the Soul Fragment, as he floats
+  fragmentRing: 4309, // ... and in the ring round him
+  fragmentShown: 4310,
+  fragmentTaken: 4312,
+  chain: 4340, // the void chain over the player
+  chainCrash: 4339, // where it crashes
+  blastMelee: 4328, // on him as he charges a Void Blast: Protect from Melee stops it
+  blastMagic: 4329,
+  blastRanged: 4330,
+  death: [4275, 4274, 4276], // on him as he dies
+  // OBS (REC, 6 of 6): the void round him, on his middle tile (the game puts them on an NPC there, 16668): opening, every
+  // 3 ticks while it lasts, closing; the ring beside him as he floats, then everything but it. CACHE: model 62686, a
+  // starfield texture with a purple rim.
+  innerVoid: [4367, 4368, 4369],
+  outerVoid: [4370, 4371, 4372],
+};
+// CACHE (map square 64,88, plane 1) and OBS (REC: their objects in each raid): the room's floor is objects, two slabs a
+// quadrant (south-west tile, shape 10, turned), and the arms between them; the game takes a quadrant's slabs away as it
+// is destroyed, and the arms as they fall.
+export const floorSlabs = {
+  northWest: [{ locId: 62924, at: [18, 43], rotation: 1, size: [12, 9] }, { locId: 62925, at: [21, 43], rotation: 2, size: [9, 12] }],
+  southWest: [{ locId: 62924, at: [21, 28], rotation: 0, size: [9, 12] }, { locId: 62925, at: [18, 31], rotation: 1, size: [12, 9] }],
+  southEast: [{ locId: 62924, at: [33, 31], rotation: 3, size: [12, 9] }, { locId: 62925, at: [33, 28], rotation: 0, size: [9, 12] }],
+  northEast: [{ locId: 62925, at: [33, 43], rotation: 3, size: [12, 9] }, { locId: 62926, at: [33, 44], rotation: 2, size: [9, 12] }],
+};
+// The map's objects the scene stops drawing once the arms fall (CACHE): the slabs (drawn again by the encounter while
+// their quadrant stands), the arms, the corridor's end and the middle.
+export const floorLocIds = [62924, 62925, 62926, 62927, 62928, 62950, 62954, 62955];
+
 // OBS (REC): the border's portals (map objects of shape 10), one every 2 tiles on each of the four arms between
 // the quadrants: idle, and open (charging) for the 4 ticks before they fire.
 export const portalLocs = { idle: 62684, open: 62685 };

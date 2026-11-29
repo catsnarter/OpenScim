@@ -9,11 +9,11 @@
 // own: his two attacks' (to the player), a crack's telegraph (to the player) and
 // its strike (on the tile beside him where it ends).
 //
-// Five of his animations' sounds are Vorbis recordings in the cache: his
+// Nine of his animations' sounds are Vorbis recordings in the cache: his
 // breaking's second (12819), his second form's coming (14837: 12825), "This...
 // is enough..." (14878: 12814) and its graphic on the room's middle (4280: 12832),
-// and his charge before he destroys a quadrant (12837, OBS (REC): every 2 ticks
-// of it). They are left out of his cache groups until
+// his charge before he destroys a quadrant (12837, OBS (REC): every 2 ticks
+// of it), and four of his fourth phase's (12812, 12813, 12815, 12826). They are left out of his cache groups until
 // client/audio/soundEffects.js decodes Vorbis (realkadera/OpenScim#227), and
 // are not heard.
 const toPlayer = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
