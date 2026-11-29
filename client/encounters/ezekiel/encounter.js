@@ -127,7 +127,10 @@ const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
 // on, nor with Ezekiel clicked.
 const dodgeReach = 3;
 const dodgeSeqs = { step: 14706, leap: 14705 };
-const dodgeCycles = 30; // inferred: covered in the tick (OBS (REC): there by the next)
+// The cycles the dodge's move takes. OBS (REC): the client's own place of the player, first logged 25 cycles after a
+// dodge began (as 14706 ends) and later, is always on the tile landed on: within 25 cycles (42 of 42) for a backstep,
+// 29 for a roll. Faster than that a choice: half a tick, as snappy as the game's videos look.
+const dodgeCycles = 15;
 const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
 // OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
 // 75 to 89 from one the players hit once with a wind spell (62), 132 to 152 from one hit twice (120). inferred: its

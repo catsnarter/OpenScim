@@ -195,7 +195,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.deepEqual(state(engine).playerAnimation, { seqId: 14705, tick: fliesAt });
   assert.ok(engine.getLastTickEvents().some((event) => event.type === "ezekiel_dodge" && event.seqId === 14705));
   // Drawn as a forced move that tick (the scene's movement of him, with no walk under it).
-  assert.equal(state(engine).forcedMoveCycles, 30);
+  assert.equal(state(engine).forcedMoveCycles, 15);
   tick(engine, outTile);
   assert.equal(state(engine).forcedMoveCycles, null);
 
