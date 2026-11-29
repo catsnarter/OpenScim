@@ -107,6 +107,13 @@ try {
     return locs();
   }, drawnLocs.toString());
   assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62933, 62934, 62935, 62936]);
+  // His first special, the Void Spin: its rubble lands on the player's tile as debris (62702), drawn as the game's object.
+  const debris = await page.evaluate((drawn) => {
+    const locs = new Function("return " + drawn)();
+    for (let tick = 0; tick < 80 && !engine.getEncounterSnapshot().state.void.ground.some(({ kind }) => kind === "debris"); tick++) engine.advanceTick(engine.getState().playerPosition);
+    return locs().includes(62702);
+  }, drawnLocs.toString());
+  assert.ok(debris);
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16677, null, { timeout: 30000 });
   // Three quadrants destroyed, the player jumping each arm to the next (voidPhase.js): the first's ruin (62943 to
   // 62945) drawn, and the fight ends for now.

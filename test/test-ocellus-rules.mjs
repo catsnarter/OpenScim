@@ -21,7 +21,7 @@ const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
 const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
-const { sweepTiles, sweepDirection, islandOf } = await import("../client/encounters/ocellus/voidGeometry.js");
+const { sweepTiles, sweepDirection, insolenceTiles, islandOf } = await import("../client/encounters/ocellus/voidGeometry.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -484,6 +484,90 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(boss(third).npcTypeId, 16677);
   assert.deepEqual(boss(third).vitals, { hp: 5250, maxHp: 5250 });
   assert.ok(islandOf(third.player().position));
+}
+
+// --- his third phase's specials ------------------------------------------------------------------------------------------
+{
+  // OBS (REC: 40 swings): Insolence's band runs from his middle through the player, out to the island's edge.
+  const rel = (pos, rings) => rings.flat().map(([x, y]) => `${x - pos[0]},${y - pos[1]}`).sort().join(" ");
+  assert.equal(rel([24, 46], insolenceTiles([24, 46], [24, 45], "northWest")), "-1,-1 -1,-2 -1,-3 -2,-3 0,-1 0,-2 0,-3 1,-1");
+  assert.equal(rel([24, 46], insolenceTiles([24, 46], [27, 48], "northWest")), "3,1 3,2 3,3 4,2 4,3 5,2 5,3 5,4");
+}
+// From his third phase's start, beside him on his south side, praying as `pray` says each tick, until his first special
+// of a name has run its course; the hits taken, and the ticks of each prayer change.
+const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) => {
+  const engine = fight({ seed, startAt: "void" });
+  walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, (e) => e.player().position);
+  const from = engine.worldState.tick;
+  let seen = false;
+  let started = null;
+  for (let i = 0; i < limit; i++) {
+    const v = VOID(engine);
+    if (v.special === name && v.specialTick !== null) {
+      seen = true;
+      started ??= engine.worldState.tick - v.specialTick;
+    }
+    if (seen && v.special !== name) break;
+    if (seen && v.specialTick > 40) break;
+    const want = pray(engine, seen ? v.specialTick : null);
+    if (want !== undefined && engine.player().activePrayer !== want) engine.injectAction({ type: "protectionPrayer", prayer: want ?? engine.player().activePrayer });
+    const at = boss(engine).position;
+    tick(engine, stand ? stand(engine, seen ? v.specialTick : null) : [at[0] + 1, at[1] - 1]);
+  }
+  assert.ok(seen, `no ${name}`);
+  return { engine, hits: (source) => hits(engine, source, from), started };
+};
+{
+  // Void Spin in his first quadrant: Protect from Melee for the spin, the overhead down the tick before his explosion
+  // (5 ticks in) and up on it: nothing. Kept up: the explosion hits and the prayer is taken down.
+  const flicked = specialFight("spin", (e, t) => (t === 3 ? null : "ProtectMelee"));
+  assert.equal(flicked.hits("Void Spin").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
+  let down = false;
+  const kept = specialFight("spin", (e, t) => {
+    if (t === 5 && e.player().activePrayer === null) down = true;
+    return t !== null && t >= 4 && t <= 5 ? undefined : "ProtectMelee";
+  });
+  const spin = kept.hits("Void Spin").filter(({ effectiveDamage }) => effectiveDamage > 0);
+  assert.equal(spin.length, 1);
+  assert.ok(spin[0].effectiveDamage >= 14 && spin[0].effectiveDamage <= 27);
+  assert.equal(spin[0].tick - kept.started, 5);
+  assert.ok(down);
+  // Rubble falls on the player's tile 3 ticks in and lands 5 later: standing there, a hit of 14 to 20, then debris.
+  const rubble = kept.hits("Rubble");
+  assert.ok(rubble.length === 1 && rubble[0].effectiveDamage >= 14 && rubble[0].effectiveDamage <= 20, JSON.stringify(rubble));
+  assert.equal(rubble[0].tick - kept.started, 8);
+}
+{
+  // Untether: off his footprint as the ground erupts (29 ticks in): 34 to 40. Under him then, and out on the tick of
+  // the eruption: nothing. Melee does not reach him as he floats.
+  const outside = specialFight("untether", () => "ProtectMagic", { limit: 600 });
+  const erupted = outside.hits("Void eruption");
+  assert.equal(erupted.length, 1);
+  assert.ok(erupted[0].effectiveDamage >= 34 && erupted[0].effectiveDamage <= 40);
+  assert.equal(erupted[0].tick - outside.started, 29);
+  assert.ok(outside.hits("Untether").every(({ effectiveDamage }) => effectiveDamage === 0)); // Protect from Magic
+  let immune = false;
+  const under = specialFight("untether", (e, t) => {
+    if (t === 10) immune = e.encounter.getEngineRules().isPlayerAttackProtected("melee", boss(e));
+    return "ProtectMagic";
+  }, { limit: 600, stand: (e, t) => {
+    const at = boss(e).position;
+    // In on the clicks for ticks 21 to 28, out on the click for 29 (the snapshot is a tick behind the step it decides).
+    return t !== null && t >= 20 && t < 28 ? [at[0] + 1, at[1] + 1] : [at[0] + 1, at[1] - 1];
+  } });
+  assert.ok(immune);
+  assert.equal(under.hits("Void eruption").length, 0);
+  assert.equal(under.hits("Untether").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
+}
+{
+  // Insolence: three swings at the player; standing still in the band, 35 to 45, and its cracks hurt 6 to 7 a tick.
+  const still = specialFight("insolence", () => "ProtectMelee", { limit: 900 });
+  const struck = still.hits("Insolence");
+  assert.ok(struck.length >= 1);
+  assert.ok(struck.every(({ effectiveDamage }) => effectiveDamage >= 35 && effectiveDamage <= 45));
+  assert.equal(struck[0].tick - still.started, 5);
+  const cracked = still.hits("Insolence's crack");
+  assert.ok(cracked.length >= 1 && cracked.every(({ effectiveDamage }) => effectiveDamage >= 6 && effectiveDamage <= 7));
 }
 
 console.log("ocellus rules: ok");
