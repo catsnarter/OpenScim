@@ -2,9 +2,9 @@
 // Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale
 // 1, a first phase of 2,500.
 //
-// This is his first phase, to the breaking of its shield; his second, third and
-// fourth (the Blade and its portals, the quadrants he destroys, Ancient Curses)
-// are not built yet, and the fight ends as his shield breaks.
+// This is his first and second phases, to his third form; his third and fourth
+// (the quadrants he destroys, Ancient Curses) are not built yet, and the fight
+// ends as his third form comes. His second phase, the Blade, is bladePhase.js.
 //
 // The fight starts, and four ticks later he sets off for a quadrant:
 // - Travelling, he prays Protect from Melee and throws an attack every 5 ticks:
@@ -19,8 +19,8 @@
 //   centre: four rounds of two cracks from his front corners, turning clockwise,
 //   each round with its slam; then he releases what he gathered, one blow to the
 //   player if he blocked nearly all, more the fewer he blocked.
-// - His shield gone, he says so, goes to the centre and breaks: the end of this
-//   first phase.
+// - His shield gone, he says so, goes to the centre and breaks; 7 ticks later his
+//   second phase starts (bladePhase.js).
 //
 // Sources: WIKI Ocellus and The_Fractured_Archive/Strategies (read 2026-11-28).
 // OBS (REC): six recordings of the game, raids of The Fractured Archive on
@@ -48,6 +48,7 @@ import {
   isFloor, floorBounds, edgeDistance, sameTile,
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
+import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
 
 export const ocellusKind = "ocellus";
 export const ocellusMapSquare = mapSquare;
@@ -163,7 +164,8 @@ export function centreCrack(facing, side) {
 class OcellusEncounter {
   kind = ocellusKind;
   constructor() {
-    this.definitions = new NpcDefinitionRegistry([bossDefinition].map((definition) => definition.register(this)));
+    this.definitions = new NpcDefinitionRegistry([bossDefinition, bladeDefinition].map((definition) => definition.register(this)));
+    this.blade = new BladePhase(this);
     this.reset();
   }
   reset(seeds) {
@@ -176,7 +178,7 @@ class OcellusEncounter {
     this.now = 0;
     this.tasks = [];
     this.pending = [];
-    this.phase = "dormant"; // "dormant" | "waiting" (his line said, not yet off) | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken"
+    this.phase = "dormant"; // "dormant" | "waiting" (his line said, not yet off) | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken" | "blade" | "thirdForm"
     this.slotAt = Infinity;
     this.heading = null; // the quadrant he travels to
     this.lastQuadrant = null;
@@ -190,6 +192,7 @@ class OcellusEncounter {
     this.unblocked = 0;
     this.lastRelease = null;
     this.shieldBroken = false;
+    this.blade?.reset();
   }
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -259,6 +262,7 @@ class OcellusEncounter {
     const boss = this.boss(context.world);
     if (boss?.alive) {
       if (this.phase === "dormant" && context.tick >= wakeTick) this.start(boss, context);
+      if (this.blade.active) this.blade.tick(context);
       boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
@@ -276,7 +280,7 @@ class OcellusEncounter {
   // Guardian's): his shield is his vitals in this phase.
   syncShieldBar(boss) {
     if (!boss) return;
-    if (!boss.alive || this.phase === "dormant") return void delete boss.shieldBar;
+    if (!boss.alive || this.phase === "dormant" || this.blade.active) return void delete boss.shieldBar;
     const value = this.shieldBroken ? 0 : boss.vitals.hp;
     boss.shieldBar = { ratio: value / shieldHitpoints, value, max: shieldHitpoints };
   }
@@ -544,6 +548,7 @@ class OcellusEncounter {
   // A hit on him takes his shield. The hit that breaks it shows in full; he stays, at the last point of his
   // vitals, untargetable, to break.
   playerDamage(damage, target) {
+    if (target.id === bladeActorId) return this.blade.playerDamage(damage, target);
     if (target.id !== bossActorId) return damage;
     if (this.phase === "dormant" || this.shieldBroken) return 0;
     if (damage < target.vitals.hp) return damage;
@@ -566,7 +571,10 @@ class OcellusEncounter {
     const breakNow = (ctx) => {
       this.phase = "broken";
       this.visual(ctx, { animations: [[bossActorId, "break"]] });
-      this.outcome = { phase: "resolving", decisiveTick: ctx.tick, completionTick: ctx.tick + phaseTwoTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+      this.later(phaseTwoTicks, (c) => {
+        this.phase = "blade";
+        this.blade.start(c);
+      });
     };
     if (sameTile(boss.position, centre) && (wasPhase === "centre" || wasPhase === "charge")) {
       this.later(breakInCentreTicks, breakNow);
@@ -580,6 +588,20 @@ class OcellusEncounter {
         this.later(breakAfterTeleportTicks, breakNow);
       });
     });
+  }
+  // OBS (REC, 6 of 6): his third form, 116 ticks into the second phase. The fight ends here for now.
+  endPhaseTwo(context) {
+    const boss = this.boss(context.world);
+    this.phase = "thirdForm";
+    boss.npcTypeId = npcTypeIds.phase3;
+    this.visual(context, { animations: [[bossActorId, "phase3Start"]] });
+    this.outcome = { phase: "resolving", decisiveTick: context.tick, completionTick: context.tick + 1, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+  }
+  onActor(...args) {
+    return onActor(...args);
+  }
+  onTile(...args) {
+    return onTile(...args);
   }
   holdDefenceFloor(boss) {
     const levels = boss.formulaStats?.levels;
@@ -603,6 +625,7 @@ class OcellusEncounter {
   // The replay's auto markers (client/replay/markers.js).
   getAutoMarkers() {
     if (this.phase === "centre") return [{ id: "centre", label: "centre" }];
+    if (this.blade.active) return [{ id: "blade", label: "the Blade" }];
     return this.shieldBroken ? [{ id: "shield-broken", label: "shield broken" }] : [];
   }
   // A script reads what is coming (tools/determinism/scenarios/ocellus.mjs); the tests read the rest.
@@ -622,12 +645,13 @@ class OcellusEncounter {
         blocked: this.blocked,
         unblocked: this.unblocked,
         release: this.lastRelease?.say ?? null,
+        blade: this.blade.snapshot(),
       },
       visuals: {},
     };
   }
-  getNpcDamageSourceLabel() {
-    return "Ocellus";
+  getNpcDamageSourceLabel(npcId) {
+    return npcId === bladeActorId ? "The Blade" : "Ocellus";
   }
   getNpcDefinitions() {
     return this.definitions;
@@ -665,6 +689,7 @@ const phasePresets = [
   { label: "Phase 1 (full)", hp: shieldHitpoints, hint: "His shield whole, before he sets off." },
   { label: "First centre (1,666)", hp: Math.floor(shieldHitpoints * thresholds[0]), hint: "A third of his shield gone: he teleports to the centre at his next turn." },
   { label: "Second centre (625)", hp: Math.floor(shieldHitpoints * thresholds[1]), hint: "Three quarters gone: the centre again." },
+  { label: "Shield at 1", hp: 1, hint: "The next hit breaks it: he breaks in the centre, and 7 ticks later his second phase, the Blade, starts." },
 ];
 
 export const ocellusDefinition = {
@@ -673,13 +698,13 @@ export const ocellusDefinition = {
   descriptor: {
     kind: ocellusKind,
     displayName: "Ocellus",
-    description: "The Fractured Archive's last boss, his first phase: block his cracks in each quadrant, step out of his slam, pray against his attacks as he travels, and survive the centre's release, to break his shield.",
+    description: "The Fractured Archive's last boss, his first two phases: block his cracks, step out of his slam and survive the centre's release to break his shield; then strike the Blade through the portals' lanes, quadrant to quadrant.",
     mapSquare: ocellusMapSquare,
     playerStart,
     loadsMapLocs: true,
     // OBS (REC): the room is on plane 1 (encounter.getArenaConfig).
     collision: { mode: "custom" },
-    victory: { title: "SHIELD BROKEN", narrative: "OCELLUS'S FIRST PHASE CLEARED", accent: "gold" },
+    victory: { title: "THE BLADE ENDURED", narrative: "OCELLUS'S FIRST TWO PHASES CLEARED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: ocellusLoadouts,
   },

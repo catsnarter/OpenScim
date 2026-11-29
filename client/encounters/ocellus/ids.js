@@ -8,7 +8,9 @@
 export const npcTypeIds = {
   dormant: 16673, // CACHE "Ocellus" (16671's form, as the recordings show him before the fight), stands 14804
   phase1: 16674, // CACHE "Ocellus", level 1,121; OBS (REC): his form as the fight starts
-  phase2: 16675, // CACHE, OBS (REC): his form 7 ticks after his shield breaks (not yet in this encounter)
+  phase2: 16675, // CACHE, OBS (REC, 6 of 6): his form 7 ticks after his shield breaks; no "Attack" option
+  phase3: 16677, // CACHE "Ocellus", OBS (REC, 6 of 6): his form 116 ticks into his second phase (not yet fought here)
+  blade: 16676, // CACHE "The Blade", 3 x 3, hitpoints 1,000, Defence 250, Magic 220; OBS (REC): in his second phase
 };
 
 export const seqIds = {
@@ -22,6 +24,12 @@ export const seqIds = {
   charge: 14812, // OBS (REC): a third or three quarters of his shield gone, before he teleports
   teleport: 14813, // OBS (REC): to the centre
   breakShield: 14814, // OBS (REC, 6 of 6): his shield gone
+  phase2Start: 14837, // OBS (REC, 6 of 6): as he takes his second form
+  phase2Idle: 14839, // CACHE: his second form's stance
+  enough: 14878, // OBS (REC, 6 of 6): "This... is enough..."
+  phase3Start: 14881, // OBS (REC, 6 of 6): as he takes his third form
+  phase3Idle: 14840, // CACHE: his third form's stance
+  portalOpen: 14830, // OBS (REC): the border's portals as the Blade comes
 };
 
 export const spotAnims = {
@@ -33,7 +41,20 @@ export const spotAnims = {
   charge: 4266, // OBS (REC)
   teleport: 4267, // OBS (REC)
   release: 4307, // OBS (REC): on each player, a tick before the release hits
+  broken: 4268, // OBS (REC): on him as his second form comes
+  laneProjectile: 4269, // OBS (REC): what a border portal fires across the quadrant
+  pool: 4270, // OBS (REC): the purple pools before the orange portal
+  orangePortalOpen: 4271, // OBS (REC)
+  orangePortal: 4272, // OBS (REC): every tick while it is open
+  orangePortalClose: 4273, // OBS (REC)
+  bladeDischarge: 4305, // OBS (REC): on him, as the Blade's stored damage reaches him
+  enoughMiddle: 4280, // OBS (REC): on the room's middle tile, "This... is enough..."
+  enough: [4281, 4282, 4283], // OBS (REC): on him then
 };
+
+// OBS (REC): the border's portals (map objects of shape 10), one every 2 tiles on each of the four arms between
+// the quadrants: idle, and open (charging) for the 4 ticks before they fire.
+export const portalLocs = { idle: 62684, open: 62685 };
 
 // OBS (REC): a crack's graphics by the way its energy flows (toward him), [dx, dy]: the tip at its far end and
 // the body of its telegraph, and its strike, along it from the far end to him. Each is three ids of a run of 24

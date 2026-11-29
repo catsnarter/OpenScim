@@ -3,7 +3,8 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs } from "./ids.js";
+import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
 // The height of a plane's terrain under a point (its tile corners' heights, [x][y], blended), as the scene finds
@@ -19,6 +20,28 @@ const heightAt = (heights, x, y) => {
   return south + (north - south) * fy;
 };
 
+const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+// His second phase's border portals, as the game's map objects (shape 10, each arm turned its own way): idle, or
+// open while they charge (from the encounter's snapshot).
+const portal = ({ tile: [x, y], rotation }, open) => ({
+  id: `ocellus-portal-${x}-${y}`,
+  meshId: `ocellus-portal-${x}-${y}-${open ? "open" : "idle"}`,
+  materialId: "osrs-npc",
+  modelMatrix: identity,
+  lifecycle: { kind: "sync" },
+  classification: "sceneMesh",
+  data: { kind: "loc", locId: open ? portalLocs.open : portalLocs.idle, modelType: 10, rotation, localX: x, localY: y, level: plane, seqId: -1 },
+});
+const borderPortals = () => ({
+  consumeEvents() {},
+  update({ state }) {
+    const blade = state.encounter?.state?.blade;
+    if (!blade?.portalsPlaced) return [];
+    const charging = new Set(blade.charging.map((tile) => tile.join()));
+    return allBorderPortals.map((each) => portal(each, charging.has(each.tile.join())));
+  },
+});
+
 const bossClips = {
   travel: seqIds.travel,
   arrive: seqIds.arrive,
@@ -28,6 +51,9 @@ const bossClips = {
   teleport: seqIds.teleport,
   release: seqIds.release,
   break: seqIds.breakShield,
+  phase2Start: seqIds.phase2Start,
+  enough: seqIds.enough,
+  phase3Start: seqIds.phase3Start,
 };
 const crackSpots = ["0,1", "0,-1", "-1,0", "1,0", "1,1", "1,-1", "-1,-1", "-1,1"].flatMap((flow) => crackGraphics(flow.split(",").map(Number)));
 
@@ -37,10 +63,14 @@ const renderConfig = {
   // own height.
   locRender: { bounds: null, levels: [0, 1, 2, 3] },
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.phase1, basePosition: bossStart, size: bossSize },
-  spotAnimIds: [...new Set([...Object.values(spotAnims), ...crackSpots, ...slamRing])],
+  spotAnimIds: [...new Set([...Object.values(spotAnims).flat(), ...crackSpots, ...slamRing])],
+  createSceneObjectController: borderPortals,
   preloadNpcTypes: [
     { npcTypeId: npcTypeIds.dormant, idleSeqId: seqIds.idle, walkSeqId: seqIds.move, attackClips: bossClips },
     { npcTypeId: npcTypeIds.phase1, idleSeqId: seqIds.idle, walkSeqId: seqIds.move, attackClips: bossClips },
+    { npcTypeId: npcTypeIds.phase2, idleSeqId: seqIds.phase2Idle, attackClips: bossClips },
+    { npcTypeId: npcTypeIds.phase3, idleSeqId: seqIds.phase3Idle, attackClips: bossClips },
+    { npcTypeId: npcTypeIds.blade, idleSeqId: -1 },
   ],
 };
 
@@ -81,7 +111,7 @@ export const presentation = (BaseScene) => ({
   presentation: {
     title: "Ocellus",
     tagline: "The Fractured Archive",
-    blurb: "His first phase: the quadrants and their cracks, his slam, his attacks as he travels, and the centre's release.",
+    blurb: "His first two phases: the quadrants and their cracks, his slam and the centre's release; then the Blade, its portals' lanes and the orange portals.",
     wikiUrl: "https://oldschool.runescape.wiki/w/Ocellus",
     portrait: { npcTypeId: npcTypeIds.phase1, framing: { yaw: -30, pitch: -12, focusHeight: 0.5, span: 0.8 } },
   },
