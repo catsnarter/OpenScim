@@ -91,8 +91,10 @@ try {
     assert.equal(seqId, expected, id);
   }
   assert.equal(Object.keys(poses).length, 10);
-  // He holds his last phase's stance (OBS: 14696) from his enrage on.
+  // He holds his last phase's stance (OBS: 14696) from his enrage on; its animation's sounds are heard (OBS: 12401 to 12403,
+  // 12420 and 12422, 1 to 3 ticks after it, from the cache's frames).
   assert.equal(await stand(), 14696);
+  await page.waitForFunction(() => [12401, 12402, 12403, 12420, 12422].every((id) => playedSounds.includes(id)), null, { timeout: 10000 });
   await page.waitForFunction(() => playedSounds.includes(12407), null, { timeout: 30000 });
 
   // Killed, he dies in his death animation (14697), into the victory screen.
@@ -101,6 +103,8 @@ try {
     const dying = scene.npcInstanceManager.dyingInstances?.get("primary-npc")?.instance;
     return dying?.animController?.primaryTrack?.clip?.seqId === 14697;
   }, null, { timeout: 30000, polling: 50 });
+  // Its sounds (OBS: 12391 to 12397, 1 to 5 ticks after it).
+  await page.waitForFunction(() => [12391, 12392, 12393, 12394, 12395, 12396, 12397].every((id) => playedSounds.includes(id)), null, { timeout: 10000 });
   await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("EZEKIEL DEFEATED"), null, { timeout: 120000 });
   assert.deepEqual(errors, []);
   console.log("ezekiel: ok");
