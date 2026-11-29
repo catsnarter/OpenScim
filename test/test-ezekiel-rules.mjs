@@ -304,7 +304,13 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const engine = fight({ seed: 13 });
   run(engine, 10, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
   engine.setBossHp(1040); // below 35% of 3,000
-  tick(engine);
+  // OBS: it begins 2 to 4 ticks after the hit that took him below 35% (here, the control between two ticks).
+  let waited = 0;
+  while (state(engine).phase !== "last" && waited < 6) {
+    tick(engine);
+    waited++;
+  }
+  assert.ok(waited >= 2 && waited <= 4, String(waited));
   const start = engine.worldState.tick;
   assert.equal(state(engine).phase, "last");
   assert.equal(state(engine).swords.length, 0);
@@ -367,7 +373,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(controls.defaultMechanicsConfig.ezekielStartAtLastPhase, false);
   assert.ok(controls.mechanicsToggles.some((toggle) => toggle.key === "ezekielStartAtLastPhase" && toggle.setup));
   const engine = fight({ seed: 14, mechanics: { ezekielStartAtLastPhase: true } });
-  run(engine, 2);
+  run(engine, 4);
   assert.equal(state(engine).phase, "last");
   assert.equal(boss(engine).vitals.hp, 1049); // a point under 35% of 3,000
   run(engine, 12);
@@ -392,7 +398,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(engine.worldState.tick < 7);
   // Lightning now: a burst on the next tick, and the beat goes on from it, 11 ticks on.
   const last = fight({ seed: 15, mechanics: { ezekielStartAtLastPhase: true } });
-  run(last, 10); // the V stands 8 ticks into the last phase
+  run(last, 13); // the V stands 8 ticks into the last phase, which begins 2 to 4 ticks in
   command(last, lightning);
   tick(last);
   tick(last);
@@ -457,9 +463,9 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   run(engine, 8);
   assert.equal(state(engine).pose, null);
   const last = fight({ seed: 11, mechanics: { ezekielStartAtLastPhase: true } });
+  while (state(last).phase !== "last") tick(last);
+  assert.equal(state(last).pose, null); // he moves, then enrages 3 ticks on
   run(last, 3);
-  assert.equal(state(last).pose, null); // he moves, then enrages
-  run(last, 2);
   assert.equal(state(last).pose, "lastPhase");
 }
 
@@ -495,7 +501,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   tick(engine);
   assert.equal(state(engine).phase, "fighting");
   engine.setBossHp(1049);
-  tick(engine);
+  run(engine, 4);
   assert.equal(state(engine).phase, "last");
   const { seo } = ezekielDefinition.descriptor;
   assert.equal(seo.title, "Ezekiel Simulator");
