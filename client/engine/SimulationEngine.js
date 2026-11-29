@@ -761,6 +761,11 @@ function buildEngineState(worldState, engine) {
     isAlive: player.alive,
     markOfDarknessActive: player.combatTimers.markOfDarknessActiveTicks > 0,
     markOfDarknessTicksRemaining: player.combatTimers.markOfDarknessActiveTicks,
+    // The prayer regeneration potion's time left (consumables.js), for its infobox; only while it runs, so a
+    // state without one is as before.
+    ...((regeneration) => (regeneration ? { prayerRegenerationTicksRemaining: regeneration.ticksRemaining } : {}))(
+      player.activeEffects?.find((effect) => effect.type === "prayer_regeneration"),
+    ),
     vengeanceActive: player.combatTimers.vengeanceActive === true,
     activePrayer: player.activePrayer,
     offensivePrayer: player.offensivePrayer,
@@ -1772,6 +1777,8 @@ var SimulationEngine = class {
       equipmentSlotClicks: equipmentSlotClicks,
       // Only on a tick with one, so that the inputs of every other tick stay as they were.
       ...(itemUses.length ? { itemUses: itemUses } : {}),
+      // The current walk/interaction destination, available before NPC turns (opt-in via encounterRules.targetTile).
+      ...(encounterRules?.targetTile ? { targetTile } : {}),
     };
     const npcMovements = new Map();
     const setProtectionPrayer = (prayer) => this.setProtectionPrayer(prayer);
