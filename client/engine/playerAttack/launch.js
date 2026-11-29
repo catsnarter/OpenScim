@@ -755,7 +755,8 @@ function collectAreaTargetsAround(target, candidates, areaConfig, canTarget) {
 function resolvePlayerCombatParams(player, deps) {
   const combatParams = player.manualCastSpell
     ? {
-        attackSpeed: 5,
+        // WIKI (Twinflame staff): its "cast speed of 6", by hand too (inferred).
+        attackSpeed: getBaseItemId(player.equipment.weapon) === 30634 ? 6 : 5,
         attackRange: 10,
       }
     : (deps.combatParamOverrides ?? computePlayerCombatParams(player));

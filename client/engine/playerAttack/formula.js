@@ -1,4 +1,5 @@
 import { getBaseItemId } from "../../data/itemVariants.js";
+import { combatSpells } from "../../data/combatSpells.js";
 var ECLIPSE_SPECIAL_FORMULA_GAP = "eclipse_special_formula";
 var ANIMATION_ONLY_SPECIAL_GAP = "animation_only_special";
 var chinchompaAreaConfigByWeaponId = new Map([
@@ -215,6 +216,36 @@ function getGolembaneWeaponStages(formulaStageInput) {
     maxHitStages: [percentToRatio(100 + golembanePercent)],
   };
 }
+// The standard book's elemental spells with a tome or the Twinflame staff. WIKI (Tome of Fire, Tome of Water, Tome
+// of Earth): a charged tome in the shield slot gives its element's standard spells 10% more damage, Water's also
+// 20% more accuracy, "multiplicative with magic damage bonus"; the ice spells, of the Ancient book, have none. The
+// ids are the charged tomes', those that give runes (spells.js). WIKI (Twinflame staff): "a 10% increase in
+// accuracy and damage when casting spells from the standard spellbook".
+var tomeElementByShieldId = new Map([
+  [20714, "fire"], // Tome of fire
+  [25574, "water"], // Tome of water
+  [30064, "earth"], // Tome of earth
+]);
+var TWINFLAME_STAFF_ID = 30634;
+function getStandardSpellItemStages(formulaStageInput) {
+  const resources = formulaStageInput.resources;
+  const spell = resources?.kind === "spell" ? combatSpells.find((candidate) => candidate.name === resources.spellId) : undefined;
+  if (spell?.spellbook !== "standard") {
+    return null;
+  }
+  const attackRollStages = [];
+  const maxHitStages = [];
+  const tomeElement = formulaStageInput.shieldId === undefined ? undefined : tomeElementByShieldId.get(getBaseItemId(formulaStageInput.shieldId));
+  if (tomeElement !== undefined && tomeElement === spell.element) {
+    if (tomeElement === "water") attackRollStages.push(percentToRatio(120));
+    maxHitStages.push(percentToRatio(110));
+  }
+  if (formulaStageInput.weaponId !== undefined && getBaseItemId(formulaStageInput.weaponId) === TWINFLAME_STAFF_ID) {
+    attackRollStages.push(percentToRatio(110));
+    maxHitStages.push(percentToRatio(110));
+  }
+  return attackRollStages.length + maxHitStages.length === 0 ? null : { attackRollStages, maxHitStages };
+}
 function computeFormulaStages(formulaStageInput) {
   const demonbaneSpellStages = formulaStageInput.targetAttributes.includes(DEMON_ATTRIBUTE)
     ? getDemonbaneSpellStages(formulaStageInput)
@@ -223,7 +254,13 @@ function computeFormulaStages(formulaStageInput) {
     return demonbaneSpellStages;
   }
   if (formulaStageInput.resources?.kind === "spell") {
-    return getDragonHunterStages(formulaStageInput) ?? NO_FORMULA_STAGES;
+    const dragonHunterStages = getDragonHunterStages(formulaStageInput);
+    const itemStages = getStandardSpellItemStages(formulaStageInput);
+    if (itemStages === null) return dragonHunterStages ?? NO_FORMULA_STAGES;
+    return {
+      attackRollStages: [...(dragonHunterStages?.attackRollStages ?? []), ...itemStages.attackRollStages],
+      maxHitStages: [...(dragonHunterStages?.maxHitStages ?? []), ...itemStages.maxHitStages],
+    };
   }
   const twistedBowStages = getTwistedBowStages(formulaStageInput);
   if (null !== twistedBowStages) {

@@ -1129,6 +1129,7 @@ function toFormulaStageInput(profileInput) {
     headId: profileInput.headId,
     bodyId: profileInput.bodyId,
     legsId: profileInput.legsId,
+    shieldId: profileInput.shieldId,
     resources: profileInput.resources,
     targetAttributes: profileInput.targetAttributes ?? [],
     targetMagicLevel: profileInput.targetMagicLevel ?? 0,
