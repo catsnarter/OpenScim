@@ -332,13 +332,19 @@ class OcellusEncounter {
     if (!player.alive) return none;
     return { environmentalDamages: [], npcAttacks: [this.attack(boss, player, context)] };
   }
-  // A tile a tick, diagonally first, to the quadrant (OBS (REC): 9 tiles in 9 ticks from his start to the
-  // north-west); he faces the way he goes. His facing is his own all fight (lockedFacing: the engine would turn
-  // him to the player).
+  // A tile a tick to the quadrant, straight along the longer way until it is as far as the other, then
+  // diagonally (OBS (REC, 17 legs in 4 raids): from his start 30,37 to the north-west, 3 tiles north, then 6
+  // diagonally; to the south-west, 3 west, then 3 diagonally). He faces the way he goes. His facing is his own
+  // all fight (lockedFacing: the engine would turn him to the player).
   step(boss, context) {
     const destination = quadrants[this.heading].position;
     if (sameTile(boss.position, destination)) return;
-    const next = [boss.position[0] + Math.sign(destination[0] - boss.position[0]), boss.position[1] + Math.sign(destination[1] - boss.position[1])];
+    const dx = destination[0] - boss.position[0];
+    const dy = destination[1] - boss.position[1];
+    const next = [
+      boss.position[0] + (Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0),
+      boss.position[1] + (Math.abs(dy) >= Math.abs(dx) ? Math.sign(dy) : 0),
+    ];
     this.face(boss, [next[0] - boss.position[0], next[1] - boss.position[1]]);
     context.world.occupancy?.step(boss, boss.position, next);
     boss.previousPosition = [...boss.position];

@@ -107,13 +107,16 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.deepEqual(boss(engine).overheadPrayers, ["melee"]);
   assert.equal(rules.isPlayerAttackProtected("melee", boss(engine)), true);
   assert.equal(rules.isPlayerAttackProtected("range", boss(engine)), false);
-  // A tile a tick toward his quadrant.
+  // A tile a tick toward his quadrant: OBS (REC, 4s6ZkB and ZpDI5R) from his start, 3 tiles north, then
+  // diagonally to the north-west or north-east.
   const destination = quadrants[state(engine).heading].position;
-  const before = [...boss(engine).position];
-  tick(engine);
-  const after = boss(engine).position;
-  assert.equal(Math.max(Math.abs(after[0] - before[0]), Math.abs(after[1] - before[1])), 1);
-  until(engine, (e) => state(e).phase === "gather");
+  const path = [boss(engine).position.join()];
+  until(engine, (e) => state(e).phase === "gather", 40, (e) => path.at(-1) !== boss(e).position.join() && path.push(boss(e).position.join()));
+  if (path.at(-1) !== boss(engine).position.join()) path.push(boss(engine).position.join());
+  const side = destination[0] < 30 ? -1 : 1;
+  const expected = ["30,37", "30,38", "30,39", "30,40", ...[1, 2, 3, 4, 5, 6].map((k) => `${30 + side * k},${40 + k}`)];
+  assert.ok(path.length >= 5);
+  assert.deepEqual(path, expected.slice(-path.length));
   assert.deepEqual(boss(engine).position, destination);
   tick(engine);
   assert.equal(boss(engine).overheadPrayers, undefined); // WIKI: he drops it to gather
