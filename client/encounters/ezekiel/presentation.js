@@ -84,8 +84,8 @@ export const presentation = (BaseScene) => ({
     return buildScene(EzekielScene, renderConfig, context);
   },
   audio: ezekielAudio,
-  // The player comes in south of him: the camera looks north, over his shoulder.
-  defaultCamera: { yaw: 0, pitch: -40, zoom: 250 },
+  // The player comes in east of him (ids.js): the camera looks west, over his shoulder.
+  defaultCamera: { yaw: 90, pitch: -40, zoom: 250 },
   presentation: {
     title: "Ezekiel",
     tagline: "The Fractured Archive",

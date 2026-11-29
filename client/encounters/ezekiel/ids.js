@@ -58,10 +58,12 @@ export const spotAnims = {
 export const mapSquare = { x: 63, y: 86 }; // OBS (REC): the scene's templates
 export const bossSize = 3; // CACHE
 export const swordSize = 3; // CACHE
-export const bossStart = [32, 32]; // OBS (REC, 4 of 4): his south-west tile as the room is entered
-// inferred: the tank stood south of him for his first cleaves (OBS (REC): 4s6ZkB, at 33,31 and 32,30); the player comes in
-// three tiles south of him.
-export const playerStart = [33, 28];
+// OBS (REC): his south-west tile as the room is entered, 32,32 in 4s6ZkB. Not the same in each raid: 33,33, 27,33 and
+// 27,27 in the others (three corners of the floor). The first kept.
+export const bossStart = [32, 32];
+// OBS (REC, 21 players in 4 raids): each comes in from the east, from 42,31 to 34,31 in a tick, and the fight starts as the
+// first of them does.
+export const playerStart = [34, 31];
 
 // CACHE (the map's collision): the floor is the 9 x 9 from 27 to 35; OBS (REC, 18 stars): the star is cut off at its
 // edges. OBS (REC, 64 swords): the swords stand off it, their south-west tiles at x (or y) 24 and 36, and fly from the

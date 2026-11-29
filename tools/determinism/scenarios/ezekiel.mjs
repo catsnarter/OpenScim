@@ -1,5 +1,5 @@
 // Ezekiel (client/encounters/ezekiel/). He stands with his south-west tile at
-// 32,32 (3 x 3); the player comes in at 33,28, south of him, on a floor 27 to 35
+// 32,32 (3 x 3); the player comes in at 34,31, east of him, on a floor 27 to 35
 // square whose middle 3 x 3 (30 to 32) holds him in the last phase. The
 // snapshot tells what a player watches for: his phase ("waiting", "fighting",
 // "last", "dead"), his next attack, the star's tiles, the swords and the tick
