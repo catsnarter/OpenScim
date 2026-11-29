@@ -10305,6 +10305,7 @@ var Ph = new Float64Array(3);
 function _h(e, a) {
   return Th(e, a, {
     renderTexturedAsBlack: true,
+    resolveTextureLayer: re.resolve,
     normals: false,
   });
 }
@@ -15039,6 +15040,12 @@ function Xb(e, a, t = false) {
       perVertexHslColors: r.hslColors,
       perVertexAlphas: r.alphas,
       perVertexFaceBias: r.faceBias,
+      ...(r.uvs && r.textureIds
+        ? {
+            uvs: r.uvs,
+            perVertexTextureIds: r.textureIds,
+          }
+        : {}),
       depth: a === "opaque" ? "readwrite" : "read",
       blend: a === "transparent" ? "normal" : undefined,
       animated: t,
@@ -15062,6 +15069,8 @@ function Jb(e) {
           perVertexHslColors: e.perVertexHslColors,
           perVertexAlphas: e.perVertexAlphas,
           perVertexFaceBias: e.perVertexFaceBias,
+          uvs: e.uvs,
+          perVertexTextureIds: e.perVertexTextureIds,
         });
       }
     }
@@ -15132,6 +15141,8 @@ function ry(e, a) {
             perVertexHslColors: e.perVertexHslColors,
             perVertexAlphas: e.perVertexAlphas,
             perVertexFaceBias: e.perVertexFaceBias,
+            uvs: e.uvs,
+            perVertexTextureIds: e.perVertexTextureIds,
           });
         }
       }
@@ -15202,6 +15213,8 @@ function ly(e, a) {
               perVertexHslColors: perVertexHslColors,
               perVertexAlphas: perVertexAlphas,
               perVertexFaceBias: perVertexFaceBias,
+              uvs: uvs,
+              perVertexTextureIds: perVertexTextureIds,
               ...l
             } = e;
             return {
@@ -15973,6 +15986,8 @@ var SpotAnimRenderer = class e {
               r.perVertexHslColors = l.hslColors;
               r.perVertexAlphas = l.alphas;
               r.perVertexFaceBias = l.faceBias;
+              r.uvs = l.uvs;
+              r.perVertexTextureIds = l.textureIds;
             }
             this.setInstanceAtlas(r, null);
             r.meshId = `${n.meshId}-sorted`;
@@ -16028,6 +16043,8 @@ var SpotAnimRenderer = class e {
     i.perVertexHslColors = a.perVertexHslColors;
     i.perVertexAlphas = a.perVertexAlphas;
     i.perVertexFaceBias = a.perVertexFaceBias;
+    i.uvs = a.uvs;
+    i.perVertexTextureIds = a.perVertexTextureIds;
     i.depth = a.depth;
     i.blend = a.blend;
     i.zIndex = s?.zIndex ?? a.zIndex;
@@ -16229,6 +16246,13 @@ var SpotAnimRenderer = class e {
       n,
     ).transparentFaces;
     const perVertexFaceBias2 = e.perVertexFaceBias;
+    const textured =
+      e.uvs && e.perVertexTextureIds
+        ? {
+            uvs: e.uvs,
+            textureIds: e.perVertexTextureIds,
+          }
+        : undefined;
     s.permuteBuffers ??= {
       positions: new Float32Array(a.length),
       hslColors: new Float32Array(perVertexHslColors2.length),
@@ -16238,6 +16262,13 @@ var SpotAnimRenderer = class e {
         : undefined,
     };
     const permuteBuffers2 = s.permuteBuffers;
+    if (
+      textured &&
+      (!permuteBuffers2.uvs || permuteBuffers2.uvs.length < textured.uvs.length)
+    ) {
+      permuteBuffers2.uvs = new Float32Array(textured.uvs.length);
+      permuteBuffers2.textureIds = new Float32Array(textured.textureIds.length);
+    }
     if (permuteBuffers2.positions.length < a.length) {
       permuteBuffers2.positions = new Float32Array(a.length);
     }
@@ -16270,6 +16301,7 @@ var SpotAnimRenderer = class e {
       perVertexAlphas2,
       perVertexFaceBias2,
       permuteBuffers2,
+      textured,
     );
   }
   isTransparentPartVisible(e, a) {
