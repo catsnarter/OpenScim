@@ -1,11 +1,13 @@
-// Ocellus (client/encounters/ocellus/), his first phase. He stands with his
+// Ocellus (client/encounters/ocellus/), his first three phases. He stands with his
 // south-west tile at 30,37 (3 x 3); the player comes in at 31,33, south of him.
 // The snapshot tells what a player watches for: his phase ("dormant",
-// "waiting", "travel", "gather", "charge", "centre", "breaking", "broken"), the
+// "waiting", "travel", "gather", "charge", "centre", "breaking", "broken",
+// "blade", "void", "end"; the second's and third's own parts as blade and void), the
 // quadrant he heads for, his shield, his prayer, and the cracks that have shown
 // and not struck (their tiles, far end first, and the ticks to their strike).
 // Each script decides from it and the tick alone.
 import { attack, protect, setBossHp, item } from "./common.mjs";
+import { sweepTiles, sweepDirection, islandOf } from "../../../client/encounters/ocellus/voidGeometry.js";
 
 const KIND = "ocellus";
 const BOSS = "ocellus";
@@ -90,7 +92,67 @@ function bladeFighter(api) {
   if (api.npcs().some((npc) => npc.id === BLADE && npc.alive) && api.player().attackTarget !== BLADE) attack(api, BLADE);
 }
 
+// His third phase: Protect from Magic (his void shots) unless beside him, then Protect from Melee; out of his sweep's
+// band on his swing's tick (it is aimed where the player stood the tick before); across the arm to the next quadrant
+// counter-clockwise as he charges; shooting him otherwise.
+const nextIsland = { northEast: [27, 50], northWest: [21, 36], southWest: [35, 32], southEast: [40, 47] };
+const around = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+function voidFighter(tick, api) {
+  const v = state(api).void;
+  const player = api.player();
+  const [px, py] = player.position;
+  const ocellus = api.npcs().find((npc) => npc.id === BOSS);
+  if (!v.split || !ocellus) return;
+  if (v.obliterating) {
+    const to = nextIsland[v.obliterating.quadrant];
+    if (player.attackTarget !== null) attack(api, null);
+    if (to) api.moveTo(to[0], to[1]);
+    return;
+  }
+  if (v.quadrant === null) return;
+  const prayer = edge(ocellus.position, [px, py]) <= 1 ? "ProtectMelee" : "ProtectMagic";
+  if (player.activePrayer !== prayer) protect(api, prayer);
+  if (v.next?.action === "sweep" && v.next.inTicks === 1) {
+    const band = sweepTiles(ocellus.position, sweepDirection(ocellus.position, [px, py]), v.quadrant).flat();
+    const inBand = ([x, y]) => band.some((tile) => tile[0] === x && tile[1] === y);
+    if (inBand([px, py])) {
+      const out = around.map(([dx, dy]) => [px + dx, py + dy]).find((tile) => islandOf(tile) === v.quadrant && !inBand(tile) && edge(ocellus.position, tile) > 0);
+      if (out) {
+        attack(api, null);
+        api.moveTo(out[0], out[1]);
+        return;
+      }
+    }
+  }
+  if (player.attackTarget !== BOSS) attack(api, BOSS);
+}
+
 export const scenarios = [
+  {
+    // As the Blade's, on into his third phase in the quadrant where the second phase left the player:
+    // his void shots and sweeps; his hitpoints set under each threshold in turn, and the player jumps the arm to the
+    // next quadrant as he charges; three quadrants destroyed, "End...", and the fight ends for now.
+    name: "ocellus/void",
+    kind: KIND,
+    seed: 6,
+    ticks: 400,
+    mechanics: { infiniteHealth: true, autoPrepot: true },
+    ...twistedBow,
+    script(tick, api) {
+      const { phase, shield, blade } = state(api);
+      if (phase === "void" || phase === "end") {
+        const v = state(api).void;
+        const ocellus = api.npcs().find((npc) => npc.id === BOSS);
+        const thresholds = [3900, 2600, 1300];
+        if (v.quadrant !== null && !v.obliterating && v.thresholdsPassed < 3 && ocellus.vitals.hp > thresholds[v.thresholdsPassed] && tick % 50 === 0) setBossHp(api, thresholds[v.thresholdsPassed]);
+        return voidFighter(tick, api);
+      }
+      if (blade.active) return bladeFighter(api);
+      if (phase !== "travel" && phase !== "gather" && phase !== "charge" && phase !== "centre") return;
+      if (shield > 1) setBossHp(api, 1);
+      if (api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
   {
     // His shield to 1 at once with the boss hitpoints control, an arrow, and he breaks in the centre. His second
     // phase: the player steps out of each set's lanes into its gap, shoots the Blade between, and goes through
