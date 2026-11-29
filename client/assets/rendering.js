@@ -17286,6 +17286,7 @@ function Iy(e, a) {
   e.brightness = undefined;
   e.contrast = undefined;
   e.saturation = undefined;
+  e.textureAnimators = undefined;
   return e;
 }
 function Cy(e) {
@@ -18843,6 +18844,74 @@ var PicoGLRenderer = class {
     }
     a(null);
   }
+  // An encounter's texture animators (renderConfig.textureAnimators, on the frame queue): { [textureId]: (timeMs,
+  // base, out, size) => void }, writing the texture's pixels for this moment into `out` from its decoded pixels `base`
+  // (RGBA bytes, size x size, as uploaded). A layer is uploaded again, with its mip levels, only when its pixels change.
+  runTextureAnimators(e) {
+    const manager = this.textureArrayManager;
+    const array = this.textureArray;
+    const gl = this.gl;
+    if (!e || !manager || !array || !gl) {
+      return;
+    }
+    if (this.textureAnimatorState?.array !== array) {
+      this.textureAnimatorState = { array, layers: new Map() };
+    }
+    const now = performance.now();
+    for (const key of Object.keys(e)) {
+      const animate = e[key];
+      const layer = manager.getTextureIndex(Number(key));
+      if (typeof animate !== "function" || layer < 1) {
+        continue;
+      }
+      let state = this.textureAnimatorState.layers.get(layer);
+      if (!state) {
+        const size = 128;
+        const pixels = manager.textureLoader.getPixelsArgb(Number(key), size, true, 1);
+        const base = new Uint8Array(new Int32Array(pixels).buffer);
+        state = { size, base, out: new Uint8Array(base.length), last: new Uint8Array(base) };
+        this.textureAnimatorState.layers.set(layer, state);
+      }
+      const { size, base, out, last } = state;
+      animate(now, base, out, size);
+      if (lz(last, out)) {
+        continue;
+      }
+      last.set(out);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, array.texture);
+      const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+      const premultiply = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+      const alignment = gl.getParameter(gl.UNPACK_ALIGNMENT);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      // Level 0, then each mip level a 2x2 box average of the one above, as generateMipmap makes them.
+      let level = out;
+      let s = size;
+      for (let mip = 0; s >= 1; mip++) {
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, mip, 0, 0, layer, s, s, 1, gl.RGBA, gl.UNSIGNED_BYTE, level);
+        if (s === 1) {
+          break;
+        }
+        const h = s >> 1;
+        const next = new Uint8Array(h * h * 4);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < h; x++) {
+            for (let c = 0; c < 4; c++) {
+              const i = (y * 2 * s + x * 2) * 4 + c;
+              next[(y * h + x) * 4 + c] = (level[i] + level[i + 4] + level[i + s * 4] + level[i + s * 4 + 4] + 2) >> 2;
+            }
+          }
+        }
+        level = next;
+        s = h;
+      }
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, alignment);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    }
+  }
   getTextureArrayManager() {
     return this.textureArrayManager;
   }
@@ -19494,6 +19563,7 @@ var PicoGLRenderer = class {
     const r = queue.contrast ?? 1;
     const i = queue.saturation ?? 1;
     this.textureAnimTimeCycles = (performance.now() / 20) % 128;
+    this.runTextureAnimators(queue.textureAnimators);
     if (
       camera.kind === "3d" &&
       this.programs.size > 0 &&
@@ -48119,6 +48189,7 @@ var SceneCompositor = class e {
     n.brightness = options.brightness;
     n.contrast = options.contrast;
     n.saturation = options.saturation;
+    n.textureAnimators = this.encounterRenderConfig?.textureAnimators;
     const B = this.getNpcVisualDeltaMs(p ? (frameDeltaMs ?? 0) : undefined);
     const W = w ? 0 : B;
     const R = W * this.speedMultiplier;
