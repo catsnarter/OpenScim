@@ -193,6 +193,9 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(engine.player().specialAttack.energy, 55);
   assert.equal(engine.player().runEnergy?.energy, runEnergy);
   assert.deepEqual(state(engine).playerAnimation, { seqId: 14705, tick: fliesAt });
+  // Drawn as a roll: slid across the tick, with no walk under it (presentation's waveShove).
+  const { tick: shoveTick, from, to } = state(engine).waveShove;
+  assert.deepEqual({ shoveTick, from, to }, { shoveTick: fliesAt, from: laneTile, to: outTile });
   assert.ok(engine.getLastTickEvents().some((event) => event.type === "ezekiel_dodge" && event.seqId === 14705));
 
   const early = fight({ seed: 10 });

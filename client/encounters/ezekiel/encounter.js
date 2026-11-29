@@ -234,7 +234,7 @@ class EzekielEncounter {
     this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
     this.swordCount = 0;
     this.swordSet = null; // { left, struck }
-    this.dodge = null; // { tick, to, seqId }: the player's dodge this tick, and where he lands (moveDisplacedPlayer)
+    this.dodge = null; // { tick, from, to, seqId, facing }: the player's last dodge, and where he lands (moveDisplacedPlayer)
     this.playerAnimation = null; // { seqId, tick }: the last dodge's, which the scene plays on the player (presentation.js)
     this.place = null; // his side in the last phase
     this.lastPhaseAt = null; // the tick it begins, once he is below 35%
@@ -383,7 +383,7 @@ class EzekielEncounter {
     if (key(tile) === key(player.position) || unsafe(tile)) return false;
     const distance = Math.max(Math.abs(tile[0] - player.position[0]), Math.abs(tile[1] - player.position[1]));
     const seqId = distance > 1 ? dodgeSeqs.leap : dodgeSeqs.step;
-    this.dodge = { tick: context.tick, to: tile, seqId };
+    this.dodge = { tick: context.tick, from: [...player.position], to: tile, seqId, facing: player.facing };
     this.playerAnimation = { seqId, tick: context.tick };
     this.giveEnergy(player);
     context.tickEvents.emit({ type: "ezekiel_dodge", seqId }); // its sounds (audio.js)
@@ -811,6 +811,10 @@ class EzekielEncounter {
           : null,
         middleClosed: this.blocked.size > 0,
         playerAnimation: this.playerAnimation && { ...this.playerAnimation },
+        // The dodge drawn as a roll: the scene slides him across the tick as he faced, with no walk or run of his under
+        // the dodge's animation. Chosen for how it reads: OBS (REC, 61 of 75 dodges) the recorder's pose that tick was
+        // his walk, under which the 1-tile dodge's animation (14706, masked) leaves his legs walking.
+        waveShove: this.dodge && { tick: this.dodge.tick, from: [...this.dodge.from], to: [...this.dodge.to], facing: this.dodge.facing },
         // The pose he holds (presentation.js): stunned, or from his enrage on; null, his stand.
         pose: this.phase === "last" && this.enragedAt !== null && this.now >= this.enragedAt ? "lastPhase" : this.phase === "fighting" && this.now < this.stunnedUntil ? "stunned" : null,
       },
