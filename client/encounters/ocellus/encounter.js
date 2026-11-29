@@ -33,9 +33,10 @@
 // his stats are the wiki's infobox. Numbers no source gives are marked inferred.
 //
 // Left out: the "healing charges" that blocking a crack gives (WIKI: they heal the
-// player as he attacks; OBS (REC): heal splats of 3 to 25, no rule found), the
-// censers, and his 20% demonbane resistance (the engine has no resistance to give
-// a monster).
+// player as he attacks; OBS (REC, the recorder's 4s6ZkB blocks): heal splats come
+// only on the tick of a block, never above the hitpoints he is missing, but about
+// 2 blocks in 5 give none, and no rule was found for which), the censers, and his
+// 20% demonbane resistance (the engine has no resistance to give a monster).
 import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
@@ -58,8 +59,10 @@ const wakeTick = 1; // inferred: the fight starts as the countdown ends
 const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
 const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
 const attackMax = 36; // WIKI: max hit 36
-const attackImpactTicks = 3; // OBS (REC, 52 of 63 attacks): the hit 3 ticks after the throw (4 when far)
-const attackFlight = { start: 30, end: 95, startHeight: 578, endHeight: 124, slope: 40 }; // OBS (REC), cycles
+// OBS (REC, 293 attacks): the projectile from his middle tile lands 95 cycles on up to 4 tiles away (253), 125 at
+// 5 to 7 (40), and the hit comes in the tick it lands (3 and 4 ticks). inferred: 30 more for each 4 tiles past that.
+const attackFlightEnd = (distance) => 65 + 30 * Math.max(1, Math.ceil(distance / 4));
+const attackFlight = { start: 30, startHeight: 578, endHeight: 124, slope: 40 }; // OBS (REC), cycles
 const cracksPerQuadrant = 7; // WIKI, OBS (REC)
 const crackEveryTicks = 2; // OBS (REC)
 const quadrantCrackLength = 8; // OBS (REC): tiles
@@ -348,16 +351,18 @@ class OcellusEncounter {
   // OBS (REC, about even across 6 raids): the orange or the blue.
   attack(boss, player, context) {
     const magic = this.random() < 0.5;
+    const from = [boss.position[0] + 1, boss.position[1] + 1];
+    const flightEnd = attackFlightEnd(Math.max(Math.abs(player.position[0] - from[0]), Math.abs(player.position[1] - from[1])));
+    const impactDelayTicks = Math.floor(flightEnd / 30);
     const attack = rollNpcAttack({
       attacker: boss, target: player,
-      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic" : "range_arrow", maxHit: attackMax, impactDelayTicks: attackImpactTicks, sourceDeathPolicy: "persist" },
+      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic" : "range_arrow", maxHit: attackMax, impactDelayTicks, sourceDeathPolicy: "persist" },
       random: this.random,
     });
     if (!attack) throw new TypeError("Missing formula stats for Ocellus");
-    const from = [boss.position[0] + 1, boss.position[1] + 1];
     const projectile = {
       spotAnimId: magic ? spotAnims.magicProjectile : spotAnims.rangedProjectile, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player),
-      startDelayCycles: attackFlight.start, endDelayCycles: attackFlight.end, slope: attackFlight.slope, startOffset: 0, startHeight: attackFlight.startHeight, endHeight: attackFlight.endHeight,
+      startDelayCycles: attackFlight.start, endDelayCycles: flightEnd, slope: attackFlight.slope, startOffset: 0, startHeight: attackFlight.startHeight, endHeight: attackFlight.endHeight,
     };
     this.visual(context, { projectiles: [projectile], graphics: [onActor(magic ? spotAnims.magicCast : spotAnims.rangedCast, boss)] });
     context.tickEvents.emit({ type: magic ? "ocellus_magic" : "ocellus_ranged" }); // its sounds (audio.js)
