@@ -15,7 +15,7 @@ async function ticksOf(name, change = {}) {
       const events = engine.getLastTickEvents();
       ticks[tick] = {
         thrall: engine.player().thrall ? { id: engine.player().thrall.id, spell: engine.player().thrall.spellName } : null,
-        thrallAttacks: events.filter((event) => event.type === "thrall_attack" || (event.type === "attack_started" && String(event.sourceId).startsWith("thrall"))).length,
+        thrallAttacks: events.filter((event) => event.type === "inferno_visual" && event.animations?.some((animation) => String(animation.actorId).startsWith("thrall_"))).length,
         selfCasts: events.filter((event) => event.type === "spell_self_cast").map((event) => event.animationId),
         messages: events.filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")),
         hits: engine.damageHistory.filter((hit) => hit.tick === tick && hit.targetId !== "player").length,
@@ -36,6 +36,22 @@ const ticksWith = (ticks, test) => ticks.map((tick, index) => (tick && test(tick
   assert.ok(ticks[cast + 101].thrall);
   assert.equal(ticks[cast + 102].thrall, null);
   assert.deepEqual(ticks[cast + 102].messages, ["Your greater ghostly thrall returns to the grave."]);
+}
+
+{
+  // The first attack (OBS): a ghost's 8 ticks after it rises, a skeleton's 4; the player attacks Yama from tick 1.
+  for (const [spell, first] of [["Resurrect Greater Ghost", 8], ["Resurrect Greater Skeleton", 4]]) {
+    const ticks = await ticksOf("engine/thralls", {
+      ticks: 30,
+      script: (tick, api) => {
+        if (tick === 1) api.act({ type: "castThrall", spell });
+        if (tick === 1) api.act({ type: "attackTarget", targetId: api.npcs().find((npc) => npc.role === "boss").id });
+      },
+    });
+    const cast = ticksWith(ticks, (tick) => tick.selfCasts.includes(8973))[0];
+    const attacks = ticksWith(ticks, (tick) => tick.thrallAttacks > 0);
+    assert.deepEqual(attacks.slice(0, 3), [cast + first, cast + first + 4, cast + first + 8], spell + " " + JSON.stringify(attacks));
+  }
 }
 
 {
