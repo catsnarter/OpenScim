@@ -37,14 +37,14 @@ const portal = ({ tile: [x, y], rotation }, open) => ({
 // His third phase's objects (voidPhase.js): the rocks across the arms, falling as their quadrant goes; the arms
 // falling and fallen; each destroyed quadrant's ruin. A big object stands at the tile the recording gives, its middle:
 // the scene places it by its south-west tile.
-const voidLoc = (key, { locId, tile: [x, y], size: [w, l] = [1, 1], seqId = -1, rotation = 0 }, modelType, startTick) => ({
+const voidLoc = (key, { locId, tile: [x, y], size: [w, l] = [1, 1], seqId = -1, rotation = 0, menu }, modelType, startTick) => ({
   id: `ocellus-${key}-${x}-${y}`,
   meshId: `ocellus-${key}-${locId}-${x}-${y}`,
   materialId: "osrs-npc",
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: "sceneMesh",
-  data: { kind: "loc", locId, modelType, rotation, localX: x - (w >> 1), localY: y - (l >> 1), level: plane, seqId, ...(seqId >= 0 && startTick !== undefined ? { animationStartTick: startTick } : {}) },
+  data: { kind: "loc", locId, modelType, rotation, localX: x - (w >> 1), localY: y - (l >> 1), level: plane, seqId, ...(seqId >= 0 && startTick !== undefined ? { animationStartTick: startTick } : {}), ...(menu ? { menu } : {}) },
 });
 // A quadrant's floor slab, where the map has it (by its south-west tile).
 const slab = ({ locId, at: [x, y], rotation }, key) => ({
@@ -59,7 +59,9 @@ const slab = ({ locId, at: [x, y], rotation }, key) => ({
 const voidObjects = (v) => [
   // The quadrants' floor, the map's taken away (OcellusScene): every slab but those of a destroyed quadrant.
   ...Object.entries(floorSlabs).flatMap(([quadrant, slabs]) => (v.ruins.includes(quadrant) ? [] : slabs.map((each) => slab(each, quadrant)))),
-  ...v.rocks.map((rock) => voidLoc(`rock-${rock.fallingAt ?? "up"}`, { locId: rock.locId, tile: rock.tile, seqId: rock.fallingAt === null ? -1 : voidLocs.rockFalling[rock.index] }, 22, rock.fallingAt ?? undefined)),
+  // OBS (REC: objdefs 62686 to 62690): each rock "Gap", its one option "Jump" (a click on its tile: voidPhase.js), in
+  // the game's menus (data.menu: Grid.js picks such an object, once its menus know of them).
+  ...v.rocks.map((rock) => voidLoc(`rock-${rock.fallingAt ?? "up"}`, { locId: rock.locId, tile: rock.tile, seqId: rock.fallingAt === null ? -1 : voidLocs.rockFalling[rock.index], menu: rock.fallingAt === null ? { name: "Gap", actions: ["Jump"] } : undefined }, 22, rock.fallingAt ?? undefined)),
   ...(v.armsSettled ? voidLocs.armsFallen : voidLocs.armsFalling).map((arm) => voidLoc(v.armsSettled ? "arm" : "arm-falling", arm, 10, v.splitAt)),
   ...v.ruins.flatMap((quadrant) => voidLocs.ruins[quadrant].map((ruin) => voidLoc("ruin", { ...ruin, seqId: voidLocs.ruinSeqId }, 10, v.destroyedAt[quadrant]))),
   // The Void Spin's debris and Insolence's cracks (ground objects, shape 22), a crack fading the tick before it goes.
