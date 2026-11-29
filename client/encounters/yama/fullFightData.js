@@ -191,6 +191,11 @@ export const transitionTeleportTicks = 6;
 export const glyphFadeTicks = 2;
 export const judgeArrivalTile = [7, 29];
 export const judgeTile = [6, 50];
+// OBS (five duo kills, 10 of 10 visits): the second player of a duo lands on
+// [57, 29] as the first lands on [7, 29], and fights his own Judge there: the
+// same room 50 tiles east, in the same map square (its stones and platforms
+// those of the first, x 54 to 60), which neither sees of the other.
+export const duoRoomOffsetX = 50;
 // OBS (object 56246, "Stone"): the rows of stones across the lava, south to
 // north. A jump takes one tick.
 export const stoneRows = [
@@ -240,7 +245,10 @@ export const cavernShake = { attacks: [5, 10], delayTicks: 2, damage: [5, 7] };
 // arena after 9, the glyphs light after 12 and Yama acts after 15 (duo: 14 to
 // 15), in phase 2 and in phase 3.
 export const judgeDeath = { goneTicks: 5, sinkTicks: 6, returnTicks: 9, glyphTicks: 12, firstSlotTicks: 15 };
-export const returnTile = [32, 38];
+// OBS (20 landings in the five duo kills; solo 2: 30,37 then 32,38): the
+// player lands on a tile of the 3 x 3 around (31, 38), not one tile. inferred:
+// each of the nine as likely.
+export const returnTiles = [30, 31, 32].flatMap((x) => [37, 38, 39].map((y) => [x, y]));
 
 // OBS: the player's own sequences: a jump from stone to stone, sinking into the floor 2 ticks after "Begone" and
 // after the Judge is gone, and rising out of it where he lands (phase 3's intro has the same one).
@@ -338,11 +346,16 @@ export const soundIds = [...new Set(Object.values(sounds).flat().map((sound) => 
 const pass = { kind: "pass" };
 const play = (heard) => (heard.length ? { kind: "play", sound: heard.map((sound) => ({ ...sound, channel: "sfx" })) } : { kind: "silent" });
 const rule = (heard, resolve = () => play(heard)) => ({ preloadIds: [...new Set(heard.map((sound) => sound.id))], resolve });
+// The player this client plays: the state's localPlayerId in a run of more than
+// one (engine getStateOf), slot 0's otherwise. The scene sets it each frame
+// (presentation.js) for the sound rules, which are not handed the state.
+export const localPlayer = { id: "player" };
 export const yamaFullAudio = {
   layerName: "yama_full",
   rules: {
     colosseum_visual: { preloadIds: soundIds, resolve: (event) => (event.sounds?.length ? play(event.sounds) : pass) },
-    fireball_spawned: rule(sounds.p3Fireball),
+    // A burst of another player's is his own (the owner's account): not heard here.
+    fireball_spawned: rule(sounds.p3Fireball, (event) => (event.ownerId !== undefined && event.ownerId !== localPlayer.id ? { kind: "silent" } : play(sounds.p3Fireball))),
     wave_activated: rule(sounds.wave, (event) => (event.nearWaves === undefined ? pass : play(Array(event.nearWaves).fill(sounds.wave).flat()))),
   },
 };
