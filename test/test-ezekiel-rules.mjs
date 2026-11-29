@@ -366,4 +366,75 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.deepEqual(presets.map((preset) => preset.id), ["ezekiel_middle", "ezekiel_tank"]);
   assert.equal(presets[0].markers.length, 9);
 }
+// --- what is drawn and heard --------------------------------------------------------------
+// The star's graphics 2 cycles later each tile out from his middle (OBS: 34, 36, 38 at 2, 3, 4); the cleave's 5 to 7.
+{
+  const engine = fight({ seed: 16 });
+  let star = null;
+  let cleave = null;
+  for (let i = 0; i < 40 && !(star && cleave); i++) {
+    tick(engine);
+    const graphics = engine.getLastTickEvents().flatMap((event) => event.graphics ?? []);
+    if (!star && graphics.some((graphic) => graphic.spotAnimId === 4170)) star = { graphics, position: [...boss(engine).position] };
+    if (!cleave && graphics.some((graphic) => graphic.spotAnimId === 4394)) cleave = graphics.filter((graphic) => graphic.spotAnimId === 4394);
+  }
+  assert.ok(star && cleave);
+  const [cx, cy] = [star.position[0] + 1, star.position[1] + 1];
+  for (const graphic of star.graphics.filter((entry) => entry.spotAnimId === 4170)) {
+    const [x, y] = graphic.target.position;
+    assert.equal(graphic.delayCycles, 34 + 2 * (Math.max(Math.abs(x - cx), Math.abs(y - cy)) - 2));
+    assert.equal(graphic.height, 0); // on the floor
+  }
+  for (const graphic of cleave) assert.ok(graphic.delayCycles >= 5 && graphic.delayCycles <= 7);
+}
+// A sword's flight: one of the four sounds once that tick; a stun: 12398's event a tick after.
+{
+  const engine = fight({ seed: 11 });
+  const events = [];
+  for (let i = 0; i < 120 && !events.some((event) => event.type === "ezekiel_struck"); i++) {
+    tick(engine);
+    events.push(...engine.getLastTickEvents().filter((event) => event.type.startsWith("ezekiel_")).map((event) => ({ ...event, tick: engine.worldState.tick })));
+  }
+  const flights = events.filter((event) => event.type === "ezekiel_sword");
+  assert.ok(flights.length > 0);
+  for (const flight of flights) assert.ok(flight.variant >= 0 && flight.variant <= 3);
+  assert.equal(new Set(flights.map((flight) => flight.tick)).size, flights.length, "once a tick");
+  const stunned = events.find((event) => event.type === "ezekiel_stunned");
+  assert.equal(events.find((event) => event.type === "ezekiel_struck").tick, stunned.tick + 1);
+}
+// The pose he holds: stunned until he recovers, and from his enrage on (OBS: 14692, 14696; presentation.js).
+{
+  const engine = fight({ seed: 11 });
+  let poses = [];
+  for (let i = 0; i < 120 && !poses.includes("stunned"); i++) {
+    tick(engine);
+    poses.push(state(engine).pose);
+  }
+  const stunnedAt = engine.worldState.tick;
+  assert.equal(state(engine).stunnedUntil, stunnedAt + 8);
+  run(engine, 8);
+  assert.equal(state(engine).pose, null);
+  const last = fight({ seed: 11, mechanics: { ezekielStartAtLastPhase: true } });
+  run(last, 3);
+  assert.equal(state(last).pose, null); // he moves, then enrages
+  run(last, 2);
+  assert.equal(state(last).pose, "lastPhase");
+}
+
+// --- the boss hitpoints presets and the route's texts ---------------------------------------
+{
+  const presets = ezekielDefinition.controls.bossHpPresets;
+  assert.deepEqual(presets.map((preset) => preset.hp), [3000, 1060, 1049]);
+  const engine = fight({ seed: 17 });
+  run(engine, 3);
+  engine.setBossHp(1060);
+  tick(engine);
+  assert.equal(state(engine).phase, "fighting");
+  engine.setBossHp(1049);
+  tick(engine);
+  assert.equal(state(engine).phase, "last");
+  const { seo } = ezekielDefinition.descriptor;
+  assert.equal(seo.title, "Ezekiel Simulator");
+  assert.equal(seo.noindex, true); // in beta
+}
 console.log("ezekiel rules: ok");

@@ -64,6 +64,12 @@ try {
     return drawn.length >= 3 && drawn.every(([, instance]) => instance.npcTypeId === 16653);
   }, null, { timeout: 60000, polling: 100 });
   await page.waitForFunction(() => playedSounds.includes(12454), null, { timeout: 10000 });
+  // A sword through him: he holds his stunned pose (OBS: 14692) as his stand while stunned, and his own after.
+  const stand = () => page.evaluate(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId);
+  await page.waitForFunction(() => engine.getEncounterSnapshot().state.pose === "stunned", null, { timeout: 60000, polling: 50 });
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId === 14692, null, { timeout: 5000, polling: 50 });
+  await page.waitForFunction(() => engine.getEncounterSnapshot().state.pose === null, null, { timeout: 30000, polling: 50 });
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId === 14683, null, { timeout: 5000, polling: 50 });
 
   // Below 35% with the boss hitpoints control: his last phase. The fallen swords (16654) and the V (16655) are drawn,
   // and the lightning heard (OBS: 12407, each bolt).
@@ -85,6 +91,8 @@ try {
     assert.equal(seqId, expected, id);
   }
   assert.equal(Object.keys(poses).length, 10);
+  // He holds his last phase's stance (OBS: 14696) from his enrage on.
+  assert.equal(await stand(), 14696);
   await page.waitForFunction(() => playedSounds.includes(12407), null, { timeout: 30000 });
 
   // Killed, he dies in his death animation (14697), into the victory screen.
