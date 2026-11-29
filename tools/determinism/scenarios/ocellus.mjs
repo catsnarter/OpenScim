@@ -142,11 +142,51 @@ function voidFighter(tick, api) {
   if (player.attackTarget !== BOSS) attack(api, BOSS);
 }
 
+// His fourth phase: the blast's prayer as it charges; a step every tick while the chains fall (between two tiles); to the
+// fragment once it shows; shooting him while his Deflect is not Ranged.
+function curseFighter(tick, api) {
+  const { curse } = state(api);
+  if (!curse.active) return;
+  const player = api.player();
+  const [px, py] = player.position;
+  const pray = curse.blast ? { melee: "ProtectMelee", magic: "ProtectMagic", range: "ProtectRange" }[curse.blast.style] : "ProtectMagic";
+  if (player.activePrayer !== pray) protect(api, pray);
+  const goTo = ([x, y]) => {
+    if (player.attackTarget !== null) attack(api, null);
+    if (px !== x || py !== y) api.moveTo(x, y);
+  };
+  if (curse.fragment) return goTo(curse.fragment.tile);
+  if (curse.chainsLeft > 0 || curse.chain) {
+    const ocellus = api.npcs().find((npc) => npc.id === BOSS);
+    const step = around.map(([dx, dy]) => [px + dx, py + dy]).find((tile) => {
+      const d = edge(ocellus.position, tile);
+      return d > 0 && (curse.ring === "inner" ? d > 1 : curse.ring === "outer" ? d <= 1 : true) && islandOf(tile) !== null;
+    });
+    if (step) return goTo(step);
+  }
+  if (curse.deflect === "range") {
+    if (player.attackTarget !== null) attack(api, null);
+    return;
+  }
+  if (player.attackTarget !== BOSS) attack(api, BOSS);
+}
+
 export const scenarios = [
   {
+    // From the practice start at his fourth phase, on the last quadrant: his Soul Siphons and their fragments, the void
+    // chains, the Void Blasts and his Deflects, until he dies.
+    name: "ocellus/curses",
+    kind: KIND,
+    seed: 7,
+    ticks: 260,
+    mechanics: { infiniteHealth: true, autoPrepot: true, ocellusStartPhase: "curses" },
+    ...twistedBow,
+    script: (tick, api) => curseFighter(tick, api),
+  },
+  {
     // As the Blade's, on into his third phase in the quadrant where the second phase left the player:
-    // his void shots and sweeps; his hitpoints set under each threshold in turn, and the player jumps the arm to the
-    // next quadrant as he charges; three quadrants destroyed, "End...", and the fight ends for now.
+    // his void shots, sweeps and specials; his hitpoints set under each threshold in turn, and the player jumps the arm
+    // to the next quadrant as he charges; three quadrants destroyed, "End...", and his fourth phase.
     name: "ocellus/void",
     kind: KIND,
     seed: 6,
@@ -155,7 +195,8 @@ export const scenarios = [
     ...twistedBow,
     script(tick, api) {
       const { phase, shield, blade } = state(api);
-      if (phase === "void" || phase === "end") {
+      if (phase === "curses") return curseFighter(tick, api);
+      if (phase === "void") {
         const v = state(api).void;
         const ocellus = api.npcs().find((npc) => npc.id === BOSS);
         const thresholds = [3900, 2600, 1300];
