@@ -667,6 +667,34 @@ const toCurses = (seed = 3) => {
   assert.deepEqual(CURSE(engine).fragment.tile, [2 * 37 - px, 2 * 35 - py]);
 }
 {
+  // Every fragment lands where the player can walk: on the last island's floor, and off the void as it is then
+  // (beside him in the ring, 2 or more off his edge as he floats). He stays where phase 3 left him, so here by the
+  // island's cut south-east corner, the player at the far corner from it.
+  const byCut = [36, 33];
+  assert.ok([0, 1, 2].every((dx) => [0, 1, 2].every((dy) => isFloor([byCut[0] + dx, byCut[1] + dy]))));
+  assert.ok(!isFloor([37, 30])); // the cut, on his far side from the player
+  for (const seed of [1, 2, 3, 4]) {
+    const engine = fight({ seed, startAt: "curses" });
+    walkUntil(engine, (e) => CURSE(e).active, 5, (e) => e.player().position);
+    boss(engine).position = [...byCut];
+    let seen = 0;
+    walk(engine, 130, (e) => {
+      const { fragment, ring } = CURSE(e);
+      if (fragment && fragment.inTicks === 18) {
+        seen++;
+        const [bx, by] = boss(e).position;
+        const [x, y] = fragment.tile;
+        const d = Math.max(Math.max(bx - x, 0, x - bx - 2), Math.max(by - y, 0, y - by - 2));
+        assert.ok(isFloor(fragment.tile) && islandOf(fragment.tile) === "southEast", `${seed}: ${fragment.tile}`);
+        assert.ok(ring === "outer" ? d <= 1 : d >= 2, `${seed} ${ring}: ${fragment.tile}`);
+      }
+      if (boss(e).alive) boss(e).vitals = { ...boss(e).vitals, hp: 3000 };
+      return ring === "outer" ? e.player().position : [33, 39];
+    });
+    assert.equal(seen, 5, `${seed}`); // siphons 3 and 34 ticks into each cycle
+  }
+}
+{
   // His death: the fight ends. With a whip, beside him in the ring (Deflect Ranged then).
   const engine = fight({ seed: 3, startAt: "curses", equipment: { weapon: 4151 }, ammo: null });
   walkUntil(engine, (e) => CURSE(e).cycleTick === 32, 50, (e) => e.player().position);
