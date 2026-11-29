@@ -319,8 +319,15 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   }
   assert.ok(casts.length >= 1);
   for (const damage of casts) assert.equal(damage, 54);
-  // It is charged, not killed: it keeps a hitpoint.
+  // It is charged, not killed: it keeps a hitpoint. Its charge bar (yellow, presentation.js): what it took of its 120,
+  // to its end (OBS: 36 of 70 after one hit, 70 after two); none on a sword not hit.
   assert.equal(engine.worldState.actors.get(id).vitals.hp, Math.max(1, 120 - 54 * casts.length));
+  const charged = () => engine.getState().npcs.find((npc) => npc.id === id)?.shieldBar;
+  assert.deepEqual(charged(), { ratio: (120 - engine.worldState.actors.get(id).vitals.hp) / 120 });
+  const other = state(engine).swords.find((sword) => sword.id !== id);
+  if (other) assert.equal(engine.getState().npcs.find((npc) => npc.id === other.id).shieldBar, undefined);
+  while (engine.worldState.tick <= fliesAt) tick(engine);
+  if (engine.worldState.actors.get(id)) assert.ok(charged()?.ratio > 0, "kept as it flies");
 }
 
 // His magic resistance (WIKI): 85% of a spell's damage on him taken off; his melee damage as it is.

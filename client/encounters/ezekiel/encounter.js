@@ -350,8 +350,14 @@ class EzekielEncounter {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     // A sword that flew this tick: drawn from the tile it left (flySword); the NPCs' turns reset it to where it is.
     for (const sword of this.swords) {
-      const actor = sword.flewAt === context.tick ? context.world.getNpc(sword.id) : null;
-      if (actor) actor.previousPosition = [...sword.flewFrom];
+      const actor = context.world.getNpc(sword.id);
+      if (!actor) continue;
+      if (sword.flewAt === context.tick) actor.previousPosition = [...sword.flewFrom];
+      // Its charge bar (WIKI: yellow, over the timer): OBS (REC, 18 charged swords) a bar 70 wide from the tick a wind
+      // spell lands on it to its end, flown or not: 36 of 70 after one hit (62 of its 120), 70 after two. Here what it
+      // took of its hitpoints, drawn by the renderer's second timer bar (the shield's), yellow (presentation.js).
+      const charge = swordHitpoints - actor.vitals.hp;
+      actor.shieldBar = charge > 0 ? { ratio: charge / swordHitpoints } : undefined;
     }
     return [];
   }

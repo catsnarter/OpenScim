@@ -71,13 +71,16 @@ function playOnPlayer(compositor, animation) {
 // and a little narrower than the scene's other bars, 7 high).
 const flat = (colour) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="5" preserveAspectRatio="none"><rect width="60" height="5" fill="${colour}"/></svg>`)}`;
 const swordBar = { width: 50, height: 5, frontImage: flat("#ff0000"), backImage: flat("#000000") };
+// A charged sword's charge bar (encounter.js), over its timer: the renderer's shield bar, yellow over black (WIKI:
+// "yellow charge bar"), filling with its charge; 58 wide, to the timer's 50 as the recordings' 70 to 60.
+const chargeBar = { width: 58, height: 5, frontImage: flat("#ffff00"), backImage: flat("#000000") };
 function withSwordTimers(overlay) {
   const draw = overlay.npcOverheadsAndBars.bind(overlay);
   overlay.npcOverheadsAndBars = (frame, ...rest) => {
     const result = draw(frame, ...rest);
     for (const bar of frame.timerBars ?? []) {
-      if (!bar.key?.startsWith("npc-chargebar-ezekiel-sword-")) continue;
-      Object.assign(bar, swordBar, { ratio: 1 - bar.ratio });
+      if (bar.key?.startsWith("npc-chargebar-ezekiel-sword-")) Object.assign(bar, swordBar, { ratio: 1 - bar.ratio });
+      else if (bar.key?.startsWith("npc-shieldbar-ezekiel-sword-")) Object.assign(bar, chargeBar);
     }
     return result;
   };
