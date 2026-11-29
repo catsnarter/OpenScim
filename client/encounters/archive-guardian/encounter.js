@@ -43,10 +43,13 @@
 // in the monster table: their stats are the wiki's infoboxes. Numbers no source
 // gives are marked inferred.
 //
-// Not yet (each needs a source or a seam): the sweep of small rocks at players
-// behind it (a solo player is always its target, never behind it); the 80%
-// fire weakness and the batteries'
-// flat armour (the engine applies neither for any monster).
+// Left out: the wiki's sweep of small rocks "from behind" with each rock throw, up
+// to 25 to players within 5 tiles. OBS (REC, 120 throws in 9 raids): no player
+// that no rock went to was hit by it, 12 of them behind it within 5 tiles and 93
+// beside it.
+//
+// Not yet (each needs a seam): the 80% fire weakness and the batteries' flat
+// armour (the engine applies neither for any monster: #199 and #235).
 import { createSeededRandom } from "../../engine/random.js";
 import { getActiveSpell, getWeaponCategory } from "../../data/weaponCategories.js";
 import { getSpellDefinition } from "../../data/combatSpells.js";
