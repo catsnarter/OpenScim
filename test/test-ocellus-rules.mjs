@@ -454,7 +454,7 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.ok(hits(engine, "The void").length >= 1);
 }
 {
-  // The third quadrant destroyed: "End...", and the fight ends here for now.
+  // The third quadrant destroyed: "End...", and his fourth phase.
   const engine = fight({ seed: 3 });
   toVoid(engine, [34, 46]);
   walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [34, 46]);
@@ -469,8 +469,8 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.ok(ended);
   assert.deepEqual(VOID(engine).destroyed, ["northEast", "northWest", "southWest"]);
   assert.equal(hits(engine, "The void").length, 0);
-  walk(engine, 2, (e) => e.player().position);
-  assert.equal(engine.getEncounterOutcome().phase, "victory");
+  assert.equal(state(engine).phase, "curses");
+  assert.equal(engine.getEncounterOutcome().phase, "active");
 }
 {
   // The practice choice: from his second phase, or his third (the player put on the nearest island as the arms fall).
@@ -568,6 +568,113 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.equal(struck[0].tick - still.started, 5);
   const cracked = still.hits("Insolence's crack");
   assert.ok(cracked.length >= 1 && cracked.every(({ effectiveDamage }) => effectiveDamage >= 6 && effectiveDamage <= 7));
+}
+
+// --- his fourth phase: Ancient Curses --------------------------------------------------------------------------------
+const CURSE = (engine) => state(engine).curse;
+// From the practice start at his fourth phase: the player on the last quadrant, south-west of him.
+const toCurses = (seed = 3) => {
+  const engine = fight({ seed, startAt: "curses" });
+  walkUntil(engine, (e) => CURSE(e).active, 4, (e) => e.player().position);
+  return engine;
+};
+{
+  const engine = toCurses();
+  assert.equal(state(engine).phase, "curses");
+  assert.equal(VOID(engine).quadrant, "southEast");
+  assert.deepEqual(boss(engine).position, [36, 34]);
+  // WIKI: Defence 166, ranged and magic defence +100.
+  assert.equal(boss(engine).formulaStats.levels.defence, 166);
+  assert.equal(boss(engine).formulaStats.defensive.rangedStandard, 100);
+  // OBS (REC, 6 of 6): the cycle starts 3 ticks after "End...": he floats with Deflect Melee, and the ring beside him
+  // is void.
+  walkUntil(engine, (e) => CURSE(e).cycleTick === 0, 6, (e) => e.player().position);
+  assert.equal(CURSE(engine).deflect, "melee");
+  assert.equal(CURSE(engine).ring, "inner");
+  const rules = engine.encounter.getEngineRules();
+  const before = boss(engine).vitals.hp;
+  // Deflect Melee: a melee hit on him is turned back on the player.
+  assert.equal(rules.playerDamageOnNpc(30, { target: boss(engine), attack: { style: "melee" } }), 0);
+  assert.equal(rules.playerDamageOnNpc(30, { target: boss(engine), attack: { style: "range" } }), 30);
+  walk(engine, 1, (e) => e.player().position);
+  assert.ok(hits(engine, "Deflect").some(({ effectiveDamage }) => effectiveDamage === 30));
+  assert.equal(boss(engine).vitals.hp, before);
+  // Soul Siphon 3 ticks in: half the player's hitpoints, into a fragment on the far side of him; walking onto it gives
+  // them back.
+  const hp = engine.player().vitals.hp;
+  walkUntil(engine, (e) => CURSE(e).fragment !== null, 6, (e) => e.player().position);
+  const { fragment } = CURSE(engine);
+  assert.equal(fragment.amount, Math.floor(hp / 2));
+  assert.ok(Math.max(Math.abs(fragment.tile[0] - 37), Math.abs(fragment.tile[1] - 35)) >= 3); // 2 or more off his edge
+  walkUntil(engine, (e) => CURSE(e).fragment === null, 30, () => fragment.tile);
+  assert.equal(engine.player().vitals.hp, hp);
+  assert.equal(boss(engine).vitals.hp, before);
+}
+{
+  // The void chains: six, 2 ticks apart; standing still, each hits 14 to 16; stepping each tick, none.
+  const chained = (moving) => {
+    const engine = toCurses();
+    walkUntil(engine, (e) => CURSE(e).cycleTick === 6, 12, (e) => e.player().position);
+    let flip = false;
+    walk(engine, 18, (e) => {
+      if (!moving) return e.player().position;
+      flip = !flip;
+      return flip ? [33, 30] : [33, 31];
+    });
+    return hits(engine, "Void chain");
+  };
+  const still = chained(false);
+  assert.equal(still.length, 6);
+  assert.ok(still.every(({ effectiveDamage }) => effectiveDamage >= 14 && effectiveDamage <= 16));
+  assert.equal(chained(true).length, 0);
+}
+{
+  // The Void Blast 24 ticks in, hitting 5 later: through the right prayer 5 to 10, and he is not healed; without it,
+  // 40 to 60, and he heals what it dealt.
+  const blasted = (pray) => {
+    const engine = toCurses();
+    walkUntil(engine, (e) => CURSE(e).blast !== null, 40, (e) => e.player().position);
+    const { style } = CURSE(engine).blast;
+    const prayer = { melee: "ProtectMelee", magic: "ProtectMagic", range: "ProtectRange" }[style];
+    if (pray) engine.injectAction({ type: "protectionPrayer", prayer });
+    const hp = boss(engine).vitals.hp;
+    walkUntil(engine, (e) => CURSE(e).blast === null, 8, (e) => e.player().position);
+    walk(engine, 1, (e) => e.player().position);
+    return { hit: hits(engine, "Void Blast")[0], healed: boss(engine).vitals.hp - hp };
+  };
+  const prayed = blasted(true);
+  assert.ok(prayed.hit.effectiveDamage >= 5 && prayed.hit.effectiveDamage <= 10);
+  assert.equal(prayed.healed, 0);
+  const open = blasted(false);
+  assert.ok(open.hit.effectiveDamage >= 40 && open.hit.effectiveDamage <= 60);
+  assert.equal(open.healed, open.hit.effectiveDamage);
+}
+{
+  // After his first blast: Deflect Ranged, and everything but the ring round him void; the player there is put beside
+  // him. The fragment then at the corner opposite his.
+  const engine = toCurses();
+  walkUntil(engine, (e) => CURSE(e).cycleTick === 31, 40, (e) => e.player().position);
+  assert.equal(CURSE(engine).deflect, "range");
+  assert.equal(CURSE(engine).ring, "outer");
+  const near = (e) => {
+    const [x, y] = e.player().position;
+    const [bx, by] = boss(e).position;
+    return Math.max(Math.max(bx - x, 0, x - bx - 2), Math.max(by - y, 0, y - by - 2));
+  };
+  assert.ok(near(engine) <= 1);
+  walkUntil(engine, (e) => CURSE(e).fragment !== null, 6, (e) => e.player().position);
+  const [px, py] = engine.player().position;
+  assert.deepEqual(CURSE(engine).fragment.tile, [2 * 37 - px, 2 * 35 - py]);
+}
+{
+  // His death: the fight ends. With a whip, beside him in the ring (Deflect Ranged then).
+  const engine = fight({ seed: 3, startAt: "curses", equipment: { weapon: 4151 }, ammo: null });
+  walkUntil(engine, (e) => CURSE(e).cycleTick === 32, 50, (e) => e.player().position);
+  walkUntil(engine, (e) => e.getEncounterOutcome().phase === "victory", 40, (e) => {
+    if (boss(e).alive) boss(e).vitals = { ...boss(e).vitals, hp: 1 };
+    if (boss(e).alive && e.player().attackTarget !== BOSS) e.injectAction({ type: "attackTarget", targetId: BOSS });
+    return e.player().position;
+  });
 }
 
 console.log("ocellus rules: ok");

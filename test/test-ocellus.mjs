@@ -4,8 +4,8 @@
 // broken, he breaks in the centre (14814); his second form and the Blade are
 // drawn, and the border portals as the game's objects; his third form is drawn,
 // the arms' rocks and the fallen arms as the game's objects, a destroyed
-// quadrant's ruin; the third quadrant destroyed ends the fight, into the victory
-// screen. The mechanics
+// quadrant's ruin; his fourth phase, the void under him, and his death, into
+// the victory screen. The mechanics
 // themselves are digested by the determinism harness
 // (tools/determinism/scenarios/ocellus.mjs) and fought out in
 // test/test-ocellus-rules.mjs.
@@ -94,8 +94,9 @@ try {
     return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort() };
   });
   assert.deepEqual(portals, { count: 24, locs: [62684, 62685] });
-  // On to his third form (16677), in the north-east quadrant: the arms fall, and their rocks (62686 to 62690) and the
-  // fallen arms (62933 to 62936) are drawn as the game's objects.
+  // On to his third form (16677), in the north-east quadrant: the arms fall, and their rocks (62686 to 62690), the
+  // fallen arms (62933 to 62936) and the quadrants' floor slabs (62924 to 62926, the map's hidden) are drawn as the
+  // game's objects.
   const drawnLocs = () => {
     const encounter = engine.getEncounterSnapshot();
     return [...new Set(scene.sceneObjectController.update({ state: { encounter }, interpolatedTick: engine.worldState.tick }).map((object) => object.data.locId))].sort();
@@ -106,7 +107,7 @@ try {
     for (let tick = 0; tick < 8; tick++) engine.advanceTick([40, 49]);
     return locs();
   }, drawnLocs.toString());
-  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62933, 62934, 62935, 62936]);
+  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62924, 62925, 62926, 62933, 62934, 62935, 62936]);
   // His first special, the Void Spin: its rubble lands on the player's tile as debris (62702), drawn as the game's object.
   const debris = await page.evaluate((drawn) => {
     const locs = new Function("return " + drawn)();
@@ -133,7 +134,24 @@ try {
     return ruin;
   }, drawnLocs.toString());
   assert.deepEqual(ruins, [62943, 62944, 62945]);
-  await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("OCELLUS'S FIRST THREE PHASES CLEARED"), null, { timeout: 120000 });
+  // His fourth phase, on the last quadrant: the map's floor objects hidden (the slabs drawn by the encounter, the last
+  // quadrant's alone: 62924 and 62925 at the south-east); his hitpoints to 1 and the bolts kill him, into the victory
+  // screen.
+  const floor = await page.evaluate((drawn) => {
+    const locs = new Function("return " + drawn)();
+    for (let tick = 0; tick < 40 && !engine.getEncounterSnapshot().state.curse.active; tick++) engine.advanceTick(engine.getState().playerPosition);
+    const slabs = scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick }).filter((object) => object.id.startsWith("ocellus-slab-")).map((object) => object.id);
+    return { hidden: [...scene.locRenderer.requestedHiddenLocIds].includes(62924), slabs };
+  }, drawnLocs.toString());
+  assert.deepEqual(floor, { hidden: true, slabs: ["ocellus-slab-southEast-62924", "ocellus-slab-southEast-62925"] });
+  await page.waitForFunction(() => {
+    const boss = engine.worldState.actors.get("ocellus");
+    if (boss?.alive) {
+      boss.vitals = { ...boss.vitals, hp: 1 };
+      if (engine.player().attackTarget !== "ocellus") engine.injectAction({ type: "attackTarget", targetId: "ocellus" });
+    }
+    return engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("OCELLUS DEFEATED");
+  }, null, { timeout: 180000, polling: 200 });
   assert.deepEqual(errors, []);
   console.log("ocellus: ok");
 } finally {
