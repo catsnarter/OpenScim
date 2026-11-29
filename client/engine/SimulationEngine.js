@@ -2991,7 +2991,7 @@ var SimulationEngine = class {
     }
     const castTick = this.worldState.tick + 1;
     startSpellbookSwap(player, spellbook, castTick);
-    this.tickEvents.emit({ type: "spell_self_cast", ...spellbookSwapCast });
+    this.tickEvents.emit({ type: "spell_self_cast", ...spellbookSwapCast, ...this.actorField() });
   }
   emitTeleportCastEvent() {
     this.tickEvents.emit({
