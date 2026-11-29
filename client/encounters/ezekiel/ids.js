@@ -28,25 +28,27 @@ export const seqIds = {
   sword: 14690, // CACHE
 };
 
-// OBS (REC, 4 of 4, the same in both rooms seen): the animation each fallen sword drops with, by its block's south-west tile
-// (a 3 x 3 of the 9 x 9 middle).
+// OBS (REC, 4 of 4, the same in both rooms seen): the animation each fallen sword drops with, and the pose it then
+// holds, by its block's south-west tile (a 3 x 3 of the 9 x 9 middle).
 export const fallenSwordDrops = {
-  "27,33": 14731, "30,33": 14733, "33,33": 14735,
-  "27,30": 14739, "33,30": 14737,
-  "27,27": 14741, "30,27": 14743, "33,27": 14731,
+  "27,33": { drop: 14731, hold: 14732 }, "30,33": { drop: 14733, hold: 14734 }, "33,33": { drop: 14735, hold: 14736 },
+  "27,30": { drop: 14739, hold: 14740 }, "33,30": { drop: 14737, hold: 14738 },
+  "27,27": { drop: 14741, hold: 14742 }, "30,27": { drop: 14743, hold: 14744 }, "33,27": { drop: 14731, hold: 14732 },
 };
 // OBS (REC, 4 of 4): the V's swords, the tip toward the middle and the two at his sides (left and right as he faces
-// it): their animations as they come and as he dies, and the spot animation on each as it is struck.
+// it): their animations as they come, the pose each then holds, as he dies, and the spot animation on each as it is
+// struck.
 export const lightningSwords = {
-  tip: { rise: 14710, fall: 14712, struck: 4182 },
-  left: { rise: 14718, fall: 14720, struck: 4190 },
-  right: { rise: 14722, fall: 14724, struck: 4194 },
+  tip: { rise: 14710, hold: 14713, fall: 14712, struck: 4182 },
+  left: { rise: 14718, hold: 14721, fall: 14720, struck: 4190 },
+  right: { rise: 14722, hold: 14725, fall: 14724, struck: 4194 },
 };
 
 export const spotAnims = {
   special: 4169, // OBS (REC, 18 of 18): on him as he casts
+// The floor's graphics: OBS (REC): their z is -250, the floor's own height there; drawn on the floor (height 0).
   star: [4170, 4171, 4172], // OBS (REC): on each tile of the star, 36, 66 and 96 cycles on
-  cleave: 4394, // OBS (REC): on each of the 13 tiles it strikes, 253 below
+  cleave: 4394, // OBS (REC): on each of the 13 tiles it strikes
   enrage: [4175, 4177], // OBS (REC, 4 of 4): on him as his last phase begins
   lightning: [4197, 4198], // OBS (REC): on each tile struck, the one or the other at random
 };

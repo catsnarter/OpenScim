@@ -18,9 +18,18 @@ const bossClips = {
   recover: seqIds.recover,
   enrage: seqIds.enrage,
 };
-// The fixtures' clips are named by their animation (encounter.js: "drop14731", "risetip", "falltip").
-const fallenClips = Object.fromEntries([...new Set(Object.values(fallenSwordDrops))].map((seqId) => ["drop" + seqId, seqId]));
-const lightningClips = Object.fromEntries(Object.entries(lightningSwords).flatMap(([part, { rise, fall }]) => [["rise" + part, rise], ["fall" + part, fall]]));
+// The fixtures' clips are named by their animation (encounter.js: "drop14731", "risetip", "falltip"), and the poses
+// they hold after it ("hold14732", "holdtip"), which the scene below makes each one's stand.
+const fallenClips = Object.fromEntries(Object.values(fallenSwordDrops).flatMap(({ drop, hold }) => [["drop" + drop, drop], ["hold" + hold, hold]]));
+const lightningClips = Object.fromEntries(Object.entries(lightningSwords).flatMap(([part, { rise, hold, fall }]) => [["rise" + part, rise], ["hold" + part, hold], ["fall" + part, fall]]));
+// OBS (REC, 4 of 4): each of them holds a pose of its own (by its block, or its place in the V); one NPC type each,
+// where the default scene keeps one stand animation a type. Its pose's clip, by its id (encounter.js).
+const holdClipOf = (npcId) => {
+  const fallen = /^ezekiel-fallen-sword-(\d+)-(\d+)$/.exec(npcId);
+  if (fallen) return "hold" + fallenSwordDrops[fallen[1] + "," + fallen[2]]?.hold;
+  const vee = /^ezekiel-lightning-sword-(tip|left|right)$/.exec(npcId);
+  return vee ? "hold" + vee[1] : null;
+};
 
 const renderConfig = {
   terrainMapSquare: ezekielMapSquare,
@@ -38,7 +47,26 @@ const renderConfig = {
 export const presentation = (BaseScene) => ({
   kind: ezekielKind,
   renderConfig,
-  sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
+  sceneBuilder(context) {
+    class EzekielScene extends BaseScene {
+      // A fixture drawn for the first time: its stand is the pose it holds (its animation set's idle), the animation it
+      // comes with playing over it until it ends.
+      syncNpcInstances(npcs, ...rest) {
+        const result = super.syncNpcInstances(npcs, ...rest);
+        for (const npc of npcs ?? []) {
+          const clipName = holdClipOf(npc.id);
+          if (!clipName) continue;
+          const controller = this.npcInstanceManager.instanceRegistry.get(this.getNpcRenderInstanceId(npc.id))?.animController;
+          const clip = controller?.animationSet?.attackClips?.[clipName];
+          if (!clip || controller.animationSet.idle === clip) continue;
+          controller.animationSet = { ...controller.animationSet, idle: clip };
+          controller.baseTrack = controller.makeIdleTrack();
+        }
+        return result;
+      }
+    }
+    return buildScene(EzekielScene, renderConfig, context);
+  },
   audio: ezekielAudio,
   // The player comes in south of him: the camera looks north, over his shoulder.
   defaultCamera: { yaw: 0, pitch: -40, zoom: 250 },

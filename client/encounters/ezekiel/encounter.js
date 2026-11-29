@@ -369,7 +369,7 @@ class EzekielEncounter {
   cleave(boss, player, context) {
     const tiles = this.cleaveTiles(boss);
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "cleave", kind: "ezekiel_cleave", impactDelayTicks: 0 });
-    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.cleave, tile, 5, -253)) }); // OBS (REC): 5 to 7 cycles on
+    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.cleave, tile, 5)) }); // OBS (REC): 5 to 7 cycles on
     if (!tiles.some((tile) => tile[0] === player.position[0] && tile[1] === player.position[1])) return null;
     const attack = rollNpcAttack({
       attacker: boss, target: player,
@@ -401,7 +401,7 @@ class EzekielEncounter {
     context.tickEvents.emit({ type: "ezekiel_special", tile: centreOf(boss.position) }); // its sounds (audio.js)
     const tiles = this.starTiles(boss);
     this.star = { tiles, hitsAt: starHitTicks.map((ticks) => context.tick + ticks) };
-    this.visual(context, { graphics: tiles.flatMap((tile) => spotAnims.star.map((spotAnimId, index) => onTile(spotAnimId, tile, starCycles[index], -250))) });
+    this.visual(context, { graphics: tiles.flatMap((tile) => spotAnims.star.map((spotAnimId, index) => onTile(spotAnimId, tile, starCycles[index]))) });
     const taken = new Set(tiles.map(key));
     for (const ticks of starHitTicks) {
       this.later(ticks, (ctx) => {
@@ -553,10 +553,11 @@ class EzekielEncounter {
       if ((x === 30 && y === 30) || (x === this.place.position[0] && y === this.place.position[1])) continue;
       blocks.push([x, y]);
     }
-    this.fallen = blocks.map((position, index) => {
-      const id = `ezekiel-fallen-sword-${index}`;
+    this.fallen = blocks.map((position) => {
+      // Its block in its id: the scene gives it the pose of its block (presentation.js).
+      const id = `ezekiel-fallen-sword-${position[0]}-${position[1]}`;
       context.spawnNpc(swordDefinition.createActor(this.fixture(id, npcTypeIds.fallenSword, swordSize, position, context), {}));
-      this.visual(context, { animations: [[id, "drop" + fallenSwordDrops[key(position)]]] });
+      this.visual(context, { animations: [[id, "drop" + fallenSwordDrops[key(position)].drop]] });
       return id;
     });
   }
@@ -616,7 +617,7 @@ class EzekielEncounter {
         if (sword) graphics.push(onActor(lightningSwords[part].struck, sword, slot * 30)); // OBS (REC): 30 cycles a bolt
       }
       // OBS (REC): the bolts' graphics, 124 cycles on for the row by him, 2 more for each row on.
-      for (const { depth, tile } of this.struckTiles(spared)) graphics.push(onTile(this.pick(spotAnims.lightning), tile, 124 + slot * 30 + depth * 2, -250));
+      for (const { depth, tile } of this.struckTiles(spared)) graphics.push(onTile(this.pick(spotAnims.lightning), tile, 124 + slot * 30 + depth * 2));
     });
     this.visual(context, { graphics });
     context.tickEvents.emit({ type: "ezekiel_lightning", unstruck: [...unstruck], swords: Object.fromEntries(Object.entries(this.vee).map(([part, id]) => [part, [...(context.world.getNpc(id)?.position ?? [31, 31])]])), middle: [31, 31], boss: centreOf(boss.position) });
