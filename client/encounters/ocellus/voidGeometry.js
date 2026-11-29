@@ -78,3 +78,31 @@ export const meleeReach = (position, [x, y]) => {
 export const footprintIn = ([x, y], island) => [[x, y], [x + bossSize - 1, y + bossSize - 1]].every((tile) => inRect(tile, islands[island]) && isFloor(tile));
 export const covers = ([bx, by], [x, y]) => x >= bx && x < bx + bossSize && y >= by && y < by + bossSize;
 export const orientation = ([dx, dy]) => (Math.round(Math.atan2(-dx, -dy) * (2048 / (Math.PI * 2))) + 2048) % 2048;
+
+// Insolence's band from his middle toward the player, out to the island's edge, ring by ring (the rings his edge
+// distance): OBS (REC, 40 swings in 6 raids) every tile within 0.9 of the line from his middle through the player, ahead
+// of him: three tiles, then two, then three, and so on.
+export function insolenceTiles(position, target, island) {
+  const cx = position[0] + 1;
+  const cy = position[1] + 1;
+  let [vx, vy] = [target[0] - cx, target[1] - cy];
+  if (vx === 0 && vy === 0) vy = -1;
+  const length = Math.hypot(vx, vy);
+  const rings = [];
+  for (let k = 1; k < 16; k++) {
+    const ring = [];
+    for (let x = position[0] - k; x <= position[0] + bossSize - 1 + k; x++) {
+      for (let y = position[1] - k; y <= position[1] + bossSize - 1 + k; y++) {
+        const edge = Math.max(Math.max(position[0] - x, 0, x - (position[0] + bossSize - 1)), Math.max(position[1] - y, 0, y - (position[1] + bossSize - 1)));
+        if (edge !== k) continue;
+        const [dx, dy] = [x - cx, y - cy];
+        if (dx * vx + dy * vy <= 0) continue;
+        if (Math.abs(dx * vy - dy * vx) / length > 0.9) continue;
+        if (islandOf([x, y]) === island) ring.push([x, y]);
+      }
+    }
+    if (!ring.length) break;
+    rings.push(ring);
+  }
+  return rings;
+}

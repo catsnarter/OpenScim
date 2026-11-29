@@ -78,6 +78,14 @@ export const voidSpots = {
   destroy: [4334, 4333], // OBS (REC): on him as the quadrant goes
   split: [4391, 4392, 4393, 4390], // OBS (REC): out along the arms every 3 tiles as they fall
   splitMiddle: 4390, // OBS (REC): on the middle tile then
+  spin: 4325, // OBS (REC): on him as he spins
+  spinCharge: 4326, // OBS (REC): on him between the explosions, from his second quadrant on
+  spinBurst: 4327, // OBS (REC): on him before his last explosion
+  rubble: 4346, // OBS (REC): falling on each player's tile
+  untetherCast: 4293, // OBS (REC): on each player, 4 ticks before each of his magic hits as he floats
+  untetherMark: 4321, // OBS (REC): on him 11 ticks before he slams
+  untetherGlow: 4319, // OBS (REC): on his middle tile 4 ticks before he slams
+  insolence: 4336, // OBS (REC): the band of each swing, ring by ring
 };
 // OBS (REC: the objects of 6 raids' phases 3, each at the tile the recording gives: its middle, of a size w x l): the
 // arms falling (with their sequences) and fallen, and each quadrant's ruin as it is destroyed (15030).
@@ -102,6 +110,10 @@ export const voidLocs = {
   },
   ruinSeqId: 15030,
   rockFalling: [15054, 15053, 15052], // OBS (REC): an arm's rocks as they fall, from its inner end
+  debris: 62702, // OBS (REC): "Debris", where the Void Spin's rubble fell
+  crack: 62703, // OBS (REC): Insolence's cracks; the band's far ring 62704
+  crackEnd: 62704,
+  crackFade: 14938, // OBS (REC): a crack the tick before it goes
 };
 // The player's jump from rock to rock: OBS (REC) 12196, as at Yama's stones; a forced move of 30 cycles in steps at
 // its frames' ends (CACHE: frames of 3, 5, 4, 4, 2, 4, 4, 4, 3 and 4 cycles), as Yama's fullFightData.js has it.

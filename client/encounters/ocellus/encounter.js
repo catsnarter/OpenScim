@@ -653,8 +653,8 @@ class OcellusEncounter {
   // --- the player's hits -------------------------------------------------------------------
   getEngineRules() {
     return {
-      // WIKI: Protect from Melee as he travels.
-      isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && this.prayingMelee,
+      // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
+      isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
       playerDamageOnNpc: (damage, { target }) => this.playerDamage(damage, target),
     };
   }

@@ -35,19 +35,25 @@ const portal = ({ tile: [x, y], rotation }, open) => ({
 // His third phase's objects (voidPhase.js): the rocks across the arms, falling as their quadrant goes; the arms
 // falling and fallen; each destroyed quadrant's ruin. A big object stands at the tile the recording gives, its middle:
 // the scene places it by its south-west tile.
-const voidLoc = (key, { locId, tile: [x, y], size: [w, l] = [1, 1], seqId = -1 }, modelType, startTick) => ({
+const voidLoc = (key, { locId, tile: [x, y], size: [w, l] = [1, 1], seqId = -1, rotation = 0 }, modelType, startTick) => ({
   id: `ocellus-${key}-${x}-${y}`,
   meshId: `ocellus-${key}-${locId}-${x}-${y}`,
   materialId: "osrs-npc",
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: "sceneMesh",
-  data: { kind: "loc", locId, modelType, rotation: 0, localX: x - (w >> 1), localY: y - (l >> 1), level: plane, seqId, ...(seqId >= 0 && startTick !== undefined ? { animationStartTick: startTick } : {}) },
+  data: { kind: "loc", locId, modelType, rotation, localX: x - (w >> 1), localY: y - (l >> 1), level: plane, seqId, ...(seqId >= 0 && startTick !== undefined ? { animationStartTick: startTick } : {}) },
 });
 const voidObjects = (v) => [
   ...v.rocks.map((rock) => voidLoc(`rock-${rock.fallingAt ?? "up"}`, { locId: rock.locId, tile: rock.tile, seqId: rock.fallingAt === null ? -1 : voidLocs.rockFalling[rock.index] }, 22, rock.fallingAt ?? undefined)),
   ...(v.armsSettled ? voidLocs.armsFallen : voidLocs.armsFalling).map((arm) => voidLoc(v.armsSettled ? "arm" : "arm-falling", arm, 10, v.splitAt)),
   ...v.ruins.flatMap((quadrant) => voidLocs.ruins[quadrant].map((ruin) => voidLoc("ruin", { ...ruin, seqId: voidLocs.ruinSeqId }, 10, v.destroyedAt[quadrant]))),
+  // The Void Spin's debris and Insolence's cracks (ground objects, shape 22), a crack fading the tick before it goes.
+  ...v.ground.map((piece) => {
+    const fading = piece.kind === "crack" && v.now >= piece.until - 1;
+    const tile = { locId: piece.locId, tile: piece.tile, seqId: fading ? voidLocs.crackFade : -1, rotation: piece.rotation };
+    return voidLoc(`${piece.kind}-${piece.from}${fading ? "-fading" : ""}`, tile, 22, fading ? piece.until - 1 : undefined);
+  }),
 ];
 const borderPortals = () => ({
   consumeEvents() {},

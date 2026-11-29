@@ -11,10 +11,13 @@
 //   the quadrant the player ran to, and the rocks to the old one fall. After the
 //   third, "End..." (his fourth phase, not yet fought here: the fight ends).
 //
-// This is the first part of the phase: the specials (Void Spin, Untether,
-// Insolence) keep their place and length in his cycle, with their animations and
-// lines, but do nothing yet; the void bombs, the Void Vine and the pools are not
-// here.
+// - His specials: Void Spin (a spin, then one explosion more for each quadrant
+//   destroyed: drop the overhead the tick before, Protect from Melee on it; rubble
+//   on the player's tile), Untether (he floats out of melee's reach and throws
+//   magic; the ground erupts off his footprint, then he slams it) and Insolence
+//   (three bands at the player, leaving cracks).
+//
+// Not here yet: the void bombs, the Void Vine, the pools as he arrives.
 //
 // Sources: OBS (REC): the six recordings of encounter.js (their phases 3: 405 to
 // 645 ticks), read tick by tick for 4s6ZkB; WIKI (Ocellus infobox, phase 3;
@@ -25,8 +28,8 @@ import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
-import { voidSpots, quadrants, isFloor, bossSize, playerJump } from "./ids.js";
-import { islands, islandOf, counterClockwise, arms, landing, jumpReach, sweepTiles, sweepDirection, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
+import { voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile } from "./ids.js";
+import { islands, islandOf, counterClockwise, arms, landing, jumpReach, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
 
 // OBS (REC, 6 of 6), ticks from his third form.
 const script = { split: 1, armsSettle: 4, appear: 6, firstAttack: 10 };
@@ -48,6 +51,36 @@ const specials = {
   untether: () => ({ say: "Untether...", seqs: [[0, "untether"], [2, "untetherFloat"], [29, "untetherSlam"]], next: 37 }),
   insolence: () => ({ say: "Insolence...", seqs: [[2, "insolence"], [7, "insolence"], [12, "insolence"]], next: 20 }),
 };
+// Void Spin (OBS (REC: 18 spins in 6 raids); WIKI: Ocellus, phase 3): his spin hits a tick on; then one explosion a
+// quadrant destroyed more, 5, 8 and 11 ticks in. The tick before each the player must have no overhead up (else he
+// takes the prayer down and the explosion hits); on it, Protect from Melee. Rubble falls on the player's tile (3 ticks
+// in, from his second quadrant 6) and lands 5 ticks later, leaving debris.
+const spinHitTicks = 1;
+const spinExplosions = (quadrantsDone) => [5, 8, 11].slice(0, quadrantsDone + 1);
+const spinDamage = [14, 27]; // WIKI: up to 30; OBS (REC, 14 hits on players without the prayer): 14 to 27
+const rubbleTicks = (quadrantsDone) => (quadrantsDone === 0 ? 3 : 6);
+const rubbleLandTicks = 5; // OBS (REC, 18 of 18)
+const rubbleDamage = [14, 20]; // OBS (REC, 5 hits on a player on the tile as it landed)
+const debrisTicks = 21; // OBS (REC: 21 ticks, some 51)
+const groundDamage = [6, 7]; // WIKI: "up to 10" a tick; OBS (REC, 14 hits on players on debris or a crack): 6 to 7
+// Untether (OBS (REC: 9 in 6 raids); WIKI): he floats out of melee's reach from 2 ticks in; four magic hits (Protect from
+// Magic stops them), each shown on the player 4 ticks before; then the ground erupts under every player off his
+// footprint (29 ticks in) and a tick later he slams his footprint, a player hit by both taking half the slam.
+const untetherFloat = [2, 29];
+const untetherMagicHits = [10, 14, 18, 22];
+const untetherMagicDamage = [12, 28]; // WIKI: max hit 36 (Magic); OBS (REC, 10 unprayed hits): 12 to 28
+const untetherPoolTicks = [6, 10, 14, 18]; // OBS (REC): 12 to 14 purple pools each time
+const untetherMarkTicks = 18;
+const untetherGlowTicks = 25;
+const eruptionTicks = 29;
+const eruptionDamage = [34, 40]; // WIKI: "about 40"; OBS (REC, 6 hits): 36 to 40
+const slamDamage = [35, 41]; // OBS (REC, 3 hits): 35 to 41; 19 after an eruption
+// Insolence (OBS (REC: 40 swings); WIKI): three swings 5 ticks apart, each at the player as it starts; its band 3 ticks
+// later, the hit on a player in it, and cracks along it for 16 ticks.
+const insolenceSwings = [2, 7, 12];
+const insolenceHitTicks = 3;
+const insolenceDamage = [35, 45]; // WIKI: up to 45; OBS (REC, 7 hits): 35 to 43
+const crackTicks = 16; // OBS (REC, 21 of 21)
 // WIKI: at 75%, 50% and 25%; OBS (REC, 18 of 18): his bar at 74 to 76, 49 to 52, 25 to 26.
 const thresholds = [0.75, 0.5, 0.25];
 const obliterationLines = ["Obliteration...", "Run... It matters not..."]; // OBS (REC: 10 and 8)
@@ -87,6 +120,10 @@ export class VoidPhase {
     this.special = null;
     this.sweep = null; // the sweep about to hit: { tiles, at }
     this.jump = null; // { tick }
+    this.ground = []; // debris and cracks: { kind, locId, tile, rotation, from, until }
+    this.rubble = []; // { tile, landsAt }
+    this.floatUntil = -Infinity; // Untether: out of melee's reach until
+    this.penalised = new Set(); // Void Spin: explosion ticks the player kept an overhead for
   }
   get active() {
     return this.started !== null;
@@ -189,6 +226,10 @@ export class VoidPhase {
     const player = context.world.getPlayer();
     // The void takes a player standing where nothing is (a destroyed quadrant, a fallen rock).
     if (this.split && player.alive && !this.standable(player.position)) this.e.hurt("The void", voidHit(player));
+    // Debris and cracks hurt a player standing on them, from the tick after they come.
+    this.ground = this.ground.filter((piece) => context.tick < piece.until);
+    const onGround = this.ground.find((piece) => piece.from < context.tick && sameTile(piece.tile, player.position));
+    if (player.alive && onGround) this.e.hurt(onGround.kind === "crack" ? "Insolence's crack" : "Debris", groundDamage);
     const boss = this.e.boss(context.world);
     if (!boss?.alive || this.obliterating || this.thresholdsPassed >= thresholds.length) return;
     if (boss.vitals.hp > Math.floor(boss.vitals.maxHp * thresholds[this.thresholdsPassed])) return;
@@ -304,6 +345,118 @@ export class VoidPhase {
     }
     this.busyUntil = context.tick + last;
     this.nextAt = context.tick + special.next;
+    if (name === "spin") this.voidSpin(boss, context);
+    else if (name === "untether") this.untether(boss, context);
+    else this.insolence(boss, context);
+  }
+  // A task of a special, dropped if he charges meanwhile.
+  during(ticks, task) {
+    const started = this.special;
+    this.e.later(ticks, (ctx) => {
+      if (this.obliterating || this.special !== started) return;
+      task(ctx);
+    });
+  }
+  onHisIsland(player) {
+    return player.alive && islandOf(player.position) === this.quadrant;
+  }
+  voidSpin(boss, context) {
+    const done = this.destroyed.length;
+    this.e.visual(context, { graphics: [this.e.onActor(voidSpots.spin, boss)] });
+    this.during(spinHitTicks, (ctx) => {
+      if (this.onHisIsland(ctx.world.getPlayer())) this.e.hurt("Void Spin", spinDamage, { attackType: "melee" });
+    });
+    const explosions = spinExplosions(done);
+    explosions.forEach((at, i) => {
+      // OBS (REC): his spot animations between, the last before his last explosion.
+      this.during(at - 2, (ctx) => this.e.visual(ctx, { graphics: [this.e.onActor(i === explosions.length - 1 ? voidSpots.spinBurst : voidSpots.spinCharge, this.e.boss(ctx.world))] }));
+      this.during(at - 1, (ctx) => {
+        if (!ctx.world.getPlayer().activePrayer) return;
+        this.penalised.add(ctx.tick + 1);
+        ctx.setProtectionPrayer?.(null); // WIKI: he disables the player's prayers
+      });
+      this.during(at, (ctx) => {
+        const kept = this.penalised.delete(ctx.tick);
+        if (!this.onHisIsland(ctx.world.getPlayer())) return;
+        if (kept) this.e.hurt("Void Spin", spinDamage);
+        else this.e.hurt("Void Spin", spinDamage, { attackType: "melee" });
+      });
+    });
+    this.during(rubbleTicks(done), (ctx) => {
+      const player = ctx.world.getPlayer();
+      if (!this.onHisIsland(player)) return;
+      const tile = [...player.position];
+      const piece = { tile, landsAt: ctx.tick + rubbleLandTicks };
+      this.rubble.push(piece);
+      this.e.visual(ctx, { graphics: [this.e.onTile(voidSpots.rubble, tile)] });
+      this.e.later(rubbleLandTicks, (c) => {
+        this.rubble = this.rubble.filter((r) => r !== piece);
+        if (!this.active || this.destroyed.includes(islandOf(tile))) return;
+        const target = c.world.getPlayer();
+        if (target.alive && sameTile(target.position, tile)) this.e.hurt("Rubble", rubbleDamage);
+        this.ground.push({ kind: "debris", locId: voidLocs.debris, tile, rotation: (tile[0] * 7 + tile[1] * 13) % 4, from: c.tick, until: c.tick + debrisTicks });
+      });
+    });
+  }
+  untether(boss, context) {
+    this.floatUntil = context.tick + untetherFloat[1];
+    const pools = (ctx) => {
+      const tiles = [];
+      const r = islands[this.quadrant];
+      for (let i = 0; i < 60 && tiles.length < 12; i++) {
+        const tile = [r.minX + Math.floor(this.e.random() * (r.maxX - r.minX + 1)), r.minY + Math.floor(this.e.random() * (r.maxY - r.minY + 1))];
+        if (isFloor(tile) && !tiles.some((t) => sameTile(t, tile))) tiles.push(tile);
+      }
+      this.e.visual(ctx, { graphics: tiles.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
+    };
+    for (const at of untetherPoolTicks) {
+      this.during(at, (ctx) => {
+        pools(ctx);
+        const player = ctx.world.getPlayer();
+        if (player.alive) this.e.visual(ctx, { graphics: [this.e.onActor(voidSpots.untetherCast, player)] });
+      });
+    }
+    for (const at of untetherMagicHits) this.during(at, () => this.e.hurt("Untether", untetherMagicDamage, { attackType: "magic" }));
+    this.during(untetherMarkTicks, (ctx) => this.e.visual(ctx, { graphics: [this.e.onActor(voidSpots.untetherMark, this.e.boss(ctx.world))] }));
+    this.during(untetherGlowTicks, (ctx) => {
+      const ocellus = this.e.boss(ctx.world);
+      this.e.visual(ctx, { graphics: [this.e.onTile(voidSpots.untetherGlow, [ocellus.position[0] + 1, ocellus.position[1] + 1])] });
+    });
+    let erupted = false;
+    this.during(eruptionTicks, (ctx) => {
+      const player = ctx.world.getPlayer();
+      if (!this.onHisIsland(player) || covers(this.e.boss(ctx.world).position, player.position)) return;
+      erupted = true;
+      this.e.hurt("Void eruption", eruptionDamage);
+    });
+    this.during(eruptionTicks + 1, (ctx) => {
+      const player = ctx.world.getPlayer();
+      if (!player.alive || !covers(this.e.boss(ctx.world).position, player.position)) return;
+      this.e.hurt("Untether", erupted ? slamDamage.map((d) => Math.floor(d / 2)) : slamDamage);
+    });
+  }
+  insolence(boss, context) {
+    for (const at of insolenceSwings) {
+      this.during(at, (ctx) => {
+        const ocellus = this.e.boss(ctx.world);
+        const player = ctx.world.getPlayer();
+        const rings = insolenceTiles(ocellus.position, player.position, this.quadrant);
+        ocellus.facing = orientation([player.position[0] - ocellus.position[0] - 1, player.position[1] - ocellus.position[1] - 1]);
+        this.e.later(insolenceHitTicks, (c) => {
+          if (!this.active) return;
+          this.e.visual(c, { graphics: rings.flatMap((ring, r) => ring.map((tile) => this.e.onTile(voidSpots.insolence, tile, 2 * (r + 2)))) });
+          const target = c.world.getPlayer();
+          if (target.alive && rings.flat().some((tile) => sameTile(tile, target.position))) this.e.hurt("Insolence", insolenceDamage);
+          rings.forEach((ring, r) => {
+            for (const tile of ring) this.ground.push({ kind: "crack", locId: r === rings.length - 1 ? voidLocs.crackEnd : voidLocs.crack, tile, rotation: (tile[0] * 7 + tile[1] * 13) % 4, from: c.tick, until: c.tick + crackTicks });
+          });
+        });
+      });
+    }
+  }
+  // WIKI: as he floats (Untether) melee does not reach him.
+  meleeImmune(tick) {
+    return this.active && tick < this.floatUntil && tick >= this.floatUntil - untetherFloat[1] + untetherFloat[0];
   }
 
   // --- a quadrant destroyed ----------------------------------------------------------------
@@ -438,6 +591,11 @@ export class VoidPhase {
       sweep: this.sweep ? { tiles: this.sweep.tiles.map((tile) => [...tile]), inTicks: this.sweep.at - now } : null,
       obliterating: this.obliterating ? { quadrant: this.obliterating.quadrant, destroyInTicks: this.obliterating.startedAt + obliteration.destroy - now } : null,
       special: this.special?.name ?? null,
+      specialTick: this.special ? now - this.special.startedAt : null, // ticks into it
+      now,
+      ground: this.ground.map(({ kind, locId, tile, rotation, from, until }) => ({ kind, locId, tile: [...tile], rotation, from, until })),
+      rubble: this.rubble.map(({ tile, landsAt }) => ({ tile: [...tile], inTicks: landsAt - now })),
+      floating: this.meleeImmune(now),
       thresholdsPassed: this.thresholdsPassed,
       playerAnimation: jumping ? { seqId: playerJump.seqId, tick: now } : null,
       forcedMoveCycles: jumping ? playerJump.cycles : null,
