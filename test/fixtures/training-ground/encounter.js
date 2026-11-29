@@ -37,8 +37,8 @@ const partnerDefinition = defineNpc({
   id: "training-ground-sparring-partner",
   tick: ({ actor, context, config }) => {
     const idle = { environmentalDamages: [] };
-    const player = context.world.getPlayer();
-    if (context.tick < actor.combat.nextActionTick || !player.alive) return idle;
+    const player = context.world.actors.get(actor.combat.targetId);
+    if (context.tick < actor.combat.nextActionTick || !player?.alive) return idle;
     if (!isNpcInAttackRange(actor, player, actor.combat.attackRange)) return idle;
     const npcAttack = rollNpcAttack({
       attacker: actor,
@@ -179,6 +179,8 @@ class TrainingGroundEncounter {
 export const definition = {
   kind: trainingGroundKind,
   factory: () => new TrainingGroundEncounter(),
+  // Not game content: two players, so that the engine's multi-player runs have a fight to be tested on.
+  players: { min: 1, max: 2 },
   descriptor: {
     kind: trainingGroundKind,
     displayName: "Training Ground",
