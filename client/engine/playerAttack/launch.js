@@ -106,7 +106,9 @@ function isAncientSceptreEquipped(equipment) {
   const weapon = equipment.weapon;
   return weapon !== undefined && ancientSceptreIdSet.has(getCanonicalEquipmentId(weapon));
 }
-function rollSpellSecondaryEffects(spellId, random, equipment) {
+var GRASP_BIND_IMMUNITY_TICKS = 2; // WIKI: Grasp spells, "An immunity period of 2 ticks"
+function rollSpellSecondaryEffects(spellId, random, player) {
+  const equipment = player.equipment;
   const secondaryEffect = getSpellSecondaryEffect(spellId);
   if (undefined === secondaryEffect) {
     return;
@@ -141,6 +143,14 @@ function rollSpellSecondaryEffects(spellId, random, equipment) {
       ];
     case "leech_hp":
       return;
+    case "grasp": {
+      // Rolled at the cast; a freeze lands only on a successful hit (CombatSystem.applyFreezeOnLaunch).
+      const chancePercent = secondaryEffect.chancePercent * ((player.combatTimers?.markOfDarknessActiveTicks ?? 0) > 0 ? 2 : 1);
+      if (100 * random() >= chancePercent) {
+        return;
+      }
+      return [{ effect: "freeze", durationTicks: secondaryEffect.durationTicks, immunityTicks: GRASP_BIND_IMMUNITY_TICKS }];
+    }
   }
 }
 function getSpellSecondaryEffect(spellId) {
@@ -418,7 +428,7 @@ function launchPlayerAttack(attack) {
   const rollPostHitEffects = () =>
     attack.isSpecialAttack
       ? filterPostHitEffectsByChance(specialPostHitEffects, attack.selectedBranchIndex, random)
-      : rollSpellSecondaryEffects(attack.spellId, random, attack.player.equipment);
+      : rollSpellSecondaryEffects(attack.spellId, random, attack.player);
   const forcedMiss = isAttackRejectedByEncounter(attack, attack.target, primaryHit);
   const supplementalTargets = (attack.supplementalTargets ?? []).map((supplementalTarget) => ({
     ...supplementalTarget,
@@ -572,7 +582,7 @@ function launchPlayerAttack(attack) {
               onKillEffect: onKillEffect,
               postHitEffects: attack.isSpecialAttack
                 ? attack.specialAttackDef?.postHitEffects
-                : rollSpellSecondaryEffects(attack.spellId, random, attack.player.equipment),
+                : rollSpellSecondaryEffects(attack.spellId, random, attack.player),
               equipmentHitEffects: equipmentHitEffects,
               weaponId: attack.player.equipment.weapon,
               ...(hit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: hit.protectedByNpcPrayer }),
@@ -1328,6 +1338,7 @@ function isPrimaryTargetKilledByHits(primaryTarget, targetHits, damageModifiers)
   );
 }
 export {
+  rollSpellSecondaryEffects,
   resolveValueOrCallback,
   canPlayerTargetActor,
   clearPlayerAttackTarget,
