@@ -871,8 +871,8 @@ export const ezekielDefinition = {
         markers: [30, 31, 32].flatMap((x) => [30, 31, 32].map((y) => [x, y, "#9930C0FF"])),
       },
       {
-        id: "ezekiel_tank", name: "Tank tile", description: "South of him as he stands at the start, where the recorded tank took his first cleaves (OBS)",
-        markers: [[33, 31, "#CCFFD030", "Tank"]],
+        id: "ezekiel_tank", name: "Tank tile", description: "The middle of his south side as he stands at the start, where the recorded tank took his first cleaves (OBS: 33,31 under him at 32,32)",
+        markers: [[31, 29, "#CCFFD030", "Tank"]],
       },
     ],
   },

@@ -61,9 +61,10 @@ export const spotAnims = {
 export const mapSquare = { x: 63, y: 86 }; // OBS (REC): the scene's templates
 export const bossSize = 3; // CACHE
 export const swordSize = 3; // CACHE
-// OBS (REC): his south-west tile as the room is entered, 32,32 in 4s6ZkB. Not the same in each raid: 33,33, 27,33 and
-// 27,27 in the others (three corners of the floor). The first kept.
-export const bossStart = [32, 32];
+// His south-west tile as the fight starts: the middle of the floor (30 to 32, as the middle 3 x 3). In the game he walks
+// round the room before the fight, so he is found where his walk took him: OBS (REC) 32,32 in 4s6ZkB, 33,33, 27,33 and
+// 27,27 in the others. Here he stands in the middle instead.
+export const bossStart = [30, 30];
 // OBS (REC, 21 players in 4 raids): each comes in from the east, from 42,31 to 34,31 in a tick, and the fight starts as the
 // first of them does.
 export const playerStart = [34, 31];
