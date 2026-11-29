@@ -1,9 +1,10 @@
 // Ocellus (client/encounters/ocellus/), his first phase. He stands with his
 // south-west tile at 30,37 (3 x 3); the player comes in at 31,33, south of him.
-// The snapshot tells what a player watches for: his phase ("dormant", "travel",
-// "gather", "charge", "centre", "breaking", "broken"), the quadrant he heads
-// for, his shield, his prayer, and the cracks that have shown and not struck
-// (their tiles, far end first, and the ticks to their strike). Each script decides from it and the tick alone.
+// The snapshot tells what a player watches for: his phase ("dormant",
+// "waiting", "travel", "gather", "charge", "centre", "breaking", "broken"), the
+// quadrant he heads for, his shield, his prayer, and the cracks that have shown
+// and not struck (their tiles, far end first, and the ticks to their strike).
+// Each script decides from it and the tick alone.
 import { attack, protect, setBossHp, item } from "./common.mjs";
 
 const KIND = "ocellus";

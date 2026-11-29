@@ -111,8 +111,6 @@ export function isFloor([x, y]) {
 }
 
 export const sameTile = (a, b) => a[0] === b[0] && a[1] === b[1];
-export const within = (position, size, [x, y]) => x >= position[0] && x < position[0] + size && y >= position[1] && y < position[1] + size;
 // Edge to edge, Chebyshev: 0 under him, 1 beside him (diagonally too).
 export const edgeDistance = (position, size, [x, y]) =>
   Math.max(Math.max(position[0] - x, 0, x - (position[0] + size - 1)), Math.max(position[1] - y, 0, y - (position[1] + size - 1)));
-export const chebyshev = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));

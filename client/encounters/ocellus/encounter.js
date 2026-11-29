@@ -176,7 +176,7 @@ class OcellusEncounter {
     this.now = 0;
     this.tasks = [];
     this.pending = [];
-    this.phase = "dormant"; // "dormant" | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken"
+    this.phase = "dormant"; // "dormant" | "waiting" (his line said, not yet off) | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken"
     this.slotAt = Infinity;
     this.heading = null; // the quadrant he travels to
     this.lastQuadrant = null;
