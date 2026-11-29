@@ -139,6 +139,16 @@ export const scenarios = [
       if (phase !== "dead" && api.player().attackTarget !== BOSS) attack(api, BOSS);
     },
   },
+  // The practice option: the fight starts at his last phase; the player stands where he is put and takes the bolts.
+  {
+    name: "ezekiel/practice-last-phase",
+    kind: KIND,
+    seed: 6,
+    ticks: 50,
+    mechanics: { infiniteHealth: true, ezekielStartAtLastPhase: true },
+    ...obligator,
+    script() {},
+  },
   // A fresh fight: his greeting and his first cleave.
   {
     name: "ezekiel/start",

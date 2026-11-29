@@ -38,9 +38,9 @@ const fight = ({ seed = 2, ...rest } = {}) => {
     Math.random = random;
   }
 };
-const makeFight = ({ equipment = { weapon: 34715 }, inventory = [], seed = 2, supplies = {} } = {}) =>
+const makeFight = ({ equipment = { weapon: 34715 }, inventory = [], seed = 2, supplies = {}, mechanics = {} } = {}) =>
   engineModule.createSimulationEngine({
-    encounterConfig: { kind: "ezekiel", mechanics: { infiniteHealth: true } },
+    encounterConfig: { kind: "ezekiel", mechanics: { infiniteHealth: true, ...mechanics } },
     objTypeLoader,
     combatSeed: seed,
     inventory: inventory.map((id) => ({ id })),
@@ -152,8 +152,11 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const actor = engine.worldState.actors.get(sword.id);
   assert.equal(actor.npcTypeId, 16653);
   assert.ok(sword.position[0] === 24 || sword.position[0] === 36 || sword.position[1] === 24 || sword.position[1] === 36);
+  // Its timer bar, from the tick it came until it flies (OBS: a bar over each sword; the renderer's chargeBar).
+  assert.deepEqual(engine.getState().npcs.find((npc) => npc.id === sword.id).chargeBar, { fromTick: sword.fliesAt - 14, toTick: sword.fliesAt });
   while (engine.worldState.tick < sword.fliesAt) tick(engine);
   assert.deepEqual(engine.worldState.actors.get(sword.id).position, sword.lane.to);
+  assert.equal(engine.worldState.actors.get(sword.id).chargeBar, undefined);
   run(engine, 3);
   assert.ok(!engine.worldState.actors.get(sword.id), "gone 2 ticks after it flew");
 }
@@ -315,5 +318,20 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   run(engine, 11);
   assert.equal(engine.getEncounterOutcome().phase, "victory");
   assert.equal(engine.getState().npcs.filter((npc) => npc.npcTypeId === 16654 || npc.npcTypeId === 16655).length, 0);
+}
+// --- practice: the setup option that starts at his last phase -------------------------------
+{
+  const controls = ezekielDefinition.controls;
+  assert.equal(controls.defaultMechanicsConfig.ezekielStartAtLastPhase, false);
+  assert.ok(controls.mechanicsToggles.some((toggle) => toggle.key === "ezekielStartAtLastPhase" && toggle.setup));
+  const engine = fight({ seed: 14, mechanics: { ezekielStartAtLastPhase: true } });
+  run(engine, 2);
+  assert.equal(state(engine).phase, "last");
+  assert.equal(boss(engine).vitals.hp, 1049); // a point under 35% of 3,000
+  run(engine, 12);
+  assert.ok(state(engine).lightning, "the lightning 12 ticks on");
+  const plain = fight({ seed: 14 });
+  run(plain, 14);
+  assert.equal(state(plain).phase, "fighting");
 }
 console.log("ezekiel rules: ok");
