@@ -125,7 +125,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
 }
 
 // --- the special: the star and the swords -----------------------------------------------
-// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 20 to 35.
+// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 25 to 35; through Protect from Melee, 20 to 28 (OBS).
 {
   const engine = fight({ seed: 9 });
   while (!state(engine).star) tick(engine);
@@ -139,8 +139,22 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const stars = hitsFrom(engine, "Star Explosion");
   if (onStar) {
     assert.deepEqual(stars.map((entry) => entry.tick), hitsAt);
-    for (const { baseDamage } of stars) assert.ok(baseDamage >= 20 && baseDamage <= 35);
+    for (const { baseDamage } of stars) assert.ok(baseDamage >= 25 && baseDamage <= 35);
   } else assert.equal(stars.length, 0);
+}
+{
+  const engine = fight({ seed: 9 });
+  prayMelee(engine);
+  while (!state(engine).star) tick(engine);
+  const { tiles } = state(engine).star;
+  // Onto one of its tiles nearest him, and held there through both hits.
+  const [bx, by] = boss(engine).position;
+  const tile = tiles.find(([x, y]) => x >= bx - 1 && x <= bx + 3 && y >= by - 1 && y <= by + 3);
+  for (let i = 0; i < 6; i++) tick(engine, tile);
+  assert.ok(same(engine.player().position, tile), String(engine.player().position));
+  const stars = hitsFrom(engine, "Star Explosion");
+  assert.equal(stars.length, 2);
+  for (const { effectiveDamage } of stars) assert.ok(effectiveDamage >= 20 && effectiveDamage <= 28, String(effectiveDamage));
 }
 // A sword flies 14 ticks after it came, across the room along its lane; a player in it is hit (up to 55, uncharged)
 // and bleeds 2, 7 times. Out of it as it flies, having been in it, and he gains 5% special energy.
