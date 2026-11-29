@@ -50927,7 +50927,8 @@ function AppShell({ devHarness: devHarness } = {}) {
   // An outcome that names a `next` fight hands the run over to it: the
   // Colosseum's waves to Sol Heredit (ColosseumEncounter.startWave). With
   // `carryPlayer` the player goes on as the fight ended (engine/playerCarry.js):
-  // its items and equipment, and the rest the engine takes.
+  // its items and equipment, and the rest the engine takes. Its `mechanics` are
+  // the next fight's setup choices, over that fight's own (the Doom's delve).
   const nextFight = kN || replay.replayMode ? undefined : simulationState.encounterOutcome.next;
   (0, React.useEffect)(() => {
     if (nextFight) {
@@ -50935,7 +50936,7 @@ function AppShell({ devHarness: devHarness } = {}) {
       enterEncounter(
         nextFight.encounterKind,
         carriedPlayer && { equipment: carriedPlayer.equipment, inventory: carriedPlayer.inventory, supplies: carriedPlayer.combatSupplies },
-        { modifiers: nextFight.modifiers, ...(carriedPlayer ? { carriedPlayer } : {}) },
+        { modifiers: nextFight.modifiers, ...(nextFight.mechanics ? { mechanics: nextFight.mechanics } : {}), ...(carriedPlayer ? { carriedPlayer } : {}) },
       );
     }
   }, [nextFight]);
