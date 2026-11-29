@@ -45,6 +45,9 @@ export const lightningSwords = {
   left: { rise: 14718, hold: 14721, fall: 14720, struck: 4190 },
   right: { rise: 14722, hold: 14725, fall: 14724, struck: 4194 },
 };
+// OBS (REC, 4 of 4): each of the V's swords comes with a model of its own in place of its type's (62639, CACHE), its hilt
+// coloured: the tip 62639, the left 62641 and the right 62642 (by its tile, as the animations above), in every raid.
+export const veeModels = { tip: 62639, left: 62641, right: 62642 };
 
 export const spotAnims = {
   special: 4169, // OBS (REC, 18 of 18): on him as he casts

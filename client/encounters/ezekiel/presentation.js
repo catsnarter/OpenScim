@@ -7,7 +7,7 @@
 // here he plays the stun and the enrage and stands as before.
 import { buildScene } from "../shared/buildScene.js";
 import { ezekielKind, ezekielMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, fallenSwordDrops, lightningSwords, bossStart, bossSize } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, fallenSwordDrops, lightningSwords, veeModels, bossStart, bossSize } from "./ids.js";
 import { ezekielAudio } from "./audio.js";
 
 const bossClips = {
@@ -36,6 +36,24 @@ const holdClipOf = (npcId) => {
   return vee ? "hold" + vee[1] : null;
 };
 
+// The V's sides are drawn as types of the scene's own (no NPC of the cache is one): the V's sword with the side's
+// models (ids.js), as Araxxor's enraged body is (araxxor/presentation.js). The tip's are its type's own.
+const veeTypes = { left: 1_000_000 + veeModels.left, right: 1_000_000 + veeModels.right };
+const veeTypeOf = (npcId) => veeTypes[/^ezekiel-lightning-sword-(left|right)$/.exec(npcId)?.[1]];
+function withVeeSides(npcModelLoader) {
+  return Object.create(npcModelLoader, {
+    loadNpcType: {
+      value(npcTypeId) {
+        const part = Object.keys(veeTypes).find((side) => veeTypes[side] === npcTypeId);
+        if (!part) return npcModelLoader.loadNpcType(npcTypeId);
+        const type = npcModelLoader.loadNpcType(npcTypeIds.lightningSword);
+        return type && Object.assign(Object.create(Object.getPrototypeOf(type)), type, { modelIds: [veeModels[part]] });
+      },
+    },
+  });
+}
+const lightningSwordClips = { idleSeqId: seqIds.lightningSword, attackClips: lightningClips };
+
 const renderConfig = {
   terrainMapSquare: ezekielMapSquare,
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.ezekiel, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
@@ -44,7 +62,8 @@ const renderConfig = {
     { npcTypeId: npcTypeIds.ezekiel, idleSeqId: seqIds.idle, walkSeqId: seqIds.walk, attackClips: bossClips, deathSeqId: seqIds.death, bossDeathAnimationEnabled: true },
     { npcTypeId: npcTypeIds.animatedSword, idleSeqId: seqIds.animatedSword },
     { npcTypeId: npcTypeIds.fallenSword, idleSeqId: seqIds.fallenSword, attackClips: fallenClips },
-    { npcTypeId: npcTypeIds.lightningSword, idleSeqId: seqIds.lightningSword, attackClips: lightningClips },
+    { npcTypeId: npcTypeIds.lightningSword, ...lightningSwordClips },
+    ...Object.values(veeTypes).map((npcTypeId) => ({ npcTypeId, ...lightningSwordClips })),
     { npcTypeId: npcTypeIds.sword, idleSeqId: seqIds.sword },
   ],
 };
@@ -56,7 +75,14 @@ export const presentation = (BaseScene) => ({
     class EzekielScene extends BaseScene {
       // A fixture drawn for the first time: its stand is the pose it holds (its animation set's idle), the animation it
       // comes with playing over it until it ends.
-      syncNpcInstances(npcs, ...rest) {
+      loadNpcType(npcTypeId, npcModelLoader, ...rest) {
+        return super.loadNpcType(npcTypeId, withVeeSides(npcModelLoader), ...rest);
+      }
+      syncNpcInstances(allNpcs, ...rest) {
+        const npcs = allNpcs?.map((npc) => {
+          const type = veeTypeOf(npc.id);
+          return type && this.isNpcTypeLoaded(type) ? { ...npc, npcTypeId: type } : npc;
+        });
         const result = super.syncNpcInstances(npcs, ...rest);
         this.holdBossPose(rest[1]?.encounter?.state?.pose ?? null);
         for (const npc of npcs ?? []) {

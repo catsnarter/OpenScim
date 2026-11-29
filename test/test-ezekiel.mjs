@@ -71,13 +71,16 @@ try {
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.pose === null, null, { timeout: 30000, polling: 50 });
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId === 14683, null, { timeout: 5000, polling: 50 });
 
-  // Below 35% with the boss hitpoints control: his last phase. The fallen swords (16654) and the V (16655) are drawn,
-  // and the lightning heard (OBS: 12407, each bolt).
+  // Below 35% with the boss hitpoints control: his last phase. The fallen swords (16654) and the V are drawn, and the
+  // lightning heard (OBS: 12407, each bolt). The V's tip is its type (16655); its sides that type with their own
+  // models (OBS: 62641 on the left, 62642 on the right), types of the scene's own.
   await page.evaluate(() => engine.setBossHp(1000));
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.phase === "last", null, { timeout: 10000 });
   await page.waitForFunction(() => {
-    const types = [...scene.npcInstanceManager.instanceRegistry.values()].map((instance) => instance.npcTypeId);
-    return types.filter((id) => id === 16654).length === 7 && types.filter((id) => id === 16655).length === 3;
+    const drawn = [...scene.npcInstanceManager.instanceRegistry.entries()];
+    const typeOf = (id) => drawn.find(([drawnId]) => drawnId.endsWith(id))?.[1].npcTypeId;
+    return drawn.filter(([, instance]) => instance.npcTypeId === 16654).length === 7 && typeOf("lightning-sword-tip") === 16655
+      && typeOf("lightning-sword-left") === 1_062_641 && typeOf("lightning-sword-right") === 1_062_642;
   }, null, { timeout: 30000, polling: 100 });
   // Each holds the pose of its block or of its place in the V (OBS: 14732 to 14744; 14713, 14721, 14725), not its
   // type's one stand animation.
