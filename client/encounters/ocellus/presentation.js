@@ -25,14 +25,14 @@ const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 // open while they charge (from the encounter's snapshot). OBS (REC): each is 2 tiles along its border, over its lane,
 // the recording giving its middle (the lane's upper tile): the scene places it by its south-west tile, a tile back
 // along the border.
-const portal = ({ tile: [x, y], rotation }, open) => ({
+const portal = ({ tile: [x, y], rotation }, open, closing = null) => ({
   id: `ocellus-portal-${x}-${y}`,
-  meshId: `ocellus-portal-${x}-${y}-${open ? "open" : "idle"}`,
+  meshId: `ocellus-portal-${x}-${y}-${closing !== null ? "closing" : open ? "open" : "idle"}`,
   materialId: "osrs-npc",
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: "sceneMesh",
-  data: { kind: "loc", locId: open ? portalLocs.open : portalLocs.idle, modelType: 10, rotation, localX: rotation % 2 ? x : x - 1, localY: rotation % 2 ? y - 1 : y, level: plane, seqId: -1 },
+  data: { kind: "loc", locId: open ? portalLocs.open : portalLocs.idle, modelType: 10, rotation, localX: rotation % 2 ? x : x - 1, localY: rotation % 2 ? y - 1 : y, level: plane, ...(closing !== null ? { seqId: seqIds.portalClose, animationStartTick: closing } : { seqId: -1 }) },
 });
 // His third phase's objects (voidPhase.js): the rocks across the arms, falling as their quadrant goes; the arms
 // falling and fallen; each destroyed quadrant's ruin. A big object stands at the tile the recording gives, its middle:
@@ -134,7 +134,8 @@ const borderPortals = () => ({
     const blade = encounter?.blade;
     if (!blade?.portalsPlaced) return corridor;
     const charging = new Set(blade.charging.map((tile) => tile.join()));
-    return [...corridor, ...allBorderPortals.map((each) => portal(each, charging.has(each.tile.join()))), ...(blade.sword ? [sword(blade.sword)] : [])];
+    const closing = blade.portalsClosing ?? null;
+    return [...corridor, ...allBorderPortals.map((each) => portal(each, charging.has(each.tile.join()), closing)), ...(blade.sword ? [sword(blade.sword)] : [])];
   },
 });
 // A sequence of the encounter's on the player (a jump from rock to rock), once for the tick it names (as Yama's

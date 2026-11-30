@@ -30,6 +30,9 @@ export const seqIds = {
   phase3Start: 14881, // OBS (REC, 6 of 6): as he takes his third form
   phase3Idle: 14840, // CACHE: his third form's stance
   portalOpen: 14830, // OBS (REC): the border's portals as the Blade comes
+  // OBS (REC, 6 of 6, all 24 portals on one tick): the portals closing, 2 ticks after "This... is enough...", until
+  // they go with the void's split 7 ticks later.
+  portalClose: 14831,
 };
 
 export const spotAnims = {

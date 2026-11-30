@@ -33,6 +33,7 @@ const bladeHitpoints = 1000; // CACHE
 const script = {
   portalsPlaced: 2,
   bladeComes: 7, // "Your time... comes...", the Blade, the portals open (14830)
+  portalsClose: 2, // OBS (REC, 6 of 6): from "This... is enough...", the portals closing (ids.js, portalClose)
   // Three turns. A turn's five sets, its pools, its orange portal (open 6 ticks), the Blade's stored damage reaching him
   // as it opens, and the sweep of the old quadrant once it shuts.
   turns: [
@@ -319,6 +320,7 @@ export class BladePhase {
       sword: this.sword(this.e.now),
       stored: this.stored,
       portalsPlaced: this.active,
+      portalsClosing: this.enoughAt !== null && this.e.now >= this.enoughAt + script.portalsClose ? this.enoughAt + script.portalsClose : null,
       charging: this.charging.map((tile) => [...tile]),
       orangePortal: this.orangePortal ? [...this.orangePortal.tile] : null,
       quadrant: this.turnQuadrant,
