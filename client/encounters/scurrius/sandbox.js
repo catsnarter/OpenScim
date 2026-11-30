@@ -5,7 +5,7 @@
 // with it. His own fight never reads this file.
 import { npcTypeIds, seqIds, spotAnims } from "./ids.js";
 
-// OBS (tsps): his bolts and fur balls fly 30 to 120 cycles and land as they end, 4 ticks after the cast.
+// OBS (tsps rsprox captures): his bolts and fur balls fly 30 to 120 cycles and land as they end, 4 ticks after the cast.
 const flight = (spotAnimId) => ({ spotAnimId, startDelayCycles: 30, endDelayCycles: 120, slope: 40, startOffset: 0, startHeight: 50, endHeight: 25 });
 
 export const scurriusSandboxEntries = [
@@ -13,7 +13,7 @@ export const scurriusSandboxEntries = [
     id: "scurrius", name: "Scurrius", group: "Bosses", npcTypeId: npcTypeIds.solo, size: 3, attackSpeed: 4, // TABLE
     attacks: [
       { style: "melee", range: 1, clip: "melee", maxHit: 13 }, // WIKI: the tail swipe
-      // WIKI: solo max hits. inferred: their reach, the room's width (tsps: 20).
+      // WIKI: solo max hits. inferred: their reach, the room's width (tsps code: 20).
       { style: "magic", range: 10, clip: "magic", maxHit: 8, flight: flight(spotAnims.magicProjectile), targetGraphic: { spotAnimId: spotAnims.magicImpact, height: 0 } },
       { style: "range", range: 10, clip: "ranged", maxHit: 7, flight: flight(spotAnims.rangedProjectile), targetGraphic: { spotAnimId: spotAnims.rangedImpact, height: 0 } },
     ],

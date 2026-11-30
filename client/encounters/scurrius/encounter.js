@@ -20,16 +20,20 @@
 //   late reactions").
 //
 // Sources: WIKI Scurrius, Scurrius/Strategies and Giant rat (Scurrius); TABLE
-// his stats and the rats' (client/data/monsters.js); OBS (tsps) RSPSApp/tsps
-// docs/scurrius.md and server/plugins/bosses/scurrius/, which read the cache
-// and rsprox captures of live kills (a main-game world, rev 241, six solo
-// kills; Leagues and event worlds for animations, tiles and timings only).
+// his stats and the rats' (client/data/monsters.js); OBS (tsps rsprox
+// captures) the rsprox captures of live kills as the third-party private
+// server RSPSApp/tsps reads them in docs/scurrius.md and its code comments (a
+// main-game world, rev 241, six solo kills; Leagues and event worlds for
+// animations, tiles and timings only): recordings, but not first-hand ones,
+// which are OBS alone or OBS (Encounter Recorder). "tsps docs" is a cache
+// name as tsps lists it; "inferred (tsps code)" a choice of tsps's server
+// code (server/plugins/bosses/scurrius/) where no recording settles it.
 // Numbers no source gives are marked inferred.
 //
 // Not yet: the public lair (7221, 1,500 hitpoints and higher max hits) as a
 // variant; his eating idle as his stand at a pile (a base animation the
 // default scene has no way to change); the projectiles leaving from a back
-// corner of his body (tsps); of his sounds that are in no animation
+// corner of his body (tsps rsprox captures); of his sounds that are in no animation
 // (audio.js), all but the bricks and the bolts and fur balls landing.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
@@ -47,37 +51,37 @@ export const scurriusKind = "scurrius";
 export const scurriusMapSquare = mapSquare;
 export const bossActorId = "scurrius";
 
-const firstAttackTick = 4; // OBS (tsps): he attacks 4 ticks after he appears
-const attackSpeed = 4; // TABLE, OBS (tsps; Encounter Recorder: his swipes 4 ticks apart)
-const feedingSpeeds = [6, 7]; // OBS (tsps): 6 or 7 ticks while he eats
+const firstAttackTick = 4; // OBS (tsps rsprox captures): he attacks 4 ticks after he appears
+const attackSpeed = 4; // TABLE, OBS (tsps rsprox captures; Encounter Recorder: his swipes 4 ticks apart)
+const feedingSpeeds = [6, 7]; // OBS (tsps rsprox captures): 6 or 7 ticks while he eats
 const feedThreshold = 0.8; // WIKI
 const enrageThreshold = 0.3; // WIKI
 const maxHits = { melee: 13, magic: 8, ranged: 7 }; // WIKI: solo
 const rubbleDamage = [15, 22]; // WIKI: solo
-const rubbleTiles = 12; // OBS (tsps): 12 in 641 of 989 stomps, fewer where they overlapped
-const rubbleLandTicks = 9; // OBS (tsps): 68 of 93 players on a tile were hit 9 ticks after the stomp
-const debrisDelayCycles = 60; // OBS (tsps): the rubble's graphic, delayed 60 cycles
-const distantHitTicks = 4; // OBS (tsps): 47 of 52 casts landed 4 ticks after, whatever the distance
-// OBS (tsps): the projectiles fly from 30 to 120 cycles, 50 to 25 high, slope 40.
+const rubbleTiles = 12; // OBS (tsps rsprox captures): 12 in 641 of 989 stomps, fewer where they overlapped
+const rubbleLandTicks = 9; // OBS (tsps rsprox captures): 68 of 93 players on a tile were hit 9 ticks after the stomp
+const debrisDelayCycles = 60; // OBS (tsps rsprox captures): the rubble's graphic, delayed 60 cycles
+const distantHitTicks = 4; // OBS (tsps rsprox captures): 47 of 52 casts landed 4 ticks after, whatever the distance
+// OBS (tsps rsprox captures): the projectiles fly from 30 to 120 cycles, 50 to 25 high, slope 40.
 const flight = { startDelayCycles: 30, endDelayCycles: 120, slope: 40, startOffset: 0, startHeight: 50, endHeight: 25 };
-export const splashSpotAnim = 85; // OBS (tsps): a bolt that misses splashes
-const feedHeals = [3, 5]; // OBS (tsps): 3 to 5 heals a round, 10 rounds
-const healWeights = [[10, 2], [5, 1]]; // OBS (tsps): 10 in 26 of 38 heals with no rats alive (WIKI: 5 or 10)
-const healWithRats = 5; // OBS (tsps): 5 in all 4 heals with rats alive (WIKI: they get in the way)
-const swipesBetween = [3, 5]; // OBS (tsps): 3 to 5 swipes between rounds
-const lastTurnStomp = [3, 10]; // OBS (tsps): a round ends with a stomp in 3 of 10
-const samePile = [5, 6]; // OBS (tsps): back to the same pile in 5 kills of 6
-const stepOffTiles = 2; // OBS (tsps): 11 of 11 rounds
-const stepOffTicks = 1; // OBS (tsps): a tick after he gets up
-const stepOffAfterStompTicks = 5; // OBS (tsps): or as his last stomp finishes
-const backToEatingTicks = 2; // OBS (tsps): about two ticks after the last swipe
-const firstTurnTicks = 2; // OBS (tsps): his first turn, two ticks after he reaches a pile or the middle
-const stuckTicks = attackSpeed; // inferred (tsps): out of reach without a step for an attack cycle, he stomps
-const walkStallLimit = 10; // inferred (tsps): a walk that gets nowhere this long is given up
-const deathTicks = 5; // OBS (tsps): he is removed 5 ticks into his death
+export const splashSpotAnim = 85; // OBS (tsps rsprox captures): a bolt that misses splashes
+const feedHeals = [3, 5]; // OBS (tsps rsprox captures): 3 to 5 heals a round, 10 rounds
+const healWeights = [[10, 2], [5, 1]]; // OBS (tsps rsprox captures): 10 in 26 of 38 heals with no rats alive (WIKI: 5 or 10)
+const healWithRats = 5; // OBS (tsps rsprox captures): 5 in all 4 heals with rats alive (WIKI: they get in the way)
+const swipesBetween = [3, 5]; // OBS (tsps rsprox captures): 3 to 5 swipes between rounds
+const lastTurnStomp = [3, 10]; // OBS (tsps rsprox captures): a round ends with a stomp in 3 of 10
+const samePile = [5, 6]; // OBS (tsps rsprox captures): back to the same pile in 5 kills of 6
+const stepOffTiles = 2; // OBS (tsps rsprox captures): 11 of 11 rounds
+const stepOffTicks = 1; // OBS (tsps rsprox captures): a tick after he gets up
+const stepOffAfterStompTicks = 5; // OBS (tsps rsprox captures): or as his last stomp finishes
+const backToEatingTicks = 2; // OBS (tsps rsprox captures): about two ticks after the last swipe
+const firstTurnTicks = 2; // OBS (tsps rsprox captures): his first turn, two ticks after he reaches a pile or the middle
+const stuckTicks = attackSpeed; // inferred (tsps code): out of reach without a step for an attack cycle, he stomps
+const walkStallLimit = 10; // inferred (tsps code): a walk that gets nowhere this long is given up
+const deathTicks = 5; // OBS (tsps rsprox captures): he is removed 5 ticks into his death
 const cardinals = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 
-// OBS (tsps): his attacks' shares. Phase one beside his target: swipe 24,
+// OBS (tsps rsprox captures): his attacks' shares. Phase one beside his target: swipe 24,
 // stomp 10. Eating: magic 18, ranged 18, stomp 7, rats 2. Below 30%: magic 8,
 // ranged 8, stomp 13, rats 4.
 const phaseOne = [["melee", 7], ["stomp", 3]];
@@ -183,7 +187,7 @@ class ScurriusEncounter {
       bossDefinition.createActor(
         {
           id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.solo, archetypeId: "scurrius", size: bossSize, alive: true,
-          // OBS (tsps): he appears facing south.
+          // OBS (tsps rsprox captures): he appears facing south.
           position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
           vitals: { hp, maxHp: hp },
           formulaStats: structuredClone(getMonsterFormulaStats(npcTypeIds.solo)),
@@ -220,7 +224,7 @@ class ScurriusEncounter {
   }
 
   // --- his phases --------------------------------------------------------------
-  // inferred: checked every tick, as a hit takes him past a threshold (tsps checks on each hit and each turn).
+  // inferred: checked every tick, as a hit takes him past a threshold (tsps code checks on each hit and each turn).
   advancePhase(boss) {
     const ratio = boss.vitals.hp / boss.vitals.maxHp;
     if (ratio <= enrageThreshold) {
@@ -230,7 +234,7 @@ class ScurriusEncounter {
     if (this.phase === "enraged") this.goEat(boss); // WIKI: healed above 30%, he goes back to eating
     else if (this.phase === "one" && ratio <= feedThreshold) this.goEat(boss);
   }
-  // OBS (tsps): he faces the pile he eats from, attacks included, and in the
+  // OBS (tsps rsprox captures): he faces the pile he eats from, attacks included, and in the
   // middle the way his last step went until a stomp turns him to the player's
   // tile; walking, he faces where he walks. Without a lock the engine and the
   // scene turn an NPC to its target every tick.
@@ -305,7 +309,7 @@ class ScurriusEncounter {
   }
 
   // --- his movement --------------------------------------------------------------
-  // A scripted walk or run (OBS, tsps: two tiles a tick to the food and the
+  // A scripted walk or run (OBS (tsps rsprox captures): two tiles a tick to the food and the
   // middle), through the player and his rats; in phase one and between rounds
   // he walks in on the player; eating and in the middle he keeps his place.
   moveBoss(boss, context) {
@@ -413,7 +417,7 @@ class ScurriusEncounter {
     emitInfernoVisual(context.tickEvents, { animations: clipId ? [{ actorId: bossActorId, clipId, delayCycles: 0 }] : [], projectiles: [], graphics });
   }
 
-  // The tail swipe: melee, landing on the swing's tick (OBS, tsps; OBS, Encounter Recorder: all 32 swipes of three
+  // The tail swipe: melee, landing on the swing's tick (OBS (tsps rsprox captures); OBS, Encounter Recorder: all 32 swipes of three
   // solo kills, rev 243, up to 13; a fourth: Protect from Melee blocked all 9 it was up for). inferred: slash (the wiki
   // names no style, and a hitsplat shows none).
   swipe(boss, player, context) {
@@ -455,7 +459,7 @@ class ScurriusEncounter {
   }
   // Rubble on twelve tiles: one under the player, the rest anywhere on the floor.
   stomp(boss, player, context, feeding) {
-    // OBS (tsps): in the middle a stomp turns him to the player's tile, and he keeps that facing until the next.
+    // OBS (tsps rsprox captures): in the middle a stomp turns him to the player's tile, and he keeps that facing until the next.
     if (this.phase === "enraged") {
       faceActorToward(boss, player);
       this.lockFacing(boss);
@@ -489,7 +493,7 @@ class ScurriusEncounter {
   }
 
   // --- the player's hits ------------------------------------------------------
-  // WIKI: any hit of the player's kills a giant rat; inferred: one that misses too (tsps).
+  // WIKI: any hit of the player's kills a giant rat; inferred: one that misses too (tsps code).
   getEngineRules() {
     return {
       playerDamageOnNpc: (damage, { target }) => (this.rats.isRat(target) ? target.vitals.hp : damage),

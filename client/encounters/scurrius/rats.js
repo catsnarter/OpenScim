@@ -2,10 +2,10 @@
 //
 // He calls six at once, from a pile or in the middle of the room; they come
 // two ticks into the call, each on a floor tile of its own with room for its
-// 2x2 body (OBS, tsps: no two of a wave on one tile in 203 waves). He calls at
+// 2x2 body (OBS (tsps rsprox captures): no two of a wave on one tile in 203 waves). He calls at
 // most twelve waves (WIKI), at least 41 ticks apart, and never while one of
-// his rats lives (OBS, tsps). They walk up to the player and bite: up to 4
-// (TABLE), and 0 or 1 through Protect from Melee (WIKI; OBS, tsps: 1 on 73
+// his rats lives (OBS (tsps rsprox captures)). They walk up to the player and bite: up to 4
+// (TABLE), and 0 or 1 through Protect from Melee (WIKI; OBS (tsps rsprox captures): 1 on 73
 // ticks, 0 on 15). Any hit of the player's kills one (WIKI), which
 // encounter.js's rules see to. They stay when he dies (WIKI).
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
@@ -16,14 +16,14 @@ import { emitInfernoNpcAttack } from "../inferno/events.js";
 import { npcTypeIds, ratSize, floor } from "./ids.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 
-export const ratsPerWave = 6; // WIKI, OBS (tsps)
+export const ratsPerWave = 6; // WIKI, OBS (tsps rsprox captures)
 export const ratWaveLimit = 12; // WIKI
-export const ratCallCooldownTicks = 41; // OBS (tsps): the shortest of 27 gaps between calls
-export const ratSpawnTicks = 2; // OBS (tsps): they come two ticks into the call
+export const ratCallCooldownTicks = 41; // OBS (tsps rsprox captures): the shortest of 27 gaps between calls
+export const ratSpawnTicks = 2; // OBS (tsps rsprox captures): they come two ticks into the call
 const attackSpeed = 4; // TABLE
 const firstBiteTicks = 2; // inferred: a rat bites once it reaches the player, from two ticks after it comes
-const protectedMaxHit = 1; // WIKI, OBS (tsps)
-const tileAttempts = 40; // inferred: tsps' tries for a free tile before giving up on one
+const protectedMaxHit = 1; // WIKI, OBS (tsps rsprox captures)
+const tileAttempts = 40; // inferred: tsps code's tries for a free tile before giving up on one
 
 // A rat's turn: the default walk (towards its target) has run; a bite when it is beside the player.
 export const ratDefinition = defineNpc({
