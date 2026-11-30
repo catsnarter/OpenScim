@@ -165,6 +165,9 @@ export const floorSlabs = {
 // The map's objects the scene stops drawing once the arms fall (CACHE): the slabs (drawn again by the encounter while
 // their quadrant stands), the arms, the corridor's end and the middle.
 export const floorLocIds = [62924, 62925, 62926, 62927, 62928, 62950, 62954, 62955];
+// OBS (REC, 5 of 5 raids): "The Blade", the map's object on the middle tile (31,41; animation 14873), stands there from
+// the start and goes on the tick the Blade (16676) comes, never to return: the object becomes the NPC.
+export const bladeLocId = 62706;
 
 // OBS (REC): the border's portals (map objects of shape 10), one every 2 tiles on each of the four arms between
 // the quadrants: idle, and open (charging) for the 4 ticks before they fire.

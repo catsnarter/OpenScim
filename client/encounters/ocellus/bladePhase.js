@@ -1,4 +1,4 @@
-// Ocellus's second phase: the Blade (encounter.js starts it 7 ticks after his
+﻿// Ocellus's second phase: the Blade (encounter.js starts it 7 ticks after his
 // shield breaks). He floats in the centre, out of reach; the Blade hangs there
 // with him, and every hit on it is stored. The borders between the quadrants
 // fill with portals, and every 5 ticks the open ones fire straight across the
@@ -107,6 +107,7 @@ export class BladePhase {
   }
   reset() {
     this.started = null;
+    this.came = false; // the Blade has come (and the room's object of it gone: presentation.js)
     this.stored = 0;
     this.patternStart = 0;
     this.charging = []; // the border portals charging, as tiles
@@ -150,6 +151,7 @@ export class BladePhase {
   }
   bladeComes(context) {
     const e = this.e;
+    this.came = true;
     e.say(context, e.boss(context.world), "Your time... comes..."); // OBS (REC, 6 of 6)
     context.spawnNpc(bladeDefinition.createActor(
       {
@@ -293,6 +295,7 @@ export class BladePhase {
   snapshot() {
     return {
       active: this.active,
+      came: this.came,
       stored: this.stored,
       portalsPlaced: this.active,
       charging: this.charging.map((tile) => [...tile]),

@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocId } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -209,7 +209,10 @@ export const presentation = (BaseScene) => ({
         // (This scene is its own compositor: Yama's wraps one.)
         playOnPlayer(this, encounter?.playerAnimation, encounter?.void?.now);
         this.poseBoss(encounter?.bossPose ?? null);
-        this.hideFloor(Boolean(encounter?.void?.split));
+        // The Blade's object goes as the Blade comes (and stays gone in the phases after it, a practice start included);
+        // the floor as the arms fall.
+        const bladeGone = Boolean(encounter?.blade?.came) || encounter?.phase === "void" || encounter?.phase === "curses";
+        this.hideLocs([...(bladeGone ? [bladeLocId] : []), ...(encounter?.void?.split ? floorLocIds : [])]);
         return super.build(input, ...rest);
       }
       // OBS (REC): as he floats (Untether; his fourth phase) and holds his Obliteration, the game gives him another
@@ -225,25 +228,28 @@ export const presentation = (BaseScene) => ({
         controller.ocellusPose = pose;
         controller.animationSet = clip ? { ...own, idle: clip, walk: clip } : own;
       }
-      // OBS (REC): as the arms fall the game takes the room's floor objects away (the slabs of each quadrant as it is
-      // destroyed); the map's are drawn by the loc renderer all fight, so it is told to hide them, and the slabs still
-      // standing are drawn by the encounter (voidObjects).
-      hideFloor(hidden) {
+      // OBS (REC): the game takes map objects of the room away as the fight goes: the Blade's as the Blade comes, the
+      // floor's as the arms fall (the slabs of each quadrant as it is destroyed). The loc renderer draws the map's all
+      // fight, so it is told to hide them besides those it hides itself; the slabs still standing are drawn by the
+      // encounter (voidObjects).
+      hideLocs(ids) {
         const renderer = this.locRenderer;
-        if (!renderer || this.floorHidden === hidden) return;
-        this.floorHidden = hidden;
+        const key = ids.join();
+        if (!renderer || this.hiddenLocsKey === key) return;
+        this.hiddenLocsKey = key;
         if (!renderer.ocellusHide) {
           const setHidden = renderer.setHiddenLocIds.bind(renderer);
-          const extra = new Set(floorLocIds);
           let last = null;
-          renderer.ocellusHide = { hidden: false };
-          renderer.setHiddenLocIds = (ids) => {
-            if (!renderer.ocellusHide.hidden) return setHidden(ids);
-            if (last?.from !== ids) last = { from: ids, set: new Set([...(ids ?? []), ...extra]) };
+          renderer.ocellusHide = { ids: [], key: "" };
+          renderer.setHiddenLocIds = (given) => {
+            const { ids: extra, key: extraKey } = renderer.ocellusHide;
+            if (extra.length === 0) return setHidden(given);
+            if (last?.from !== given || last.key !== extraKey) last = { from: given, key: extraKey, set: new Set([...(given ?? []), ...extra]) };
             return setHidden(last.set);
           };
         }
-        renderer.ocellusHide.hidden = hidden;
+        renderer.ocellusHide.ids = ids;
+        renderer.ocellusHide.key = key;
       }
     }
     return buildScene(OcellusScene, renderConfig, context);
