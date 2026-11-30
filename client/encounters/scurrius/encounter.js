@@ -1,6 +1,8 @@
 // Scurrius, the Rat King (https://oldschool.runescape.wiki/w/Scurrius), in his
-// lair under the Varrock Sewers: the solo version (a private instance, 500
-// hitpoints).
+// lair under the Varrock Sewers. The set-up's "Lair" chooses the version: solo
+// (a private instance, 500 hitpoints; the default) or public (1,500 hitpoints,
+// his bolts, fur balls and bricks harder; `lairs` below). The max hits below
+// are solo's.
 //
 // - Phase one: he walks in on the player and, beside him, swipes his tail
 //   (up to 13) or stomps (7 to 3); out of reach he stomps. Every 4 ticks.
@@ -30,8 +32,10 @@
 // code (server/plugins/bosses/scurrius/) where no recording settles it.
 // Numbers no source gives are marked inferred.
 //
-// Not yet: the public lair (7221, 1,500 hitpoints and higher max hits) as a
-// variant; his eating idle as his stand at a pile (a base animation the
+// The public lair is fought alone here: no other players, so his heals are those
+// of one player in the arena (WIKI: "5 or 10 hitpoints per player").
+//
+// Not yet: his eating idle as his stand at a pile (a base animation the
 // default scene has no way to change); the projectiles leaving from a back
 // corner of his body (tsps rsprox captures); of his sounds that are in no animation
 // (audio.js), all but the bricks and the bolts and fur balls landing.
@@ -57,10 +61,28 @@ const attackSpeed = 4; // TABLE, OBS (Encounter Recorder: every attack 4 ticks a
 const feedingSpeeds = [[5, 3], [6, 9], [7, 6]];
 const feedThreshold = 0.8; // WIKI
 const enrageThreshold = 0.3; // WIKI
-const maxHits = { melee: 13, magic: 8, ranged: 7 }; // WIKI: solo
-// OBS (Encounter Recorder): bricks hit 12, 13, 16 and 16, so not from 15 as the wiki has it; WIKI: up to 22 (solo).
-// inferred: from 12, the least recorded.
-const rubbleDamage = [12, 22];
+// The two lairs, by the set-up's "Lair" (lairKey). Everything else is the same in both (WIKI: thresholds, attack
+// speed, six rats a call; nothing says otherwise of the rest). His start tile is the private lair's (ids.js),
+// inferred to be the public one's: the same room.
+export const lairKey = "scurriusLair";
+const lairs = {
+  solo: {
+    npcTypeId: npcTypeIds.solo, // TABLE: 500 hitpoints
+    maxHits: { melee: 13, magic: 8, ranged: 7 }, // WIKI: solo
+    // OBS (Encounter Recorder): bricks hit 12, 13, 16 and 16, so not from 15 as the wiki has it; WIKI: up to 22 (solo).
+    // inferred: from 12, the least recorded.
+    rubbleDamage: [12, 22],
+  },
+  public: {
+    npcTypeId: npcTypeIds.public, // TABLE: 1,500 hitpoints, his Defence, Magic and Ranged higher
+    maxHits: { melee: 13, magic: 14, ranged: 13 }, // WIKI: "up to 14 damage (8 in solo mode)", "up to 13 damage (7 in solo mode)"
+    // WIKI: "15-24 damage (15-22 in solo mode)". inferred: from 12 as solo's, which the recordings have below the wiki's 15.
+    rubbleDamage: [12, 24],
+  },
+};
+const lairChoices = [{ value: "solo", label: "Solo" }, { value: "public", label: "Public" }];
+const lairInfo = "Solo is the private instance (500 hitpoints). Public is the public lair's Scurrius (1,500 hitpoints, his bolts, fur balls and bricks harder), fought alone. Applies from your next attempt.";
+const lairOf = (mechanics) => lairs[mechanics?.[lairKey]] ?? lairs.solo;
 const rubbleTiles = 12; // OBS (Encounter Recorder): 12 in 18 of 25 stomps, fewer where they overlapped (tsps's captures: 641 of 989)
 const rubbleLandTicks = 9; // OBS (Encounter Recorder): all 4 hits 9 ticks after the stomp, on a player on a tile at 8
 const debrisDelayCycles = 60; // OBS (Encounter Recorder): the rubble's graphic, delayed 60 cycles (25 of 25 stomps)
@@ -110,6 +132,10 @@ class ScurriusEncounter {
   // The fight's world, for the engine rules (getEngineRules), which are asked of a target alone. Private, so the
   // encounter's state (snapshots, digests) leaves it out.
   #world = null;
+  // Kept as the run started: a change in the set-up applies from the next run.
+  runStartMechanicsKeys = [lairKey];
+  // Private like #world: which lair is the set-up's, not the fight's state.
+  #lair = lairs.solo;
   constructor() {
     this.rats = new Rats(this);
     this.definitions = new NpcDefinitionRegistry([bossDefinition, ratDefinition].map((definition) => definition.register(this)));
@@ -168,7 +194,7 @@ class ScurriusEncounter {
     return { encounterSeed: this.seed };
   }
   getDefaultMechanicsConfig() {
-    return {};
+    return { [lairKey]: "solo" };
   }
   getDefaultPlayerStart() {
     return [...playerStart];
@@ -179,7 +205,9 @@ class ScurriusEncounter {
   getArenaConfig() {
     return { bounds: null, collisionMap: null, walkableTiles: null };
   }
+  // The NPCs may exist before the lair is known (a set-up changed at tick 0): the boss takes its numbers again.
   configureRunStart(mechanics, context) {
+    this.#lair = lairOf(mechanics);
     this.random = createSeededRandom(this.seed);
     this.startRun();
     const boss = context?.world.actors.get(bossActorId);
@@ -188,17 +216,24 @@ class ScurriusEncounter {
     boss.previousPosition = [...bossStart];
     boss.facing = 0;
     delete boss.lockedFacing;
+    const { npcTypeId } = this.#lair;
+    if (boss.npcTypeId === npcTypeId) return;
+    const hp = getMonsterHitpoints(npcTypeId);
+    boss.npcTypeId = npcTypeId;
+    boss.vitals = { hp, maxHp: hp };
+    boss.formulaStats = structuredClone(getMonsterFormulaStats(npcTypeId));
   }
   createNpcs() {
-    const hp = getMonsterHitpoints(npcTypeIds.solo); // TABLE: 500
+    const { npcTypeId } = this.#lair;
+    const hp = getMonsterHitpoints(npcTypeId); // TABLE: 500 solo, 1,500 public
     return [
       bossDefinition.createActor(
         {
-          id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.solo, archetypeId: "scurrius", size: bossSize, alive: true,
+          id: bossActorId, kind: "npc", role: "boss", npcTypeId, archetypeId: "scurrius", size: bossSize, alive: true,
           // OBS (Encounter Recorder): he appears facing south (3 of 3).
           position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
           vitals: { hp, maxHp: hp },
-          formulaStats: structuredClone(getMonsterFormulaStats(npcTypeIds.solo)),
+          formulaStats: structuredClone(getMonsterFormulaStats(npcTypeId)),
           combat: {
             attackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
             animations: { idle: null, walk: null, run: null, attack: null, death: null },
@@ -432,7 +467,7 @@ class ScurriusEncounter {
     const attack = rollNpcAttack({
       attacker: boss,
       target: player,
-      plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: maxHits.melee, impactDelayTicks: 0, sourceDeathPolicy: "cancel-before-impact" },
+      plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: this.#lair.maxHits.melee, impactDelayTicks: 0, sourceDeathPolicy: "cancel-before-impact" },
       random: this.random,
     });
     if (!attack) throw new TypeError("Missing formula stats for Scurrius");
@@ -447,7 +482,7 @@ class ScurriusEncounter {
       target: player,
       plan: {
         formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic_fire" : "range_arrow",
-        maxHit: magic ? maxHits.magic : maxHits.ranged, impactDelayTicks: distantHitTicks, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact",
+        maxHit: magic ? this.#lair.maxHits.magic : this.#lair.maxHits.ranged, impactDelayTicks: distantHitTicks, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact",
       },
       random: this.random,
     });
@@ -487,7 +522,7 @@ class ScurriusEncounter {
       const you = ctx.world.getPlayer();
       if (!this.boss(ctx.world)?.alive || !you.alive) return;
       if (tiles.some((tile) => sameTile(tile, you.position))) {
-        this.pending.push({ baseDamage: rubbleDamage, attackType: "typeless", source: "Falling bricks", playerPosition: [...you.position] });
+        this.pending.push({ baseDamage: this.#lair.rubbleDamage, attackType: "typeless", source: "Falling bricks", playerPosition: [...you.position] });
       }
     });
   }
@@ -572,7 +607,11 @@ export const scurriusDefinition = {
     isWorkInProgress: true,
     loadouts: scurriusLoadouts,
   },
-  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+  controls: {
+    defaultMechanicsConfig: { [lairKey]: "solo" },
+    mechanicsToggles: [{ key: lairKey, label: "Lair", setup: true, choices: lairChoices, info: lairInfo }],
+    debugActions: [],
+  },
 };
 export { scurriusDefinition as definition };
 export const order = 82; // a place of its own in the encounter picker: 80 is three others', 81 and 85 to 87 are taken
