@@ -131,7 +131,13 @@ const corner = [34, 34];
 {
   const coughsOf = (engine) => hits(engine, "Cough").map((hit) => hit.effectiveDamage);
   const engine = fight();
-  run(engine, 200, () => {});
+  // Each cough poisons him at the level whose hit is its damage (OBS: varp 102 at 10, 25, 62).
+  const levels = [];
+  run(engine, 200, (e) => {
+    const coughs = hits(e, "Cough").length;
+    if (coughs > levels.length) levels.push(e.player().poisonState.poisonVarp);
+  });
+  assert.deepEqual(levels.slice(0, 3), [10, 25, 62]);
   const ramp = coughsOf(engine).slice(0, 4);
   assert.deepEqual(ramp, [2, 5, 13, 20]); // WIKI, OBS
   assert.ok(engine.player().prayerState.points <= 99 - 40);
@@ -231,7 +237,8 @@ const corner = [34, 34];
   until(engine, () => now(engine) >= enragedAt + 11, 20);
   assert.equal(state(engine).phase, "enraged");
   assert.deepEqual(boss(engine).position, centre);
-  assert.equal(boss(engine).vitals.hp, Math.min(1900, hpBefore + 80 + middleHp)); // WIKI
+  // WIKI: the middle binder's hitpoints and 80; OBS: nothing with none there.
+  assert.equal(boss(engine).vitals.hp, middle ? Math.min(1900, hpBefore + 80 + middleHp) : hpBefore);
   assert.equal(engine.getEncounterRules().validateAttack("melee_slash", BOSS, {}), null);
   // "Give me your strength" 2 ticks later: the countdown, 41 ticks (OBS).
   run(engine, 2);

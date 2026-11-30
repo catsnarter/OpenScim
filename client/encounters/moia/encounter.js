@@ -85,7 +85,9 @@ const coughHitTicks = 1; // OBS (REC, 21 of 21): its splat the tick after
 const coughDamage = [2, 5, 13, 20];
 const coughs = 4; // WIKI, OBS (REC)
 const clearedTicks = 3; // OBS (REC, 2 of 2): "You are no longer infected." 3 ticks after the last cough
-const coughPoison = 10; // inferred: OBS (REC) "You have been poisoned!" at each cough; the poison it brings is not recorded
+// OBS (REC, varp 102, 13 coughs): each cough poisons him ("You have been poisoned!") at the level whose hit is its damage:
+// 10, 25 and 62 for 2, 5 and 13 (a poison hits a fifth of its level, rounded up). inferred: 100 for the 20.
+const coughPoison = [10, 25, 62, 100];
 const binderCoughDamage = 20; // WIKI: "20 damage per cycle"
 const binderMax = 22; // WIKI
 const binderReach = 2; // WIKI: "2-tile attack range (same as halberds)"
@@ -109,7 +111,9 @@ const goneTicks = 1;
 const backTicks = 11;
 const strengthTicks = 13;
 const enragedFirstAttackTicks = 18;
-const comebackHeal = 80; // WIKI: the middle binder's hitpoints "plus 80 HP" for a small team
+// WIKI: the middle binder's hitpoints "plus 80 HP" for a small team. OBS (REC, 1 of 1): with no binder in the middle she
+// came back healed nothing (her bar 1,193 as she went, 1,172 after a hit of 21 when back).
+const comebackHeal = 80;
 // OBS (REC): "Again!" 41 and 39 ticks after each start (WIKI: the countdown 35 ticks, each 2 shorter).
 const countdownFirst = 41;
 const countdownShortens = 2;
@@ -448,10 +452,11 @@ class MoiaEncounter {
     infection.coughs++;
     this.say(context, you.id, "*Cough*");
     context.tickEvents.emit({ type: "moia_cough" }); // its sound (audio.js)
-    const damage = coughDamage[infection.stage];
+    const stage = infection.stage;
+    const damage = coughDamage[stage];
     this.later(coughHitTicks, (ctx) => {
       if (!ctx.world.getPlayer().alive) return;
-      this.hurt("Cough", damage, { hitsplatType: "poison", noBlockAnimation: true, applyPoison: coughPoison });
+      this.hurt("Cough", damage, { hitsplatType: "poison", noBlockAnimation: true, applyPoison: coughPoison[stage] });
     });
     this.spreadFrom(you.position, context, { toBinders: true });
     if (infection.coughs >= coughs) {
@@ -649,9 +654,9 @@ class MoiaEncounter {
     moia.untargetable = false;
     faceActorToward(moia, context.world.getPlayer());
     this.visual(context, { graphics: [onActor(spotAnims.appear, moia)] });
-    // WIKI: she heals the middle binder's hitpoints and 80; it is gone.
+    // WIKI: she heals the middle binder's hitpoints and 80; it is gone. With none there, nothing (OBS).
     const middle = this.livingBinders(context.world).find((binder) => this.binders.get(binder.id).middle);
-    const heal = comebackHeal + (middle ? middle.vitals.hp : 0);
+    const heal = middle ? comebackHeal + middle.vitals.hp : 0;
     if (middle) {
       this.binders.delete(middle.id);
       context.despawnNpc?.(middle.id);
