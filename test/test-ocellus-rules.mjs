@@ -526,6 +526,39 @@ const toVoid = (engine, stand = [40, 49]) => {
   ]);
 }
 {
+  // OBS (REC, 6 of 6): the sword's glow (4304) on the middle tile every 3 ticks, 1 after the start on its beat, until
+  // "This... is enough..."; and on him as each crack strikes, 4260.
+  const engine = fight();
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  const graphics = (e) => e.getLastTickEvents().filter((event) => event.type === "inferno_visual").flatMap((event) => event.graphics ?? []);
+  const glows = [];
+  let strikes = 0;
+  let onHim = 0;
+  const watch = (e) => {
+    const now = graphics(e);
+    if (now.some(({ spotAnimId, target }) => spotAnimId === 4304 && target?.position?.[0] === 31 && target?.position?.[1] === 41)) glows.push(e.worldState.tick);
+    strikes += e.getLastTickEvents().filter((event) => event.type === "ocellus_crack").length;
+    onHim += now.filter(({ spotAnimId }) => spotAnimId === 4260).length;
+  };
+  for (let i = 0; i < 80; i++) {
+    tick(engine);
+    watch(engine);
+  }
+  assert.ok(glows.length >= 25);
+  assert.ok(glows.every((at, i) => at % 3 === 2 && (i === 0 || at - glows[i - 1] === 3)), JSON.stringify(glows));
+  assert.ok(strikes >= 7);
+  assert.equal(onHim, strikes);
+  // None once the sword goes.
+  assert.ok(toBlade(engine));
+  until(engine, (e) => state(e).blade.sword === null && state(e).blade.came, 200);
+  glows.length = 0;
+  for (let i = 0; i < 9; i++) {
+    tick(engine);
+    watch(engine);
+  }
+  assert.deepEqual(glows, []);
+}
+{
   // OBS (REC, 6 of 6, to the tick): the corridor's vines close behind the player as he says "Now... ascension...":
   // 62953 (closing, 15028) on that tick, 62952 (closed, 15029) 3 ticks later; none before (the map's, open), and none
   // once the arms fall (they go with the corridor's end).
