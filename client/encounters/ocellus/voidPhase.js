@@ -579,7 +579,12 @@ export class VoidPhase {
     if (end === null || index !== end) return this.hold(player);
     const from = landing(arm.rocks[end], island);
     const run = (player.ctrlClickOverride ? !player.isRunEnabled : player.isRunEnabled) && player.runEnergy.energy > 0;
-    if (Math.max(Math.abs(from[0] - here[0]), Math.abs(from[1] - here[1])) <= (run ? 2 : 1)) return this.leap(player, arm.rocks[end], place);
+    // OBS (REC, 80 of 80 jumps onto a rock): the jump is drawn from the landing, wherever the player was a tick before
+    // (one or two steps off): he walks there and jumps from it in one tick.
+    if (Math.max(Math.abs(from[0] - here[0]), Math.abs(from[1] - here[1])) <= (run ? 2 : 1)) {
+      player.position = [...from];
+      return this.leap(player, arm.rocks[end], place);
+    }
     // On toward the landing (the engine takes the step: playerStep is its own).
     if (playerStep) Object.assign(playerStep, computePlayerStepToTile(here, from, run));
     return undefined;
