@@ -286,12 +286,14 @@ class DoomEncounter {
     const chosen = Number(mechanics[delveKey]) || this.firstDelve;
     this.rules = delveRules(Math.min(high, Math.max(low, chosen)));
     // Kept only for a run, so that a fight of one delve has the fields it had.
+    // runKey among the run-start keys likewise, in the same list: a sandbox hosting the Doom holds this very list.
+    const listed = this.runStartMechanicsKeys.indexOf(runKey);
     if (mechanics[runKey] === "on") {
       this.run = true;
-      this.runStartMechanicsKeys = [delveKey, runKey];
+      if (listed < 0) this.runStartMechanicsKeys.push(runKey);
     } else {
       delete this.run;
-      this.runStartMechanicsKeys = [delveKey];
+      if (listed >= 0) this.runStartMechanicsKeys.splice(listed, 1);
     }
     this.random = createSeededRandom(this.seed);
     this.startRun();
