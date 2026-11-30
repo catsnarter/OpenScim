@@ -19,7 +19,7 @@ import { loadEnvironment } from "../tools/determinism/harness.mjs";
 
 const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
-const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
+const { quadrants, isFloor, sceneSpotAnimIds } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
 const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick } = await import("../client/encounters/ocellus/voidGeometry.js");
 const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
@@ -80,7 +80,13 @@ const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, star
   });
 const state = (engine) => engine.getEncounterSnapshot().state;
 const boss = (engine) => engine.worldState.actors.get(BOSS);
-const tick = (engine, tile) => engine.advanceTick(tile ?? engine.getState().playerPosition);
+// Every graphic played in these fights, each checked at the end to be one the scene loads.
+const played = new Set();
+const tick = (engine, tile) => {
+  engine.advanceTick(tile ?? engine.getState().playerPosition);
+  for (const event of engine.getLastTickEvents()) if (event.type === "inferno_visual") for (const { spotAnimId } of event.graphics ?? []) played.add(spotAnimId);
+  for (const event of engine.getLastTickEvents()) if (event.type === "inferno_visual") for (const { spotAnimId } of event.projectiles ?? []) played.add(spotAnimId);
+};
 const run = (engine, ticks, each = () => {}) => {
   for (let i = 0; i < ticks; i++) {
     each(engine);
@@ -988,5 +994,9 @@ const toCurses = (seed = 3) => {
   }
   assert.equal(censers.empowered, null);
 }
+
+// The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.
+const unloaded = [...played].filter((id) => !sceneSpotAnimIds.includes(id));
+assert.deepEqual(unloaded, [], "played, never loaded: " + unloaded.join(", "));
 
 console.log("ocellus rules: ok");
