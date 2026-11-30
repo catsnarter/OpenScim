@@ -3,27 +3,31 @@
 // the actors and the tiles they strike, from the encounter's events). The ids are
 // the game cache's and the recordings' (ids.js).
 //
-// Stunned, the Elder holds the stand of his weak form (14584, OBS (REC)); the default
-// scene keeps one stand animation for an NPC type, so here the scene swaps it in
-// while the encounter says he is stunned.
+// Stunned, each of the three holds the stand of his weak form (OBS (REC): 14584,
+// 14585, 14586); the default scene keeps one stand animation for an NPC type, so
+// here the scene swaps it in while the encounter says he is stunned.
 import { buildScene } from "../shared/buildScene.js";
-import { dagonhaiKind, dagonhaiMapSquare, elderId } from "./encounter.js";
+import { dagonhaiKind, dagonhaiMapSquare, trioIds } from "./encounter.js";
 import { npcTypeIds, seqIds, spotAnims, channelSpots, surgeProjectiles, projectiles } from "./ids.js";
 import { dagonhaiAudio } from "./audio.js";
 
+// OBS (REC): the channels and the monks' kneel are held: their frames go round from the tick they start to the next
+// animation (the kneel's 9 to 15, 6 to 12; the channels' 12 to 17), as the game client loops a sequence.
+const held = (seqId) => ({ seqId, loops: true });
 const elderClips = {
   magic: seqIds.elderMagic,
   ranged: seqIds.elderRanged,
-  channel: seqIds.elderChannel,
+  channel: held(seqIds.elderChannel),
   success: seqIds.elderSuccess,
   stunned: seqIds.elderStunned,
   stunnedStand: seqIds.elderStunnedStand,
 };
 const monkClips = (prefix) => ({
-  channel: seqIds[prefix + "Channel"],
+  channel: held(seqIds[prefix + "Channel"]),
   success: seqIds[prefix + "Success"],
   stunned: seqIds[prefix + "Stunned"],
-  kneel: seqIds[prefix + "Kneel"],
+  stunnedStand: seqIds[prefix + "StunnedStand"],
+  kneel: held(seqIds[prefix + "Kneel"]),
   tome: seqIds[prefix + "Tome"],
   ...Object.fromEntries(Object.entries(seqIds[prefix + "Tomes"]).map(([god, seqId]) => ["tome-" + god, seqId])),
 });
@@ -76,16 +80,17 @@ export const presentation = (BaseScene) => ({
         }
         const result = super.syncNpcInstances(npcs, ...rest);
         const state = rest[1]?.encounter?.state;
-        this.holdElderPose(state?.poses?.[elderId] ?? null, npcs?.find((npc) => npc.id === elderId)?.npcTypeId);
+        for (const id of trioIds) this.holdStunnedPose(id, state?.poses?.[id] ?? null, npcs?.find((npc) => npc.id === id)?.npcTypeId);
         playOnPlayer(this, state?.playerAnimation);
         return result;
       }
-      holdElderPose(pose, npcTypeId) {
-        if (npcTypeId !== npcTypeIds.elder) return;
-        const controller = this.npcInstanceManager.instanceRegistry.get(this.getNpcRenderInstanceId(elderId))?.animController;
+      holdStunnedPose(id, pose, npcTypeId) {
+        if (![npcTypeIds.elder, npcTypeIds.staffMonk, npcTypeIds.bookMonk].includes(npcTypeId)) return;
+        const controller = this.npcInstanceManager.instanceRegistry.get(this.getNpcRenderInstanceId(id))?.animController;
         if (!controller?.animationSet) return;
-        this.elderStand ??= controller.animationSet.idle;
-        const clip = pose === "stunned" ? controller.animationSet.attackClips?.stunnedStand : this.elderStand;
+        this.stands ??= {};
+        this.stands[npcTypeId] ??= controller.animationSet.idle;
+        const clip = pose === "stunned" ? controller.animationSet.attackClips?.stunnedStand : this.stands[npcTypeId];
         if (!clip || controller.animationSet.idle === clip) return;
         controller.animationSet = { ...controller.animationSet, idle: clip };
         controller.baseTrack = controller.makeIdleTrack();

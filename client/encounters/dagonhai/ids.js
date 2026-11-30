@@ -30,12 +30,14 @@ export const seqIds = {
   staffChannel: 14612, // OBS (REC, 7 of 7)
   staffSuccess: 14614, // inferred: as the book monk's (14617 -> 14619)
   staffStunned: 14616, // OBS (REC, 7 of 7)
+  staffStunnedStand: 14585, // OBS (REC): his pose stunned (CACHE: the stand of 16646)
   staffKneel: 14622, // OBS (REC): at his station, as he comes to it and as his stun ends
   staffTome: 14623, // OBS (REC, 8 of 8): "What have we here?"
   staffTomes: { zamorak: 14624, bandos: 14625, saradomin: 14626 }, // OBS (REC): the tome's empowerment, 3 ticks on
   bookChannel: 14617, // OBS (REC, 8 of 8)
   bookSuccess: 14619, // OBS (REC, 1 of 1): "Ever closer to ultimate power!"
   bookStunned: 14621, // OBS (REC, 7 of 7)
+  bookStunnedStand: 14586, // OBS (REC): his pose stunned (CACHE: the stand of 16648)
   bookKneel: 14630, // OBS (REC): as the staff monk's
   bookTome: 14631, // OBS (REC, 7 of 7)
   bookTomes: { zamorak: 14632, bandos: 14633, saradomin: 14634 }, // OBS (REC): 14632, 14633; inferred: 14634, as the staff's run

@@ -99,12 +99,14 @@ const beat = 50;
 const channelTicks = 18; // OBS (REC, 1 of 1 that ran out): "Ever closer to ultimate power!" 18 ticks on (WIKI: 17 to interrupt)
 const stunTicks = 12; // WIKI: 12 ticks of 15% more damage
 const stunBonus = 0.15; // WIKI
+const stunGraphicTicks = 10; // OBS (REC, 15 of 15): the stun's graphic (3993) on him every 2 ticks from "Argh!" to 10 on
 const counterSureBonus = 75; // WIKI: the Magic attack bonus that makes a counter-spell sure to hit
 // OBS (REC, 14 of 14): the Elder's first throw 12 to 16 ticks after his "Argh!".
 const afterStunThrow = [12, 16];
 const afterChannelThrow = 5; // inferred: on his beat once it has run out
 // OBS (REC, 14 of 14): a monk kneels at his station again 12 ticks after his "Argh!" (10 to 13).
 const kneelAfterStun = 12;
+const kneelAfterSuccess = 2;
 const chargePerChannel = 25; // WIKI: the charge bar in 25% steps; OBS (REC, 2 of 2): a splat of 25 on the cauldron
 const stabilityPerBreak = 20; // WIKI: 20% steps; OBS (REC, 15 of 15): a splat of 20 on the cauldron
 const elements = ["fire", "water", "air", "earth"];
@@ -511,7 +513,14 @@ class DagonhaiEncounter {
     this.channels.delete(caster.id);
     this.stunnedUntil.set(caster.id, context.tick + stunTicks);
     this.say(context, caster.id, "Argh!");
-    this.visual(context, { animations: [[caster.id, "stunned"]], graphics: [onActor(spotAnims.stunned, caster, 0, 150)] });
+    this.visual(context, { animations: [[caster.id, "stunned"]] });
+    // OBS (REC, 15 of 15): its graphic again every 2 ticks, 6 times.
+    for (let ticks = 0; ticks <= stunGraphicTicks; ticks += 2) {
+      this.later(ticks, (ctx) => {
+        const actor = ctx.world.getNpc(caster.id);
+        if (this.phase === "ritual" && actor?.alive) this.visual(ctx, { graphics: [onActor(spotAnims.stunned, actor, 0, actor.id === elderId ? 150 : 124)] });
+      });
+    }
     context.tickEvents.emit({ type: "dagonhai_interrupted", tile: centreOf(caster.position, trioSize) });
     if (caster.id === elderId) this.nextThrowAt = context.tick + this.randomInt(afterStunThrow);
     else this.later(kneelAfterStun, (ctx) => this.phase === "ritual" && this.visual(ctx, { animations: [[caster.id, "kneel"]] }));
@@ -531,6 +540,8 @@ class DagonhaiEncounter {
     });
     this.charge = Math.min(100, this.charge + chargePerChannel);
     if (casterId === elderId) this.nextThrowAt = context.tick + afterChannelThrow;
+    // OBS (REC, 1 of 1): the monk kneels at his station again 2 ticks on.
+    else this.later(kneelAfterSuccess, (ctx) => this.phase === "ritual" && !this.channels.has(casterId) && this.visual(ctx, { animations: [[casterId, "kneel"]] }));
     if (this.charge >= 100 && !this.ritualDone) this.completeRitual(context);
   }
   // inferred: the wiki's "empowered, gain a set amount of health": the shield whole, and the Elder's throws empowered.
@@ -549,6 +560,7 @@ class DagonhaiEncounter {
     this.tome = { caster: casterId, god, startedAt: context.tick, tiles: [], fliesAt: context.tick + tomeFliesTicks, blocked: null };
     const tome = this.tome;
     this.say(context, casterId, "What have we here?");
+    context.tickEvents.emit({ type: "dagonhai_tome" }); // its sound (audio.js)
     this.visual(context, { animations: [[casterId, "tome"]] });
     this.later(tomeLineTicks, (ctx) => {
       const monk = ctx.world.getNpc(casterId);
@@ -591,6 +603,7 @@ class DagonhaiEncounter {
   tomeLands(context, tome, blocked) {
     if (this.phase !== "ritual") return;
     const player = context.world.getPlayer();
+    context.tickEvents.emit({ type: "dagonhai_tome_lands", god: tome.god, blocked }); // its sounds (audio.js)
     if (tome.god === "zamorak") {
       // WIKI: unblocked, "it hits the whole team". inferred: the blocker's hit and burn and the fireballs alike.
       this.hurt("Zamorak's tome", zamorakHit);
@@ -666,6 +679,7 @@ class DagonhaiEncounter {
     }
     const speaker = this.pick(this.trio(context.world).filter((actor) => actor.alive)).id;
     this.say(context, speaker, "The power of Zamorak protects us!");
+    context.tickEvents.emit({ type: "dagonhai_shield" }); // its sound (audio.js)
     this.shield = shieldHitpoints;
     const graphics = [];
     for (const actor of this.trio(context.world)) {
@@ -830,6 +844,7 @@ class DagonhaiEncounter {
   onNpcDefeated(defeat, context, completionOwnership) {
     const npc = context.world.getNpc(defeat.npcId);
     if (isImp(npc) || defeat.npcId.startsWith("dagonhai-imp-")) {
+      context.tickEvents?.emit({ type: "dagonhai_imp_death" }); // its sound (audio.js)
       // WIKI: its death powers the player's next attack on the three.
       if (this.phase === "ritual") {
         this.impBonusUntil = context.tick + impBonusTicks;
