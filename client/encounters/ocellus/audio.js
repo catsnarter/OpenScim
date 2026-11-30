@@ -7,7 +7,8 @@
 // gathering's 12499 and 12501, his slam's 12503, 12509 and 12510, his charge's,
 // teleport's, release's and breaking's). Here are those the game sends of its
 // own: his two attacks' (to the player), a crack's telegraph (to the player) and
-// its strike (on the tile beside him where it ends).
+// its strike (on the tile beside him where it ends), the room's middle before each
+// of the Blade's discharges, and the Void Spin's rubble on its tiles.
 //
 // Nine of his animations' sounds are Vorbis recordings in the cache: his
 // breaking's second (12819), his second form's coming (14837: 12825), "This...
@@ -25,6 +26,11 @@ const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles,
 const either = ([a, b], { tile: [x, y], tick }) => ((x + y + tick) % 2 === 0 ? a : b);
 const strikeSounds = [12512, 12513]; // OBS (REC): range 20, by him
 const telegraphSounds = [12514, 12515]; // OBS (REC): to the player
+// OBS (REC, 6 of 6): on the room's middle the tick before each of the Blade's discharges, 4428 (range 15) and a tick
+// later 444 (range 10).
+const dischargeSounds = [4428, 444];
+// OBS (REC, 6 raids): on each tile the Void Spin's rubble falls on, with its graphic (range 1).
+const rubbleSound = 12619;
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
@@ -48,6 +54,14 @@ export const ocellusAudio = {
     ocellus_crack: {
       preloadIds: strikeSounds,
       resolve: (event) => play([onTile(either(strikeSounds, event), 20)(event.tile)]),
+    },
+    ocellus_blade_discharge: {
+      preloadIds: dischargeSounds,
+      resolve: (event) => play([onTile(dischargeSounds[0], 15)(event.tile), onTile(dischargeSounds[1], 10, 30)(event.tile)]),
+    },
+    ocellus_rubble: {
+      preloadIds: [rubbleSound],
+      resolve: (event) => play([onTile(rubbleSound, 1)(event.tile)]),
     },
   },
 };

@@ -410,6 +410,7 @@ export class VoidPhase {
       const piece = { tile, landsAt: ctx.tick + rubbleLandTicks };
       this.rubble.push(piece);
       this.e.visual(ctx, { graphics: [this.e.onTile(voidSpots.rubble, tile)] });
+      ctx.tickEvents.emit({ type: "ocellus_rubble", tile: [...tile], tick: ctx.tick }); // its sound (audio.js)
       this.e.later(rubbleLandTicks, (c) => {
         this.rubble = this.rubble.filter((r) => r !== piece);
         if (!this.active || this.destroyed.includes(islandOf(tile))) return;

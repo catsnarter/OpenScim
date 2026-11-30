@@ -49,7 +49,7 @@ export const spotAnims = {
   orangePortalOpen: 4271, // OBS (REC)
   orangePortal: 4272, // OBS (REC): every tick while it is open
   orangePortalClose: 4273, // OBS (REC)
-  bladeDischarge: 4305, // OBS (REC): on him, as the Blade's stored damage reaches him
+  bladeDischarge: 4305, // OBS (REC, 6 of 6): on him the tick before the Blade's stored damage reaches him, the first two times
   enoughMiddle: 4280, // OBS (REC): on the room's middle tile, "This... is enough..."
   enoughAfter: 4388, // OBS (REC, 6 of 6): on the middle tile a tick after
   thirdForm: 4345, // OBS (REC, 6 of 6): on him as his third form comes, 8 ticks after "This... is enough..." (at thirdFormHeight)

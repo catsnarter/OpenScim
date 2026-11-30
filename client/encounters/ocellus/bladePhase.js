@@ -138,6 +138,7 @@ export class BladePhase {
       });
       if (turn.pools !== undefined) at(turn.pools, (ctx) => this.pools(ctx));
       if (turn.portal !== undefined) at(turn.portal, (ctx) => this.openPortal(ctx));
+      at(turn.discharge - 1, (ctx) => this.dischargeComing(ctx, turn.portal !== undefined));
       at(turn.discharge, (ctx) => this.discharge(ctx));
       if (turn.sweep !== undefined) {
         at(turn.sweep - script.sweepTelegraphTicks, (ctx) => this.telegraphSweep(ctx));
@@ -268,12 +269,19 @@ export class BladePhase {
     this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortalClose, portal.tile)] });
   }
   // WIKI: half the damage stored in the Blade, to him. OBS (REC): with his spot animation, a tick before.
+  // OBS (REC, 6 of 6, to the tick): the tick before each discharge, the room's middle sounds (audio.js) and, the first
+  // two times (as an orange portal opens; the third is on "This... is enough..."), 4305 on him.
+  dischargeComing(context, withGraphic) {
+    const boss = this.e.boss(context.world);
+    if (!boss?.alive) return;
+    if (withGraphic) this.e.visual(context, { graphics: [this.e.onActor(spotAnims.bladeDischarge, boss)] });
+    context.tickEvents.emit({ type: "ocellus_blade_discharge", tile: [...middle], tick: context.tick });
+  }
   discharge(context) {
     const boss = this.e.boss(context.world);
     if (!boss?.alive) return;
     const damage = Math.floor(this.stored * dischargeShare);
     this.stored = 0;
-    this.e.visual(context, { graphics: [this.e.onActor(spotAnims.bladeDischarge, boss)] });
     if (damage <= 0) return;
     boss.vitals = { ...boss.vitals, hp: Math.max(1, boss.vitals.hp - damage) };
     context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: damage, hitsplatType: "damage" });
