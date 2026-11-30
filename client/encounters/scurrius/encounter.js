@@ -70,9 +70,9 @@ const distantHitTicks = 4; // OBS (Encounter Recorder): every bolt and fur ball 
 const flight = { startDelayCycles: 30, endDelayCycles: 120, slope: 40, startOffset: 0, startHeight: 200, endHeight: 100 };
 export const splashSpotAnim = 85; // OBS (Encounter Recorder): a bolt that misses splashes
 const feedHeals = [3, 5]; // OBS (Encounter Recorder): 3, 3, 3, 4 and 5 heals in the rounds 30% did not cut short
-// OBS (Encounter Recorder): 10 in 12 of 22 heals with no rats alive, 5 in the rest (WIKI: 5 or 10).
+// OBS (Encounter Recorder): 10 in 12 of 22 heals, 5 in the rest (WIKI: 5 or 10). The same with his rats alive:
+// OBS (catsnarter, from the live game; no heal of the recordings came while one lived).
 const healWeights = [[10, 12], [5, 10]];
-const healWithRats = 5; // OBS (tsps rsprox captures): 5 in all 4 heals with rats alive (WIKI: they get in the way)
 const swipesBetween = [3, 5]; // OBS (Encounter Recorder: 3, 3, 4 and 4; tsps rsprox captures: up to 5) swipes between rounds
 const lastTurnStomp = [1, 2]; // OBS (Encounter Recorder): a round ends with a stomp of its own in 3 of 6
 const samePile = [1, 3]; // OBS (Encounter Recorder): back to the same pile in 1 round of 3
@@ -414,8 +414,7 @@ class ScurriusEncounter {
       return stomped ? "stomp" : null;
     }
     this.feeding.heals++;
-    const amount = this.rats.anyAlive(context.world) ? healWithRats : this.weighted(healWeights);
-    healNpc(boss, amount, context.tickEvents);
+    healNpc(boss, this.weighted(healWeights), context.tickEvents);
     return this.weighted(eating, (name) => this.canSummon(name, context.world));
   }
   // The attack helpers turn him to the player: back to his locked facing, if he has one.
@@ -502,11 +501,11 @@ class ScurriusEncounter {
   }
 
   // --- the player's hits ------------------------------------------------------
-  // WIKI: any hit of the player's kills a giant rat; inferred: one that misses too (tsps code).
+  // WIKI: any hit of the player's kills a giant rat ("players will always instantly kill them"). A miss does not:
+  // OBS (catsnarter, from the live game; no recorded attack on one missed). The player's accuracy is the formula's.
   getEngineRules() {
     return {
-      playerDamageOnNpc: (damage, { target }) => (this.rats.isRat(target) ? target.vitals.hp : damage),
-      playerAlwaysAccurate: (context, attack) => this.rats.isRat(attack.target),
+      playerDamageOnNpc: (damage, { target, attack }) => (this.rats.isRat(target) && attack.accuracySucceeded ? target.vitals.hp : damage),
       // WIKI (Bone mace, Bone shortbow, Bone staff): "no attack cooldown when attacking the giant rats that Scurrius
       // summons": a rat is attacked whatever the timer, and the timer stays as it was.
       playerAttackOnCooldown: (target) => (this.ratBoneOnRat(target) ? { keepCooldown: true } : undefined),
