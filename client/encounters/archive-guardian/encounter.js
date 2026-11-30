@@ -28,7 +28,9 @@
 //   flies, a blast takes 40% of its shield; while it is grounded, 15% of its
 //   hitpoints. The south-west and north-east are in melee's reach, the
 //   north-west in ranged and magic's only, the south-east in none: only the
-//   Hyper Beam's line destroys it.
+//   Hyper Beam's line destroys it. Their flat armour of -4 adds to each melee and
+//   ranged hit on them.
+// - A standard fire spell hits it harder and likelier: its weakness is 80%.
 //
 // Sources: WIKI Archive_Guardian, Inert_Guardian and The_Fractured_Archive/Strategies
 // (read 2026-11-28). OBS (REC): ten recordings of the game, raids of The Fractured
@@ -47,9 +49,6 @@
 // to 25 to players within 5 tiles. OBS (REC, 120 throws in 9 raids): no player
 // that no rock went to was hit by it, 12 of them behind it within 5 tiles and 93
 // beside it.
-//
-// Not yet (each needs a seam): the 80% fire weakness and the batteries' flat
-// armour (the engine applies neither for any monster: #199 and #235).
 import { createSeededRandom } from "../../engine/random.js";
 import { getActiveSpell, getWeaponCategory } from "../../data/weaponCategories.js";
 import { getSpellDefinition } from "../../data/combatSpells.js";
@@ -153,6 +152,7 @@ const bossStats = (grounded) => ({
   levels: { attack: 250, strength: 240, defence: baseDefence, ranged: 280, magic: baseMagic },
   offensive: { atk: 0, ranged: 350, magic: 350, str: 0, rangedStr: 55, magicStr: 55 },
   defensive: { stab: 120, slash: 110, crush: 20, rangedLight: 55, rangedStandard: 120, rangedHeavy: 50, magic: grounded ? 50 : 130 },
+  elementalWeakness: { element: "fire", percent: 80 }, // WIKI: weak to fire, 80% (applied by playerAttack/plan.js)
 });
 // WIKI (Inert Guardian infobox).
 const batteryStats = () => ({
@@ -162,7 +162,7 @@ const batteryStats = () => ({
   attributes: [],
   levels: { attack: 1, strength: 1, defence: 50, ranged: 1, magic: 50 },
   offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
-  defensive: { stab: 0, slash: 20, crush: -20, rangedLight: 0, rangedStandard: 20, rangedHeavy: -20, magic: -20 },
+  defensive: { stab: 0, slash: 20, crush: -20, rangedLight: 0, rangedStandard: 20, rangedHeavy: -20, magic: -20, flatArmour: -4 }, // WIKI: flat armour -4 (applied by damage.js)
 });
 
 const bossDefinition = defineNpc({ id: "archive-guardian", move: false, tick: ({ actor, context, config }) => config.bossTurn(actor, context) });
