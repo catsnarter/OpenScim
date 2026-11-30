@@ -116,13 +116,17 @@ const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap 
 const bleedTicks = [3, 5, 6, 8, 10, 11, 16];
 const bleedDamage = 2;
 const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
-// The dodge. OBS (REC, 75 dodges in 4 raids): each on the tick a sword flew or a bolt struck through the tile the player
-// stood on as the tick before ended, with a tile clicked that tick: the player is on it that tick (73 of 75; the 2
-// others clicked 4 tiles off and stopped 3 toward it), takes no hit and gets the special energy; a player who stood
-// through a burst took all three bolts and got none. 14706 for a dodge of 1 tile (28 of 28), 14705 for 2 or 3 (47 of
-// 47). Each turns him (OBS (REC), the angle he turns to that tick): 14705 toward where he goes, a roll (42 of 42 with
-// one), 14706 away from it, a backstep (27 of 27). inferred: no dodge where the attack strikes the tile it would land
-// on, nor with Ezekiel clicked.
+// The dodge. OBS (REC, 75 dodges in 4 raids): each on the tick a sword flew or a bolt struck, with a tile clicked that
+// tick: the player is on it that tick (73 of 75; the 2 others clicked 4 tiles off and stopped 3 toward it, as the
+// model's path, 75 of 75), takes no hit and gets the special energy; a player who stood through a burst took all three
+// bolts and got none. 14706 for a dodge of 1 tile, 14705 for 2 or 3 (393 of 393, every player of the four raids). Each
+// turns him (the angle he turns to that tick): 14705 toward where he goes, a roll, 14706 away from it, a backstep (393
+// of 393). A sword's: from its lane as the tick before ended (39 of 39; 8 who walked into a lane as it flew were not
+// hit, 27 who moved off one to another were given none). A bolt's: wherever he stood, landing off its tiles (the 318
+// off its tiles, and 36 from a tile it spared to another, +5% too), and a bolt finds him where he ends the tick: 7 of
+// 7 who walked from a tile it spared onto one it struck were hit (none dodging: the tile struck), 2 who walked off one
+// it struck with Ezekiel clicked were not (lightning). inferred: no dodge onto a tile the attack strikes, nor with
+// Ezekiel clicked (those 2).
 const dodgeReach = 3;
 const dodgeSeqs = { step: 14706, leap: 14705 };
 // The cycles the dodge's move takes. OBS (REC): the client's own place of the player, first logged 25 cycles after a
@@ -242,6 +246,7 @@ class EzekielEncounter {
     this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
     this.swordCount = 0;
     this.swordSet = null; // { left, struck }
+    this.bolt = null; // { tick, struck, damage }: a bolt not dodged, struck where the player ends the tick
     this.dodge = null; // { tick, to, seqId, facing }: the player's last dodge, where he lands and faces (moveDisplacedPlayer)
     this.playerAnimation = null; // { seqId, tick }: the last dodge's, which the scene plays on the player (presentation.js)
     this.place = null; // his side in the last phase
@@ -361,7 +366,12 @@ class EzekielEncounter {
       const charge = swordHitpoints - actor.vitals.hp;
       actor.shieldBar = charge > 0 ? { ratio: charge / swordHitpoints } : undefined;
     }
-    return [];
+    // A bolt not dodged finds the player on the tile he ends the tick on (lightning).
+    const bolt = this.bolt?.tick === context.tick ? this.bolt : null;
+    this.bolt = null;
+    const player = context.world.getPlayer();
+    if (!bolt || this.phase !== "last" || !player?.alive || !bolt.struck(player.position)) return [];
+    return [{ source: "Lightning", baseDamage: bolt.damage, attackType: "magic", prayerReduction: { type: "reduce", value: lightningPrayerLeaves }, playerPosition: [...player.position] }];
   }
   takeDueTask() {
     const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
@@ -741,9 +751,12 @@ class EzekielEncounter {
     unstruck.forEach((spared, slot) => {
       this.later(strikeTicks + slot, (ctx) => {
         if (this.phase !== "last") return;
-        // WIKI: 5% special energy each, "when timed correctly": the dodge (attackHits).
+        // WIKI: 5% special energy each, "when timed correctly": the dodge, from any tile, onto one it spares (OBS: the
+        // dodge's note). Not dodged, it strikes where the player ends the tick (processPostTick).
         const struck = (tile) => this.struckTiles(spared).some((entry) => key(entry.tile) === key(tile));
-        if (this.attackHits(ctx, struck)) this.hurt("Lightning", strikeDamage[slot], { attackType: "magic", prayerReduction: { type: "reduce", value: lightningPrayerLeaves } });
+        const player = ctx.world.getPlayer();
+        if (this.dodge?.tick !== ctx.tick && player?.alive && this.tryDodge(ctx, player, struck)) return;
+        if (this.dodge?.tick !== ctx.tick) this.bolt = { tick: ctx.tick, struck, damage: strikeDamage[slot] };
       });
     });
     this.later(burstEvery, (ctx) => this.lightning(ctx, serial));

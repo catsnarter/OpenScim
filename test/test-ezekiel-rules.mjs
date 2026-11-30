@@ -413,6 +413,35 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   // The next burst 11 ticks after.
   while (state(engine).lightning.at === at) tick(engine);
   assert.equal(state(engine).lightning.at, at + 11);
+  // A bolt finds the player where he ends the tick. From a tile the first bolt spares, a click on one it strikes: no
+  // dodge, and hit there (OBS: 7 of 7); from there, spared by the second, a click on another tile it spares: a dodge
+  // all the same, and its energy (OBS: 36 of 36).
+  const near = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) === 1;
+  let walkedIn = null;
+  for (let burst = 0; burst < 6 && !walkedIn; burst++) {
+    const { strikes: bolts } = state(engine).lightning;
+    for (const from of middleTiles.filter((tile) => !strikesOn(bolts[0], tile))) {
+      for (const to of middleTiles.filter((tile) => near(from, tile) && strikesOn(bolts[0], tile) && !strikesOn(bolts[1], tile))) {
+        const onward = middleTiles.find((tile) => near(to, tile) && !strikesOn(bolts[1], tile));
+        if (!walkedIn && onward) walkedIn = { bolts, from, to, onward };
+      }
+    }
+    if (!walkedIn) { const was = state(engine).lightning.at; while (state(engine).lightning.at === was) tick(engine); }
+  }
+  assert.ok(walkedIn, "no burst to walk into");
+  const { bolts, from, to, onward } = walkedIn;
+  while (engine.worldState.tick < bolts[0].at - 1) tick(engine, from);
+  assert.deepEqual(engine.player().position, from);
+  const energy = engine.player().specialAttack.energy;
+  tick(engine, to);
+  assert.deepEqual(engine.player().position, to);
+  assert.equal(hitsFrom(engine, "Lightning").filter((entry) => entry.tick === bolts[0].at).length, 1);
+  assert.notEqual(state(engine).playerAnimation?.tick, bolts[0].at);
+  tick(engine, onward);
+  assert.deepEqual(engine.player().position, onward);
+  assert.equal(state(engine).playerAnimation.tick, bolts[1].at);
+  assert.equal(hitsFrom(engine, "Lightning").filter((entry) => entry.tick === bolts[1].at).length, 0);
+  assert.equal(engine.player().specialAttack.energy, Math.min(100, energy + 5));
   // His death: "...Formidable.", the middle open again, a sword where he stood, and the room done 10 ticks on.
   engine.setBossHp(0);
   let deathAt = null;
