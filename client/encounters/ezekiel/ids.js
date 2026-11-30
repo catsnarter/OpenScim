@@ -21,6 +21,7 @@ export const seqIds = {
   stunned: 14691, // OBS (REC, 17 of 17): "Agh!", a sword struck him
   stunnedPose: 14692, // OBS (REC, 17 of 17): the pose he holds, stunned, until he recovers
   recover: 14693, // OBS (REC, 16 of 16): 8 ticks after it
+  strengthen: 14688, // OBS (REC2, 3 of 3): "Saradomin, give me strength.", no sword struck him
   enrage: 14694, // OBS (REC, 4 of 4): his last phase begins
   lastPhasePose: 14696, // OBS (REC, 4 of 4): the pose he holds from his enrage to his death
   death: 14697, // OBS (REC, 4 of 4)

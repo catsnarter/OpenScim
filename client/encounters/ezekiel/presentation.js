@@ -16,6 +16,7 @@ const bossClips = {
   magic: seqIds.special, // inferred: his magic attack is in no recording (encounter.js)
   stunned: seqIds.stunned,
   recover: seqIds.recover,
+  strengthen: seqIds.strengthen,
   enrage: seqIds.enrage,
   walkToSide: seqIds.walk, // OBS (REC): as he goes to his side of the middle at his last phase
   stunnedPose: seqIds.stunnedPose,

@@ -302,25 +302,80 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   }
   assert.ok(!agh, "a lane over a part of him struck him");
 }
-// No sword through him: "Saradomin, give me strength.", he heals and his levels (not Ranged) rise (WIKI).
+// A fight whose first set of swords is of `size` (four, or a row of three), with their lanes moved off him.
+const firstSetOf = (size) => {
+  for (let seed = 11; seed <= 80; seed++) {
+    const engine = fight({ seed });
+    while (state(engine).swords.length === 0) tick(engine);
+    if (state(engine).swords.length !== size) continue;
+    for (const sword of encounter(engine).swords) sword.lane = { ...sword.lane, low: 90, high: 92 }; // lanes that miss him
+    return engine;
+  }
+  throw new Error("no set of " + size);
+};
+const lastFlight = (engine) => Math.max(...encounter(engine).swords.map((sword) => sword.fliesAt));
+// His cleaves' ticks, his special's (new swords come), and whether he said the line, over the next ticks.
+const watch = (engine, ticks) => {
+  const seen = { cleaves: [], special: null, line: false };
+  const ids = new Set(state(engine).swords.map((sword) => sword.id));
+  for (let i = 0; i < ticks; i++) {
+    tick(engine);
+    if (engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === BOSS)) seen.cleaves.push(engine.worldState.tick);
+    if (seen.special === null && state(engine).swords.some((sword) => !ids.has(sword.id))) seen.special = engine.worldState.tick;
+    seen.line ||= said(engine).includes("Saradomin, give me strength.");
+  }
+  return seen;
+};
+// No sword of four through him: "Saradomin, give me strength." and 14688 2 ticks after they flew, the heal (a tenth of
+// his hitpoints) 4 after, and his levels (not Ranged) rise (WIKI); his cleaves 7 and 12 after, his special 17 (OBS, 3 of 3).
 {
-  const engine = fight({ seed: 11 });
-  while (state(engine).swords.length === 0) tick(engine);
-  run(engine, 3);
-  for (const sword of encounter(engine).swords) sword.lane = { ...sword.lane, low: 90, high: 92 }; // lanes that miss him
+  const engine = firstSetOf(4);
+  const flown = lastFlight(engine);
   boss(engine).vitals = { ...boss(engine).vitals, hp: 2000 };
   const levels = { ...boss(engine).formulaStats.levels };
-  let healed = false;
-  for (let i = 0; i < 20 && !healed; i++) {
+  let saidAt = null;
+  let healedAt = null;
+  while (engine.worldState.tick < flown + 6) {
     tick(engine);
-    healed = said(engine).includes("Saradomin, give me strength.");
+    if (said(engine).includes("Saradomin, give me strength.")) saidAt = engine.worldState.tick;
+    if (healedAt === null && boss(engine).vitals.hp > 2000) healedAt = engine.worldState.tick;
   }
-  assert.ok(healed);
-  assert.ok(boss(engine).vitals.hp > 2000);
+  assert.equal(saidAt, flown + 2);
+  assert.equal(healedAt, flown + 4);
+  assert.equal(boss(engine).vitals.hp, 2300);
   const now = boss(engine).formulaStats.levels;
   for (const skill of ["attack", "strength", "defence", "magic"]) assert.ok(now[skill] >= levels[skill] + 10, skill);
   assert.equal(now.ranged, levels.ranged);
   assert.ok(now.defence <= 300); // WIKI: 150% of his Defence at most
+  const next = watch(engine, 12);
+  assert.deepEqual(next.cleaves, [flown + 7, flown + 12]);
+  assert.equal(next.special, flown + 17);
+}
+{
+  // He stands through 14688 (OBS, 3 of 3): from the line, 3 ticks.
+  const engine = firstSetOf(4);
+  const flown = lastFlight(engine);
+  while (engine.worldState.tick < flown + 1) tick(engine);
+  const from = [...boss(engine).position];
+  for (let i = 0; i < 3; i++) tick(engine, [27, 27]); // 2, 3 and 4 ticks after they flew
+  assert.deepEqual(boss(engine).position, from);
+}
+// A row of three by him: no line, no heal; his cleaves on their beat, 5 after the one before, two, then his special (OBS, 1 of 1).
+{
+  const engine = firstSetOf(3);
+  const flown = lastFlight(engine);
+  boss(engine).vitals = { ...boss(engine).vitals, hp: 2000 };
+  let line = false;
+  while (engine.worldState.tick < flown) {
+    tick(engine);
+    line ||= said(engine).includes("Saradomin, give me strength.");
+  }
+  const lastCleave = encounter(engine).lastAttackAt;
+  const next = watch(engine, 16);
+  assert.ok(!line && !next.line, "no line");
+  assert.equal(boss(engine).vitals.hp, 2000, "no heal");
+  assert.deepEqual(next.cleaves.slice(0, 2), [lastCleave + 5, lastCleave + 10]);
+  assert.equal(next.special, lastCleave + 15);
 }
 // A row of three (OBS): all come the same tick, and fly 14, 15 and 16 ticks after it, along the row; four fly at 14.
 {

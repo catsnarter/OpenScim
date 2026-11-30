@@ -13,7 +13,7 @@
 //   charged), +5% special energy to one who stepped out of it as it flew. A sword
 //   whose lane he stands wholly in strikes him ("Agh!"): its damage, more the more the
 //   player charged it (wind spells most), and he is stunned for 8 ticks. No
-//   sword on him, and he heals and grows stronger;
+//   sword of four on him, and he heals and grows stronger; none of a row of three, and he cleaves on;
 // - at 35% of his hitpoints his last phase: he goes to a side of the middle,
 //   swords fall round the middle 3 x 3 and hold the player there, and every 11
 //   ticks he calls three bolts of lightning, a tick apart; the two swords of
@@ -35,7 +35,7 @@
 // Numbers no source gives are marked inferred.
 //
 // Not seen in any recording, and modelled from the wiki alone: his magic attack (the tank
-// was always beside him) and his heal when no sword strikes him (one did, 17 times of 17).
+// was always beside him). His heal when no sword strikes him: in REC2 only (in REC one did, 17 times of 17).
 // Left out: the wiki's lower damage to him in his last phase (OBS (REC, 4 of 4): the recorder's hits on him
 // as high in it as before it, at most 51 to 56 against 52 to 61), and
 // "attacking him mid-strike deals the player one instance of damage" (not seen).
@@ -143,7 +143,13 @@ const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
 // own 14 to 32, and what it took.
 const swordStrike = [14, 32];
 const windMultiplier = 2.25; // WIKI: wind spells "125% more" on the swords, and always their max hit
-const healShare = 0.1; // inferred: WIKI "heals a significant amount"; never seen
+const healShare = 0.1; // WIKI "heals a significant amount"; OBS (REC2, 3 of 3): 561 of a raid of four's 5,610
+// OBS (REC2, 3 of 3): after the last sword of a set of four flew by him, his line and 14688 2 ticks on, held 3; the
+// heal 4 ticks on; his next cleave 7 on.
+const strengthenSayTicks = 2;
+const strengthenHoldTicks = 3;
+const strengthenHealTicks = 4;
+const afterStrengthenTicks = 7;
 const strengthenLevels = [10, 40]; // WIKI: "roughly 10-40 levels"
 const strengthenCap = 2; // WIKI: 200% of the level he started with
 const defenceCap = 1.5; // WIKI: 150% for his Defence
@@ -249,10 +255,11 @@ class EzekielEncounter {
     this.lastAttackAt = null;
     this.specialUntil = -1;
     this.stunnedUntil = -1;
+    this.strengthenUntil = -1;
     this.star = null; // { tiles, hitsAt }
     this.swords = []; // { id, position, lane, comesAt, fliesAt, struck }
     this.swordCount = 0;
-    this.swordSet = null; // { left, struck }
+    this.swordSet = null; // { left, size, struck }
     this.bolt = null; // { tick, struck, damage }: a bolt not dodged, struck where the player ends the tick
     this.dodge = null; // { tick, to, seqId, facing }: the player's last dodge, where he lands and faces (moveDisplacedPlayer)
     this.playerAnimation = null; // { seqId, tick }: the last dodge's, which the scene plays on the player (presentation.js)
@@ -454,7 +461,7 @@ class EzekielEncounter {
   }
   // He walks after the player but in his special, stunned, and in his last phase.
   mayWalk(context) {
-    return this.phase === "fighting" && context.tick >= this.specialUntil && context.tick >= this.stunnedUntil;
+    return this.phase === "fighting" && context.tick >= this.specialUntil && context.tick >= this.stunnedUntil && context.tick >= this.strengthenUntil;
   }
   bossTurn(boss, context) {
     this.now = context.tick;
@@ -533,7 +540,7 @@ class EzekielEncounter {
     // OBS (REC, 18 sets): all of a set come the same tick. WIKI: four fly at once; three, one a tick after the other.
     // OBS (REC, 8 rows of three): 14, 15 and 16 ticks after they came, in the order of their row (ids.js).
     const configuration = this.pick(swordConfigurations);
-    this.swordSet = { left: configuration.length, struck: false };
+    this.swordSet = { left: configuration.length, size: configuration.length, struck: false };
     configuration.forEach((position, index) => this.summonSword(position, context, swordFlightTicks + (configuration.length === 3 ? index : 0)));
   }
   starTiles(boss) {
@@ -597,7 +604,18 @@ class EzekielEncounter {
     if (boss?.alive && footprintInLane(sword.lane, boss.position)) this.strike(boss, actor, charge, context);
     this.later(swordGoneTicks, (ctx) => this.removeSword(sword, ctx));
     this.swordSet.left--;
-    if (this.swordSet.left === 0 && !this.swordSet.struck) this.strengthen(boss, context);
+    if (this.swordSet.left > 0 || this.swordSet.struck) return;
+    if (this.swordSet.size === 3) this.carryOn(context);
+    else this.strengthen(boss, context);
+  }
+  // A row of three that flew by him: no heal, and his cleaves go on on their beat, two before his special. OBS (REC2,
+  // 1 row of 1, SzJnqG: "Agh!" from none of the three, no line, no heal; his cleaves 1 and 6 ticks after the last
+  // flew, as 5 after the one before, and his special 5 after them).
+  carryOn(context) {
+    if (this.phase !== "fighting") return;
+    this.next = "cleave";
+    this.cleavesLeft = cleavesBeforeSpecial;
+    this.nextAt = Math.max(context.tick + 1, (this.lastAttackAt ?? context.tick) + attackSpeed);
   }
   // A sword strikes him: its damage, and he is stunned (OBS (REC): "Agh!" the tick it flies, its hit a tick on).
   strike(boss, actor, charge, context) {
@@ -614,20 +632,31 @@ class EzekielEncounter {
     this.cleavesLeft = cleavesBeforeSpecial;
     this.nextAt = context.tick + afterStunTicks;
   }
-  // WIKI: no sword struck him: "Saradomin, give me strength.", he heals and his levels (but Ranged) rise. inferred: when
-  // the last has flown; his next cleave on his beat.
+  // WIKI: no sword struck him: "Saradomin, give me strength.", he heals and his levels (but Ranged) rise. OBS (REC2,
+  // 3 sets of four of 3, SzJnqG): the line and 14688, held 3 ticks, 2 ticks after they flew; the heal's splat 2 after
+  // that, 561, a tenth of his 5,610 in a raid of four; his next cleave 7 ticks after they flew, the one after 12, his
+  // special 17. He stood through it (3 of 3). His levels as the wiki's (not seen).
   strengthen(boss, context) {
     if (!boss?.alive || this.phase !== "fighting") return;
-    this.say(context, bossActorId, "Saradomin, give me strength.");
-    boss.vitals = { ...boss.vitals, hp: Math.min(boss.vitals.maxHp, boss.vitals.hp + Math.floor(hitpoints * healShare)) };
-    const levels = boss.formulaStats.levels;
-    for (const skill of ["attack", "strength", "defence", "magic"]) {
-      const cap = Math.floor(baseLevels[skill] * (skill === "defence" ? defenceCap : strengthenCap));
-      levels[skill] = Math.min(cap, levels[skill] + this.randomInt(strengthenLevels));
-    }
+    this.strengthenUntil = context.tick + strengthenSayTicks + strengthenHoldTicks;
+    this.later(strengthenSayTicks, (ctx) => {
+      if (this.phase !== "fighting") return;
+      this.say(ctx, bossActorId, "Saradomin, give me strength.");
+      this.visual(ctx, { animations: [[bossActorId, "strengthen"]] });
+    });
+    this.later(strengthenHealTicks, (ctx) => {
+      const ezekiel = this.boss(ctx.world);
+      if (this.phase !== "fighting" || !ezekiel?.alive) return;
+      ezekiel.vitals = { ...ezekiel.vitals, hp: Math.min(ezekiel.vitals.maxHp, ezekiel.vitals.hp + Math.floor(hitpoints * healShare)) };
+      const levels = ezekiel.formulaStats.levels;
+      for (const skill of ["attack", "strength", "defence", "magic"]) {
+        const cap = Math.floor(baseLevels[skill] * (skill === "defence" ? defenceCap : strengthenCap));
+        levels[skill] = Math.min(cap, levels[skill] + this.randomInt(strengthenLevels));
+      }
+    });
     this.next = "cleave";
     this.cleavesLeft = cleavesBeforeSpecial;
-    this.nextAt = Math.max(context.tick + 1, (this.lastAttackAt ?? context.tick) + attackSpeed);
+    this.nextAt = context.tick + afterStrengthenTicks;
   }
   removeSword(sword, context) {
     this.swords = this.swords.filter((other) => other !== sword);
