@@ -156,7 +156,7 @@ function normalizeOptionalItemId(itemId) {
 function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, prayerState) {
   const spec = weapon === undefined ? undefined : getSpecialAttackDefinition(weapon);
   const effect = spec?.instantEffect;
-  if (effect !== "powerOfDeath" && effect !== "tumekensLight") return null;
+  if (effect !== "powerOfDeath" && effect !== "tumekensLight" && effect !== "rampage") return null;
   const costsPrayer = effect === "tumekensLight";
   const cost = Math.max(0, (spec.energyCost ?? 100) * multiplier);
   let message;
@@ -175,6 +175,22 @@ function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, pra
     message,
   };
 }
+// The Dragon battleaxe's Rampage (WIKI: Dragon battleaxe): no attack; Attack, Defence, Ranged and Magic each drop by
+// 10% and Strength rises by "10 + (levels drained / 4), rounded down", the levels drained being all four's (the
+// wiki's example: 9 from each of the four gives 19). inferred: 10% of each current level, rounded down; the boost
+// is on the base Strength level, and leaves a higher one alone (a Strength potion's).
+function applyRampage(player) {
+  let drained = 0;
+  for (const name of ["attack", "defence", "ranged", "magic"]) {
+    const level = player.stats[name];
+    if (!level) continue;
+    const drain = Math.floor(level.current / 10);
+    drained += drain;
+    player.stats[name] = {...level, current: level.current - drain};
+  }
+  const strength = player.stats.strength;
+  player.stats.strength = {...strength, current: Math.max(strength.current, strength.max + 10 + Math.floor(drained / 4))};
+}
 function activateInstantSpecial(engine, player, tick, multiplier) {
   const result = previewInstantSpecial(player.equipment.weapon, player.specialAttack, multiplier, engine.encounter, player.prayerState);
   if (!result) return false;
@@ -187,6 +203,11 @@ function activateInstantSpecial(engine, player, tick, multiplier) {
   player.specialAttack = result.specialAttack;
   if (result.effect === "powerOfDeath") {
     player.powerOfDeathUntilTick = tick + 100;
+    return true;
+  }
+  if (result.effect === "rampage") {
+    applyRampage(player);
+    engine.tickEvents.emit({type: "player_special_animation", sequenceId: getSpecialAttackDefinition(player.equipment.weapon)?.animationId ?? 1056});
     return true;
   }
   player.prayerState = result.prayerState;
