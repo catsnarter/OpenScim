@@ -15,9 +15,11 @@ const jellyPrefix = "dreadnoth-jelly-"; // encounter.js
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 const everywhere = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
 
-// OBS (REC): on the tick of a hit of the recorder's on him, 0 or not (98 of 128). It was heard on 98 of the 189 ticks
-// with such a hit, with no rule found in the weapon or the hit: here, on each.
+// OBS (REC): on the tick of a hit of the recorder's on him, 0 or not, once that tick: on every one of the 53 ticks
+// where only his hits landed on him, and mostly not where other players' landed too (42 of 136), whose hits had the
+// tick's one sound. Solo, every tick he is hit.
 const hurt = 12370;
+let hurtHeardAt = null; // the tick of the last one: once a tick
 const jellyHurt = 12384; // OBS (REC, 85 of 85): on the tick of a hit of the recorder's on a Jelly
 const jellyAttack = 12382; // OBS (REC, 47 of the 61 ticks a Jelly attacked the recorder): with its animation
 const jellyDies = 12383; // OBS (REC, 24): as a Jelly dies
@@ -61,7 +63,12 @@ export const dreadnothAudio = {
         const { targetId, targetPosition } = event;
         const own = targetId === bossActorId ? hurt : typeof targetId === "string" && targetId.startsWith(jellyPrefix) ? jellyHurt : null;
         if (own === null) return { kind: "pass" };
-        return play([everywhere(own), ...(isSplash(event) && targetPosition ? [onTile(splash, 10)(targetPosition)] : [])]);
+        const splashed = isSplash(event) && targetPosition ? [onTile(splash, 10)(targetPosition)] : [];
+        if (own === hurt) {
+          if (event.tick !== undefined && event.tick === hurtHeardAt) return play(splashed);
+          hurtHeardAt = event.tick;
+        }
+        return play([everywhere(own), ...splashed]);
       },
     },
     zuk_attack: {

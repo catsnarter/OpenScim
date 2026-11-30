@@ -319,5 +319,20 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
   assert.deepEqual(state(engine).pools, []); // OBS: every pool gone as the room is won
 }
 
+// --- his hurt sound: once a tick (OBS: 53 of 53 ticks with only the recorder's hits) ------------------------------------
+{
+  const { dreadnothAudio } = await import("../client/encounters/dreadnoth/audio.js");
+  const rule = dreadnothAudio.rules.hit_applied;
+  const heard = (tick) => rule.resolve({ type: "hit_applied", targetId: BOSS, targetPosition: [30, 30], damage: 5, accurate: true, attackKind: "range_arrow", tick });
+  const ids = (answer) => (answer.kind === "play" ? answer.sound.map((sound) => sound.id) : []);
+  assert.deepEqual(ids(heard(500)), [12370]);
+  assert.deepEqual(ids(heard(500)), []);
+  assert.deepEqual(ids(heard(501)), [12370]);
+  // A Jelly's, every hit.
+  const jelly = { type: "hit_applied", targetId: "dreadnoth-jelly-1", targetPosition: [30, 30], damage: 5, accurate: true, attackKind: "range_arrow", tick: 501 };
+  assert.deepEqual(ids(rule.resolve(jelly)), [12384]);
+  assert.deepEqual(ids(rule.resolve(jelly)), [12384]);
+}
+
 console.log("dreadnoth rules: ok");
 process.exit(0);
