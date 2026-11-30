@@ -14,18 +14,18 @@ export const seqIds = {
   idle: 10687, // CACHE: the stand of his NPC type
   walk: 10690, // CACHE: the walk of his NPC type
   run: 10691, // OBS (Encounter Recorder): his pose on his two-tile-a-tick runs, to a pile (encounter.js)
-  spawn: 10686, // CACHE npc_rat_boss_spawn_01 (tsps docs)
-  melee: 10693, // CACHE, OBS (tsps rsprox captures): the tail swipe
-  ranged: 10694, // CACHE, OBS (tsps rsprox captures)
-  magic: 10696, // CACHE, OBS (tsps rsprox captures)
-  stomp: 10698, // CACHE, OBS (tsps rsprox captures): the stomp that brings the rubble down
+  spawn: 10686, // CACHE npc_rat_boss_spawn_01 (tsps docs), OBS (Encounter Recorder)
+  melee: 10693, // CACHE, OBS (Encounter Recorder): the tail swipe
+  ranged: 10694, // CACHE, OBS (Encounter Recorder)
+  magic: 10696, // CACHE, OBS (Encounter Recorder)
+  stomp: 10698, // CACHE, OBS (Encounter Recorder): the stomp that brings the rubble down
   feedingIdle: 10689, // CACHE, OBS (tsps rsprox captures): his stand while he eats
-  feedingRanged: 10695, // CACHE, OBS (tsps rsprox captures)
-  feedingMagic: 10697, // CACHE, OBS (tsps rsprox captures)
-  feedingStomp: 10699, // CACHE, OBS (tsps rsprox captures)
-  feedingSummon: 10703, // CACHE, OBS (tsps rsprox captures): the rats called from the pile
-  enragedSummon: 10706, // OBS (tsps rsprox captures): the screech that calls them below 30%
-  death: 10705, // CACHE, OBS (tsps rsprox captures)
+  feedingRanged: 10695, // CACHE, OBS (Encounter Recorder)
+  feedingMagic: 10697, // CACHE, OBS (Encounter Recorder)
+  feedingStomp: 10699, // CACHE, OBS (Encounter Recorder)
+  feedingSummon: 10703, // CACHE, OBS (Encounter Recorder): the rats called from the pile
+  enragedSummon: 10706, // OBS (Encounter Recorder): the screech that calls them below 30%
+  death: 10705, // CACHE, OBS (Encounter Recorder)
   ratIdle: 4931, // CACHE: the stand of the rat's NPC type
   ratWalk: 4932, // CACHE: the walk of the rat's NPC type
   ratAttack: 4933, // OBS (Encounter Recorder): each bite, 4 ticks apart (30 of 33 gaps)
@@ -34,13 +34,13 @@ export const seqIds = {
 };
 
 export const spotAnims = {
-  magicCast: 2638, // CACHE vfx_rat_boss_* (tsps docs): on him as he casts below 30%
-  feedingMagicCast: 2639, // CACHE (tsps docs): on him as he casts at a pile
-  magicProjectile: 2640, // CACHE, OBS (tsps rsprox captures): the bolt of electricity
-  magicImpact: 2641, // CACHE, OBS (tsps rsprox captures): on the player as it lands
-  rangedProjectile: 2642, // CACHE, OBS (tsps rsprox captures): the fur ball
-  rangedImpact: 2643, // CACHE, OBS (tsps rsprox captures)
-  debris: 2644, // CACHE, OBS (tsps rsprox captures): the falling rubble, on each of its tiles
+  magicCast: 2638, // CACHE vfx_rat_boss_* (tsps docs), OBS (Encounter Recorder): on him as he casts below 30%
+  feedingMagicCast: 2639, // CACHE (tsps docs), OBS (Encounter Recorder): on him as he casts at a pile
+  magicProjectile: 2640, // CACHE, OBS (Encounter Recorder): the bolt of electricity
+  magicImpact: 2641, // CACHE, OBS (Encounter Recorder): on the player as it lands
+  rangedProjectile: 2642, // CACHE, OBS (Encounter Recorder): the fur ball
+  rangedImpact: 2643, // CACHE, OBS (Encounter Recorder)
+  debris: 2644, // CACHE, OBS (Encounter Recorder): the falling rubble, on each of its tiles
 };
 
 // CACHE: the map square the lair is in.
@@ -48,15 +48,15 @@ export const mapSquare = { x: 51, y: 154 };
 export const bossSize = 3; // CACHE
 export const ratSize = 2; // CACHE
 
-// OBS (tsps rsprox captures): every rubble tile and rat lands on this floor.
+// OBS (Encounter Recorder): every rubble tile (290) and rat lands on this floor (tsps rsprox captures give its bounds).
 export const floor = { minX: 26, maxX: 42, minY: 4, maxY: 19 };
-// OBS (tsps rsprox captures): he appears here, facing south.
+// OBS (Encounter Recorder): he appears here, facing south (3 of 3 in the private lair).
 export const bossStart = [37, 11];
-// OBS (tsps rsprox captures): below 30% he runs to the middle of the room.
+// OBS (Encounter Recorder): below 30% he runs to the middle of the room (4 of 4).
 export const centreTile = [34, 11];
 // OBS (tsps rsprox captures): where a player lands, through the broken bars.
 export const playerStart = [26, 12];
-// OBS (tsps rsprox captures): the tile he stands on to eat from each food pile (his south-west
+// OBS (Encounter Recorder: all three, and his facing): the tile he stands on to eat from each food pile (his south-west
 // corner), the tile he faces as he eats, and the pile's side of him (he never
 // steps off towards it). The piles are 2x2: north 34,20, east 43,11, south 34,2.
 export const feedingSpots = [
