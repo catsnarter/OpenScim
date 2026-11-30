@@ -9,6 +9,7 @@ import {
   getWeaponFormulaStyle,
 } from "./weapons.js";
 import { spotAnimIds } from "../data/spotAnimIds.js";
+import { getSpellDefinition } from "../data/combatSpells.js";
 import { expireZoryasFlow } from "./zoryasFlow.js";
 import { tickRondache, isWearingRondache, getRondacheCharges } from "./rondache.js";
 import {
@@ -100,6 +101,8 @@ import {
 } from "./consumables.js";
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
 import { activateVengeance, tickVengeanceCooldown, vengeanceCast, vengeanceExperience } from "./vengeance.js";
+import { applyPlayerCarry, capturePlayerCarry } from "./playerCarry.js";
+import { SPELLBOOK_SWAP_SPELL, spellbookSwapCast, canStartSpellbookSwap, startSpellbookSwap, tickSpellbookSwap, noteSpellCastForSwap } from "./spellbookSwap.js";
 import { isThrallSpell, getThrallCastRefusal, resurrectThrall, runThrallTurn, getThrallSnapshot } from "./thralls.js";
 import { applyPrayerActions, hasEnhancedPrayerRestoration } from "./prayers.js";
 import { resolveAttackResources } from "./attackResources.js";
@@ -953,6 +956,9 @@ var SimulationEngine = class {
     this.encounterConfig = options.encounterConfig;
     this.configuredStats = resetStatsToMax(options.stats ?? createDefaultStats());
     this.startHp = Number.isFinite(options.startHp) ? options.startHp : undefined;
+    // A player carried from the fight before (playerCarry.js); none: the setup's. Set only when there is one, so
+    // that a fight without one keeps the engine's fields (and its digests) as they were.
+    if (options.carriedPlayer) this.carriedPlayer = options.carriedPlayer;
     this.applyArenaConfig(this.encounter);
     const startPosition = options.startPos ?? this.getDefaultStartPosition(this.encounter);
     this.runStartPosition = [...startPosition];
@@ -1319,6 +1325,12 @@ var SimulationEngine = class {
         1,
         Math.min(Math.floor(this.startHp), player.vitals.maxHp),
       );
+    }
+    // A carried player is as the fight before ended, and does not take its pre-pots again.
+    if (this.carriedPlayer) {
+      applyPlayerCarry(player, this.carriedPlayer, 0);
+      this.syncActivePrayerList();
+      this.prepotApplied = true;
     }
     this.syncVitalsToStats();
     this.logEvent({
@@ -2061,6 +2073,8 @@ var SimulationEngine = class {
       onDamageApplied: (appliedDamage) => {
         this.handleDamageApplied(appliedDamage);
       },
+      // A spell cast at a target: the one spell of a Spellbook Swap puts the book back (spellbookSwap.js).
+      onSpellCast: (spellId) => noteSpellCastForSwap(player, getSpellDefinition(spellId)?.spellbook),
     });
     runThrallTurn(player, {
       world: this.worldState,
@@ -2536,6 +2550,7 @@ var SimulationEngine = class {
       ...tickDeathChargeTimers(combatTimers),
       vengeanceCooldownTicks: tickVengeanceCooldown(combatTimers.vengeanceCooldownTicks ?? 0),
     };
+    for (const event of tickSpellbookSwap(player, tick)) this.tickEvents.emit(event);
     const decayLockOutcome = tickStatDecayLocks(player.stats, player.combatTimers);
     player.stats = decayLockOutcome.stats;
     player.combatTimers = decayLockOutcome.timers;
@@ -2883,6 +2898,7 @@ var SimulationEngine = class {
     const activatedTimers = activateMarkOfDarkness(player.stats.magic.max, hasPurgingStaff, player.combatTimers);
     if (activatedTimers) {
       player.combatTimers = activatedTimers;
+      noteSpellCastForSwap(player, "arceuus");
       this.tickEvents.emit({
         type: "spell_self_cast",
         ...this.actorField(),
@@ -2901,6 +2917,7 @@ var SimulationEngine = class {
     const activatedTimers = activateDeathChargeTimers(player.combatTimers, doubleDeathCharge);
     if (activatedTimers) {
       player.combatTimers = activatedTimers;
+      noteSpellCastForSwap(player, "arceuus");
       this.tickEvents.emit({
         type: "spell_self_cast",
         ...this.actorField(),
@@ -2950,10 +2967,31 @@ var SimulationEngine = class {
       return;
     }
     for (const event of resurrectThrall(player, spellName, this.worldState.tick)) this.tickEvents.emit(event);
+    noteSpellCastForSwap(player, "arceuus");
     this.syncVitalsToStats();
     if (player.prayerState.points === 0) {
       this.depletePrayer(this.worldState.tick);
     }
+  }
+  // Spellbook Swap, of the Lunar spellbook (spellbookSwap.js), to `spellbook`. Like Vengeance it is cast between
+  // ticks, and leaves the player's attacks as they are.
+  castSpellbookSwap(spellbook) {
+    const player = this.player();
+    if (
+      !player.alive ||
+      !canStartSpellbookSwap(player, spellbook) ||
+      !canCastSpell(SPELLBOOK_SWAP_SPELL, {
+        equipment: player.equipment,
+        inventory: player.inventory,
+        runePouch: player.combatSupplies.runePouch ?? null,
+        magicLevel: player.stats.magic.current,
+      })
+    ) {
+      return;
+    }
+    const castTick = this.worldState.tick + 1;
+    startSpellbookSwap(player, spellbook, castTick);
+    this.tickEvents.emit({ type: "spell_self_cast", ...spellbookSwapCast, ...this.actorField() });
   }
   emitTeleportCastEvent() {
     this.tickEvents.emit({
@@ -3016,6 +3054,9 @@ var SimulationEngine = class {
         break;
       case "castThrall":
         this.castThrall(action.spell);
+        break;
+      case "castSpellbookSwap":
+        this.castSpellbookSwap(action.spellbook);
         break;
       case "ctrlClick":
         this.setCtrlClickOverride(action.ctrlKey);
@@ -4330,6 +4371,7 @@ var SimulationEngine = class {
           : {
               startHp: this.startHp,
             }),
+        ...(this.carriedPlayer === undefined ? {} : { carriedPlayer: structuredClone(this.carriedPlayer) }),
         enableIntro: this._introEnabled,
         ...(undefined === this.encounterConfig
           ? {}
@@ -4358,6 +4400,10 @@ var SimulationEngine = class {
       },
       ...(this.playerSlots ? { players: this.getOtherPlayersRunConfig() } : {}),
     };
+  }
+  /** The player as it is now, to carry into the next fight (playerCarry.js). */
+  capturePlayerCarry() {
+    return capturePlayerCarry(this.player(), this.worldState.tick);
   }
   // The other players of the run as a recording starts them (bootstrap.js,
   // parseRecordedPlayers).
@@ -4391,6 +4437,8 @@ var SimulationEngine = class {
   applyBootstrap(bootstrap) {
     this.configuredStats = resetStatsToMax(bootstrap.baseStats);
     this.startHp = Number.isFinite(bootstrap.startHp) ? bootstrap.startHp : undefined;
+    if (bootstrap.carriedPlayer) this.carriedPlayer = bootstrap.carriedPlayer;
+    else delete this.carriedPlayer;
     this._introEnabled = bootstrap.enableIntro;
     this._attackStylePerCategory = {
       ...bootstrap.attackStylePerCategory,
@@ -4554,7 +4602,8 @@ var SimulationEngine = class {
   }
   applyPrepot() {
     this.prepotApplied = true;
-    if (!this.mechanicsConfig.autoPrepot) {
+    // A carried player drank before the fight it comes from (playerCarry.js).
+    if (!this.mechanicsConfig.autoPrepot || this.carriedPlayer) {
       return;
     }
     const player = this.player();
