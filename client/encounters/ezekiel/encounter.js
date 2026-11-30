@@ -54,7 +54,7 @@ import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, fallenSwordDrops, lightningSwords, mapSquare, bossSize, swordSize, bossStart, playerStart,
-  roomLow, roomHigh, platform, middle, lastPhasePlaces, swordConfigurations, within, edgeDistance, centreOf,
+  roomLow, roomHigh, platform, middle, lastPhasePlaces, swordFours, swordRows, swordRowShare, within, edgeDistance, centreOf,
 } from "./ids.js";
 import { ezekielLoadouts } from "./loadouts.js";
 
@@ -540,9 +540,9 @@ class EzekielEncounter {
         if (ticks === starHitTicks.at(-1)) this.star = null;
       });
     }
-    // OBS (REC, 18 sets): all of a set come the same tick. WIKI: four fly at once; three, one a tick after the other.
-    // OBS (REC, 8 rows of three): 14, 15 and 16 ticks after they came, in the order of their row (ids.js).
-    const configuration = this.pick(swordConfigurations);
+    // OBS (REC and REC2, 44 sets): all of a set come the same tick. WIKI: four fly at once; three, one a tick after the
+    // other. OBS (REC and REC2, 19 rows of three): 14, 15 and 16 ticks after they came, in the order of their row (ids.js).
+    const configuration = this.pick(this.random() < swordRowShare ? swordRows : swordFours);
     this.swordSet = { left: configuration.length, size: configuration.length, struck: false };
     configuration.forEach((position, index) => this.summonSword(position, context, swordFlightTicks + (configuration.length === 3 ? index : 0)));
   }

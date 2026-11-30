@@ -263,13 +263,23 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(state(early).playerAnimation, null);
 }
 {
-  // A dodge of 1 tile: 14706; a click 5 tiles off: 3 toward it (OBS: 2 clicks 4 off, 3 toward each).
-  const engine = fight({ seed: 10 });
+  // A dodge of 1 tile: 14706; a click 5 tiles off: 3 toward it (OBS: 2 clicks 4 off, 3 toward each). A first set whose
+  // first lane has a tile 3 off it that no other lane of the set crosses (two lanes side by side leave none).
+  let seed = 10;
+  let lane, fliesAt, edgeTile, step, along;
+  for (; seed <= 60; seed++) {
+    const probe = fight({ seed });
+    while (state(probe).swords.length === 0) tick(probe);
+    const swords = state(probe).swords;
+    ({ lane, fliesAt } = swords[0]);
+    edgeTile = lane.axis === 0 ? [lane.low >= 30 ? lane.low : lane.high, 28] : [28, lane.low >= 30 ? lane.low : lane.high];
+    step = lane.low >= 30 ? -1 : 1;
+    along = (tile, by) => (lane.axis === 0 ? [tile[0] + step * by, tile[1]] : [tile[0], tile[1] + step * by]);
+    const landing = along(edgeTile, 3);
+    if (swords.every((sword) => sword.fliesAt !== fliesAt || landing[sword.lane.axis] < sword.lane.low || landing[sword.lane.axis] > sword.lane.high)) break;
+  }
+  const engine = fight({ seed });
   while (state(engine).swords.length === 0) tick(engine);
-  const { lane, fliesAt } = state(engine).swords[0];
-  const edgeTile = lane.axis === 0 ? [lane.low >= 30 ? lane.low : lane.high, 28] : [28, lane.low >= 30 ? lane.low : lane.high];
-  const step = lane.low >= 30 ? -1 : 1;
-  const along = (tile, by) => (lane.axis === 0 ? [tile[0] + step * by, tile[1]] : [tile[0], tile[1] + step * by]);
   while (engine.worldState.tick < fliesAt - 1) tick(engine, edgeTile);
   tick(engine, along(edgeTile, 1));
   assert.deepEqual(engine.player().position, along(edgeTile, 1));
@@ -278,7 +288,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const away = Math.round((Math.atan2(along([0, 0], 1)[0], along([0, 0], 1)[1]) * 1024) / Math.PI) & 2047;
   assert.equal(engine.player().facing, away);
 
-  const far = fight({ seed: 10 });
+  const far = fight({ seed });
   while (state(far).swords.length === 0) tick(far);
   while (far.worldState.tick < fliesAt - 1) tick(far, edgeTile);
   tick(far, along(edgeTile, 5));
@@ -287,9 +297,13 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(hitsFrom(far, "Animated Sword").length, 0);
 }
 {
-  // Standing in its lane: hit, and the bleed.
-  const engine = fight({ seed: 10 });
-  while (state(engine).swords.length === 0) tick(engine);
+  // Standing in its lane: hit, and the bleed. A first set whose first lane is its own (a row's).
+  let engine = null;
+  for (let seed = 10; seed <= 60; seed++) {
+    engine = fight({ seed });
+    while (state(engine).swords.length === 0) tick(engine);
+    if (state(engine).swords.length === 3) break;
+  }
   const { lane, fliesAt } = state(engine).swords[0];
   const laneTile = lane.axis === 0 ? [lane.low + 1, 28] : [28, lane.low + 1];
   while (engine.worldState.tick < fliesAt) tick(engine, laneTile);
@@ -417,6 +431,23 @@ const watch = (engine, ticks) => {
   assert.equal(boss(engine).vitals.hp, 2000, "no heal");
   assert.deepEqual(next.cleaves.slice(0, 2), [lastCleave + 5, lastCleave + 10]);
   assert.equal(next.special, lastCleave + 15);
+}
+// The eleven layouts (OBS: all seen, 44 sets): nine sets of four and two rows, the west edge and the north; each set
+// one of them, a row about half the time (OBS: 19 of 44).
+{
+  const { swordFours, swordRows } = await import("../client/encounters/ezekiel/ids.js");
+  assert.equal(swordFours.length + swordRows.length, 11);
+  const known = new Set([...swordFours, ...swordRows].map((set) => JSON.stringify(set)));
+  let rows = 0;
+  const seeds = 40;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const engine = fight({ seed });
+    while (state(engine).swords.length === 0) tick(engine);
+    const set = state(engine).swords.map((sword) => sword.position);
+    assert.ok(known.has(JSON.stringify(set)), JSON.stringify(set));
+    if (set.length === 3) rows++;
+  }
+  assert.ok(rows >= 8 && rows <= 32, String(rows));
 }
 // A row of three (OBS): all come the same tick, and fly 14, 15 and 16 ticks after it, along the row; four fly at 14.
 {
