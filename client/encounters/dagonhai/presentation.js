@@ -1,0 +1,106 @@
+// What draws the Dagon'hai: the default scene, with the sequences of the three, the
+// cauldron, the rifts and the imps, and the spot animations of their attacks (on
+// the actors and the tiles they strike, from the encounter's events). The ids are
+// the game cache's and the recordings' (ids.js).
+//
+// Stunned, the Elder holds the stand of his weak form (14584, OBS (REC)); the default
+// scene keeps one stand animation for an NPC type, so here the scene swaps it in
+// while the encounter says he is stunned.
+import { buildScene } from "../shared/buildScene.js";
+import { dagonhaiKind, dagonhaiMapSquare, elderId } from "./encounter.js";
+import { npcTypeIds, seqIds, spotAnims, channelSpots, surgeProjectiles, projectiles } from "./ids.js";
+import { dagonhaiAudio } from "./audio.js";
+
+const elderClips = {
+  magic: seqIds.elderMagic,
+  ranged: seqIds.elderRanged,
+  channel: seqIds.elderChannel,
+  success: seqIds.elderSuccess,
+  stunned: seqIds.elderStunned,
+  stunnedStand: seqIds.elderStunnedStand,
+};
+const monkClips = (prefix) => ({
+  channel: seqIds[prefix + "Channel"],
+  success: seqIds[prefix + "Success"],
+  stunned: seqIds[prefix + "Stunned"],
+  kneel: seqIds[prefix + "Kneel"],
+  tome: seqIds[prefix + "Tome"],
+  ...Object.fromEntries(Object.entries(seqIds[prefix + "Tomes"]).map(([god, seqId]) => ["tome-" + god, seqId])),
+});
+
+// The player's animation of the encounter (encounter.js: pushed by the cauldron), once for the tick it names.
+function playOnPlayer(compositor, animation) {
+  if (!animation || compositor.playedOnPlayer === animation.tick + ":" + animation.seqId) return;
+  const system = compositor.playerAnimationSystem;
+  const seqType = system?.loadSeqType(animation.seqId);
+  if (!seqType || !compositor.playerAnimController) return;
+  compositor.playedOnPlayer = animation.tick + ":" + animation.seqId;
+  const sequence = seqType.isSkeletalSeq() ? null : system.createSequenceFromSeqType(seqType);
+  if (sequence) compositor.playerAnimController.triggerAttackWithSequence(sequence);
+}
+
+const renderConfig = {
+  terrainMapSquare: dagonhaiMapSquare,
+  spotAnimIds: [...new Set([
+    spotAnims.elderMagic, spotAnims.elderRanged, spotAnims.magicHit, spotAnims.rangedHit, spotAnims.stunned, spotAnims.shield,
+    ...Object.values(spotAnims.tome.staff), ...Object.values(spotAnims.tome.book), ...Object.values(spotAnims.blocked),
+    spotAnims.burning, ...spotAnims.fireballs, ...spotAnims.shockwave, spotAnims.saradominHeal, ...spotAnims.tomeLine,
+    ...Object.values(channelSpots).flatMap((spots) => Object.values(spots).flatMap((id) => [id, id + 1])),
+    ...Object.values(surgeProjectiles), projectiles.elderMagic.spotAnimId, projectiles.elderRanged.spotAnimId, ...Object.values(projectiles.tome),
+  ])],
+  preloadNpcTypes: [
+    { npcTypeId: npcTypeIds.elder, idleSeqId: 14581, walkSeqId: 14587, attackClips: elderClips },
+    { npcTypeId: npcTypeIds.staffMonk, idleSeqId: 14582, walkSeqId: 14588, attackClips: monkClips("staff") },
+    { npcTypeId: npcTypeIds.bookMonk, idleSeqId: 14583, walkSeqId: 14589, attackClips: monkClips("book") },
+    { npcTypeId: npcTypeIds.weakElder, idleSeqId: 14584, walkSeqId: 14590, deathSeqId: seqIds.elderDeath },
+    { npcTypeId: npcTypeIds.weakStaffMonk, idleSeqId: 14585, walkSeqId: 14591, deathSeqId: seqIds.staffDeath },
+    { npcTypeId: npcTypeIds.weakBookMonk, idleSeqId: 14586, walkSeqId: 14592, deathSeqId: seqIds.bookDeath },
+    { npcTypeId: npcTypeIds.cauldron, idleSeqId: seqIds.cauldron, attackClips: { burst: seqIds.cauldronBreak } },
+    { npcTypeId: npcTypeIds.rift, idleSeqId: seqIds.rift },
+    { npcTypeId: npcTypeIds.imp, idleSeqId: seqIds.imp, walkSeqId: 13844, attackClips: { attack: seqIds.impAttack }, deathSeqId: seqIds.impDeath },
+  ],
+};
+
+export const presentation = (BaseScene) => ({
+  kind: dagonhaiKind,
+  renderConfig,
+  sceneBuilder(context) {
+    class DagonhaiScene extends BaseScene {
+      syncNpcInstances(npcs, ...rest) {
+        // OBS (REC, 3 of 3): as the ritual breaks each of the three turns into its weak form (encounter.js): the
+        // drawn one of the old type is dropped, and made again as the new.
+        for (const npc of npcs ?? []) {
+          const id = this.getNpcRenderInstanceId(npc.id);
+          const drawn = this.npcInstanceManager.instanceRegistry.get(id);
+          if (drawn && npc.alive && drawn.npcTypeId !== npc.npcTypeId && this.isNpcTypeLoaded(npc.npcTypeId)) this.npcInstanceManager.removeInstance(id);
+        }
+        const result = super.syncNpcInstances(npcs, ...rest);
+        const state = rest[1]?.encounter?.state;
+        this.holdElderPose(state?.poses?.[elderId] ?? null, npcs?.find((npc) => npc.id === elderId)?.npcTypeId);
+        playOnPlayer(this, state?.playerAnimation);
+        return result;
+      }
+      holdElderPose(pose, npcTypeId) {
+        if (npcTypeId !== npcTypeIds.elder) return;
+        const controller = this.npcInstanceManager.instanceRegistry.get(this.getNpcRenderInstanceId(elderId))?.animController;
+        if (!controller?.animationSet) return;
+        this.elderStand ??= controller.animationSet.idle;
+        const clip = pose === "stunned" ? controller.animationSet.attackClips?.stunnedStand : this.elderStand;
+        if (!clip || controller.animationSet.idle === clip) return;
+        controller.animationSet = { ...controller.animationSet, idle: clip };
+        controller.baseTrack = controller.makeIdleTrack();
+      }
+    }
+    return buildScene(DagonhaiScene, renderConfig, context);
+  },
+  audio: dagonhaiAudio,
+  // The player comes in from the east (ids.js): the camera looks west, over the room.
+  defaultCamera: { yaw: 90, pitch: -45, zoom: 300 },
+  presentation: {
+    title: "The Dagon'hai",
+    tagline: "The Fractured Archive",
+    blurb: "The Elder's throws, the elemental channels to counter, the god tomes to block, the rifts and their imps.",
+    wikiUrl: "https://oldschool.runescape.wiki/w/Dagon%27hai_Elder",
+    portrait: { npcTypeId: npcTypeIds.elder, framing: { yaw: -30, pitch: -12, focusHeight: 0.5, span: 0.8 } },
+  },
+});
