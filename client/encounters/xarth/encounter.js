@@ -112,10 +112,11 @@ const blastReach = 7; // OBS (REC, 12 of 12): its graphics out to 7 tiles from h
 const blastMax = 45; // WIKI (Strategies): "up to 45 base damage" (the infobox says 63)
 const blastBurnStacks = 3; // WIKI
 const pillarBreakTicks = 3; // OBS (REC, 12 of 12): the breaking form gone, the ground scorched, 3 ticks after the blast
-// The fire of the second phase. OBS (REC): 7 fires as the third blast goes off, 2 to 4 tiles from his edge; then 3 more
-// (1 to 3 new ones seen, beside a fire) 12 ticks after each spit. WIKI: it "spreads and fills the room over time".
+// The fire of the second phase. OBS (REC, 4 kills): 7 fires as the third blast goes off (4 of 4), 2 to 5 tiles from his
+// edge (28 of 28); then 3 more beside a fire 11 or 12 ticks after each spit (nearly every spread). WIKI: it "spreads and
+// fills the room over time".
 const firstFires = 7;
-const firstFireReach = [2, 4];
+const firstFireReach = [2, 5];
 const spreadAfterSpit = 12;
 const firesPerSpread = 3;
 // OBS (REC, 3 players who stepped into it, 2 kills): a stack for each tick on a burning tile, of a group of its own. Left out:
