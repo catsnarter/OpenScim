@@ -33,9 +33,19 @@ function getMonsterFormulaStats(npcTypeId, version) {
         rangedStandard: monster.defensive.rangedStandard,
         rangedHeavy: monster.defensive.rangedHeavy,
         magic: monster.defensive.magic,
+        // TABLE: applied by damage.js applyFlatArmour; only where it is not 0, so that the stats of the rest stay as they were.
+        ...(monster.defensive.flatArmour ? { flatArmour: monster.defensive.flatArmour } : {}),
       },
     };
   }
+}
+// TABLE: the monster's elemental weakness, {element, percent}, or null where it has none. A spell of that element
+// hits it harder and likelier (playerAttack/plan.js), which reads it when a spell is cast; an NPC's own
+// formulaStats.elementalWeakness, null included, stands in its place.
+function getMonsterElementalWeakness(npcTypeId, version) {
+  const monster = version === undefined ? monsterByNpcTypeId.get(npcTypeId) : monsterByNpcTypeIdAndVersion.get(`${npcTypeId}:${version}`);
+  const weakness = monster?.elementalWeakness;
+  return weakness?.percent > 0 ? { element: weakness.element, percent: weakness.percent } : null;
 }
 function applyMonsterStatOverride(formulaStats, override) {
   if (!formulaStats || !override) {
@@ -62,4 +72,4 @@ function applyMonsterStatOverride(formulaStats, override) {
     },
   };
 }
-export { getMonsterHitpoints, getMonsterFormulaStats, applyMonsterStatOverride };
+export { getMonsterHitpoints, getMonsterFormulaStats, getMonsterElementalWeakness, applyMonsterStatOverride };

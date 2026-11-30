@@ -44,6 +44,13 @@ import { buildSandboxDefinition } from "./sandbox/encounter.js";
 //   retiredEntries     optional: names that are kinds no more, each with the
 //                      mechanics it stands for (resolveKindOrRetiredEntry)
 //   countdownMovement  optional; hasCountdownMovement answers from it
+//   players            optional { min, max }: how many players a run of it
+//                      holds, for every kind of the definition; without it
+//                      { min: 1, max: 1 }. A count other than 1 names its
+//                      source (AGENTS.md). getEncounterPlayerLimits answers
+//                      from it
+//   variantPlayers     optional { kind: { min, max } }: a variant kind's own
+//                      limits, over `players` (Yama's contracts: alone)
 // A definition is written beside its encounter, in the encounter.js of its
 // directory, and found here: see the list below.
 //
@@ -131,6 +138,11 @@ function isIntroEnabledForKind(kind) {
 }
 function hasCountdownMovement(kind, mechanics) {
   return getDefinitionOfKind(kind)?.countdownMovement?.(mechanics) === true;
+}
+var soloPlayerLimits = Object.freeze({ min: 1, max: 1 });
+function getEncounterPlayerLimits(kind) {
+  const definition = getDefinitionOfKind(kind);
+  return definition?.variantPlayers?.[kind] ?? definition?.players ?? soloPlayerLimits;
 }
 function resolveKindOrRetiredEntry(kind) {
   if (getDefinitionOfKind(kind)) {
@@ -227,4 +239,4 @@ for (const definition of registeredEncounterDefinitions) {
 for (const definition of registeredEncounterDefinitions) {
   for (const [variantKind, descriptor] of Object.entries(definition.variantDescriptors ?? {})) variantDescriptors.set(variantKind, descriptor);
 }
-export { registeredEncounterDefinitions, encounterDirectories, getDefinitionKinds, controlsByKind, getEncounterControls, isIntroEnabledForKind, hasCountdownMovement, resolveKindOrRetiredEntry, encounterRegistry };
+export { registeredEncounterDefinitions, encounterDirectories, getDefinitionKinds, controlsByKind, getEncounterControls, isIntroEnabledForKind, hasCountdownMovement, getEncounterPlayerLimits, resolveKindOrRetiredEntry, encounterRegistry };

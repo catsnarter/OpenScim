@@ -3,10 +3,17 @@ import { parseDisplayMode } from "./deployment.js";
 import { attackRangesDefaults, readAttackRangesSettings, isAttackDragProtected } from "/plugins/attackRanges.js";
 import { projectileOverrideDefaults, readProjectileOverrideSettings } from "/plugins/projectileOverride.js";
 import { getDefenceTrackerInfoboxes } from "/plugins/defenceTracker.js";
+import { mountCombatAchievementsPanel } from "/combatAchievements/panel.js";
+import { mountCombatAchievementsSetup, hasCombatAchievements } from "/combatAchievements/setup.js";
+import { getCombatAchievementsEngine } from "/combatAchievements/index.js";
+import { subscribeToChat as subscribeToCombatAchievementsChat, getChatMessages as getCombatAchievementsChat, mergeChatMessages as mergeCombatAchievementsChat } from "/combatAchievements/chat.js";
 import { pickLobbyObject } from "/lobby/gateways.js";
 import { lobbyBeforeTick, lobbyAfterTick, followRemotePlayer, lobbyLink, lobbyFollowFacing } from "/net/lobbyLink.js";
+import { duoActive, duoAttach, duoEngine, duoLeave, duoNpcOptions, duoSendWalk, duoTickDue } from "/net/duoLink.js";
 import { startBackgroundBeat } from "/net/backgroundBeat.js";
-import { subscribeLobbyChat, getLobbyChatSnapshot, setLobbyChatDraft, sendLobbyChat, chatKeyStartsTyping, createChatboxMerge, PUBLIC_CHAT_MODES, setLobbyChatFilter, CLAN_CHAT_MODES, setClanChatFilter, CHAT_VIEW_TABS, setLobbyChatTab, chatboxTabLines, clearLobbyChatHistory } from "/net/lobbyChat.js";
+import { isChatLocked, setChatTyping, subscribeChatLock, unlocksChat, LOCKED_CHAT_TEXT, LOCKED_CHAT_COLOR, wasdCameraStore } from "/plugins/wasdCamera.js";
+const wasdCameraOn = () => wasdCameraStore.getState().enabled;
+import { subscribeLobbyChat, getLobbyChatSnapshot, setLobbyChatDraft, sendLobbyChat, cancelChatPrompt, chatKeyStartsTyping, createChatboxMerge, PUBLIC_CHAT_MODES, setLobbyChatFilter, CLAN_CHAT_MODES, setClanChatFilter, CHAT_VIEW_TABS, setLobbyChatTab, chatboxTabLines, clearLobbyChatHistory } from "/net/lobbyChat.js";
 import { combatLevelColor } from "/util/combatLevelColor.js";
 import { ClanPanel } from "/ui/clanPanel.js";
 import { replayMarkerStore, findUndoFrameIndex, addMarker, isOnTimeline, pickMarker, pickAutoMarker, nameNewAutoMarkers, describeMarker, isRollbackHeld, holdAfterRollback, releaseRollback, showReplayMessage } from "/replay/markers.js";
@@ -332,6 +339,21 @@ import {
 var pn = toEsModule(requireReact(), 1);
 var gn = requireReactDom();
 var wn = requireJsxRuntime();
+// The list of the fight's combat achievements to go for, in the Practice menu's Setup tab
+// (client/combatAchievements/setup.js, mounted here).
+function CombatAchievementsSetupMount({ kind: kind }) {
+  const ref = (0, pn.useRef)(null);
+  (0, pn.useEffect)(() => (ref.current ? mountCombatAchievementsSetup(ref.current, kind) : undefined), [kind]);
+  return (0, wn.jsx)("div", {
+    ref: ref,
+  });
+}
+// The Combat Achievements tab: its content is client/combatAchievements/panel.js, mounted here.
+function CombatAchievementsContent() {
+  const ref = (0, pn.useRef)(null);
+  (0, pn.useEffect)(() => mountCombatAchievementsPanel(ref.current), []);
+  return (0, wn.jsx)("div", { ref, style: { height: "100%" } });
+}
 var BROWSERS = [
   {
     name: "Chrome",
@@ -10238,6 +10260,10 @@ function EPe(ez) {
   return true === ez.supported || ("combat" === ez.category && isSupportedCombatSpell(ez.label));
 }
 function OPe(ez, eA) {
+  // WIKI (Vengeance): "the spell icon will be greyed out if the spell is on cooldown".
+  if (ez.label === "Vengeance" && eA?.vengeanceCooldownTicks > 0) {
+    return false;
+  }
   return (
     (!eA || !!hasMagicLevelForSpell(ez.label, eA.magicLevel)) &&
     (ez.supported === true
@@ -13065,6 +13091,16 @@ var MechanicsSettings = ({
         id: "assists",
         title: "Practice aids",
         content: fj(assists),
+      });
+    }
+    const combatAchievementsKind = encounterSnapshot?.kind ?? getCombatAchievementsEngine()?.getEncounterKind?.() ?? null;
+    if (hasCombatAchievements(combatAchievementsKind)) {
+      fp.push({
+        id: "combatAchievements",
+        title: "Combat achievements",
+        content: (0, wn.jsx)(CombatAchievementsSetupMount, {
+          kind: combatAchievementsKind,
+        }),
       });
     }
     if (eC && fl.length > 0 && onExecuteEncounterCommand) {
@@ -20743,7 +20779,8 @@ function useSimulationWiring({
   };
   // In the lobby with the other players (client/net/lobbyLink.js) the game goes on unfocused or hidden: the others
   // still see this player. Read when the focus changes, which is when this renders.
-  const fg = Iae(pauseWhenUnfocused) && !lobbyLink.active;
+  // So does a fight of several players (client/net/duoLink.js): the others' game does not wait.
+  const fg = Iae(pauseWhenUnfocused) && !lobbyLink.active && !duoActive();
   const fh = (0, pn.useRef)(fg);
   fh.current = fg;
   (0, pn.useLayoutEffect)(() => {
@@ -20878,7 +20915,8 @@ function useSimulationWiring({
         hF >= current30 &&
         current31.canAdvanceTick() &&
         !current31.isTutorialPaused();
-      if (hG <= hF && !hK && gd.current.pending === 0) {
+      // In a run of others (client/net/duoLink.js) an input goes at once: the server's tick is its only wait.
+      if (duoActive() || (hG <= hF && !hK && gd.current.pending === 0)) {
         hE();
       } else {
         gd.current.push(hG, aZ() ? () => e6(hE) : hE);
@@ -21514,7 +21552,8 @@ function useSimulationWiring({
     gU,
   ]);
   const [gY, gZ] = (0, pn.useState)("entry");
-  fm.current = fj;
+  // A run of two (client/net/duoLink.js): its engine while it is shown, else the application's own.
+  fm.current = duoEngine(fj);
   const h0 = (0, pn.useCallback)(
     (hE, hF) => {
       hE.boundaryMs = hF + (hE.frozenRemainingMs ?? hE.intervalMs);
@@ -22123,7 +22162,7 @@ function useSimulationWiring({
       const i0 = performance.now();
       lobbyBeatAt = i0;
       // Hidden, the game waits; not in the lobby with the other players, where the beat below runs it.
-      if ("hidden" === document.visibilityState && !lobbyLink.active) {
+      if ("hidden" === document.visibilityState && !lobbyLink.active && !duoActive()) {
         hH = null;
         hK = dF.request(hW);
         return;
@@ -22132,6 +22171,10 @@ function useSimulationWiring({
       hH = i0;
       const i2 = dF.clock.now(i0);
       const current44 = fm.current;
+      // A run of others (client/net/duoLink.js): a walk goes the moment it is clicked, and the tick is the
+      // server's, played the frame it comes (duoTickDue; null outside a run, where the clock below decides).
+      duoSendWalk(fE.current);
+      const duoDue = duoTickDue();
       if (
         !(null === hV.countdownKey) &&
         (gR.current !== current43 ||
@@ -22148,7 +22191,7 @@ function useSimulationWiring({
       if (
         current44 === hV.engine &&
         hV.frozenRemainingMs === null &&
-        i2 >= hV.boundaryMs
+        (duoDue ?? i2 >= hV.boundaryMs)
       ) {
         const i4 = hV.countdownKey !== null ? i2 : hV.boundaryMs;
         fF.current.n$();
@@ -22313,7 +22356,7 @@ function useSimulationWiring({
     // In the lobby with the other players (client/net/lobbyLink.js) the game goes on in a window that is hidden or
     // covered, where the browser sends no frames: a beat runs the loop when no frame has for a quarter of a second.
     const stopLobbyBeat = startBackgroundBeat(() => {
-      if (!hL || !lobbyLink.active || dF.suspended || performance.now() - lobbyBeatAt < 250) {
+      if (!hL || !(lobbyLink.active || duoActive()) || dF.suspended || performance.now() - lobbyBeatAt < 250) {
         return;
       }
       if (null !== hK) {
@@ -22517,6 +22560,7 @@ function useSimulationWiring({
     }
   };
   const hj = (hE, hF, hG, hH, hJ = false) => {
+    duoLeave(); // a restart leaves a fight of others (client/net/duoLink.js): the solo fight's engine is back
     fF.current.reset();
     gd.current.clear();
     ERe.reset();
@@ -22603,6 +22647,7 @@ function useSimulationWiring({
     return true;
   };
   const hm = (hE) => {
+    duoLeave(); // before the start is planned: on the solo fight's engine
     const hF = hE
       ? hE.startPosition
       : (fm.current.planRestartStart() ?? undefined);
@@ -22721,6 +22766,8 @@ function useSimulationWiring({
     window.addEventListener("vardorvis-command",handle);
     return () => window.removeEventListener("vardorvis-command",handle);
   },[fo.encounter.kind,hs]);
+  // A fight of two (client/net/duoLink.js): the engine ref, the state setter and the live tick, for its run.
+  pn.useEffect(() => duoAttach({ engineRef: fm, setState: fp, kind: fo.encounter.kind, liveTick: gh }), [fo.encounter.kind]);
   // An NPC's option that its encounter takes (cLe, acceptsNpcOption), of any kind.
   pn.useEffect(() => {
     acceptsNpcOption = (actorId, option) => !gM.replayMode && fm.current.acceptsInput({ kind: "npcOption", actorId, option });
@@ -27470,10 +27517,43 @@ function EOe(ez) {
 // server's chat is on, a real input under it takes the keys: a character no keybind uses, Enter or Backspace pressed
 // outside any field goes to it; Enter sends, Escape leaves it. Its keys stop at the input (F1-F12 excepted), so no
 // hotkey of the page sees them.
+// WASD Camera (client/plugins/wasdCamera.js): while the chat is locked the line reads "Press Enter to Chat...",
+// and only Enter, "/" or ":" starts typing; Escape clears the line, and leaving the input locks it again.
+// A prompt of the chatbox (client/net/lobbyChat.js startChatPrompt; Yama duo's "Enter name"), as the game draws
+// its name entry: over the whole chatbox, the label centred, the typed text under it in blue with the star. A
+// press outside the chatbox answers nothing.
+function ChatPromptView({ prompt: prompt, scale: scale, ink: ink = OPAQUE_INK }) {
+  (0, pn.useEffect)(() => {
+    const onDown = (event) => {
+      if (!event.target?.closest?.(".chatbox__scrollarea, .chatbox__input, .chatbox__controls")) cancelChatPrompt();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, []);
+  return (0, wn.jsxs)("div", {
+    className: "chatbox__prompt",
+    style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2 * scale, fontSize: 16 * scale, lineHeight: scale * 14 + "px", textShadow: textShadow(ink, Math.max(1, Math.round(scale))) ?? "none" },
+    children: [
+      // The chatbox's own ink (OPAQUE_INK: the game's black and blue on its stone; TRANSPARENT_INK: white and light
+      // blue with a shadow, readable over the scene).
+      (0, wn.jsx)("div", { className: "chatbox__prompt-label", style: { color: ink.message }, children: prompt.label + ":" }),
+      (0, wn.jsxs)("div", { className: "chatbox__prompt-text", style: { color: ink.publicText }, children: [(0, wn.jsx)("bdi", { children: prompt.draft }), "*"] }),
+    ],
+  });
+}
 function LobbyChatInput({ chat: chat, ink: ink, width: width }) {
   const input = (0, pn.useRef)(null);
   const latest = (0, pn.useRef)(chat);
   latest.current = chat;
+  const [locked, setLocked] = (0, pn.useState)(isChatLocked);
+  (0, pn.useEffect)(() => {
+    setLocked(isChatLocked());
+    return subscribeChatLock(() => setLocked(isChatLocked()));
+  }, []);
+  // A prompt of the chatbox (ChatPromptView) takes the keys as it opens.
+  (0, pn.useEffect)(() => {
+    if (chat.prompt) input.current?.focus();
+  }, [Boolean(chat.prompt)]);
   (0, pn.useEffect)(() => {
     if (!chat.available) {
       return;
@@ -27485,7 +27565,15 @@ function LobbyChatInput({ chat: chat, ink: ink, width: width }) {
       }
       const draft = latest.current.draft;
       const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-      if (plain && !event.shiftKey && event.key === "Enter") {
+      if (isChatLocked()) {
+        if (!unlocksChat(event)) {
+          return;
+        }
+        if (event.key !== "Enter") {
+          setLobbyChatDraft(draft + event.key);
+        }
+        el.focus();
+      } else if (plain && !event.shiftKey && event.key === "Enter") {
         if (draft.trim() === "") {
           el.focus();
         } else {
@@ -27513,13 +27601,18 @@ function LobbyChatInput({ chat: chat, ink: ink, width: width }) {
     children: [
       (0, wn.jsxs)("span", {
         className: "chatbox__typing-line",
+        // Under a prompt the line is the prompt's (ChatPromptView); its field still takes the keys.
+        style: chat.prompt ? { visibility: "hidden" } : undefined,
         children: [
           (0, wn.jsx)("bdi", { children: chat.name }),
           ": ",
           (0, wn.jsxs)("span", {
             className: "chatbox__typed",
-            style: { color: ink.caret },
-            children: [(0, wn.jsx)("bdi", { children: chat.available ? chat.draft : "" }), "*"],
+            // Locked, the line is white (LOCKED_CHAT_COLOR), not the typing colour.
+            style: { color: locked ? LOCKED_CHAT_COLOR : ink.caret },
+            children: locked
+              ? [LOCKED_CHAT_TEXT]
+              : [(0, wn.jsx)("bdi", { children: chat.available ? chat.draft : "" }), "*"],
           }),
         ],
       }),
@@ -27534,6 +27627,8 @@ function LobbyChatInput({ chat: chat, ink: ink, width: width }) {
           value: chat.draft,
           style: { width: width },
           onChange: (event) => setLobbyChatDraft(event.target.value),
+          onFocus: () => setChatTyping(true),
+          onBlur: () => setChatTyping(false),
           onKeyDown: (event) => {
             if (/^F\d{1,2}$/.test(event.key)) {
               return;
@@ -27547,6 +27642,13 @@ function LobbyChatInput({ chat: chat, ink: ink, width: width }) {
               sendLobbyChat();
               event.currentTarget.blur();
             } else if (event.key === "Escape") {
+              event.preventDefault();
+              cancelChatPrompt(); // a prompt of the chatbox (lobbyChat.js): Escape answers nothing
+              if (wasdCameraOn()) {
+                setLobbyChatDraft("");
+              }
+              event.currentTarget.blur();
+            } else if (event.key === "Backspace" && event.currentTarget.value === "" && wasdCameraOn()) {
               event.preventDefault();
               event.currentTarget.blur();
             } else if (event.key === "Tab") {
@@ -28031,10 +28133,13 @@ var Chatbox = (0, pn.memo)(function ({
             height: XCe.height * scale,
           },
           onWheel: fm,
-          children: (0, wn.jsx)("div", {
+          children: [
+          lobbyChat?.prompt && (0, wn.jsx)(ChatPromptView, { prompt: lobbyChat.prompt, scale: scale, ink: eK }, "prompt"),
+          (0, wn.jsx)("div", {
             ref: fh,
             className: "chatbox__lines",
             style: {
+              visibility: lobbyChat?.prompt ? "hidden" : undefined,
               left: 3 * scale,
               width: (XCe.width - 3) * scale,
               bottom: fe.linesBottom * scale,
@@ -28054,7 +28159,8 @@ var Chatbox = (0, pn.memo)(function ({
                 fB.key,
               ),
             ),
-          }),
+          }, "lines"),
+          ],
         }),
       visible &&
         (0, wn.jsxs)("div", {
@@ -30536,6 +30642,11 @@ var EDGE_LABELS = {
 };
 var tLe = -0.5;
 function nLe(ez, eA, eB, eC, eD, eE, eG) {
+  return rayBoxDistance(ez, eA, eB, eC, eD, eE, eG) !== null;
+}
+// How far along the ray it enters the box (0 from inside it), or null if it misses: the nearer of two objects under
+// the cursor is the one the game picks.
+function rayBoxDistance(ez, eA, eB, eC, eD, eE, eG) {
   const { origin: origin, direction: direction } = ez;
   let eM = -Infinity;
   let eN = Infinity;
@@ -30545,7 +30656,7 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eO, eQ));
     eN = Math.min(eN, Math.max(eO, eQ));
   } else if (origin.x < eA || origin.x > eD) {
-    return false;
+    return null;
   }
   if (direction.y !== 0) {
     const eR = (eB - origin.y) / direction.y;
@@ -30553,7 +30664,7 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eR, eS));
     eN = Math.min(eN, Math.max(eR, eS));
   } else if (origin.y < eB || origin.y > eE) {
-    return false;
+    return null;
   }
   if (0 !== direction.z) {
     const eT = (eC - origin.z) / direction.z;
@@ -30561,13 +30672,40 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eT, eU));
     eN = Math.min(eN, Math.max(eT, eU));
   } else if (origin.z < eC || origin.z > eG) {
-    return false;
+    return null;
   }
-  return eN >= Math.max(eM, 0);
+  return eN >= Math.max(eM, 0) ? Math.max(eM, 0) : null;
+}
+// A pickable object's box: its footprint as it is turned, from a little under the ground under it to the top of its
+// model (an encounter's own scene object, `height`) or 2 over it (a map object), and how far along the ray that is.
+function locRayDistance(ray, { location, locType, baseZ = 0, height = 2 }) {
+  const turned = location.rotation === 1 || location.rotation === 3;
+  const sizeX = turned ? locType.sizeY : locType.sizeX;
+  const sizeY = turned ? locType.sizeX : locType.sizeY;
+  return rayBoxDistance(ray, location.localX, location.localY, baseZ + tLe, location.localX + sizeX, location.localY + sizeY, baseZ + height);
+}
+// An encounter's own scene objects that it gives a menu (rendering.js, SceneObjectRenderer.menuObjects), in the
+// shape of a map object of `locs`: picked on any level, in a box over the ground under them (`baseZ`) as high as
+// their model (`height`). A map object stays one of level 0, picked over height 0. The nearest under the cursor wins.
+function sceneObjectLocs(scene) {
+  return (scene.getSceneObjectMenus?.() ?? []).map((object) => ({
+    location: { id: object.id, localX: object.x, localY: object.y, rotation: 0, level: object.level },
+    locType: { id: object.locId, name: object.name, actions: object.actions, sizeX: object.sizeX, sizeY: object.sizeY, isInteractive: true },
+    baseZ: object.baseZ,
+    height: object.height,
+    sceneObject: true,
+  }));
+}
+function pickableLocs(entityContext) {
+  const own = entityContext.sceneObjectLocs?.() ?? [];
+  const locs = entityContext.locs ?? [];
+  return own.length === 0 ? locs : [...own, ...locs];
 }
 function oLe(ez, eA, playerPosition) {
-  for (const { location: location, locType: locType } of eA) {
-    if (0 !== location.level) {
+  let nearest = null;
+  for (const loc of eA) {
+    const { location: location, locType: locType, sceneObject: sceneObject } = loc;
+    if (0 !== location.level && !sceneObject) {
       continue;
     }
     if (!locType.isInteractive) {
@@ -30586,7 +30724,8 @@ function oLe(ez, eA, playerPosition) {
       rotation2 === 1 || rotation2 === 3 ? locType.sizeY : locType.sizeX;
     const eK =
       1 === rotation2 || 3 === rotation2 ? locType.sizeX : locType.sizeY;
-    if (nLe(ez, localX2, localY2, tLe, localX2 + eI, localY2 + eK, 2)) {
+    const distance = locRayDistance(ez, loc);
+    if (distance !== null && (nearest === null || distance < nearest.distance)) {
       let coord = [localX2, localY2];
       if (eI > 1 || eK > 1) {
         if (Array.isArray(playerPosition) && playerPosition.length >= 2) {
@@ -30597,13 +30736,14 @@ function oLe(ez, eA, playerPosition) {
           coord = [localX2 + (eI >> 1), localY2 + (eK >> 1)];
         }
       }
-      return {
+      nearest = {
         locType: locType,
         coord: coord,
+        distance: distance,
       };
     }
   }
-  return null;
+  return nearest && { locType: nearest.locType, coord: nearest.coord };
 }
 function rLe(ez) {
   const eA = {
@@ -30777,13 +30917,14 @@ function rLe(ez) {
     }
     sLe(
       (function (eS, eT, eU, eV) {
-        if (!eU.locs || 0 === eU.locs.length) {
+        const locs = pickableLocs(eU);
+        if (0 === locs.length) {
           return [];
         }
-        const eW = [];
-        for (const eX of eU.locs) {
-          const { location: location, locType: locType } = eX;
-          if (location.level !== 0) {
+        const hits = [];
+        for (const eX of locs) {
+          const { location: location, locType: locType, sceneObject: sceneObject } = eX;
+          if (location.level !== 0 && !sceneObject) {
             continue;
           }
           if (!locType.isInteractive) {
@@ -30797,8 +30938,10 @@ function rLe(ez) {
           const f5 =
             1 === rotation3 || rotation3 === 3 ? locType.sizeX : locType.sizeY;
           let f6;
+          let distance = 0;
           if (eS) {
-            f6 = nLe(eS, localX3, localY3, tLe, localX3 + f4, localY3 + f5, 2);
+            distance = locRayDistance(eS, eX);
+            f6 = distance !== null;
           } else if (eT) {
             const [f7, f8] = eT;
             f6 =
@@ -30821,10 +30964,11 @@ function rLe(ez) {
                 f9 = [localX3 + (f4 >> 1), localY3 + (f5 >> 1)];
               }
             }
-            eW.push(...dLe(locType, f9, eV));
+            hits.push({ distance, entries: dLe(locType, f9, eV) });
           }
         }
-        return eW;
+        // Nearest first (a stable sort: equal ones as they were listed).
+        return hits.sort((a, b) => a.distance - b.distance).flatMap((hit) => hit.entries);
       })(eA.zpyrs(eE, null), tile, entityContext, onTileClick),
       eN,
       eO,
@@ -31157,6 +31301,10 @@ function cLe(ez, eA, eB, eC, eD, eE = false, actorId) {
       onClick: eG.Xglhi(eB, eO) ? () => eO(eB) : undefined,
       clickType: eG.Xglhi(eB, eO) ? "red" : undefined,
     });
+  }
+  // A party's options on Yama's throne (client/net/duoLink.js): Travel, Join.
+  for (const extra of duoNpcOptions(actorId)) {
+    eH.push({ action: extra.option, target: eM, targetColor: color, onClick: eB ? () => extra.onClick() : undefined, clickType: eB ? "red" : undefined });
   }
   eH.push({
     action: "Examine",
@@ -53046,6 +53194,8 @@ var GamePanel = Q$e(
             onEquipmentSlotClick: onEquipmentSlotClick,
             objTypeLoader: objTypeLoader,
           });
+        case "combatAchievements":
+          return (0, wn.jsx)(CombatAchievementsContent, {});
         case "settings":
           return (0, wn.jsx)(SettingsContent, {
             subTab: hs,
@@ -53089,6 +53239,13 @@ var GamePanel = Q$e(
           slot: 1,
           icon: nxe.skills,
           label: "Skills",
+        },
+        {
+          tab: "combatAchievements",
+          row: "top",
+          slot: 2,
+          icon: rae("tabs/combat_achievements.png"),
+          label: "Combat Achievements",
         },
         {
           tab: "inventory",
@@ -53516,10 +53673,15 @@ var wBe = (0, pn.memo)(function (ez) {
     return (0, pn.useSyncExternalStore)(eB?.subscribe ?? MLe, eD);
   })();
   // The lobby's public chat (client/net/lobbyChat.js): its lines merged in by time and its input line; without it
-  // (signed out, out of the lobby) the game lines alone, as before.
+  // (signed out, out of the lobby) the game lines alone, as before. The combat achievements' own lines
+  // (client/combatAchievements/chat.js) are merged into the game lines first, by their tick.
   const lobbyChat = (0, pn.useSyncExternalStore)(subscribeLobbyChat, getLobbyChatSnapshot);
+  const combatAchievementsChat = (0, pn.useSyncExternalStore)(subscribeToCombatAchievementsChat, getCombatAchievementsChat);
   const [mergeLines] = (0, pn.useState)(() => createChatboxMerge());
-  const messages = (0, pn.useMemo)(() => chatboxTabLines(mergeLines(eA, lobbyChat.lines), lobbyChat.name ? lobbyChat.tab : "all"), [mergeLines, eA, lobbyChat.lines, lobbyChat.name, lobbyChat.tab]);
+  const messages = (0, pn.useMemo)(
+    () => chatboxTabLines(mergeLines(mergeCombatAchievementsChat(eA, combatAchievementsChat), lobbyChat.lines), lobbyChat.name ? lobbyChat.tab : "all"),
+    [mergeLines, eA, combatAchievementsChat, lobbyChat.lines, lobbyChat.name, lobbyChat.tab],
+  );
   return (0, wn.jsx)(Chatbox, {
     ...ez,
     messages: messages,
@@ -54116,8 +54278,8 @@ var ViewportEntityBridge = ({
           return;
         }
         if (!isLobby) {
-          const { locs: locs } = entityContext;
-          if (locs && locs.length > 0) {
+          const locs = pickableLocs(entityContext);
+          if (locs.length > 0) {
             const fc = (function (fd, fe) {
               const ff = oLe(fd, fe);
               if (ff) {
@@ -55782,6 +55944,7 @@ var Grid = (ez) => {
       npcId: lR,
       npcActorId: lQ,
       locs: m4,
+      sceneObjectLocs: () => sceneObjectLocs(lm),
       pickNpcs: lV,
       pickRemotePlayers: pickRemotePlayers,
       onFollowRemotePlayer: followRemotePlayer,
@@ -55801,6 +55964,7 @@ var Grid = (ez) => {
       lR,
       lQ,
       m4,
+      lm,
       lV,
       pickRemotePlayers,
       simulationState.attackTarget,
@@ -55925,8 +56089,9 @@ var Grid = (ez) => {
           return true;
         }
       }
-      if (m5.locs && m5.locs.length > 0) {
-        const nb = oLe(n4, m5.locs, simulationState.playerPosition);
+      const pickable = pickableLocs(m5);
+      if (pickable.length > 0) {
+        const nb = oLe(n4, pickable, simulationState.playerPosition);
         if (nb) {
           m8(nb.coord, n3, null);
           return true;
@@ -56888,6 +57053,8 @@ var Grid = (ez) => {
                             runePouch:
                               simulationState.playerCombatSupplies.runePouch,
                             magicLevel: simulationState.stats.magic.current,
+                            // Vengeance's cooldown (client/engine/vengeance.js): its icon is greyed while it runs.
+                            vengeanceCooldownTicks: simulationState.combatTimers?.vengeanceCooldownTicks ?? 0,
                           },
                           objTypeLoader: objTypeLoader,
                           enumTypeLoader: enumTypeLoader,

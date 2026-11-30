@@ -11,10 +11,22 @@ import { projectileOverrideOptions, projectileOverrideDefaults, updateProjectile
 import { blindfoldStore, listenForBlindfold } from "/plugins/blindfold.js";
 import { skyboxStore } from "/plugins/skybox.js";
 import { defenceTrackerStore, setDefenceTrackerEngine } from "/plugins/defenceTracker.js";
+import {
+  setCombatAchievementsEngine,
+  observeCombatAchievements,
+  combatAchievementsStore,
+  currentResults as currentCombatAchievementResults,
+  ensureStyle as ensureCombatAchievementStyle,
+} from "/combatAchievements/index.js";
+import { mountCombatAchievementsSetup, hasCombatAchievements, combatAchievementsCss } from "/combatAchievements/setup.js";
+import { defaultSettings as combatAchievementsDefaults } from "/combatAchievements/store.js";
 // The replay's undo and markers: their options (Settings, Simulation) and keys.
 import { replayMarkerStore, listenForReplayKeys } from "/replay/markers.js";
 import { attackTimerMetronomeStore, setAttackTimerHdHealthBars } from "/plugins/attackTimerMetronome.js";
 if (typeof window !== "undefined") listenForBlindfold(window);
+import { wasdCameraStore, listenForWasdCamera } from "/plugins/wasdCamera.js";
+// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as its arrow.
+if (typeof window !== "undefined") listenForWasdCamera(window);
 import { showPluginsPausedHint } from "/plugins/pluginsPausedHint.js";
 import { setLobbyPresenceActive, setSiteSessionActive, stopLobbyFollow } from "/net/lobbyLink.js";
 import { thrallSpells, THRALL_END_SOUND_ID } from "/engine/thralls.js";
@@ -11426,6 +11438,7 @@ var EquipmentSettings = ({
   ammo: ammo,
   selectedSlot: selectedSlot,
   onEquipmentSlotClick: onEquipmentSlotClick,
+  onEquipmentSlotClear: onEquipmentSlotClear,
   cellProps: cellProps,
   onKeyDown: onKeyDown,
 }) =>
@@ -11568,6 +11581,10 @@ var EquipmentSettings = ({
             "aria-haspopup": "dialog",
             "aria-label": hp,
             onClick: (hr) => onEquipmentSlotClick(h8.id, hr.currentTarget),
+            onContextMenu: onEquipmentSlotClear && ((hr) => {
+              hr.preventDefault();
+              onEquipmentSlotClear(h8.id);
+            }),
             children: [
               (0, jsxRuntime.jsx)("span", {
                 className: "equip-slot-label",
@@ -15464,6 +15481,71 @@ var EncounterLoadoutSection = ({
       },
     });
   };
+  const setGearSlot = (j1, j2) => {
+    const j3 = {
+      ...encounterEquipment,
+    };
+    if (j2 === undefined) {
+      delete j3[j1];
+    } else {
+      j3[j1] = j2;
+    }
+    if (j1 === "weapon" && rce(j3.weapon)) {
+      delete j3.shield;
+    }
+    if ("shield" === j1 && undefined !== j3.shield && rce(j3.weapon)) {
+      delete j3.weapon;
+    }
+    i0();
+    i1({
+      ...ib,
+      equipment: j3,
+    });
+  };
+  const setInventorySlot = (j1, j2) => {
+    const j3 = [...hm];
+    const j4 = j3[j1]?.id;
+    j3[j1] =
+      j2 === undefined
+        ? null
+        : {
+            id: j2,
+          };
+    i0();
+    const j5 = cde(j4) || cde(j2);
+    if (j5) {
+      hQ(null);
+    }
+    i1({
+      ...ib,
+      inventory: j3,
+      supplies: j5
+        ? {
+            ...ib.supplies,
+            runePouch: dde(j3, ib.supplies.runePouch),
+          }
+        : ib.supplies,
+    });
+  };
+  // A right click on a slot of the setup empties it, as its picker's Clear does, without opening the picker. An
+  // open picker closes: the slot it edits may be the one emptied.
+  const clearSetupSlot = (target) => {
+    hO(null);
+    switch (target.kind) {
+      case "gear":
+        if (encounterEquipment[target.slot] !== undefined) setGearSlot(target.slot, undefined);
+        return;
+      case "ammo":
+        if (supplies?.equippedAmmo?.id !== undefined) iT(undefined);
+        return;
+      case "quiverAmmo":
+        if (supplies?.quiverAmmo?.id !== undefined) iU(undefined);
+        return;
+      case "inventory":
+        if (hm[target.index]) setInventorySlot(target.index, undefined);
+        return;
+    }
+  };
   const iW = (iX) =>
     (iX === undefined ? undefined : (gde(iX)?.name ?? tce(iX)?.name)) ??
     "Unsupported item";
@@ -15829,6 +15911,14 @@ var EncounterLoadoutSection = ({
                         iY,
                       );
                     },
+                    onEquipmentSlotClear: (iX) =>
+                      clearSetupSlot(
+                        "ammo" === iX
+                          ? { kind: "ammo" }
+                          : "quiverAmmo" === iX
+                            ? { kind: "quiverAmmo" }
+                            : { kind: "gear", slot: iX },
+                      ),
                     cellProps: hs.cellProps,
                     onKeyDown: hs.onKeyDown,
                   }),
@@ -15927,6 +16017,13 @@ var EncounterLoadoutSection = ({
                                   },
                                   jc.currentTarget,
                                 ),
+                              onContextMenu: (jc) => {
+                                jc.preventDefault();
+                                clearSetupSlot({
+                                  kind: "inventory",
+                                  index: iY,
+                                });
+                              },
                               children: j5
                                 ? (0, jsxRuntime.jsx)(LoadoutUnverifiedBadge, {
                                     notice: j5,
@@ -15955,7 +16052,7 @@ var EncounterLoadoutSection = ({
               (0, jsxRuntime.jsxs)("p", {
                 className: "loadout-editor-guidance",
                 children: [
-                  "Select a slot to change it.",
+                  "Select a slot to change it; right-click to empty it.",
                   inventory
                     ? " Drag an item to another slot to swap them."
                     : "",
@@ -16066,32 +16163,7 @@ var EncounterLoadoutSection = ({
                   src: d2[target.slot],
                   alt: "",
                 }),
-                onChoose: (j0) =>
-                  ((j1, j2) => {
-                    const j3 = {
-                      ...encounterEquipment,
-                    };
-                    if (j2 === undefined) {
-                      delete j3[j1];
-                    } else {
-                      j3[j1] = j2;
-                    }
-                    if (j1 === "weapon" && rce(j3.weapon)) {
-                      delete j3.shield;
-                    }
-                    if (
-                      "shield" === j1 &&
-                      undefined !== j3.shield &&
-                      rce(j3.weapon)
-                    ) {
-                      delete j3.weapon;
-                    }
-                    i0();
-                    i1({
-                      ...ib,
-                      equipment: j3,
-                    });
-                  })(target.slot, j0),
+                onChoose: (j0) => setGearSlot(target.slot, j0),
                 onDismiss: hZ,
               },
               slotKey(target),
@@ -16150,32 +16222,7 @@ var EncounterLoadoutSection = ({
                 catalogNoun: "inventory item",
                 catalog: buildCatalog().items,
                 currentItemId: hm[target.index]?.id,
-                onChoose: (j0) =>
-                  ((j1, j2) => {
-                    const j3 = [...hm];
-                    const j4 = j3[j1]?.id;
-                    j3[j1] =
-                      j2 === undefined
-                        ? null
-                        : {
-                            id: j2,
-                          };
-                    i0();
-                    const j5 = cde(j4) || cde(j2);
-                    if (j5) {
-                      hQ(null);
-                    }
-                    i1({
-                      ...ib,
-                      inventory: j3,
-                      supplies: j5
-                        ? {
-                            ...ib.supplies,
-                            runePouch: dde(j3, ib.supplies.runePouch),
-                          }
-                        : ib.supplies,
-                    });
-                  })(target.index, j0),
+                onChoose: (j0) => setInventorySlot(target.index, j0),
                 onDismiss: hZ,
               },
               slotKey(target),
@@ -16963,6 +17010,9 @@ var EncounterPanel = ({
                     className: "encounter-description",
                     children: description,
                   }),
+                  (0, jsxRuntime.jsx)(EncounterRecord, {
+                    kind: encounterKind,
+                  }),
                   h9 &&
                     (0, jsxRuntime.jsxs)("p", {
                       className: "encounter-beta-note",
@@ -17199,6 +17249,9 @@ var EncounterPanel = ({
                             }),
                           ],
                         }),
+                      (0, jsxRuntime.jsx)(CombatAchievementsSetup, {
+                        kind: encounterKind,
+                      }),
                     ],
                   }),
                 ],
@@ -21311,6 +21364,18 @@ var Yme = [
       availability: "Resizable layouts, with Transparent chatbox on",
       layouts: ["resizable"],
     }),
+    Fme("section", ["Interface", "Game chat"], {
+      description: "Chatbox messages of the game: combat achievement task failures.",
+      keywords: ["chat", "game chat", "chatbox", "messages", "combat achievements", "combat tasks"],
+    }),
+    Fme("setting", ["Interface", "Game chat", "Combat Achievements Tasks - Failure"], {
+      description: "A chatbox message saying why, when a combat task fails.",
+      keywords: ["combat achievements", "combat tasks", "ca", "failed", "failure", "task failed", "chat message", "notification"],
+    }),
+    Fme("setting", ["Interface", "Game chat", "Combat Achievements Tasks - Repeat failure"], {
+      description: "The same message for a combat task already completed.",
+      keywords: ["combat achievements", "combat tasks", "ca", "repeat", "completed", "failed", "failure", "chat message"],
+    }),
     Fme("section", ["Interface", "Game window"], {
       whenUnavailable: DESKTOP_ONLY,
       description:
@@ -22097,6 +22162,13 @@ var Yme = [
     }),
     ...blindfoldStore.options.map((option) =>
       _me("blindfold", "Blindfold", option.label, { description: option.info, keywords: [] }),
+    ),
+    plugin("wasdCamera", "WASD Camera", {
+      description: "Press Enter to chat; until then W, A, S and D turn the camera.",
+      keywords: ["wasd", "camera", "press enter to chat", "chat lock", "key remapping", "remap", "arrow keys"],
+    }),
+    ...wasdCameraStore.options.map((option) =>
+      _me("wasdCamera", "WASD Camera", option.label, { description: option.info, keywords: [] }),
     ),
     plugin("defenceTracker", "Defence Tracker", {
       description: "Shows the Defence level an NPC has left after the attacks that drain it, over its head and as an info box.",
@@ -28179,6 +28251,13 @@ var PluginsPanelContent = (0, React.memo)(
                         ],
                       }),
                     }),
+                    // WASD Camera keeps its own settings (client/plugins/wasdCamera.js).
+                    (0, jsxRuntime.jsx)(PluginStoreEntry, {
+                      label: "WASD Camera",
+                      store: wasdCameraStore,
+                      expanded: l6.wasdCamera,
+                      onToggleExpand: () => lx("wasdCamera"),
+                    }),
                     (0, jsxRuntime.jsxs)(PluginRow, {
                       label: "XP Drops",
                       pluginKey: "xpDrops",
@@ -31045,6 +31124,7 @@ var InterfaceControls = ({
               }),
           ],
         }),
+      (0, jsxRuntime.jsx)(CombatAchievementsChatControl, {}),
       (0, jsxRuntime.jsx)(ShortcutHintsControl, {
         showShortcutHints: showShortcutHints,
         onShowShortcutHintsToggle: onShowShortcutHintsToggle,
@@ -31231,6 +31311,153 @@ var ViewportPopoutControl = ({
           }),
         ],
       });
+// Settings, Interface, Game chat: the game's two settings of combat achievement failures (WIKI: Settings, Chat,
+// Game Chat), kept with the player's combat achievements (client/combatAchievements/store.js).
+const COMBAT_ACHIEVEMENT_CHAT_SETTINGS = [
+  ["failureMessages", "Combat Achievements Tasks - Failure", "Failing a combat task is followed by a chatbox message saying why it failed."],
+  ["repeatFailureMessages", "Combat Achievements Tasks - Repeat failure", "The same, for a combat task already completed."],
+];
+// The setup header's line of the boss's fights, kept in this browser (client/combatAchievements/store.js, `fights`):
+// the kills, the deaths, and kills to deaths (the kills alone before a death). Settings, Interface, Game chat turns
+// it off.
+const formatRatio = (kills, deaths) => (deaths > 0 ? kills / deaths : kills).toFixed(2);
+function EncounterRecord({ kind: kind }) {
+  const state = (0, React.useSyncExternalStore)(combatAchievementsStore.subscribe, combatAchievementsStore.getState);
+  if (!kind || !state.settings.showRecord) {
+    return null;
+  }
+  const { kills, deaths } = combatAchievementsStore.fightsOf(kind);
+  return (0, jsxRuntime.jsx)("p", {
+    className: "encounter-record",
+    "data-testid": "encounter-record",
+    style: { margin: "4px 0 0", fontSize: "13px", color: "var(--color-text-body, #cec0a3)" },
+    children: "Kills: " + kills + " · Deaths: " + deaths + " · K/D: " + formatRatio(kills, deaths),
+  });
+}
+const ENCOUNTER_RECORD_SETTINGS = [["showRecord", "Boss kill record", "The boss's kills, deaths and kill to death ratio, in the header of its setup."]];
+// The setup window's list of a boss's combat achievements to go for (client/combatAchievements/setup.js, mounted
+// here). The victory screen lists how each chosen task went (CombatAchievementsResults).
+function CombatAchievementsSetup({ kind: kind }) {
+  const ref = (0, React.useRef)(null);
+  const shown = hasCombatAchievements(kind);
+  (0, React.useEffect)(() => (shown && ref.current ? mountCombatAchievementsSetup(ref.current, kind) : undefined), [kind, shown]);
+  if (!shown) {
+    return null;
+  }
+  return (0, jsxRuntime.jsxs)("fieldset", {
+    className: "encounter-assists",
+    children: [
+      (0, jsxRuntime.jsx)("legend", {
+        className: "section-label",
+        children: "Combat achievements",
+      }),
+      (0, jsxRuntime.jsx)("div", {
+        ref: ref,
+      }),
+    ],
+  });
+}
+// The victory screen's section, for a boss with combat achievements: whether the kill counted, and how its tasks
+// went: the ones chosen to go for, or with none chosen, every one completed or failed. A failed one says why and on
+// which tick.
+const combatAchievementStatusText = { completed: "Completed", failed: "Failed", "not completed": "Not completed", "in progress": "In progress" };
+function CombatAchievementsResults() {
+  (0, React.useEffect)(() => ensureCombatAchievementStyle("ca-ui-style", combatAchievementsCss), []);
+  const summary = currentCombatAchievementResults();
+  if (!summary) {
+    return null;
+  }
+  const { chosen, notCounted, rows } = summary;
+  const lines = [];
+  if (notCounted) {
+    lines.push(
+      (0, jsxRuntime.jsxs)("p", {
+        className: "victory-modal-ca-note victory-modal-ca-note--not-counted",
+        children: [
+          "This kill did not count: " + notCounted.reasons.join(", ") + ". ",
+          (0, jsxRuntime.jsx)("span", {
+            className: "victory-modal-ca-tick",
+            children: "Tick " + notCounted.tick,
+          }),
+        ],
+      }, "not-counted"),
+    );
+  }
+  if (!rows.length) {
+    lines.push(
+      (0, jsxRuntime.jsx)("p", {
+        className: "victory-modal-ca-note",
+        children: "No task completed or failed. Choose tasks to go for under Practice, Setup, Options.",
+      }, "none"),
+    );
+  }
+  return (0, jsxRuntime.jsxs)("section", {
+    className: "victory-modal-record victory-modal-ca",
+    "aria-labelledby": "victory-modal-ca-heading",
+    children: [
+      (0, jsxRuntime.jsx)("h2", {
+        id: "victory-modal-ca-heading",
+        className: "victory-modal-record-heading",
+        children: chosen ? "Combat achievements: tasks to go for" : "Combat achievements",
+      }),
+      ...lines,
+      rows.length > 0 &&
+        (0, jsxRuntime.jsx)("ul", {
+          className: "victory-modal-ca-list",
+          children: rows.map(({ task, status, reason, tick }) =>
+            (0, jsxRuntime.jsxs)("li", {
+              className: "victory-modal-ca-row victory-modal-ca-row--" + status.replace(" ", "-"),
+              children: [
+                (0, jsxRuntime.jsx)("span", {
+                  className: "victory-modal-ca-status",
+                  children: combatAchievementStatusText[status],
+                }),
+                (0, jsxRuntime.jsx)("span", {
+                  className: "victory-modal-ca-name",
+                  children: task.name,
+                }),
+                (0, jsxRuntime.jsx)("span", {
+                  className: "victory-modal-ca-tick",
+                  children: status === "failed" && tick != null ? "Tick " + tick : "",
+                }),
+                reason &&
+                  (0, jsxRuntime.jsx)("span", {
+                    className: "victory-modal-ca-reason",
+                    children: reason,
+                  }),
+              ],
+            }, task.id),
+          ),
+        }),
+    ],
+  });
+}
+function CombatAchievementsChatControl() {
+  const settings = (0, React.useSyncExternalStore)(combatAchievementsStore.subscribe, () => combatAchievementsStore.getState().settings);
+  return (0, jsxRuntime.jsxs)("div", {
+    className: "control-group",
+    children: [
+      (0, jsxRuntime.jsx)("div", { className: "group-title", children: "Game chat" }),
+      ...[...COMBAT_ACHIEVEMENT_CHAT_SETTINGS, ...ENCOUNTER_RECORD_SETTINGS].map(([key, label, hint]) =>
+        (0, jsxRuntime.jsx)(
+          SettingRow,
+          {
+            isModified: settings[key] !== combatAchievementsDefaults[key],
+            onReset: () => combatAchievementsStore.setSetting(key, combatAchievementsDefaults[key]),
+            searchId: eR("Interface", "Game chat", label),
+            hint,
+            children: (0, jsxRuntime.jsx)(OsrsCheckbox, {
+              checked: settings[key],
+              onChange: (checked) => combatAchievementsStore.setSetting(key, checked),
+              label,
+            }),
+          },
+          key,
+        ),
+      ),
+    ],
+  });
+}
 var ShortcutHintsControl = ({
   showShortcutHints: h2 = true,
   onShowShortcutHintsToggle: h3 = () => {},
@@ -35218,6 +35445,7 @@ function VictoryModal({
                 }),
               ],
             }),
+            (0, jsxRuntime.jsx)(CombatAchievementsResults, {}),
             (0, jsxRuntime.jsxs)("div", {
               className: "victory-modal-actions",
               children: [
@@ -37585,6 +37813,20 @@ var uwe = Rve(29591);
 var hwe = {
   melee_stab: 2501,
 };
+// A weapon style's own sounds, by its attack animation (weaponCategories.js): the Obligator's. OBS, sendtherapy's
+// three Fractured Archive raids on outside.wiki, the player's own: the Thrust (15123) with 12657, 12654 and 12655,
+// 11, 26 and 30 client cycles on (409 of 409); the Smash (15122) with 12652 and 12653, 6 and 30 on (5 of 5).
+var STYLE_ANIMATION_ATTACK_SOUNDS = {
+  15123: [
+    { id: 12657, delayCycles: 11 },
+    { id: 12654, delayCycles: 26 },
+    { id: 12655, delayCycles: 30 },
+  ],
+  15122: [
+    { id: 12652, delayCycles: 6 },
+    { id: 12653, delayCycles: 30 },
+  ],
+};
 var STYLE_ATTACK_SOUNDS = {
   11889: {
     melee_stab: 2562,
@@ -37752,6 +37994,11 @@ function vwe(h2) {
     if (h6 === 29000) {
       return 2699;
     }
+    // OBS, sendtherapy's three Fractured Archive raids on outside.wiki: each shot of the Ascension crossbows, from
+    // either hand, with 12648 on its tick (831 of 831), not the ordinary crossbow's 2695.
+    if (h6 === 34681 && !h7) {
+      return 12648;
+    }
     if (Ove.has(h6)) {
       return bwe(6410, 1460, h2.spellCast, projectileTimings.tumekens_shadow);
     }
@@ -37824,6 +38071,10 @@ function vwe(h2) {
       if (ewe.has(h6)) {
         return null;
       }
+    }
+    const styleAnimationSounds = STYLE_ANIMATION_ATTACK_SOUNDS[h2.attackAnimationId];
+    if (styleAnimationSounds) {
+      return styleAnimationSounds;
     }
     const h8 = (function (h9, ha) {
       return STYLE_ATTACK_SOUNDS[h9]?.[ha];
@@ -37919,6 +38170,7 @@ var coreAudioRules = {
       ...Object.values(ATTACK_KIND_SOUNDS),
       2695,
       2699,
+      12648,
       uve,
       800,
       1352,
@@ -37950,6 +38202,7 @@ var coreAudioRules = {
       ...Object.values(STYLE_ATTACK_SOUNDS).flatMap((h2) =>
         Object.values(h2).filter((h3) => typeof h3 == "number"),
       ),
+      ...Object.values(STYLE_ANIMATION_ATTACK_SOUNDS).flatMap((h2) => h2.map((h3) => h3.id)),
       ...Tve,
       ...Object.values(ANCIENT_SPELL_SOUNDS).flat(),
       178,
@@ -39469,6 +39722,7 @@ function useEncounterManager({
           : {
               startHp: iu,
             }),
+        ...(ir.carriedPlayer ? { carriedPlayer: ir.carriedPlayer } : {}),
         inventory: current31?.playerInventoryRef.current ?? createEmptyInventory(),
         equipment: current31?.playerEquipmentRef.current ?? {},
         combatSupplies: current31?.playerCombatSuppliesRef.current ?? createEmptyCombatSupplies(),
@@ -39756,6 +40010,7 @@ function useEncounterManager({
           tutorial: iw,
           modifiers: is?.modifiers,
           mechanics: ix,
+          carriedPlayer: is?.carriedPlayer,
         },
       );
       iD.setEquipment(iz);
@@ -50923,11 +51178,19 @@ function AppShell({ devHarness: devHarness } = {}) {
     }
   }, [enterLobby, h6, sceneState]);
   // An outcome that names a `next` fight hands the run over to it: the
-  // Colosseum's waves to Sol Heredit (ColosseumEncounter.startWave).
+  // Colosseum's waves to Sol Heredit (ColosseumEncounter.startWave). With
+  // `carryPlayer` the player goes on as the fight ended (engine/playerCarry.js):
+  // its items and equipment, and the rest the engine takes. Its `mechanics` are
+  // the next fight's setup choices, over that fight's own (the Doom's delve).
   const nextFight = kN || replay.replayMode ? undefined : simulationState.encounterOutcome.next;
   (0, React.useEffect)(() => {
     if (nextFight) {
-      enterEncounter(nextFight.encounterKind, undefined, { modifiers: nextFight.modifiers });
+      const carriedPlayer = nextFight.carryPlayer ? engineRef.current.capturePlayerCarry() : undefined;
+      enterEncounter(
+        nextFight.encounterKind,
+        carriedPlayer && { equipment: carriedPlayer.equipment, inventory: carriedPlayer.inventory, supplies: carriedPlayer.combatSupplies },
+        { modifiers: nextFight.modifiers, ...(nextFight.mechanics ? { mechanics: nextFight.mechanics } : {}), ...(carriedPlayer ? { carriedPlayer } : {}) },
+      );
     }
   }, [nextFight]);
   const r5 = cE.getDescriptorOfKindOrVariant(simulationState.encounter.kind)?.victory;
@@ -51573,6 +51836,15 @@ function AppShell({ devHarness: devHarness } = {}) {
   (0, React.useEffect)(() => {
     setDefenceTrackerEngine(() => engineRef.current);
     return () => setDefenceTrackerEngine(() => null);
+  }, []);
+  // Combat achievements (client/combatAchievements/) read the live fight after each tick the game loop publishes.
+  (0, React.useEffect)(() => {
+    setCombatAchievementsEngine(() => engineRef.current);
+    const unsubscribe = fL.subscribe((tick, events) => observeCombatAchievements(events));
+    return () => {
+      unsubscribe();
+      setCombatAchievementsEngine(() => null);
+    };
   }, []);
   (0, React.useEffect)(() => {
     updateProjectileOverride({ enabled: projectileOverrideEnabled, settings: projectileOverride });
