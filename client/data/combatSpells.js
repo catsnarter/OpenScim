@@ -430,6 +430,25 @@ function isSupportedCombatSpell(spellName) {
     isCombatSpellName(spellName)
   );
 }
+// A combat spell's base Magic experience, given on every cast, a splash's too (WIKI: Combat spells, its tables:
+// "When splashing, the caster will receive only the base experience for that spell").
+var baseExperienceBySpellName = {
+  "Wind Strike": 5.5, "Water Strike": 7.5, "Earth Strike": 9.5, "Fire Strike": 11.5,
+  "Wind Bolt": 13.5, "Water Bolt": 16.5, "Earth Bolt": 19.5, "Fire Bolt": 22.5,
+  "Wind Blast": 25.5, "Water Blast": 28.5, "Earth Blast": 31.5, "Fire Blast": 34.5,
+  "Wind Wave": 36, "Water Wave": 37.5, "Earth Wave": 40, "Fire Wave": 42.5,
+  "Wind Surge": 44.5, "Water Surge": 46.5, "Earth Surge": 48.5, "Fire Surge": 50.5,
+  "Saradomin Strike": 35, "Claws of Guthix": 35, "Flames of Zamorak": 35, "Crumble Undead": 24.5,
+  "Iban Blast": 30, "Magic Dart": 30, "Smoke Rush": 30, "Shadow Rush": 31,
+  "Blood Rush": 33, "Ice Rush": 34, "Smoke Burst": 36, "Shadow Burst": 37,
+  "Blood Burst": 39, "Ice Burst": 40, "Smoke Blitz": 42, "Shadow Blitz": 43,
+  "Blood Blitz": 45, "Ice Blitz": 46, "Smoke Barrage": 48, "Shadow Barrage": 49,
+  "Blood Barrage": 51, "Ice Barrage": 52, "Ghostly Grasp": 22.5, "Skeletal Grasp": 33,
+  "Undead Grasp": 46.5, "Inferior Demonbane": 27, "Superior Demonbane": 36, "Dark Demonbane": 43.5,
+};
+function getSpellBaseExperience(spellName) {
+  return baseExperienceBySpellName[spellName] ?? 0;
+}
 function getSpellDefinition(spellName) {
   const spell = parsedCombatSpells.find((candidate) => candidate.name === spellName);
   if (!spell) {
@@ -464,4 +483,4 @@ function getSpellDefinition(spellName) {
         }),
   };
 }
-export { combatSpells, getSpellIconName, getCombatSpellsOfSpellbook, isSupportedCombatSpell, getSpellDefinition };
+export { combatSpells, getSpellIconName, getCombatSpellsOfSpellbook, isSupportedCombatSpell, getSpellDefinition, getSpellBaseExperience };
