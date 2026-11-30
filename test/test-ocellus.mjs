@@ -71,12 +71,17 @@ try {
   await page.evaluate(() => engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true }));
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16674, null, { timeout: 30000 });
   await page.waitForFunction(() => playedSounds.includes(12519) || playedSounds.includes(12516), null, { timeout: 30000 });
-  // The corridor's vines have closed behind the player (OBS: 62952), drawn by the encounter in the map's place (62951).
-  const corridor = await page.evaluate(() => ({
-    drawn: scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick }).map((object) => object.data.locId),
-    hidden: [...(scene.locRenderer.requestedHiddenLocIds ?? [])].includes(62951),
-  }));
-  assert.deepEqual(corridor, { drawn: [62952], hidden: true });
+  // The corridor's vines have closed behind the player (OBS: 62952), drawn by the encounter in the map's place (62951);
+  // and the four censers in the room's corners, each with its option (censers.js; CACHE: 62693 to 62699).
+  const corridor = await page.evaluate(() => {
+    const drawn = scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick });
+    return {
+      drawn: drawn.map((object) => object.data.locId).sort(),
+      censers: drawn.filter((object) => object.id.startsWith("ocellus-censer")).map(({ data }) => `${data.localX},${data.localY} ${data.menu?.actions?.[0]}`).sort(),
+      hidden: [...(scene.locRenderer.requestedHiddenLocIds ?? [])].includes(62951),
+    };
+  });
+  assert.deepEqual(corridor, { drawn: [62693, 62695, 62697, 62699, 62952], censers: ["20,30 Interact", "20,52 Interact", "42,30 Interact", "42,52 Interact"], hidden: true });
   // In the quadrant he gathers, and a crack's strike is heard on the tile beside him (OBS: 12512).
   await page.waitForFunction(() => playedSounds.includes(12512), null, { timeout: 60000 });
 
@@ -109,7 +114,7 @@ try {
     return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort(), vertical: place(at("ocellus-portal-31-40")), horizontal: place(at("ocellus-portal-33-41")) };
   });
   // With them the room's sword on the middle tile, swapped as the Blade came (OBS: 62707), and the corridor's vines.
-  assert.deepEqual(portals, { count: 26, locs: [62684, 62685, 62707, 62952], vertical: [31, 39], horizontal: [32, 41] });
+  assert.deepEqual(portals, { count: 30, locs: [62684, 62685, 62693, 62695, 62697, 62699, 62707, 62952], vertical: [31, 39], horizontal: [32, 41] });
   // On to his third form (16677), in the north-east quadrant: the arms fall, and their rocks (62686 to 62690), the
   // fallen arms (62933 to 62936) and the quadrants' floor slabs (62924 to 62926, the map's hidden) are drawn as the
   // game's objects.
@@ -123,8 +128,8 @@ try {
     for (let tick = 0; tick < 8; tick++) engine.advanceTick([40, 49]);
     return locs();
   }, drawnLocs.toString());
-  // With them each quadrant's corner pair (OBS: 62894 and 62895, the map's hidden).
-  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62894, 62895, 62924, 62925, 62926, 62933, 62934, 62935, 62936]);
+  // With them each quadrant's corner pair (OBS: 62894 and 62895, the map's hidden), and the censers.
+  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62693, 62695, 62697, 62699, 62894, 62895, 62924, 62925, 62926, 62933, 62934, 62935, 62936]);
   // His first special, the Void Spin: its rubble lands on the player's tile as debris (62702), drawn as the game's object.
   const debris = await page.evaluate((drawn) => {
     const locs = new Function("return " + drawn)();

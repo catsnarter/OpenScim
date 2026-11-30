@@ -907,4 +907,86 @@ const toCurses = (seed = 3) => {
   });
 }
 
+
+// --- the censers (censers.js) ------------------------------------------------------------------
+{
+  // CACHE, OBS (REC): one in each corner, ready with "Interact"; which stands where differs by fight.
+  const engine = fight();
+  const placed = state(engine).censers;
+  assert.deepEqual(placed.map(({ tile }) => tile.join()).sort(), ["20,30", "20,52", "42,30", "42,52"]);
+  assert.deepEqual(placed.map(({ god }) => god).sort(), ["ancient", "armadyl", "bandos", "saradomin"]);
+  assert.ok(placed.every(({ menu, seqId }) => menu?.actions[0] === "Interact" && seqId === -1));
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map((seed) => state(fight({ seed })).censers.map(({ god }) => god).join())).size > 1);
+  until(engine, (e) => state(e).phase !== "dormant", 10);
+  engine.encounter.censers.corners = { northEast: "saradomin", northWest: "ancient", southWest: "bandos", southEast: "armadyl" };
+  const walkTo = (to, limit = 40) => {
+    for (let i = 0; i < limit && engine.player().position.join() !== to.join(); i++) tick(engine, to);
+    assert.deepEqual(engine.player().position, to);
+  };
+  const censer = (quadrant) => state(engine).censers.find((each) => each.quadrant === quadrant);
+  // WIKI: from anywhere in its quadrant; the player stops there (OBS (REC): none within 3 tiles of it).
+  walkTo([36, 46]);
+  const player = engine.player();
+  player.vitals = { ...player.vitals, hp: 30 };
+  player.prayerState.points = 10;
+  tick(engine, [42, 52]);
+  const used = engine.worldState.tick;
+  assert.deepEqual(player.position, [36, 46]);
+  assert.deepEqual(censer("northEast"), { quadrant: "northEast", god: "saradomin", tile: [42, 52], locId: 62699, seqId: 14835, startTick: censer("northEast").startTick, menu: null });
+  // OBS (REC, 21 of 21): a tick later its message, its graphic on the player and its sound; 40 hitpoints and 40 prayer.
+  tick(engine, [42, 52]);
+  const events = engine.getLastTickEvents();
+  assert.ok(events.some((event) => event.type === "game_message" && event.segments[0].text === "The Saradomin Censer refreshes you!"));
+  assert.ok(events.some((event) => event.type === "ocellus_censer" && event.god === "saradomin"));
+  assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4343 && on === player.id));
+  assert.deepEqual(ocellusAudio.rules.ocellus_censer.resolve({ god: "saradomin" }).sound.map(({ id }) => id), [166]);
+  assert.equal(player.vitals.hp, 70);
+  assert.equal(player.prayerState.points, Math.min(player.prayerState.maxPoints, 50));
+  // Its spent form 3 ticks after the use; the player held while the click stays on it.
+  const usedAt = censer("northEast").startTick;
+  tick(engine, [42, 52]);
+  assert.equal(censer("northEast").locId, 62699);
+  tick(engine, [42, 52]);
+  assert.equal(engine.worldState.tick - used, 3);
+  assert.deepEqual(censer("northEast"), { quadrant: "northEast", god: "saradomin", tile: [42, 52], locId: 62700, seqId: 14835, startTick: usedAt + 3, menu: null });
+  assert.deepEqual(player.position, [36, 46]);
+  // Used once: the other three still ready.
+  assert.equal(state(engine).censers.filter(({ menu }) => menu !== null).length, 3);
+  // From another quadrant: the player walks toward it and uses it as he comes into its quadrant.
+  player.specialAttack.energy = 20;
+  let usedFrom = null;
+  for (let i = 0; i < 20 && usedFrom === null; i++) {
+    tick(engine, [20, 52]);
+    if (censer("northWest").menu === null) usedFrom = [...engine.player().position];
+  }
+  assert.ok(usedFrom && usedFrom[0] < 31 && usedFrom[1] > 41, JSON.stringify(usedFrom));
+  tick(engine, [20, 52]);
+  assert.equal(player.specialAttack.energy, 70);
+  assert.ok(playedGraphics(engine).some(({ id }) => id === 4341));
+}
+{
+  // WIKI: the Armadylean Censer's next ranged attack within 10 ticks a max hit, at 4 ticks' speed if slower; once.
+  const engine = fight();
+  until(engine, (e) => state(e).phase !== "dormant", 10);
+  const censers = engine.encounter.censers;
+  const rules = engine.encounter.getEngineRules();
+  const now = engine.worldState.tick;
+  const context = { player: engine.player(), tick: now, world: engine.worldState };
+  censers.empowered = { kind: "melee", until: now + 10 };
+  assert.equal(rules.consumePlayerGuaranteedMaxHit(context), false); // the twisted bow is ranged
+  censers.empowered = { kind: "ranged", until: now + 10 };
+  assert.deepEqual(rules.modifyPlayerCombatParams({ attackSpeed: 6, attackRange: 10 }, context), { attackSpeed: 4, attackRange: 10 });
+  assert.deepEqual(rules.modifyPlayerCombatParams({ attackSpeed: 3, attackRange: 10 }, context), { attackSpeed: 3, attackRange: 10 });
+  assert.equal(rules.consumePlayerGuaranteedMaxHit({ ...context, tick: now + 11 }), false);
+  assert.equal(rules.consumePlayerGuaranteedMaxHit(context), true);
+  assert.equal(rules.consumePlayerGuaranteedMaxHit(context), false);
+  // In the fight: the player's next attack on him spends it.
+  censers.empowered = { kind: "ranged", until: now + 10 };
+  for (let i = 0; i < 10 && censers.empowered !== null; i++) {
+    if (engine.player().attackTarget !== BOSS) engine.injectAction({ type: "attackTarget", targetId: BOSS });
+    tick(engine);
+  }
+  assert.equal(censers.empowered, null);
+}
+
 console.log("ocellus rules: ok");
