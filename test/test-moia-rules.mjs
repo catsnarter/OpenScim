@@ -33,6 +33,11 @@ assert.equal(loadouts.max.inventory[0], 34715); // WIKI: the Obligator once she 
 assert.equal(loadouts.recorded.equipment.weapon, 27610); // OBS: the Venator bow
 assert.equal(loadouts.budget.equipment.weapon, 12926); // WIKI: the Toxic blowpipe
 
+// The tile-marker presets: the route's nine tiles numbered in their order, and the ring's eight.
+const presets = moiaDefinition.descriptor.tileMarkerPresets;
+assert.deepEqual(presets.map(({ id, markers }) => [id, markers.length]), [["moia_binder_route", 9], ["moia_binder_ring", 8]]);
+assert.deepEqual(presets[0].markers.map((marker) => marker[3]), ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+
 await prepareArena("moia");
 const BOSS = "moia";
 // The encounter draws its own seed from Math.random as it is made: a seeded one for that, as the harness does.

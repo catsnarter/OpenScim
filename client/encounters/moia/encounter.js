@@ -795,6 +795,20 @@ export const moiaDefinition = {
     victory: { title: "VICTORY", narrative: "MOIA DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: moiaLoadouts,
+    // OBS (REC): the binders' tiles: the route they walk, numbered in its order (each to the next every 15 ticks, the
+    // ninth back to the first), and, enraged, the ring round her.
+    tileMarkerPresets: [
+      {
+        id: "moia_binder_route", name: "Binder route", description: "The nine tiles her binders walk, in their order; all but 8 have a binder as the fight starts",
+        link: "https://oldschool.runescape.wiki/w/The_Fractured_Archive/Strategies#Moia",
+        markers: binderRoute.map(([x, y], index) => [x, y, "#CCFF60C0", String(index + 1)]),
+      },
+      {
+        id: "moia_binder_ring", name: "Enraged ring", description: "The ring her binders stand on once she is enraged, round the middle she comes back to",
+        link: "https://oldschool.runescape.wiki/w/The_Fractured_Archive/Strategies#Moia",
+        markers: ring.map(([x, y]) => [x, y, "#CC9060FF"]),
+      },
+    ],
   },
   controls: {
     defaultMechanicsConfig: { [startEnragedKey]: false },

@@ -45,6 +45,6 @@ export const presentation = (BaseScene) => ({
     tagline: "The Fractured Archive",
     blurb: "Her throws and blades, the smoke's cough, the Undead binders' route, and the countdown once she is enraged.",
     wikiUrl: "https://oldschool.runescape.wiki/w/Moia",
-    portrait: { npcTypeId: npcTypeIds.moia, framing: { yaw: -30, pitch: -12, focusHeight: 0.5, span: 0.8 } },
+    portrait: { npcTypeId: npcTypeIds.moia, framing: { yaw: -30, pitch: -12, focusHeight: 0.7, span: 0.5 } },
   },
 });
