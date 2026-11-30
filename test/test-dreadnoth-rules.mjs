@@ -243,6 +243,23 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
   for (const { at } of jumps.slice(0, -1)) assert.ok(shots.includes(at + 6), `${at}: ${shots}`);
 }
 {
+  // His enrage on the tick of the hit that takes him below 25% (OBS: 3 of 3), his specials done.
+  const engine = fight({ seed: 11 });
+  run(engine, 2);
+  engine.setBossHp(560); // below 45%: his third special, then he walks again above 25%
+  let enragedAt = null;
+  for (let i = 0; i < 200 && enragedAt === null; i++) {
+    if (engine.player().attackTarget !== BOSS) engine.injectAction({ type: "attackTarget", targetId: BOSS });
+    tick(engine);
+    if (engine.getLastTickEvents().some((event) => event.type === "overhead_text" && event.overheadText === "*glub glub*")) enragedAt = now(engine);
+  }
+  assert.ok(enragedAt !== null);
+  const crossing = engine.damageHistory.filter((entry) => entry.targetId === BOSS && entry.hpAfter < 525 && entry.hpBefore >= 525);
+  assert.equal(crossing.length, 1, JSON.stringify(crossing));
+  assert.equal(crossing[0].tick, enragedAt);
+  assert.equal(state(engine).nextJumpAt, enragedAt + 5);
+}
+{
   // Standing still under him as he lands: crushed for 30, and he heals 30 to 40.
   const engine = fight({ seed: 8, mechanics: { dreadnothStartEnraged: true } });
   tick(engine);
@@ -251,6 +268,8 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
   const crushed = hits(engine, "Crushed");
   assert.equal(crushed.length, 1);
   assert.equal(crushed[0].effectiveDamage, 30);
+  // In place of the slam, not with it (OBS: one hit of 30).
+  assert.equal(hits(engine, "Slam").filter((hit) => hit.tick === crushed[0].tick).length, 0);
   const healed = boss(engine).vitals.hp - hpBefore;
   assert.ok(healed >= 30 && healed <= 40, String(healed));
 }

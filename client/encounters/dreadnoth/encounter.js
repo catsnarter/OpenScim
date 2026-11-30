@@ -561,10 +561,13 @@ class DreadnothEncounter {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.bossDead) return;
     const player = context.world.getPlayer();
-    this.hurt("Slam", [0, landingMax], "melee");
+    // A player under him as the tick begins is crushed, in place of the slam (OBS (REC, nWRWLS tick 850): one hit of 30,
+    // and no other, on the recorder, under him the tick before).
     if (within(boss.position, bossSize, player.position)) {
       this.hurt("Crushed", crushedDamage);
       healNpc(boss, this.randomInt(crushedHeal), context.tickEvents);
+    } else {
+      this.hurt("Slam", [0, landingMax], "melee");
     }
     // WIKI: a Jelly he lands on is absorbed, healing him its hitpoints.
     for (const jelly of this.jellies(context.world)) {
@@ -603,6 +606,15 @@ class DreadnothEncounter {
     return {
       // The Jelly's prayer drain through Protect from Melee (WIKI: like the Tz-Kih's).
       onPlayerDamageTaken: (hit) => (hit.sourceNpcTypeId === npcTypeIds.jelly && hit.prayedCorrectly ? { prayerPointsDelta: -jellyPrayerDrain } : undefined),
+      // His enrage on the tick of the hit that takes him below 25% (OBS (REC, 3 of 3): "*glub glub*" with the hitsplat
+      // that took his bar from 24 to 23 of 90), not a tick later as the hazards would see it. His specials still come a
+      // tick after theirs (OBS: the slam the tick after, 8 of 9).
+      playerDamageOnNpc: (damage, { target }) => {
+        if (target?.id !== bossActorId || this.phase !== "walking" || this.specialsDone < specials.length || !this.context) return damage;
+        const left = target.vitals.hp - damage;
+        if (left > 0 && left < target.vitals.maxHp * enrageBelow) this.enrage(target, this.context);
+        return damage;
+      },
     };
   }
   onNpcDefeated(defeat, context, completionOwnership) {
