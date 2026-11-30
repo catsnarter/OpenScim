@@ -128,7 +128,8 @@ const burnDamage = 3;
 // 4147); OBS (REC, 1 hit): 28 on the one he stood on. inferred: 20 to 30 (WIKI: the tome's "up to 30").
 const fireballDamage = [20, 30];
 const bandosHit = [45, 55]; // OBS (REC, 2 blocks): 52 (WIKI: up to 55); inferred: from 45
-const shockwaveHit = [23, 29]; // OBS (REC, 1 unblocked, 4 players): 23 to 29 on each
+const shockwaveHit = [23, 29];
+const blockedShockwaveFrom = 3; // OBS (REC, 2 of 2): the blocked shockwave's first ring, 3 out from the blocker // OBS (REC, 1 unblocked, 4 players): 23 to 29 on each
 const saradominHeal = [17, 20]; // OBS (REC, 1 block): 17 (WIKI: up to 20); inferred: from 17
 const saradominTrioHeal = 55;
 const shadowReach = 7; // OBS (REC, 3 blocks): the shadows within 7 tiles of the cauldron's middle (x 27 to 39, y 25 to 38)
@@ -633,7 +634,7 @@ class DagonhaiEncounter {
     } else if (tome.god === "bandos") {
       if (blocked) this.hurt("Bandos's tome", bandosHit);
       else this.hurt("Bandos's shockwave", shockwaveHit);
-      this.shockwave(context, blocked ? player.position : centreOf(context.world.getNpc(cauldronId)?.position ?? cauldronStart, cauldronSize).map(Math.floor));
+      this.shockwave(context, blocked ? player.position : centreOf(context.world.getNpc(cauldronId)?.position ?? cauldronStart, cauldronSize).map(Math.floor), blocked ? blockedShockwaveFrom : 0);
     } else if (blocked) {
       this.healPlayer(context, this.randomInt(saradominHeal));
       this.visual(context, { graphics: [onActor(spotAnims.saradominHeal, player)] });
@@ -723,10 +724,12 @@ class DagonhaiEncounter {
   }
   // OBS (REC, 3 shockwaves): rings out from its middle, a ring (Chebyshev) every 30 cycles, 8 out (WIKI: "8 tiles");
   // on each tile one of the four graphics by its walking distance from the middle (4156 at 0, 4157 at 1, ... round).
-  shockwave(context, [x, y]) {
+  // OBS (REC, 2 of 2 blocked): from the blocker, its rings from the third out (90 cycles), none nearer.
+  shockwave(context, [x, y], fromRing = 0) {
     const graphics = [];
     for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
       const ring = Math.max(Math.abs(dx), Math.abs(dy));
+      if (ring < fromRing) continue;
       graphics.push(onTile(spotAnims.shockwave[(Math.abs(dx) + Math.abs(dy)) % 4], [x + dx, y + dy], ring * 30));
     }
     this.visual(context, { graphics });
