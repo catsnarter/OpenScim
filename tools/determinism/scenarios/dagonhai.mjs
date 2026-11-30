@@ -72,7 +72,8 @@ export const scenarios = [
     },
   },
   // The tomes: the player steps onto each tome's line as it shows and holds it till its power has flown (Zamorak's burn
-  // and fireballs, Bandos's blow, Saradomin's heal), then off the fireballs; the Elder hit with the bow between.
+  // and fireballs, Bandos's blow), then off the fireballs; the Elder hit with the bow between. No channel is
+  // countered: the fourth runs out before Saradomin's tome, the ritual is done and the three surge at him.
   {
     name: "dagonhai/blocks-tomes",
     kind: KIND,
