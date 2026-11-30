@@ -40,6 +40,8 @@
 // Not yet (each needs a seam): his 85% water weakness and the 80% demonbane as the engine's (#199).
 import { createSeededRandom } from "../../engine/random.js";
 import { isNpcBoundAtTick } from "../../engine/npcState.js";
+import { CollisionFlag } from "../../engine/collision.js";
+import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { combatSpells } from "../../data/combatSpells.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
@@ -167,6 +169,7 @@ class XarthEncounter {
   constructor() {
     this.definitions = new NpcDefinitionRegistry([bossDefinition, corpseDefinition, pillarDefinition].map((definition) => definition.register(this)));
     this.mechanics = {};
+    this.arenaBase = null;
     this.reset();
   }
   reset(seeds) {
@@ -228,6 +231,7 @@ class XarthEncounter {
     this.mechanics = mechanics ?? {};
     this.random = createSeededRandom(this.seed);
     this.startRun();
+    this.updateArena(); // the pillars stand again
     const boss = context?.world.actors.get(bossActorId);
     if (!boss) return;
     boss.position = [...bossStart];
@@ -292,6 +296,7 @@ class XarthEncounter {
     if (this.mechanics[startAtSecondPhaseKey]) {
       for (const pillar of pillars) this.breaking.set(pillar.id, -Infinity);
       this.intact.clear();
+      this.updateArena();
       this.blasts = blastsBeforeSecondPhase;
       this.phase = "two";
       this.lightFirstFires(boss);
@@ -472,11 +477,46 @@ class XarthEncounter {
     }
     this.nextAt = context.tick + blastToAttack;
   }
+  // --- the pillars' ground ---------------------------------------------------------------
+  // The arena from the map, its pillars' tiles open once they are broken. OBS (REC): a player stood on the south
+  // pillar's ground 4 ticks after it broke, and the recorder at the end; none before.
+  refineArenaConfig(arena) {
+    this.arenaBase = arena;
+    return this.arenaWithOpenings();
+  }
+  openedTiles() {
+    const opened = new Set();
+    for (const pillar of pillars) {
+      if (this.intact.has(pillar.id)) continue;
+      for (let dx = 0; dx < pillarSize; dx++) for (let dy = 0; dy < pillarSize; dy++) opened.add(`${pillar.position[0] + dx},${pillar.position[1] + dy}`);
+    }
+    return opened;
+  }
+  arenaWithOpenings() {
+    const base = this.arenaBase;
+    const opened = this.openedTiles();
+    if (!base?.collisionMap || opened.size === 0) return base;
+    const map = base.collisionMap;
+    const cleared = ~(CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER);
+    const getFlag = (x, y) => {
+      const flag = map.getFlag(x, y);
+      return flag !== -1 && opened.has(x + "," + y) ? flag & cleared : flag;
+    };
+    return {
+      bounds: base.bounds,
+      walkableTiles: base.walkableTiles ? new Set([...base.walkableTiles, ...opened]) : null,
+      collisionMap: { sizeX: map.sizeX, sizeY: map.sizeY, getFlag, hasFlag: (x, y, mask) => { const flag = getFlag(x, y); return flag !== -1 && (flag & mask) !== 0; } },
+    };
+  }
+  updateArena() {
+    if (this.arenaBase) setArenaConfig(this.arenaWithOpenings(), getArenaDefaultWalkable());
+  }
   // OBS (REC, 3 of 3): a pillar breaking is an NPC of its own (16686), with its animation and graphic, 3 ticks; then
   // the ground is scorched.
   breakPillar(pillar, context) {
     this.intact.delete(pillar.id);
     this.breaking.set(pillar.id, context.tick);
+    this.updateArena();
     const id = `xarth-pillar-${pillar.id}`;
     context.spawnNpc(pillarDefinition.createActor(
       {

@@ -16,6 +16,7 @@ import { loadEnvironment } from "../tools/determinism/harness.mjs";
 const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { xarthDefinition, startAtSecondPhaseKey, blastNowCommand } = await import("../client/encounters/xarth/encounter.js");
 const { inShadow, pillars } = await import("../client/encounters/xarth/ids.js");
+const { isArenaTileWalkable } = await import("../client/engine/arena.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = xarthDefinition.descriptor.loadouts;
@@ -139,6 +140,17 @@ const record = (engine, until, { tile, each } = {}) => {
   }
   assert.deepEqual(hurt.filter((hit) => hit.damage > 0 && hit.attackKind === "typeless" && !hit.noBlockAnimation), []);
   assert.deepEqual(state(engine).pillars.map(({ id, state }) => [id, state]).filter(([, s]) => s !== "intact").map(([id]) => id), ["south"]);
+  // Broken, its ground is open (OBS (REC): a player on it 4 ticks after): he walks onto it; the north one stands, closed.
+  for (let i = 0; i < 6 && engine.getState().playerPosition.join() !== "34,27"; i++) tick(engine, [34, 27]);
+  assert.deepEqual(engine.getState().playerPosition, [34, 27]);
+  assert.equal(isArenaTileWalkable(33, 36), false);
+}
+// Standing, a pillar closes its ground (CACHE: the Rubble's collision).
+{
+  const engine = fight({ seed: 5 });
+  tick(engine, [24, 31]);
+  assert.equal(isArenaTileWalkable(33, 26), false);
+  assert.equal(isArenaTileWalkable(32, 26), true);
 }
 
 // --- the second phase: his shot, and the swipe beside him -----------------------------------
