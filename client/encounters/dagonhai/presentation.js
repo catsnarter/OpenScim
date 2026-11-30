@@ -48,7 +48,7 @@ const renderConfig = {
   spotAnimIds: [...new Set([
     spotAnims.elderMagic, spotAnims.elderRanged, spotAnims.magicHit, spotAnims.rangedHit, spotAnims.stunned, spotAnims.shield,
     ...Object.values(spotAnims.tome.staff), ...Object.values(spotAnims.tome.book), ...Object.values(spotAnims.blocked),
-    spotAnims.burning, spotAnims.demonicEnergy, ...spotAnims.fireballs, ...spotAnims.shockwave, spotAnims.saradominHeal, ...spotAnims.tomeLine,
+    spotAnims.burning, spotAnims.demonicEnergy, ...spotAnims.fireballs, ...spotAnims.shockwave, spotAnims.saradominHeal, spotAnims.saradominLight, spotAnims.saradominLightning, spotAnims.saradominYellow, ...spotAnims.tomeLine,
     ...Object.values(channelSpots).flatMap((spots) => Object.values(spots).flatMap((id) => [id, id + 1])),
     ...Object.values(surgeProjectiles), projectiles.elderMagic.spotAnimId, projectiles.elderRanged.spotAnimId, ...Object.values(projectiles.tome),
   ])],

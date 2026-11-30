@@ -44,6 +44,8 @@ export const dagonhaiAudio = {
     },
     // OBS (REC, 9 of 10 restorations): 6657 twice as the shield comes back.
     dagonhai_shield: { preloadIds: [6657], resolve: () => play([own(6657), own(6657)]) },
+    // OBS (REC, 6 of 6): 166 as Saradomin's shadows heal.
+    dagonhai_shadow_heal: { preloadIds: [166], resolve: () => play([own(166)]) },
     // OBS (REC, 8 of 11 imp deaths): 536.
     dagonhai_imp_death: { preloadIds: [536], resolve: () => play([own(536)]) },
     // OBS (REC, 39 bursts): 9206 (range 3) on each fireball's tile as it bursts.

@@ -130,7 +130,13 @@ const fireballDamage = [20, 30];
 const bandosHit = [45, 55]; // OBS (REC, 2 blocks): 52 (WIKI: up to 55); inferred: from 45
 const shockwaveHit = [23, 29]; // OBS (REC, 1 unblocked, 4 players): 23 to 29 on each
 const saradominHeal = [17, 20]; // OBS (REC, 1 block): 17 (WIKI: up to 20); inferred: from 17
-const saradominTrioHeal = 55; // WIKI: unblocked, "healed for up to 55"
+const saradominTrioHeal = 55;
+const shadowReach = 7; // OBS (REC, 3 blocks): the shadows within 7 tiles of the cauldron's middle (x 27 to 39, y 25 to 38)
+const blueShadows = 30; // OBS (REC): 29, 31 and 32
+const yellowShadows = 6; // OBS (REC): 6, 6 and 5
+const shadowHealTicks = 5; // OBS (REC, 9 heals in 3 blocks): 5 ticks after the tome lands
+const shadowHeal = 48; // OBS (REC): to full each time, the most seen 48 (24 and 24); inferred: up to 48
+const shadowHealSplat = 24; // OBS (REC): splats of 24 and the rest // WIKI: unblocked, "healed for up to 55"
 // Rifts (WIKI: "Demonic rifts"): OBS (REC, 15 interludes): two in a corner at solo's scale (four players: two; six and
 // seven: two corners), three in the fourth.
 const riftHitpoints = 40; // OBS (REC): their health bar's 40
@@ -629,16 +635,66 @@ class DagonhaiEncounter {
       else this.hurt("Bandos's shockwave", shockwaveHit);
       this.shockwave(context, blocked ? player.position : centreOf(context.world.getNpc(cauldronId)?.position ?? cauldronStart, cauldronSize).map(Math.floor));
     } else if (blocked) {
-      const healed = Math.min(Math.max(0, player.vitals.maxHp - player.vitals.hp), this.randomInt(saradominHeal));
-      player.vitals = { ...player.vitals, hp: player.vitals.hp + healed };
-      if (player.stats?.hitpoints) player.stats.hitpoints.current = player.vitals.hp; // the two kept as one (SimulationEngine)
-      if (healed > 0) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: healed, hitsplatType: "heal" });
+      this.healPlayer(context, this.randomInt(saradominHeal));
       this.visual(context, { graphics: [onActor(spotAnims.saradominHeal, player)] });
+      this.saradominShadows(context, player);
     } else {
       this.shield = Math.min(shieldHitpoints, this.shield + saradominTrioHeal);
       for (const actor of this.trio(context.world)) healNpc(actor, Math.min(saradominTrioHeal, actor.vitals.maxHp - actor.vitals.hp), context.tickEvents);
       this.syncTrio(context.world);
     }
+  }
+  // Up to `amount` of the player's missing hitpoints, as heal splats of at most `splat` each.
+  healPlayer(context, amount, splat = amount) {
+    const player = context.world.getPlayer();
+    let healed = Math.min(Math.max(0, player.vitals.maxHp - player.vitals.hp), amount);
+    if (!player.alive || healed <= 0) return 0;
+    player.vitals = { ...player.vitals, hp: player.vitals.hp + healed };
+    if (player.stats?.hitpoints) player.stats.hitpoints.current = player.vitals.hp; // the two kept as one (SimulationEngine)
+    const total = healed;
+    while (healed > 0) {
+      const part = Math.min(splat, healed);
+      context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: part, hitsplatType: "heal" });
+      healed -= part;
+    }
+    return total;
+  }
+  // Saradomin's shadows, as his tome's power lands on its blocker. OBS (REC, 3 of 3 blocks): 29 to 32 blue shadows
+  // (4063) on the tiles within 7 of the cauldron's middle, every player's among them, struck by lightning (4068) 120
+  // cycles on and a cycle more each tile from the cauldron's middle; 5 or 6 yellow (4065) on others, sparkling (4069)
+  // 150 cycles on and as much more. 5 ticks on each player on a blue shadow is healed (OBS: 24 and the rest to his
+  // full, splats of up to 24; the most seen 48), with a sound (166). The wiki's "blue shadows deal damage when struck
+  // by lightning" and the yellow shadows' heal: not seen (no player stood on a yellow one).
+  saradominShadows(context, player) {
+    const cauldron = context.world.getNpc(cauldronId);
+    const [cx, cy] = centreOf(cauldron?.position ?? cauldronStart, cauldronSize).map(Math.floor);
+    const near = [];
+    for (let x = cx - shadowReach; x <= cx + shadowReach; x++) for (let y = cy - shadowReach; y <= cy + shadowReach; y++) if (this.isFloor([x, y])) near.push([x, y]);
+    const shuffled = near.map((tile) => [this.visualRandom(), tile]).sort((a, b) => a[0] - b[0]).map(([, tile]) => tile);
+    const blue = [[...player.position], ...shuffled.filter((tile) => !sameTile(tile, player.position)).slice(0, blueShadows - 1)];
+    const yellow = shuffled.filter((tile) => !blue.some((other) => sameTile(other, tile))).slice(0, yellowShadows);
+    const out = ([x, y]) => Math.max(Math.abs(x - cx), Math.abs(y - cy));
+    this.visual(context, {
+      graphics: [
+        ...blue.flatMap((tile) => [onTile(spotAnims.saradominLight, tile), onTile(spotAnims.saradominLightning, tile, 120 + out(tile))]),
+        ...yellow.flatMap((tile) => [onTile(spotAnims.saradominYellow, tile), onTile(spotAnims.saradominHeal, tile, 150 + out(tile))]),
+      ],
+    });
+    this.later(shadowHealTicks, (ctx) => {
+      const standing = ctx.world.getPlayer();
+      if (this.phase !== "ritual" || !standing.alive || !blue.some((tile) => sameTile(tile, standing.position))) return;
+      if (this.healPlayer(ctx, shadowHeal, shadowHealSplat) > 0) ctx.tickEvents.emit({ type: "dagonhai_shadow_heal" }); // its sound (audio.js)
+    });
+  }
+  isFloor(tile) {
+    const walkable = this.arena?.walkableTiles;
+    if (walkable) return walkable.has(key(tile));
+    return tile[0] >= 23 && tile[0] <= 42 && tile[1] >= 22 && tile[1] <= 40; // OBS (REC): the room
+  }
+  // The arena from the map, kept to place the shadows on its floor; unchanged.
+  refineArenaConfig(arena) {
+    this.arena = arena;
+    return arena;
   }
   // OBS (REC, 5 blocks): two on the player's tile and one beside it (4145, 3 ticks), one 2 off (4146, 4), one 3 off
   // (4147, 5).
