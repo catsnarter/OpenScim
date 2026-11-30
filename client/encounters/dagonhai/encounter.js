@@ -634,6 +634,8 @@ class DagonhaiEncounter {
     } else if (tome.god === "bandos") {
       if (blocked) this.hurt("Bandos's tome", bandosHit);
       else this.hurt("Bandos's shockwave", shockwaveHit);
+      // OBS (REC, 16 of 16): 4156 on each player it hits, as it does.
+      this.visual(context, { graphics: [onActor(spotAnims.shockwave[0], player)] });
       this.shockwave(context, blocked ? player.position : centreOf(context.world.getNpc(cauldronId)?.position ?? cauldronStart, cauldronSize).map(Math.floor), blocked ? blockedShockwaveFrom : 0);
     } else if (blocked) {
       this.healPlayer(context, this.randomInt(saradominHeal));
@@ -852,7 +854,9 @@ class DagonhaiEncounter {
     this.fireballs = [];
     this.walkTo.clear();
     this.say(context, elderId, "You incompetent fools!");
-    this.visual(context, { animations: [[cauldronId, "burst"]] });
+    // OBS (REC, 3 of 3): its burst, with 4143 twice and 4161 25 cycles on.
+    const cauldron = context.world.getNpc(cauldronId);
+    this.visual(context, { animations: [[cauldronId, "burst"]], graphics: cauldron ? [onActor(spotAnims.cauldronBurst[0], cauldron), onActor(spotAnims.cauldronBurst[0], cauldron), onActor(spotAnims.cauldronBurst[1], cauldron, 25)] : [] });
     for (const rift of [...this.rifts]) this.closeRift(context, rift, false);
     for (const npc of context.world.getNpcs()) if (isImp(npc) && npc.alive) context.despawnNpc(npc.id);
     const weak = { [elderId]: npcTypeIds.weakElder, [staffMonkId]: npcTypeIds.weakStaffMonk, [bookMonkId]: npcTypeIds.weakBookMonk };
@@ -934,7 +938,7 @@ class DagonhaiEncounter {
   onNpcDefeated(defeat, context, completionOwnership) {
     const npc = context.world.getNpc(defeat.npcId);
     if (isImp(npc) || defeat.npcId.startsWith("dagonhai-imp-")) {
-      context.tickEvents?.emit({ type: "dagonhai_imp_death" }); // its sound (audio.js)
+      context.tickEvents?.emit({ type: "dagonhai_imp_death", powered: this.phase === "ritual" }); // its sounds (audio.js)
       // WIKI: its death powers the player's next attack on the three.
       if (this.phase === "ritual") {
         this.impBonusUntil = context.tick + impBonusTicks;

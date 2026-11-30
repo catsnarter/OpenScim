@@ -28,13 +28,9 @@ export const dagonhaiAudio = {
       resolve: (event) => play(channelSounds[event.element] ? [own(channelSounds[event.element])] : []),
     },
     zuk_attack: {
-      preloadIds: [...Object.values(throwSounds), 6797],
-      resolve: (event) => {
-        if (throwSounds[event.attack]) return play([own(throwSounds[event.attack])]);
-        // OBS (REC, 4 of 5 imp hits on the recorder): 6797 as an imp attacks him.
-        if (event.attack === "dagonhai_imp") return play([own(6797)]);
-        return { kind: "pass" };
-      },
+      preloadIds: Object.values(throwSounds),
+      // An imp's attack: no sound of its own found (6797, beside its hits on the recorder, is his Venator bow's).
+      resolve: (event) => (throwSounds[event.attack] ? play([own(throwSounds[event.attack])]) : { kind: "pass" }),
     },
     // OBS (REC, 15 of 15): 2889 as a monk says "What have we here?".
     dagonhai_tome: { preloadIds: [2889], resolve: () => play([own(2889)]) },
@@ -46,8 +42,8 @@ export const dagonhaiAudio = {
     dagonhai_shield: { preloadIds: [6657], resolve: () => play([own(6657), own(6657)]) },
     // OBS (REC, 6 of 6): 166 as Saradomin's shadows heal.
     dagonhai_shadow_heal: { preloadIds: [166], resolve: () => play([own(166)]) },
-    // OBS (REC, 8 of 11 imp deaths): 536.
-    dagonhai_imp_death: { preloadIds: [536], resolve: () => play([own(536)]) },
+    // OBS (REC, 8 of 11 imp deaths): 536; with the power it gives the player, 2691 (3 of 3, the recorder's own).
+    dagonhai_imp_death: { preloadIds: [536, 2691], resolve: (event) => play([own(536), ...(event.powered ? [own(2691)] : [])]) },
     // OBS (REC, 39 bursts): 9206 (range 3) on each fireball's tile as it bursts.
     dagonhai_fireballs: {
       preloadIds: [9206],
