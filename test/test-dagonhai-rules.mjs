@@ -219,7 +219,8 @@ const lines = (engine, until) => {
   assert.equal(rules.playerAlwaysAccurate(context, { style: "magic", target: npc(engine, channel.caster) }), true);
   assert.equal(rules.playerMinimumHit(40, context, { style: "magic", target: npc(engine, channel.caster) }), 40);
 }
-// Four that run out complete the ritual (WIKI): the shield whole, the Elder's throws empowered (inferred).
+// Four that run out complete the ritual (WIKI): the shield whole, the channels and tomes over, and the three surge at
+// the player through prayer (inferred: each every 5 ticks, up to 60, half through), a wipe.
 {
   const engine = fight({ seed: 8 });
   run(engine, 3);
@@ -228,6 +229,37 @@ const lines = (engine, until) => {
   assert.equal(state(engine).charge, 100);
   assert.equal(state(engine).ritualDone, true);
   assert.equal(state(engine).shield, 640);
+  assert.equal(state(engine).channels.length, 0);
+  const surgers = new Set();
+  const styles = new Set();
+  run(engine, 60, (e) => {
+    pray(e, "ProtectMagic");
+    for (const event of e.getLastTickEvents()) {
+      if (event.type === "zuk_attack") (surgers.add(event.sourceId), styles.add(event.attack));
+      assert.notEqual(event.overheadText, "What have we here?");
+    }
+    assert.equal(state(e).channels.length, 0);
+  });
+  assert.deepEqual([...surgers].sort(), [bookMonkId, elderId, staffMonkId].sort());
+  assert.deepEqual([...styles], ["dagonhai_magic"]);
+  const through = ["Dagon'hai Elder", "Dagon'hai Monk"].flatMap((source) => hitsFrom(engine, source)).filter((entry) => entry.effectiveDamage > 0);
+  assert.ok(through.length >= 10, String(through.length));
+  assert.ok(through.every((entry) => entry.effectiveDamage <= 30), String(through.map((entry) => entry.effectiveDamage)));
+  // Without infinite health, each of the Elder's throws prayed against till then: dead within the minute.
+  const wiped = fight({ seed: 8, mechanics: { infiniteHealth: false } });
+  run(wiped, 3);
+  wiped.setBossHp(300);
+  const guard = (e) => {
+    const attack = e.getLastTickEvents().find((event) => event.type === "zuk_attack");
+    if (attack) pray(e, attack.attack === "dagonhai_magic" ? "ProtectMagic" : "ProtectRange");
+  };
+  for (let i = 0; i < 250 && !state(wiped).ritualDone && wiped.player().alive; i++) (guard(wiped), tick(wiped));
+  assert.equal(state(wiped).ritualDone, true);
+  assert.equal(wiped.player().alive, true);
+  let ticks = 0;
+  for (; ticks < 100 && wiped.player().alive; ticks++) (guard(wiped), tick(wiped));
+  assert.equal(wiped.player().alive, false);
+  assert.ok(ticks <= 60, String(ticks));
 }
 
 // --- the tomes ------------------------------------------------------------------------------
@@ -239,10 +271,14 @@ for (const [monk, cauldron, blocker] of [[[41, 31], [31, 31], [38, 32]], [[32, 2
 }
 // Zamorak's, blocked (the player on its line as it flies): "Curse you!", 24 to 26 on him, "You have been set alight!", a
 // burn of 3 five times, 4 ticks apart (OBS); and fireballs about him that burst 3 to 5 ticks on.
+// Saradomin's, the third, comes after four channels have run out: the cauldron's charge kept from its end (the
+// ritual's end is tested above).
+const unended = (engine) => (encounter(engine).charge = 0);
 const blockTome = (engine, god) => {
   for (let i = 0; i < 200; i++) {
     const { tome } = state(engine);
     if (tome?.god === god && tome.tiles.length > 0) break;
+    unended(engine);
     tick(engine);
   }
   const { tome } = state(engine);
@@ -297,7 +333,7 @@ const blockTome = (engine, god) => {
   run(engine, 4);
   assert.equal(engine.player().vitals.hp, Math.min(99, before + 48), String(engine.player().vitals.hp));
   const away = fight({ seed: 14 });
-  while (!(state(away).tome?.god === "saradomin")) tick(away);
+  while (!(state(away).tome?.god === "saradomin")) (unended(away), tick(away));
   away.setBossHp(400);
   const flies = state(away).tome.fliesAt;
   while (away.worldState.tick < flies + 3) tick(away, [41, 38]);
