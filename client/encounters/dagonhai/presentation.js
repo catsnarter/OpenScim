@@ -7,7 +7,7 @@
 // 14585, 14586); the default scene keeps one stand animation for an NPC type, so
 // here the scene swaps it in while the encounter says he is stunned.
 import { buildScene } from "../shared/buildScene.js";
-import { dagonhaiKind, dagonhaiMapSquare, trioIds } from "./encounter.js";
+import { dagonhaiKind, dagonhaiMapSquare, trioIds, cauldronId } from "./encounter.js";
 import { npcTypeIds, seqIds, spotAnims, channelSpots, surgeProjectiles, projectiles } from "./ids.js";
 import { dagonhaiAudio } from "./audio.js";
 
@@ -65,12 +65,32 @@ const renderConfig = {
   ],
 };
 
+// The cauldron's bar (encounter.js: the ritual's charge, on every tick): the game's health bar, 60 wide (OBS (REC)), in
+// the health bar's place, drawn by the renderer's second timer bar with the game's health bar sprites; its own health bar
+// (shown only after a hitsplat) left out, so that there is one.
+const cauldronBar = { width: 60, frontImage: "/assets/ui/healthbar/default_front_60px.png", backImage: "/assets/ui/healthbar/default_back_60px.png" };
+function withCauldronBar(overlay) {
+  const draw = overlay.npcOverheadsAndBars.bind(overlay);
+  overlay.npcOverheadsAndBars = (frame, ...rest) => {
+    if (frame.healthBars) frame.healthBars = frame.healthBars.filter((bar) => bar.key !== "npc-healthbar-" + cauldronId);
+    const result = draw(frame, ...rest);
+    for (const bar of frame.timerBars ?? []) {
+      if (bar.key !== "npc-shieldbar-" + cauldronId) continue;
+      // The shield bar stands a bar's height and 2 above the health bar's place: back down to it.
+      Object.assign(bar, cauldronBar, { screenY: bar.screenY + bar.height + 2 });
+    }
+    return result;
+  };
+  overlay.dagonhaiCauldronBar = true;
+}
+
 export const presentation = (BaseScene) => ({
   kind: dagonhaiKind,
   renderConfig,
   sceneBuilder(context) {
     class DagonhaiScene extends BaseScene {
       syncNpcInstances(npcs, ...rest) {
+        if (this.uiOverlayRenderer && !this.uiOverlayRenderer.dagonhaiCauldronBar) withCauldronBar(this.uiOverlayRenderer);
         // OBS (REC, 3 of 3): as the ritual breaks each of the three turns into its weak form (encounter.js): the
         // drawn one of the old type is dropped, and made again as the new.
         for (const npc of npcs ?? []) {

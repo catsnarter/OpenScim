@@ -337,7 +337,7 @@ class DagonhaiEncounter {
         {
           id: cauldronId, kind: "npc", role: "minion", npcTypeId: npcTypeIds.cauldron, archetypeId: "dagonhai-cauldron", size: cauldronSize, alive: true, untargetable: true,
           position: [...cauldronStart], previousPosition: [...cauldronStart], facing: 0, history: new Map(),
-          vitals: { hp: 100, maxHp: 100 }, formulaStats: null,
+          vitals: { hp: 0, maxHp: 100 }, shieldBar: { ratio: 0 }, formulaStats: null, // its charge (processPostTick)
           combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
         },
         {},
@@ -366,12 +366,13 @@ class DagonhaiEncounter {
     this.context = context;
     if (this.phase === "ritual" && this.shieldBroken) this.breakShield(context);
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
-    // The cauldron's bars: its stability (its health) and the ritual's charge (WIKI: "Health bar (ritual stability)",
-    // "Charge bar"), the charge drawn as the renderer's second timer bar.
+    // The cauldron's bar: the ritual's charge. OBS (REC, 3 of 3): its health bar shown on every tick from the start,
+    // 0 of 60 wide, 15 of 60 after a channel ran out (ZpDI t63); a break leaves it as it was (the wiki's "ritual
+    // stability" health bar is not what the game draws). Drawn always (presentation.js), from its hitpoints.
     const cauldron = context.world.getNpc(cauldronId);
     if (cauldron) {
-      cauldron.vitals = { ...cauldron.vitals, hp: Math.max(1, this.stability) };
-      cauldron.shieldBar = this.charge > 0 ? { ratio: this.charge / 100 } : undefined;
+      cauldron.vitals = { hp: this.charge, maxHp: 100 };
+      cauldron.shieldBar = { ratio: this.charge / 100 };
     }
     for (const actor of this.trio(context.world)) {
       const channel = this.channels.get(actor.id);
