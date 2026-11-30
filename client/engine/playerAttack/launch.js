@@ -670,7 +670,8 @@ function healPlayerFromDamageDealt(attack, launchHeal, damage) {
 }
 function isAttackRejectedByEncounter(attack, target, hit) {
   const rules = attack.deps.encounterRules;
-  if (rules?.isPlayerAttackProtected) {
+  // A special that hits through an NPC's protection prayer (the Ancient mace's) is never protected.
+  if (rules?.isPlayerAttackProtected && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
     hit.protectedByNpcPrayer = rules.isPlayerAttackProtected(hit.style, target, {
       tick: attack.deps.world.tick,
       player: attack.player,

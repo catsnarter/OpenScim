@@ -290,9 +290,13 @@ function applySpecialAttackEffects(attacker, target, damage, specialEffects, tic
           specialEffect.minimumRestore ?? 5,
           Math.floor(((specialEffect.ofRolledDamage ? rolledDamage : damage) * specialEffect.percentOfDamage) / 100),
         );
+        // `aboveMaximum`: the cap is the player's level and the amount restored (the Ancient mace).
+        const prayerCap = specialEffect.aboveMaximum
+          ? attacker.prayerState.maxPoints + prayerRestoreAmount
+          : (specialEffect.maximumPoints ?? attacker.prayerState.maxPoints);
         attacker.prayerState.points = Math.max(
           attacker.prayerState.points,
-          Math.min(specialEffect.maximumPoints ?? attacker.prayerState.maxPoints, attacker.prayerState.points + prayerRestoreAmount),
+          Math.min(prayerCap, attacker.prayerState.points + prayerRestoreAmount),
         );
         attacker.stats.prayer.current = attacker.prayerState.points;
         break;

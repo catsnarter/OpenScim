@@ -517,6 +517,8 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [24424, buildBoostedSingleHitProfile(RATIO_3_OVER_2)], // Volatile nightmare staff, Immolate: "50% increased accuracy" (WIKI)
+  [12809, buildBoostedSingleHitProfile(RATIO_ONE, RATIO_5_OVER_4)], // Saradomin's blessed sword: "increases the player's max hit by 25%" (WIKI)
   [
     27690, // Voidwaker
     {
