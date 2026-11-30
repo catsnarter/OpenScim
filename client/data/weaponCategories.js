@@ -404,9 +404,10 @@ var weaponCategoryDefinitions = {
         icon: "spiked_pummel.png",
       },
       {
+        // WIKI (Weapons/Categories, Spiked): Spike is stab, Controlled, +1 Attack, Strength and Defence.
         name: "Spike",
         attackType: "Stab",
-        combatStyle: "Aggressive",
+        combatStyle: "Controlled",
         icon: "spiked_spike.png",
       },
       {
