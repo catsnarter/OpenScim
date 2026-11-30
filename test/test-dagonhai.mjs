@@ -62,6 +62,20 @@ try {
     .every((id) => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(id))), null, { timeout: 60000, polling: 100 });
   assert.deepEqual(await Promise.all(["dagonhai-elder", "dagonhai-staff-monk", "dagonhai-book-monk", "dagonhai-cauldron"].map(typeOf)), [16643, 16645, 16647, 16649]);
 
+  // The Elder's throws are heard (OBS: 4030 the Water Surge, 4025 the rock); the monks kneel at their stations, the
+  // kneel held (OBS: 14622 and 14630, looped).
+  await page.waitForFunction(() => playedSounds.includes(4030) || playedSounds.includes(4025), null, { timeout: 60000 });
+  const track = (id) => page.evaluate((actorId) => {
+    const controller = scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(actorId))?.animController;
+    return controller?.primaryTrack?.clip?.seqId ?? null;
+  }, id);
+  await page.waitForFunction(() => {
+    const seqOf = (id) => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(id))?.animController?.primaryTrack?.clip?.seqId;
+    return seqOf("dagonhai-staff-monk") === 14622 && seqOf("dagonhai-book-monk") === 14630;
+  }, null, { timeout: 60000, polling: 100 });
+  await page.waitForTimeout(3000); // past the kneel's own length: still held
+  assert.deepEqual([await track("dagonhai-staff-monk"), await track("dagonhai-book-monk")], [14622, 14630]);
+
   // The Elder's channel: earth, water and air are heard each tick (OBS: 12317, 12319, 12320); the test makes it water.
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.channels.length > 0, null, { timeout: 60000, polling: 50 });
   await page.evaluate(() => { for (const channel of engine.encounter.channels.values()) channel.element = "water"; });
@@ -75,9 +89,19 @@ try {
   });
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("dagonhai-elder"))?.animController?.baseTrack?.clip?.seqId === 14584, null, { timeout: 10000, polling: 50 });
 
-  // The shield broken: the rifts drawn (16651).
+  // The first tome: "What have we here?" heard (OBS: 2889).
+  await page.waitForFunction(() => playedSounds.includes(2889), null, { timeout: 60000 });
+  // A monk stunned holds his weak form's stand (OBS: 14585 the staff monk's).
+  await page.evaluate(() => {
+    const monk = engine.worldState.actors.get("dagonhai-staff-monk");
+    engine.encounter.interrupt({ tick: engine.worldState.tick, tickEvents: engine.tickEvents, world: engine.worldState }, monk);
+  });
+  await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("dagonhai-staff-monk"))?.animController?.baseTrack?.clip?.seqId === 14585, null, { timeout: 10000, polling: 50 });
+
+  // The shield broken: the rifts drawn (16651), and its sound heard (OBS: 6657).
   await page.evaluate(() => engine.injectAction({ type: "encounterCommand", command: { encounter: "dagonhai", type: "dagonhai-break-shield" } }));
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.breaks === 1, null, { timeout: 60000, polling: 250 });
+  await page.waitForFunction(() => playedSounds.includes(6657), null, { timeout: 10000 });
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.rifts.every(({ id }) => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(id))?.npcTypeId === 16651), null, { timeout: 30000, polling: 100 });
 
   // Four more: the three in their weak forms (16644, 16646, 16648).

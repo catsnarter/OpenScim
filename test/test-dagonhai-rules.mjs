@@ -162,6 +162,33 @@ const lines = (engine, until) => {
   rules.playerDamageOnNpc(100, { target: npc(engine, elderId), attack: { style: "range", accuracySucceeded: true } });
   assert.equal(before - state(engine).shield, 215);
 }
+// The stun's graphic (3993) on him again every 2 ticks, 6 times (OBS); a channel's sound event each tick it runs; the
+// tome's, the shield's and the landing's sound events (audio.js).
+{
+  const engine = fight({ seed: 6 });
+  run(engine, 21);
+  const heard = new Map();
+  const stunGraphics = [];
+  const note = (e) => {
+    for (const event of e.getLastTickEvents()) {
+      if (event.type.startsWith("dagonhai_")) heard.set(event.type, (heard.get(event.type) ?? 0) + 1);
+      if (event.type === "inferno_visual" && event.graphics?.some((graphic) => graphic.spotAnimId === 3993)) stunGraphics.push(e.worldState.tick);
+    }
+  };
+  tick(engine);
+  note(engine);
+  const stunnedAt = engine.worldState.tick;
+  engine.encounter.interrupt({ tick: stunnedAt, tickEvents: engine.tickEvents, world: engine.worldState }, npc(engine, elderId));
+  run(engine, 80, (e) => note(e));
+  // Interrupted between ticks here: the first on the next tick, the rest on its beat.
+  assert.deepEqual(stunGraphics.slice(0, 6).map((at) => at - stunnedAt), [1, 2, 4, 6, 8, 10]);
+  assert.ok(heard.get("dagonhai_channel_tick") >= 10); // the book monk's channel, 18 ticks
+  assert.equal(heard.get("dagonhai_tome"), 2);
+  assert.ok(heard.get("dagonhai_tome_lands") >= 1);
+  engine.injectAction({ type: "encounterCommand", command: breakShieldCommand });
+  run(engine, 2, (e) => note(e));
+  assert.equal(heard.get("dagonhai_shield"), 1);
+}
 // Another element's surge does not interrupt; the channel runs out 18 ticks on: "Ever closer to ultimate power!", a
 // quarter of the cauldron's charge (OBS, WIKI).
 {
