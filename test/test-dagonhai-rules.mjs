@@ -384,7 +384,7 @@ const blockTome = (engine, god) => {
 }
 
 // --- the end -----------------------------------------------------------------------------------------
-// The fifth break: "You incompetent fools!", the three in their weak forms of 7 hitpoints (CACHE 16644, 16646, 16648),
+// The fifth break: "You incompetent fools!", the Elder and a tick on the monks in their weak forms of 7 hitpoints (CACHE 16644, 16646, 16648),
 // the cauldron gone; all three killed, the victory.
 {
   const engine = fight({ seed: 24 });
@@ -402,6 +402,9 @@ const blockTome = (engine, god) => {
   assert.ok(heard.filter((text) => text === "AAARRGGH!").length === 2);
   assert.deepEqual([elderId, staffMonkId, bookMonkId].map((id) => npc(engine, id).npcTypeId), [16644, 16646, 16648]);
   for (const id of [elderId, staffMonkId, bookMonkId]) assert.deepEqual(npc(engine, id).vitals, { hp: 7, maxHp: 7 });
+  // OBS (REC, 3 of 3): the cauldron, burst, gone 3 ticks on.
+  assert.ok(engine.worldState.actors.get(cauldronId));
+  run(engine, 2);
   assert.ok(!engine.worldState.actors.get(cauldronId));
   for (const id of [elderId, staffMonkId, bookMonkId]) {
     for (let i = 0; i < 30 && npc(engine, id)?.alive; i++) {
