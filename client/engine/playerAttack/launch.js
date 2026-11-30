@@ -1,3 +1,4 @@
+import { applyFlatArmour } from "../damage.js";
 import {
   getHitDelayWeaponKind,
   formulaStyleToAttackKind,
@@ -31,6 +32,15 @@ import { ZORYAS_FLOW_ATTACK_SPEED, isZoryasTome, getZoryasFlowAttacks, getZoryas
 import { isConflictionGauntletsAttack, isSameConflictionAttack } from "./projection.js";
 import { getChinchompaAreaConfig } from "./formula.js";
 import { planPlayerAttack, summarizePrimaryHitAccuracy, rollAttackPlanOutcome } from "./planPlayerAttack.js";
+import { isRatBoneWeapon } from "./profiles.js";
+// WIKI (Crumble Undead), its chatbox line on a target that is not undead.
+const CRUMBLE_UNDEAD_REFUSAL = "This spell only affects skeletons, zombies, ghosts and shades.";
+// The hand an Ascension crossbows shot takes on `tick` (OBS: see performPlayerAutoAttack's use).
+const ASCENSION_CROSSBOWS_RESET_TICKS = 9;
+function getAscensionCrossbowsHand(lastShot, tick) {
+  if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
+  return lastShot.hand === "right" ? "left" : "right";
+}
 function resolveValueOrCallback(valueOrCallback, encounterContext) {
   if (typeof valueOrCallback == "function") {
     return valueOrCallback(encounterContext);
@@ -368,10 +378,14 @@ function awardAttackXp(attack, hitGroups) {
         0,
         Math.floor(scaledDamage * attack.specialAttackDamageMultiplier),
       );
+      // The target's flat armour, as applyHit takes it off as the hit lands (damage.js).
+      const armouredDamage = hitGroup.target
+        ? applyFlatArmour(multipliedDamage, hitGroup.target, { accuracySucceeded: true, style: hit.style ?? attack.finalStyle })
+        : multipliedDamage;
       const finalDamage =
         predictDamage && hitGroup.target
-          ? Math.max(0, Math.floor(predictDamage(multipliedDamage, { target: hitGroup.target, attack })))
-          : multipliedDamage;
+          ? Math.max(0, Math.floor(predictDamage(armouredDamage, { target: hitGroup.target, attack })))
+          : armouredDamage;
       const remainingHp = Math.max(0, hitGroup.hpAtLaunch - damageToTarget);
       damageToTarget += Math.min(finalDamage, remainingHp);
     }
@@ -525,6 +539,7 @@ function launchPlayerAttack(attack) {
         const tick = attack.deps.world.tick;
         applySpecialAttackEffects(player, target, 0, launchEffects, tick, "on-fire");
       }
+      if (attack.spellId !== undefined) attack.deps.onSpellCast?.(attack.spellId);
       attack.deps.onPlayerAttackStarted?.({
         tick: attack.deps.world.tick,
         sourceId: attack.player.id,
@@ -900,6 +915,13 @@ function performPlayerAutoAttack(player, deps) {
   if (isTileInsideFootprint(player.position, target.position, target.size)) {
     return;
   }
+  // WIKI (Bone mace, Bone shortbow, Bone staff): "You can only use this weapon against rats", manual casts included;
+  // the attack is given up. inferred: said when the attack would be made, as an ammunition refusal is.
+  if (isRatBoneWeapon(player.equipment.weapon) && !target.formulaStats?.attributes?.includes("rat")) {
+    deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You can only use this weapon against rats." }] });
+    clearPlayerAttackTarget(player);
+    return;
+  }
   const nextAttackTick = deps.combatSystem.getNextAttackTick(player.id);
   const onCooldown = nextAttackTick !== undefined && deps.world.tick < nextAttackTick;
   // An encounter may let a target be attacked while the weapon cools down,
@@ -996,6 +1018,12 @@ function performPlayerAutoAttack(player, deps) {
   const baseStyle = formulaStyleToAttackStyle(formulaStyle);
   const baseAttackKind = formulaStyleToAttackKind(formulaStyle);
   const spellId = resources.kind === "spell" ? resources.spellId : activeSpell?.name;
+  // WIKI (Crumble Undead): it "can only be cast on" the undead; on another target the game says so and nothing is cast.
+  if (spellId === "Crumble Undead" && !target.formulaStats?.attributes?.includes("undead")) {
+    deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: CRUMBLE_UNDEAD_REFUSAL }] });
+    clearPlayerAttackTarget(player);
+    return;
+  }
   const conflictionAttack = getConflictionAttack({
     equipment: player.equipment,
     formulaStyle: formulaStyle,
@@ -1221,13 +1249,17 @@ function performPlayerAutoAttack(player, deps) {
     player.soulreaper = getSoulreaperAfterAttack(player.soulreaper, deps.world.tick, isSpecialAttack);
   }
   // The Ascension crossbows fire from the left and the right in turn (CACHE: sequences
-  // TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT_PVN, 15114, and _RIGHT_PVN, 15116); left first (inferred).
+  // TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT_PVN, 15114, and _RIGHT_PVN, 15116). OBS, sendtherapy's three Fractured
+  // Archive raids on outside.wiki: 771 of 771 shots 5 ticks or less after the last took the other hand; the first
+  // shot, and every shot 9 or more ticks after the last, took the right (42 of 42). After 6 to 8 ticks it was
+  // mixed (9 of 11 took the other hand); here they take it too. The last shot is kept on the player while it can
+  // still be followed (`ascensionCrossbowsLastShot`).
   const ascensionShotAnimationId =
     !manualCastSpell && getBaseItemId(player.equipment.weapon ?? -1) === ASCENSION_CROSSBOWS_ID
-      ? (player.ascensionCrossbowsRightNext ? 15116 : 15114)
+      ? (getAscensionCrossbowsHand(player.ascensionCrossbowsLastShot, deps.world.tick) === "right" ? 15116 : 15114)
       : undefined;
   if (ascensionShotAnimationId !== undefined) {
-    player.ascensionCrossbowsRightNext = !player.ascensionCrossbowsRightNext;
+    player.ascensionCrossbowsLastShot = { tick: deps.world.tick, hand: ascensionShotAnimationId === 15116 ? "right" : "left" };
   }
   // A tome attack that Zorya's flow buffed lands with VFX_ZORYA_TOME_SPECIAL_FOLLOW_UP_IMPACT (CACHE: spot animation
   // 4431; that it is these attacks' is inferred from its name).

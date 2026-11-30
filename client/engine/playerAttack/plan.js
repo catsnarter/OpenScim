@@ -2,6 +2,8 @@ import { getRangedDefenceType, getPoweredStaffBaseMaxHit } from "../weapons.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
 import { combatSpells } from "../../data/combatSpells.js";
+import { getMonsterElementalWeakness } from "../monsterStats.js";
+import { getRequiredMagicLevel } from "../spells.js";
 import {
   getSteadyStateHitChance,
   getSingleRollHitChance,
@@ -13,14 +15,18 @@ import {
 } from "../combatFormulas.js";
 import { applyGuaranteedHitOverrides } from "./roll.js";
 function buildReadyAttackPlan(attackSetup, profile) {
-  const accuracyRolls = getPlayerAccuracyRolls(
-    attackSetup.attacker,
-    attackSetup.target,
-    attackSetup.formulaStyle,
-    attackSetup.equipmentStats,
-    attackSetup.prayerMultipliers,
-    attackSetup.defenceStyle,
-    attackSetup.rangedDefenceType,
+  const weaknessPercent = attackSetup.elementalWeaknessPercent ?? 0;
+  const accuracyRolls = applyElementalWeaknessToAccuracy(
+    getPlayerAccuracyRolls(
+      attackSetup.attacker,
+      attackSetup.target,
+      attackSetup.formulaStyle,
+      attackSetup.equipmentStats,
+      attackSetup.prayerMultipliers,
+      attackSetup.defenceStyle,
+      attackSetup.rangedDefenceType,
+    ),
+    weaknessPercent,
   );
   const baseMaxHit = getFormulaMaxHit(
     attackSetup.attacker,
@@ -31,7 +37,11 @@ function buildReadyAttackPlan(attackSetup, profile) {
   const attackContext = {
     formulaStyle: attackSetup.formulaStyle,
     delivery: attackSetup.delivery,
-    maxHit: resolveProfileMaxHit(baseMaxHit, profile.maxHit),
+    // maxHitFlatBonus: damage added to the max hit, after its stages (profiles.js: the rat bone weapons against rats).
+    maxHit:
+      resolveProfileMaxHit(baseMaxHit, profile.maxHit) +
+      Math.floor(((attackSetup.attacker.magicBaseMaxHit ?? 0) * weaknessPercent) / 100) +
+      (profile.maxHitFlatBonus ?? 0),
     accuracyRolls: accuracyRolls,
     standardAccuracyMode: attackSetup.standardAccuracyMode ?? "single_roll",
   };
@@ -74,6 +84,39 @@ function buildAttackPlanFromProfile(attackSetup) {
     default:
       return attackSetup.profile;
   }
+}
+// Elemental weakness (WIKI: Elemental weakness, Maximum magic hit). A spell of the standard spellbook whose
+// element the monster is weak to, a Strike to a Surge (not Flames of Zamorak, Ice Rush or a powered staff's attack):
+// - Damage: "Base Max x Elemental Weakness%", floored on its own, is added after the other magic damage sources
+//   (the profile's stages, the Slayer helmet's and the salve's among them).
+// - Accuracy: "1% magic accuracy" a point. inferred: the attack roll goes up by that share, floored, before the
+//   profile's own stages.
+// Each monster has one weakness ("we can only apply one weakness at a time"): the table's (monsterStats.js), or the
+// NPC's own formulaStats.elementalWeakness where an encounter sets one. The table's is read by NPC type, so a boss of
+// several versions (monsterStats.js) takes its default version's; they share one weakness so far. A target without
+// formulaStats (null: the sandbox's obstacles) has the table's, if any.
+function getElementalWeaknessPercent(resources, target) {
+  const formulaStats = target?.formulaStats;
+  const weakness =
+    formulaStats != null && "elementalWeakness" in formulaStats
+      ? formulaStats.elementalWeakness
+      : getMonsterElementalWeakness(target?.npcTypeId);
+  if (resources?.kind !== "spell" || !(weakness?.percent > 0)) {
+    return 0;
+  }
+  const spell = combatSpells.find((candidate) => candidate.name === resources.spellId);
+  return spell?.spellbook === "standard" && spell.element === weakness.element ? weakness.percent : 0;
+}
+function applyElementalWeaknessToAccuracy(accuracyRolls, weaknessPercent) {
+  if (weaknessPercent === 0) {
+    return accuracyRolls;
+  }
+  const attackRoll = accuracyRolls.attackRoll + Math.floor((accuracyRolls.attackRoll * weaknessPercent) / 100);
+  return {
+    attackRoll: attackRoll,
+    defenceRoll: accuracyRolls.defenceRoll,
+    chance: getSingleRollHitChance(attackRoll, accuracyRolls.defenceRoll),
+  };
 }
 function getBranchSelectionHitChance(resolvedAccuracy) {
   switch (resolvedAccuracy.kind) {
@@ -555,6 +598,24 @@ function getAttackEquipmentStats(planInput) {
       return throwUnhandledAttackRuntimeValue(planInput.resources);
   }
 }
+// The elemental spells (WIKI: Wind Strike to Fire Surge): a spell's max hit is its tier's highest (combatSpells.js,
+// Fire's) less a step for each element of the tier the player's Magic level has not reached yet: Wind Strike hits 2
+// below level 5, 4 from 5, 6 from 9, 8 from 13; Wind Bolt 9 to 12 (at 23, 29, 35). The step is 2 for the strikes,
+// 1 for the rest. inferred: the Magic level is the current one, boosted, as for Magic Dart. WIKI (Chaos gauntlets):
+// worn, a bolt spell's max hit is 3 more.
+var elementalTierSteps = { Strike: 2, Bolt: 1, Blast: 1, Wave: 1, Surge: 1 };
+var elementOrder = ["Wind", "Water", "Earth", "Fire"];
+var CHAOS_GAUNTLETS_ITEM_ID = 777;
+function getStandardSpellMaxHit(spell, magicLevel, handsItemId) {
+  const tier = spell.name.split(" ")[1];
+  const step = elementalTierSteps[tier];
+  if (spell.element === null || step === undefined) {
+    return spell.maxHit;
+  }
+  const unreached = magicLevel === undefined ? 0 : elementOrder.filter((element) => (getRequiredMagicLevel(element + " " + tier) ?? 0) > magicLevel).length;
+  const chaosGauntlets = tier === "Bolt" && handsItemId !== undefined && getBaseItemId(handsItemId) === CHAOS_GAUNTLETS_ITEM_ID ? 3 : 0;
+  return spell.maxHit - step * unreached + chaosGauntlets;
+}
 function getMagicBaseMaxHit(planInput) {
   if ("magic" !== planInput.formulaStyle) {
     return;
@@ -573,7 +634,7 @@ function getMagicBaseMaxHit(planInput) {
           ? Math.floor(magicLevel / 6) + 13
           : Math.floor(magicLevel / 10) + 10;
       } else {
-        return selectedSpell.maxHit;
+        return getStandardSpellMaxHit(selectedSpell, planInput.player.stats.magic.current, planInput.player.equipment.hands);
       }
     }
     case "none":
@@ -660,6 +721,7 @@ function buildPlayerAttackPlan(planInput) {
           defenceStyle: planInput.defenceStyle,
         }),
     rangedDefenceType: getRangedDefenceType(planInput.player.equipment.weapon),
+    elementalWeaknessPercent: getElementalWeaknessPercent(planInput.resources, planInput.target),
   });
   if (
     "ready" === attackPlan.kind &&
@@ -749,4 +811,4 @@ function detectVoidSetKind(equipment) {
 function throwUnhandledAttackRuntimeValue(runtimeValue) {
   throw new TypeError("Unhandled attack runtime value: " + JSON.stringify(runtimeValue));
 }
-export { buildPlayerAttackPlan, resolveBoltProcSpec };
+export { buildPlayerAttackPlan, resolveBoltProcSpec, getElementalWeaknessPercent, getStandardSpellMaxHit };
