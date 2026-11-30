@@ -21,6 +21,7 @@ export const seqIds = {
   death: 14995, // OBS (REC)
   pillarBreaking: 14997, // OBS (REC, 3 of 3)
   corpseDeath: 15003, // OBS (REC, 12 of 12)
+  corpseAbsorb: 15005, // OBS (REC, 1 of 1): as it heals him
 };
 
 export const spotAnims = {
@@ -31,6 +32,8 @@ export const spotAnims = {
   pillarBreaking: 4382, // OBS (REC, 3 of 3)
   corpseSpawn: 4383, // OBS (REC, 12 of 12): on a corpse as it rises
   corpseDeath: 4385, // OBS (REC, 12 of 12)
+  corpseDeathDry: 4384, // OBS (REC, 3 kills): with 4385 on a corpse no water spell doused
+  corpseAbsorb: 4386, // OBS (REC, 1 of 1): on a corpse as it heals him
   bombTarget: 4377, // OBS (REC, 3 of 3 casts, on every player): on the player as the bombs are thrown
   bombWarning: 1446, // OBS (REC, 14 of 14): on each bomb's tile, 30 cycles on
   bombFire: 4379, // OBS (REC, 14 of 14): on each bomb's tile, 120 cycles on (as it lands)

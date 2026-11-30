@@ -53,8 +53,8 @@ const renderConfig = {
   preloadNpcTypes: [
     { npcTypeId: npcTypeIds.xarth, attackClips: bossClips, deathSeqId: seqIds.death, bossDeathAnimationEnabled: true },
     { npcTypeId: npcTypeIds.pillarBreaking, idleSeqId: -1, attackClips: { breaking: seqIds.pillarBreaking } },
-    { npcTypeId: npcTypeIds.corpse, deathSeqId: seqIds.corpseDeath },
-    { npcTypeId: npcTypeIds.corpseDoused, deathSeqId: seqIds.corpseDeath },
+    { npcTypeId: npcTypeIds.corpse, attackClips: { absorb: seqIds.corpseAbsorb }, deathSeqId: seqIds.corpseDeath },
+    { npcTypeId: npcTypeIds.corpseDoused, attackClips: { absorb: seqIds.corpseAbsorb }, deathSeqId: seqIds.corpseDeath },
   ],
 };
 

@@ -2,40 +2,43 @@
 // Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale 1
 // (the raid's minimum is 2, and its table gives both the same), 2,450 hitpoints.
 //
-// He stands in the middle of the room and never moves. On a beat the recording
-// shows to the tick:
+// He stands in the middle of the room and never moves. On a beat the recordings
+// show to the tick, the same in all four:
 // - the first phase: a magic bolt every 4 ticks at the player (Protect from Magic
-//   lets a little through, and each bolt that lands sets him burning: a burn of 2
-//   a stack every 4 ticks, up to 5); beside him, a melee swipe instead. After five
-//   attacks, fire bombs on and around the player's tile (about 20 to one still on
-//   one as they land), and 6 ticks after them a blast that fills a quarter of the
-//   room, the side of him the player is on (up to 45 and 3 stacks of burn), but
-//   for the shadows of the three pillars of rubble. Each blast breaks a pillar.
-// - after the third blast, the second phase: fire spreads over the floor, and
-//   his attack is a ranged one (Protect from Missiles blocks it), at a player
-//   beside him too, and now and then a swipe there instead (up to 34 and a
-//   bleed). Every fifth turn he spits
-//   flame at the room's edge and a corpse rises there, to walk to him and heal
-//   him twice its remaining hitpoints; two corpses reaching him within a minute
-//   and the blast comes again, the whole room, no pillar left. Water spells douse
-//   a corpse and bind it for 8 ticks; ice spells freeze it.
+//   lets a little through, and each bolt that lands adds a stack of burn: as
+//   many as the stacks every 4 ticks, up to 5); beside him, a melee swipe
+//   instead. After five attacks, fire bombs on his tile and one beside it (16 and
+//   17 to those still on one as they land), and 6 ticks after them a blast that
+//   fills a quarter of the room, the side of him the player is on (up to 45 and 3
+//   stacks of burn), but for the shadows of the three pillars of rubble. Each
+//   blast breaks a pillar, and its ground opens.
+// - after the third blast, the second phase: fire spreads over the floor (a
+//   stack of burn for each tick on it), and his attack is a ranged one (Protect
+//   from Missiles blocks it), at a player beside him too, and as often a swipe
+//   there instead (up to 34 and a bleed). Every fifth turn he spits flame at the
+//   room's edge and a corpse rises there, to walk to the side of him it came from
+//   and heal him twice its remaining hitpoints; two corpses reaching him within a
+//   minute and the blast comes again, the whole room, no pillar left. Water spells
+//   douse a corpse and bind it for 8 ticks; ice spells freeze it.
 //
 // Sources: WIKI Xarth, Corpse_(Xarth) and The_Fractured_Archive/Strategies (read 2026-11-29).
-// OBS (REC): the one recording of the game with Xarth, outside.wiki/sendtherapy/fight/
-// ajJJnsqeCxpOj-7OS8o8zQ, a raid of four on 2026-11-27, read tick by tick from "Challenge started:
-// Xarth." (its tick 916) to his death 216 ticks later: his script, the ids, tiles, projectiles,
-// blasts and corpses. One raid: where it and the wiki differ it wins and the line says so; what it
-// does not show is the wiki's, or marked inferred. He is not in the monster table: his stats are
-// the wiki's infobox (and the cache's levels, the same).
+// OBS (REC): four recordings of the game with a kill of Xarth, raids of The Fractured Archive on
+// 2026-11-27: outside.wiki/sendtherapy/fight/ajJJnsqeCxpOj-7OS8o8zQ (four players, read tick by
+// tick from "Challenge started: Xarth.", its tick 916, to his death 216 ticks later: his script,
+// the ids, tiles, projectiles, blasts and corpses) and outside.wiki/vaerric/fight/
+// 4s6ZkBsFJJ86HEwjhtL6lw (four), bp4f8KmYqjsRgGBgkwxa3Q (three) and JifG6Bs1xiWcVmrCQTT9JA (three)
+// (their timings, bombs, burns, corpses and the one heal, counted across all four). Where they and
+// the wiki differ they win and the line says so; what they do not show is the wiki's, or marked
+// inferred. He is not in the monster table: his stats are the wiki's infobox (and the cache's
+// levels, the same).
 //
-// Not seen in the recording, and modelled from the wiki alone: his melee in the first phase, the
-// damage of the blast and of the corpses' heal (nobody was hit by a blast, and every corpse was
-// doused before it could heal him), the second blast that two heals bring on.
+// Not seen in the recordings, and modelled from the wiki alone: his melee in the first phase, the
+// damage of the blast (every team hid, 12 blasts), and the second blast that two heals bring on.
 // Left out: the wiki's "fire shield" of the first phase (its text is a garble of "immune to melee,
-// except when a player is adjacent"; the recording's players never meleed him in it), the doused
-// corpses' maximum hits from crush and light ranged (the encounter does not see a hit's roll), the
-// bombs' bind (WIKI "binding fire bomb"; OBS (REC): the one player they hit walked on), and the
-// fire spells that raise more corpses.
+// except when a player is adjacent"; no player meleed him in it), the doused corpses' maximum hits
+// from crush and light ranged (the encounter does not see a hit's roll), the bombs' bind (WIKI
+// "binding fire bomb"; OBS (REC): the two players they hit walked on), the fire spells that raise
+// more corpses, and the blast's second graphic (4030, on 7 tiles at shadows' edges: no rule found).
 //
 // Not yet (each needs a seam): his 85% water weakness and the 80% demonbane as the engine's (#199).
 import { createSeededRandom } from "../../engine/random.js";
@@ -63,64 +66,70 @@ export const blastNowCommand = { encounter: xarthKind, type: "xarth-blast-now" }
 
 const hitpoints = 2450; // WIKI: team sizes 1 and 2 (the raid's minimum scale is 2); CACHE: 2450
 const startTick = 1; // inferred: the fight starts as its countdown ends
-const firstAttackTicks = 6; // OBS (REC): his first attack 6 ticks after "Challenge started"
-const attackSpeed = 4; // WIKI, OBS (REC, 40 of 40)
-const attacksBeforeBombs = 5; // WIKI: "after five attacks"; OBS (REC, 3 of 3)
-const bombsToCharge = 3; // OBS (REC, 3 of 3)
-const chargeToBlast = 3; // OBS (REC, 3 of 3)
-const blastToAttack = 5; // OBS (REC, 2 of 2): his next attack 5 ticks after a blast
-const blastToSecondPhase = 7; // OBS (REC): his first attack of the second phase 7 ticks after the third blast
+const firstAttackTicks = 6; // OBS (REC, 4 of 4): his first attack 6 ticks after "Challenge started"
+const attackSpeed = 4; // WIKI, OBS (REC, 4 kills, every attack)
+const attacksBeforeBombs = 5; // WIKI: "after five attacks"; OBS (REC, 12 of 12)
+const bombsToCharge = 3; // OBS (REC, 12 of 12)
+const chargeToBlast = 3; // OBS (REC, 12 of 12)
+const blastToAttack = 5; // OBS (REC, 8 of 8): his next attack 5 ticks after a blast
+const blastToSecondPhase = 7; // OBS (REC, 4 of 4): his first attack of the second phase 7 ticks after the third blast
 const blastsBeforeSecondPhase = 3; // WIKI: "after the third explosion"; OBS (REC)
 const attacksBeforeFirstSpit = 2; // WIKI: "after two attacks he spits flame"; OBS (REC)
-const attacksBetweenSpits = 4; // WIKI: "he will perform four attacks before summoning another set"; OBS (REC, 5 of 5)
-const spitToAttack = 5; // OBS (REC, 5 of 5): his next attack 5 ticks after a spit
+const attacksBetweenSpits = 4; // WIKI: "he will perform four attacks before summoning another set"; OBS (REC, every spit of 4 kills)
+const spitToAttack = 5; // OBS (REC, 4 kills, every spit): his next attack 5 ticks after a spit
 const magicMax = 36; // WIKI: his magic max hit
-const magicImpactTicks = 3; // OBS (REC, 15 of 15)
-// OBS (REC, 16 splats on players praying Protect from Magic): 0 to 10; inferred: the prayer leaves 10/36 of the roll.
+const magicImpactTicks = 3; // OBS (REC, 4 kills)
+// OBS (REC, 4 kills, 59 hits on players praying Protect from Magic): 0 to 10, mean 2.9; inferred: the prayer leaves 10/36
+// of the roll. No bolt was seen on a player not praying.
 const magicPrayerLeaves = 10 / magicMax;
 const rangedMax = 34; // WIKI
-const rangedImpactTicks = 4; // OBS (REC, 22 of 22)
+const rangedImpactTicks = 4; // OBS (REC, 4 kills)
 const meleeMax = 34; // WIKI
-// Beside him: WIKI, his melee in the first phase (never seen: nobody stood there in the recording). In the second, OBS (REC,
-// the target beside him as the tick before his turn ended, 3 turns): one swipe and two shots, the shots at the recorder,
-// who meleed him from there all phase (8 shots at him beside him). inferred: a swipe one time in three.
-const secondPhaseMeleeChance = 1 / 3;
+// Beside him, straight (not at a corner, out of melee's reach): WIKI, his melee in the first phase (never seen: nobody stood
+// there in four kills). In the second, OBS (REC, 4 kills, the target beside him as the tick before his turn ended): straight
+// beside him two swipes and two shots, at a corner one shot. inferred: a swipe one time in two.
+const secondPhaseMeleeChance = 1 / 2;
 const meleePrayerLeaves = 0.5; // WIKI: "halved with Protect from Melee"
 // OBS (REC, 1 melee hit, of 23 on a player praying Protect from Missiles): a bleed of 2, 2, 6, 11, 13 and 16 ticks
 // after it (WIKI: "can bleed, from 2 damage").
 const bleedTicks = [2, 6, 11, 13, 16];
 const bleedDamage = 2;
-// The burn (OBS (REC): the burn hitsplats of 3 players, 54 in all): every 4 ticks from the tick after the bolt that
-// set it; 2 for one stack, 4 for two, 5 with more (inferred: 2 a stack, at most 5); it goes out 6 burns after the last
-// bolt (3 of 3); a bolt that missed sets none (OBS (REC): the blue splats). WIKI: at most 5 stacks.
+// The burn (OBS (REC, 4 kills): 165 burn hitsplats of 13 players). Stacks come in groups by what set them (his bolts, the
+// fire, the blast); a burn hits the tick after a stack is added and every 4 ticks from then, for as many as the stacks,
+// at most 5 (WIKI: at most 5 stacks). A group goes out 6 burns after its last stack (bolts: 9 of 9 players; fire: 3 of
+// 3), the others burning on. A bolt that lands adds 1 stack in the two raids of three (9 bolts in a row: 1, 2, 3, 4, 5)
+// and 2 in the two of four (2, 4, 5): solo, inferred, 1. One that misses adds none.
 const burnEvery = 4;
 const burnPulses = 6;
-const burnPerStack = 2;
+const boltBurnStacks = 1;
 const burnMax = 5;
-const burnStackMax = 5;
-// The bombs. OBS (REC, 3 casts, 14 tiles): 4 or 5 tiles for four players, each player's tile one of them and every other
-// beside one (14 of 14 within a tile of a player): inferred, a bomb on each player's tile and one beside it, the
-// players' overlapping. They land 4 ticks on, on a player who stood on one as the tick before ended (1 hit, 16).
+// The bombs. OBS (REC, 12 casts in 4 kills, 51 tiles): every tile within a tile of a player (51 of 51), nearly every
+// player's own tile one of them, 3 to 7 tiles for three or four players (4 for three on one tile): inferred, a bomb on
+// each player's tile and one beside it, the players' overlapping. They land 4 ticks on, on a player who stood on one as the tick before ended (1 hit, 16).
 const bombTicks = 4;
-const bombDamage = [15, 20]; // WIKI: "about 20 damage if not avoided"; OBS (REC): 16
-const blastReach = 7; // OBS (REC, 3 of 3): its graphics out to 7 tiles from his edge, the whole floor
+const bombDamage = [15, 20]; // WIKI: "about 20 damage if not avoided"; OBS (REC, 2 hits): 16, 17
+const blastReach = 7; // OBS (REC, 12 of 12): its graphics out to 7 tiles from his edge, the whole floor
 const blastMax = 45; // WIKI (Strategies): "up to 45 base damage" (the infobox says 63)
 const blastBurnStacks = 3; // WIKI
-const pillarBreakTicks = 3; // OBS (REC, 3 of 3): the breaking form gone, the ground scorched, 3 ticks after the blast
+const pillarBreakTicks = 3; // OBS (REC, 12 of 12): the breaking form gone, the ground scorched, 3 ticks after the blast
 // The fire of the second phase. OBS (REC): 7 fires as the third blast goes off, 2 to 4 tiles from his edge; then 3 more
 // (1 to 3 new ones seen, beside a fire) 12 ticks after each spit. WIKI: it "spreads and fills the room over time".
 const firstFires = 7;
 const firstFireReach = [2, 4];
 const spreadAfterSpit = 12;
 const firesPerSpread = 3;
-const fireBurnEvery = 4; // inferred: a player standing in the fire gets a burn stack every 4 ticks (WIKI gives no figure)
+// OBS (REC, 3 players who stepped into it, 2 kills): a stack for each tick on a burning tile, of a group of its own. Left out:
+// a hit of 8 on one of the three as he stepped in (already burning); the other two took none.
 // The corpses.
 const corpsesPerSpit = 1; // WIKI: one for a team of one (2 to 4: 2, as the recording's four had)
 const secondCorpseTicks = 2; // OBS (REC, 6 of 6): the second spit 2 ticks after the first
-const corpseRiseTicks = 3; // OBS (REC, 12 of 12): it rises 3 ticks after the flame is spat at its tile
+const corpseRiseTicks = 3; // OBS (REC, 4 kills, every corpse): it rises 3 ticks after the flame is spat at its tile
 const corpseHitpoints = 62; // WIKI
 const healShare = 2; // WIKI (Corpse_(Xarth)): it heals him "for twice their remaining health"
-const absorbAfterTicks = 1; // inferred: it heals him a tick after it reaches him unbound (OBS (REC): every one was bound then)
+// inferred: it heals him a tick after it is beside him unbound. OBS (REC, 1 heal): bound by Undead Grasp (10 ticks) on the
+// tick it came beside him, it healed him 12 ticks after, a tick or two after its bind; 47 others, bound, never did.
+const absorbAfterTicks = 1;
+const absorbGoneTicks = 2; // OBS (REC, 1 of 1)
 const healsForBlast = 2; // WIKI: "two heals within about a minute"
 const healBlastWindow = 100; // WIKI: about a minute
 const dousedBindTicks = 8; // WIKI: water spells bind a corpse 8 ticks (from 2, 11 November 2026)
@@ -195,8 +204,7 @@ class XarthEncounter {
     this.corpses = []; // { id, bornAt, reachedAt }
     this.corpseCount = 0;
     this.heals = [];
-    this.burn = null; // { stacks, nextAt, left }
-    this.fireBurnAt = -Infinity;
+    this.burn = null; // { groups: { bolt|fire|blast: { stacks, left } }, nextAt }
   }
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -328,7 +336,9 @@ class XarthEncounter {
     }
     this.attacks++;
     this.nextAt = context.tick + attackSpeed;
-    const beside = edgeDistance(boss.position, bossSize, player.position) === 1;
+    const [px, py] = player.position;
+    const straight = (px >= boss.position[0] && px < boss.position[0] + bossSize) || (py >= boss.position[1] && py < boss.position[1] + bossSize);
+    const beside = edgeDistance(boss.position, bossSize, player.position) === 1 && straight;
     if (beside && (this.phase === "one" || this.random() < secondPhaseMeleeChance)) return { environmentalDamages: [], npcAttacks: [this.swipe(boss, player, context)] };
     return { environmentalDamages: [], npcAttacks: [this.phase === "one" ? this.bolt(boss, player, context) : this.shoot(boss, player, context)] };
   }
@@ -344,10 +354,10 @@ class XarthEncounter {
       actor: boss, target: player, clipId: "magic", kind: "xarth_magic", impactDelayTicks: magicImpactTicks,
       projectiles: [projectile(projectiles.magic, centreOf(boss.position), buildActorVisualTarget(player))],
     });
-    if (attack.accuracySucceeded) this.later(magicImpactTicks, () => this.phase !== "dead" && this.addBurn(1));
+    if (attack.accuracySucceeded) this.later(magicImpactTicks, () => this.phase !== "dead" && this.addBurn("bolt", boltBurnStacks));
     return { ...attack, prayerReduction: { type: "reduce", value: magicPrayerLeaves } };
   }
-  // The second phase's shot: Protect from Missiles blocks it (WIKI, OBS (REC, 22 of 22 through it: 0)).
+  // The second phase's shot: Protect from Missiles blocks it (WIKI, OBS (REC, 4 kills: 101 of 101 through it, 0)).
   shoot(boss, player, context) {
     const attack = this.roll(boss, player, { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", maxHit: rangedMax, impactDelayTicks: rangedImpactTicks });
     emitInfernoNpcAttack(context, {
@@ -372,10 +382,15 @@ class XarthEncounter {
   }
 
   // --- the burn ---------------------------------------------------------------------
-  addBurn(stacks) {
+  addBurn(group, stacks) {
     const player = this.context.world.getPlayer();
     if (!player.alive) return;
-    this.burn = { stacks: Math.min(burnStackMax, (this.burn?.stacks ?? 0) + stacks), nextAt: this.burn?.nextAt ?? this.now + 1, left: burnPulses };
+    const groups = { ...(this.burn?.groups ?? {}) };
+    groups[group] = { stacks: Math.min(burnMax, (groups[group]?.stacks ?? 0) + stacks), left: burnPulses };
+    this.burn = { groups, nextAt: this.now + 1 };
+  }
+  burnStacks() {
+    return Object.values(this.burn?.groups ?? {}).reduce((total, { stacks }) => total + stacks, 0);
   }
   tickBurn(context) {
     if (!this.burn || context.tick < this.burn.nextAt) return;
@@ -383,10 +398,10 @@ class XarthEncounter {
       this.burn = null;
       return;
     }
-    this.hurt("Burn", Math.min(burnMax, burnPerStack * this.burn.stacks), { hitsplatType: "burn", noBlockAnimation: true });
-    this.burn.left -= 1;
-    this.burn.nextAt = context.tick + burnEvery;
-    if (this.burn.left <= 0) this.burn = null;
+    this.hurt("Burn", Math.min(burnMax, this.burnStacks()), { hitsplatType: "burn", noBlockAnimation: true });
+    const groups = {};
+    for (const [name, group] of Object.entries(this.burn.groups)) if (group.left > 1) groups[name] = { ...group, left: group.left - 1 };
+    this.burn = Object.keys(groups).length ? { groups, nextAt: context.tick + burnEvery } : null;
   }
 
   // --- the bombs and the blast --------------------------------------------------------
@@ -457,9 +472,9 @@ class XarthEncounter {
     context.tickEvents.emit({ type: "xarth_blast", tile: centreOf(boss.position) });
     if (tiles.some((tile) => sameTile(tile, player.position))) {
       this.hurt("Blast", [0, blastMax]);
-      this.addBurn(blastBurnStacks);
+      this.addBurn("blast", blastBurnStacks);
     }
-    // OBS (REC, 3 of 3): each blast broke one pillar, the one the team hid behind. inferred: with nobody behind one,
+    // OBS (REC, 12 of 12): each blast broke one pillar, the one the team hid behind (south, east, north, in every kill). inferred: with nobody behind one,
     // the one in the blast's quadrant, else the nearest to the player.
     const shelter = this.shadowOf(player.position);
     const standing = pillars.filter((pillar) => this.intact.has(pillar.id));
@@ -557,9 +572,7 @@ class XarthEncounter {
   tickFire(context) {
     if (!this.fires.length) return;
     const player = context.world.getPlayer();
-    if (!this.fires.some((tile) => sameTile(tile, player.position)) || context.tick - this.fireBurnAt < fireBurnEvery) return;
-    this.fireBurnAt = context.tick;
-    this.addBurn(1);
+    if (this.fires.some((tile) => sameTile(tile, player.position))) this.addBurn("fire", 1);
   }
 
   // --- the corpses ----------------------------------------------------------------------
@@ -600,7 +613,7 @@ class XarthEncounter {
     this.corpses.push({ id, bornAt: context.tick, reachedAt: null });
     this.visual(context, { graphics: [onActor(spotAnims.corpseSpawn, corpse)] });
   }
-  // OBS (REC, 10 corpses' paths, every one): it walks to the tile beside the side of him it came from, across from it
+  // OBS (REC, 48 corpses' paths in 4 kills, every one, beside him 6 ticks after it rose): it walks to the tile beside the side of him it came from, across from it
   // as far as his footprint reaches (a corner's corpse to the side it is further out on: 1 of 1), a tile a tick from the
   // tick after it rises: straight first, then diagonally for the last steps (as many as it is off to the side). Bound, it
   // stands. Its step is taken in its own turn, after the engine has noted where it stood (the scene draws the walk).
@@ -638,12 +651,16 @@ class XarthEncounter {
       this.absorb(entry, corpse, boss, context);
     }
   }
+  // OBS (REC, 1 heal, 4 kills): it heals him 18 with 9 of its 62 left (WIKI: twice), the tick it plays its animation and
+  // graphic; it takes no more hits and is gone 2 ticks on.
   absorb(entry, corpse, boss, context) {
     const heal = Math.min(healShare * corpse.vitals.hp, boss.vitals.maxHp - boss.vitals.hp);
     boss.vitals = { ...boss.vitals, hp: boss.vitals.hp + heal };
     if (heal > 0) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount: heal, hitsplatType: "heal" });
     this.corpses = this.corpses.filter((other) => other !== entry);
-    context.despawnNpc(entry.id);
+    corpse.untargetable = true;
+    this.visual(context, { animations: [[entry.id, "absorb"]], graphics: [onActor(spotAnims.corpseAbsorb, corpse)] });
+    this.later(absorbGoneTicks, (ctx) => ctx.world.getNpc(entry.id) && ctx.despawnNpc(entry.id));
     this.heals = [...this.heals.filter((tick) => context.tick - tick < healBlastWindow), context.tick];
     if (this.heals.length >= healsForBlast) {
       this.heals = [];
@@ -687,7 +704,8 @@ class XarthEncounter {
     if (entry) {
       this.corpses = this.corpses.filter((other) => other !== entry);
       const corpse = context.world.getNpc(entry.id);
-      if (corpse) this.visual(context, { graphics: [onActor(spotAnims.corpseDeath, corpse)] });
+      // OBS (REC, 4 kills): 4385 on every one; 4384 too on those no water spell doused (35 of 35; none of the 10 doused).
+      if (corpse) this.visual(context, { graphics: [onActor(spotAnims.corpseDeath, corpse), ...(corpse.npcTypeId === npcTypeIds.corpse ? [onActor(spotAnims.corpseDeathDry, corpse)] : [])] });
       this.later(corpseGoneTicks, (ctx) => ctx.world.getNpc(entry.id) && ctx.despawnNpc(entry.id));
       return;
     }
@@ -727,7 +745,7 @@ class XarthEncounter {
         })),
         fires: this.fires.map((tile) => [...tile]),
         corpses: this.corpses.map(({ id }) => id),
-        burnStacks: this.burn?.stacks ?? 0,
+        burnStacks: this.burnStacks(),
       },
       visuals: {},
     };

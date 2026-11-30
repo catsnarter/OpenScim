@@ -2,7 +2,7 @@
 // trimmed cache: his script to the tick as the recording has it (a bolt every 4
 // ticks from the 6th, the bombs after five, the charge 3 ticks on and the blast 3
 // after that, the second phase after the third blast); the burn his bolts set (2 a
-// stack every 4 ticks, at most 5, out 6 burns after the last bolt); the bombs on the
+// stack every 4 ticks, at most 5, each group out 6 burns after its last stack); the fire's stack a tick; the bombs on the
 // player's tile; the blast's quarter of the room and the pillars' shadows (fitted to
 // the recording's blasts), a pillar broken by each blast; the second phase's shot,
 // blocked by Protect from Missiles, and beside him now and then the swipe, with its bleed; the fire;
@@ -99,10 +99,23 @@ const record = (engine, until, { tile, each } = {}) => {
     for (const amount of splats(engine, "burn")) burns.push([engine.worldState.tick, amount]);
   }
   assert.ok(burns.length >= 2, JSON.stringify(burns));
-  assert.equal(burns[0][1], 2); // OBS (REC): one stack, 2
-  assert.ok(burns.every(([, amount]) => amount >= 2 && amount <= 5), JSON.stringify(burns));
+  assert.equal(burns[0][1], 1); // OBS (REC, the raids of three): a stack a bolt, 1 a stack
+  assert.ok(burns.every(([, amount]) => amount >= 1 && amount <= 5), JSON.stringify(burns));
   for (let i = 1; i < burns.length; i++) assert.equal(burns[i][0] - burns[i - 1][0], 4); // OBS (REC): every 4 ticks
-  // With Protect from Magic the bolts still burn (WIKI); out of his sight in a corner, the burn goes out 6 burns after the last.
+  for (let i = 1; i < burns.length; i++) assert.ok(burns[i][1] - burns[i - 1][1] <= 1); // a stack more at most a bolt
+}
+
+// --- the fire: a stack each tick on it, of its own -------------------------------------------
+{
+  const engine = fight({ seed: 6, mechanics: { [startAtSecondPhaseKey]: true } });
+  tick(engine, [24, 31]);
+  const [fire] = state(engine).fires;
+  for (let i = 0; i < 12 && engine.getState().playerPosition.join() !== fire.join(); i++) tick(engine, fire);
+  assert.deepEqual(engine.getState().playerPosition, fire);
+  const before = state(engine).burnStacks;
+  tick(engine, fire);
+  tick(engine, fire);
+  assert.ok(state(engine).burnStacks >= before + 2, JSON.stringify({ before, after: state(engine).burnStacks })); // OBS (REC, 3 of 3)
 }
 
 // --- the bombs, and the blast in the open -------------------------------------------------
@@ -194,6 +207,7 @@ const record = (engine, until, { tile, each } = {}) => {
   let healed = 0;
   let blast = false;
   const walked = new Map();
+  let absorbs = 0;
   while (engine.worldState.tick < 130) {
     tick(engine, [24, 31]);
     if (spitAt === null && clips(engine).includes("spit")) spitAt = engine.worldState.tick;
@@ -213,6 +227,7 @@ const record = (engine, until, { tile, each } = {}) => {
     }
     healed += engine.getLastTickEvents().filter((e) => e.type === "hitsplat_spawned" && e.targetId === BOSS && e.hitsplatType === "heal").map((e) => e.amount).reduce((a, b) => a + b, 0);
     if (clips(engine).includes("bomb")) blast = true;
+    absorbs += engine.getLastTickEvents().filter((e) => e.type === "inferno_visual").flatMap((e) => e.animations).filter((a) => a.actorId.startsWith("xarth-corpse") && a.clipId === "absorb").length;
   }
   assert.equal(risen.tick - spitAt, 3); // OBS (REC, 12 of 12)
   // OBS (REC, 10 of 10): each stops beside a side of him, not at a corner, and its last steps are the diagonal ones.
@@ -225,6 +240,7 @@ const record = (engine, until, { tile, each } = {}) => {
   assert.ok([23, 39].includes(risen.position[0]) || [23, 39].includes(risen.position[1]), JSON.stringify(risen)); // the room's edge
   assert.ok(healed >= 2 * 124 && healed % 124 === 0, String(healed)); // WIKI: twice what each has left (62), each that reached him
   assert.ok(blast, "two heals bring the blast on (WIKI)");
+  assert.equal(absorbs * 124, healed); // OBS (REC): each heal with its animation (15005)
 }
 {
   // A water spell on a corpse: doused (16688), "Argh!", bound; it stands where it was struck.
