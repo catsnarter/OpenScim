@@ -30,12 +30,15 @@ const special = (weaponId, formulaStyle) => selectPlayerAttackProfile({ weaponId
   assert.equal(lightning.energyCost, 65);
   assert.equal(lightning.defenceStyle, "magic");
   const profile = special(12809, "melee_slash");
+  assert.equal(profile.kind, "singleHit");
   assert.equal(product(profile.maxHit.stages), 1.25);
 }
 {
   // WIKI (Ancient mace): 100%; "recharging the user's prayer points by the same amount", above the maximum by up to
   // the damage; it hits through NPCs' protection prayers.
   const favour = getSpecialAttackDefinition(11061);
+  // A special without a profile is given up (launch.js): the mace's must have one.
+  assert.equal(special(11061, "melee_crush").kind, "singleHit");
   assert.equal(favour.energyCost, 100);
   assert.equal(favour.ignoresNpcProtectionPrayers, true);
   const player = { prayerState: { points: 95, maxPoints: 99 }, stats: { prayer: { current: 95, max: 99 } } };
