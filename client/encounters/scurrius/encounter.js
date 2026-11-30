@@ -50,6 +50,7 @@ import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import { npcTypeIds, spotAnims, mapSquare, bossSize, floor, bossStart, centreTile, playerStart, feedingSpots, onFloor, sameTile } from "./ids.js";
 import { Rats, ratDefinition, ratWaveLimit, ratCallCooldownTicks, ratSpawnTicks } from "./rats.js";
 import { scurriusLoadouts } from "./loadouts.js";
+import { scurriusCombatAchievements } from "./combatAchievements.js";
 
 export const scurriusKind = "scurrius";
 export const scurriusMapSquare = mapSquare;
@@ -606,6 +607,8 @@ export const scurriusDefinition = {
     victory: { title: "VICTORY", narrative: "SCURRIUS DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: scurriusLoadouts,
+    // Its own judges of its combat achievements (client/combatAchievements/tracker.js).
+    combatAchievements: scurriusCombatAchievements,
   },
   controls: {
     defaultMechanicsConfig: { [lairKey]: "solo" },
