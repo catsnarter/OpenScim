@@ -68,6 +68,7 @@ export const spotAnims = {
   fireballs: [4145, 4146, 4147], // OBS (REC): the fireballs falling, 3, 4 and 5 ticks before they burst
   shockwave: [4156, 4157, 4158, 4159], // OBS (REC): Bandos's shockwave, ring by ring (one of the four on each tile)
   saradominLight: 4063, // OBS (REC): Saradomin's shadows on the floor as the tome lands
+  demonicEnergy: 4162, // OBS (REC, 3 of 3): on the player as an imp's death powers him
   saradominHeal: 4069, // OBS (REC): on the blocker of Saradomin's tome, healed
   // OBS (REC): the tiles of the tome's line, one graphic for each way it points from the cauldron to the monk:
   // south, south-west, west, north-west, north, north-east, east, south-east.

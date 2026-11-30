@@ -136,7 +136,8 @@ const saradominTrioHeal = 55; // WIKI: unblocked, "healed for up to 55"
 const riftHitpoints = 40; // OBS (REC): their health bar's 40
 const riftDrain = 10; // OBS (REC, 4 rifts): closed in 4 ticks with a player beside it
 const impTicks = [8, 11, 14]; // OBS (REC, 5 rifts): an imp 8, 11 and 14 ticks after it opened
-const riftGoneTicks = 19; // OBS (REC, 3 of 3 left open): gone 19 ticks after it opened
+const riftGoneTicks = 19;
+const riftClosedGoneTicks = 2; // OBS (REC, 3 of 3 left open): gone 19 ticks after it opened
 const impHitpoints = 44; // CACHE
 const impMax = 20; // WIKI
 const impPrayerLeaves = 0.15; // OBS (REC, 23 splats through Protect from Melee): 0 to 3; inferred: 3 of 20
@@ -147,7 +148,8 @@ const impLines = ["Chaos reign!", "For the masters!"]; // OBS (REC)
 const pushDamage = 9; // WIKI: "up to 9"; OBS (REC, 1 of 1): 9, a tick after the push
 const cauldronStepTicks = 2; // OBS (REC, 3 of 3): a tile every 2 ticks
 const cauldronMoveTicks = 43; // OBS (REC, 3 of 3): from 43 and every 50
-const endLineTicks = 1; // OBS (REC, 3 of 3): the monks' "AAARRGGH!" a tick after the Elder's line
+const endLineTicks = 1;
+const cauldronGoneTicks = 3; // OBS (REC, 3 of 3): gone 3 ticks after it bursts // OBS (REC, 3 of 3): the monks' "AAARRGGH!" a tick after the Elder's line
 const deathTicks = 6; // inferred: the room done 6 ticks after the last death (OBS (REC): 7, 7 and 7 to the message)
 
 const trioLevels = { hitpoints: shieldHitpoints, attack: 1, strength: 1, defence: 100, ranged: 260, magic: 290 }; // WIKI, CACHE
@@ -274,6 +276,7 @@ class DagonhaiEncounter {
     this.riftStart = null;
     this.impBonusUntil = -1;
     this.cauldronPath = [];
+    this.cauldronPathFrom = 0;
     this.pushedAt = null;
     this.playerAnimation = null;
     this.weakDead = new Set();
@@ -380,10 +383,10 @@ class DagonhaiEncounter {
     const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
     return index < 0 ? null : this.tasks.splice(index, 1)[0];
   }
-  hurt(source, baseDamage, { attackType = "typeless", prayerReduction } = {}) {
+  hurt(source, baseDamage, { attackType = "typeless", prayerReduction, hitsplatType, noBlockAnimation } = {}) {
     const player = this.context.world.getPlayer();
     if (!player.alive) return;
-    this.pending.push({ source, baseDamage, attackType, prayerReduction, playerPosition: [...player.position] });
+    this.pending.push({ source, baseDamage, attackType, prayerReduction, playerPosition: [...player.position], ...(hitsplatType ? { hitsplatType } : {}), ...(noBlockAnimation ? { noBlockAnimation } : {}) });
   }
   visual(context, { animations: clips = [], graphics = [], projectiles: flying = [] }) {
     emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles: flying, graphics });
@@ -418,7 +421,10 @@ class DagonhaiEncounter {
     at(start + cauldronMoveTicks + beat * k, (ctx) => {
       if (this.phase !== "ritual") return;
       const cauldron = ctx.world.getNpc(cauldronId);
-      if (cauldron) this.cauldronPath = [cauldronCorners[k % cauldronCorners.length]];
+      if (cauldron) {
+        this.cauldronPath = [cauldronCorners[k % cauldronCorners.length]];
+        this.cauldronPathFrom = ctx.tick;
+      }
     });
     at(start + beat * (k + 1), () => this.phase === "ritual" && this.scheduleBeat(start, k + 1));
   }
@@ -437,7 +443,8 @@ class DagonhaiEncounter {
   }
   cauldronStep(actor, context) {
     const to = this.cauldronPath[0];
-    if (!to || this.phase !== "ritual" || context.tick % cauldronStepTicks !== 0) return [];
+    // OBS (REC, 3 of 3): its first step on the tick its side begins, then every 2 ticks.
+    if (!to || this.phase !== "ritual" || (context.tick - this.cauldronPathFrom) % cauldronStepTicks !== 0) return [];
     const next = step(actor.position, to);
     if (sameTile(next, to)) this.cauldronPath.shift();
     return [{ npcId: actor.id, path: [next] }];
@@ -539,6 +546,7 @@ class DagonhaiEncounter {
       projectiles: cauldron ? [projectileVisual(caster, cauldron, { spotAnimId: surgeProjectiles[channel.element], endCycles: 30, startHeight: 188, endHeight: 124, slope: 0 })] : [],
     });
     this.charge = Math.min(100, this.charge + chargePerChannel);
+    if (cauldron) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: cauldronId, amount: chargePerChannel, hitsplatType: "damage" });
     if (casterId === elderId) this.nextThrowAt = context.tick + afterChannelThrow;
     // OBS (REC, 1 of 1): the monk kneels at his station again 2 ticks on.
     else this.later(kneelAfterSuccess, (ctx) => this.phase === "ritual" && !this.channels.has(casterId) && this.visual(ctx, { animations: [[casterId, "kneel"]] }));
@@ -608,8 +616,12 @@ class DagonhaiEncounter {
       // WIKI: unblocked, "it hits the whole team". inferred: the blocker's hit and burn and the fireballs alike.
       this.hurt("Zamorak's tome", zamorakHit);
       this.message(context, "You have been set alight!", "#ff7000");
-      this.visual(context, { graphics: [onActor(spotAnims.burning, player)] });
-      for (const ticks of burnTicks) this.later(ticks, () => this.phase === "ritual" && this.hurt("Burn", burnDamage));
+      // OBS (REC, 2 of 2): its graphic on him as it lands and again 2 ticks on; the burn's splats, a burn's (type 74).
+      for (const ticks of [0, 2]) this.later(ticks, (ctx) => {
+        const burning = ctx.world.getPlayer();
+        if (this.phase === "ritual" && burning.alive) this.visual(ctx, { graphics: [onActor(spotAnims.burning, burning)] });
+      });
+      for (const ticks of burnTicks) this.later(ticks, () => this.phase === "ritual" && this.hurt("Burn", burnDamage, { hitsplatType: "burn", noBlockAnimation: true }));
       this.dropFireballs(context, player.position);
     } else if (tome.god === "bandos") {
       if (blocked) this.hurt("Bandos's tome", bandosHit);
@@ -652,12 +664,13 @@ class DagonhaiEncounter {
     const player = context.world.getPlayer();
     if (due.some(({ tile }) => sameTile(tile, player.position))) this.hurt("Fireball", fireballDamage);
   }
-  // OBS (REC): rings out from its middle, a tile every 30 cycles, 8 out (WIKI: "8 tiles").
+  // OBS (REC, 3 shockwaves): rings out from its middle, a ring (Chebyshev) every 30 cycles, 8 out (WIKI: "8 tiles");
+  // on each tile one of the four graphics by its walking distance from the middle (4156 at 0, 4157 at 1, ... round).
   shockwave(context, [x, y]) {
     const graphics = [];
     for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
       const ring = Math.max(Math.abs(dx), Math.abs(dy));
-      graphics.push(onTile(spotAnims.shockwave[(dx + dy + 16) % 4], [x + dx, y + dy], ring * 30));
+      graphics.push(onTile(spotAnims.shockwave[(Math.abs(dx) + Math.abs(dy)) % 4], [x + dx, y + dy], ring * 30));
     }
     this.visual(context, { graphics });
   }
@@ -729,8 +742,13 @@ class DagonhaiEncounter {
     this.rifts = this.rifts.filter((other) => other !== rift);
     const actor = context.world.getNpc(rift.id);
     if (!actor) return;
-    if (closed) context.tickEvents.emit({ type: "dagonhai_rift_closed", tile: [...rift.tile] });
-    context.despawnNpc(rift.id);
+    if (!closed) {
+      context.despawnNpc(rift.id); // OBS (REC, 3 of 3): one left open goes at once
+      return;
+    }
+    context.tickEvents.emit({ type: "dagonhai_rift_closed", tile: [...rift.tile] });
+    // OBS (REC, 2 of 2 read): closed, it stays 2 ticks before it goes.
+    this.later(riftClosedGoneTicks, (ctx) => ctx.world.getNpc(rift.id) && ctx.despawnNpc(rift.id));
   }
   spawnImp(context, rift) {
     rift.imps++;
@@ -740,7 +758,8 @@ class DagonhaiEncounter {
         id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.imp, archetypeId: "dagonhai-imp", size: 1, alive: true,
         position: [...rift.tile], previousPosition: [...rift.tile], facing: 0, history: new Map(), spawnTick: context.tick,
         vitals: { hp: impHitpoints, maxHp: impHitpoints }, formulaStats: impStats(),
-        combat: { attackSpeed: impAttackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick + 1, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        // OBS (REC, 4 of 4): it attacks on the tick it comes out, beside a player.
+        combat: { attackSpeed: impAttackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick, targetId: "player", lastAttackTick: null, animations: { ...animations } },
       },
       {},
     ));
@@ -777,15 +796,26 @@ class DagonhaiEncounter {
     for (const rift of [...this.rifts]) this.closeRift(context, rift, false);
     for (const npc of context.world.getNpcs()) if (isImp(npc) && npc.alive) context.despawnNpc(npc.id);
     const weak = { [elderId]: npcTypeIds.weakElder, [staffMonkId]: npcTypeIds.weakStaffMonk, [bookMonkId]: npcTypeIds.weakBookMonk };
-    for (const actor of this.trio(context.world)) {
+    const weaken = (actor) => {
       actor.npcTypeId = weak[actor.id];
       actor.vitals = { hp: weakHitpoints, maxHp: weakHitpoints };
       actor.chargeBar = undefined;
+    };
+    for (const actor of this.trio(context.world)) {
+      actor.chargeBar = undefined;
+      actor.vitals = { hp: weakHitpoints, maxHp: weakHitpoints }; // the hitpoints at once (no hit on the shield's 1 between)
+      if (actor.id === elderId) weaken(actor);
     }
+    // OBS (REC, 5 of 6): the monks a tick after the Elder, each with his line.
     this.later(endLineTicks, (ctx) => {
-      for (const id of [staffMonkId, bookMonkId]) if (ctx.world.getNpc(id)?.alive) this.say(ctx, id, "AAARRGGH!");
-      if (ctx.world.getNpc(cauldronId)) ctx.despawnNpc(cauldronId);
+      for (const id of [staffMonkId, bookMonkId]) {
+        const monk = ctx.world.getNpc(id);
+        if (!monk?.alive) continue;
+        weaken(monk);
+        this.say(ctx, id, "AAARRGGH!");
+      }
     });
+    this.later(cauldronGoneTicks, (ctx) => ctx.world.getNpc(cauldronId) && ctx.despawnNpc(cauldronId));
   }
 
   // --- debug actions --------------------------------------------------------------------------
@@ -849,6 +879,9 @@ class DagonhaiEncounter {
       if (this.phase === "ritual") {
         this.impBonusUntil = context.tick + impBonusTicks;
         this.message(context, "Demonic energy surges into you, filling you with power!", "#a000ff");
+        // OBS (REC, 3 of 3): its graphic on the player as it does.
+        const player = context.world.getPlayer();
+        if (player?.alive) emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [onActor(spotAnims.demonicEnergy, player)] });
       }
       return;
     }
