@@ -36,8 +36,9 @@
 // Left out: the "healing charges" that blocking a crack gives (WIKI: they heal the
 // player as he attacks; OBS (REC, the recorder's 4s6ZkB blocks): heal splats come
 // only on the tick of a block, never above the hitpoints he is missing, but about
-// 2 blocks in 5 give none, and no rule was found for which), the censers, and his
-// 20% demonbane resistance (the engine has no resistance to give a monster).
+// 2 blocks in 5 give none, and no rule was found for which), and his 20% demonbane
+// resistance (the engine has no resistance to give a monster). The censers are
+// censers.js; the void bombs, bombs.js.
 import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
