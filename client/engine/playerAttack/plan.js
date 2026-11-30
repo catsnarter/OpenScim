@@ -89,11 +89,13 @@ function buildAttackPlanFromProfile(attackSetup) {
 // - Accuracy: "1% magic accuracy" a point. inferred: the attack roll goes up by that share, floored, before the
 //   profile's own stages.
 // Each monster has one weakness ("we can only apply one weakness at a time"): the table's (monsterStats.js), or the
-// NPC's own formulaStats.elementalWeakness where an encounter sets one.
+// NPC's own formulaStats.elementalWeakness where an encounter sets one. The table's is read by NPC type, so a boss of
+// several versions (monsterStats.js) takes its default version's; they share one weakness so far. A target without
+// formulaStats (null: the sandbox's obstacles) has the table's, if any.
 function getElementalWeaknessPercent(resources, target) {
   const formulaStats = target?.formulaStats;
   const weakness =
-    formulaStats !== undefined && "elementalWeakness" in formulaStats
+    formulaStats != null && "elementalWeakness" in formulaStats
       ? formulaStats.elementalWeakness
       : getMonsterElementalWeakness(target?.npcTypeId);
   if (resources?.kind !== "spell" || !(weakness?.percent > 0)) {
@@ -788,4 +790,4 @@ function detectVoidSetKind(equipment) {
 function throwUnhandledAttackRuntimeValue(runtimeValue) {
   throw new TypeError("Unhandled attack runtime value: " + JSON.stringify(runtimeValue));
 }
-export { buildPlayerAttackPlan, resolveBoltProcSpec };
+export { buildPlayerAttackPlan, resolveBoltProcSpec, getElementalWeaknessPercent };

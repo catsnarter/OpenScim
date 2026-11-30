@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
 
 await loadEnvironment();
-const { buildPlayerAttackPlan } = await import("../client/engine/playerAttack/plan.js");
+const { buildPlayerAttackPlan, getElementalWeaknessPercent } = await import("../client/engine/playerAttack/plan.js");
 const { selectPlayerAttackProfile } = await import("../client/engine/playerAttack/profiles.js");
 const { getMonsterElementalWeakness } = await import("../client/engine/monsterStats.js");
 
@@ -64,4 +64,11 @@ test("the monster table's weakness counts unless the NPC's stats set their own",
   assert.deepEqual(getMonsterElementalWeakness(15742, "Far"), { element: "fire", percent: 80 });
   assert.equal(cast("Earth Surge", stats(), 1).profileMaxHit, 24 + Math.floor((24 * 60) / 100));
   assert.equal(cast("Earth Surge", { ...stats(), elementalWeakness: null }, 1).profileMaxHit, 24);
+});
+
+test("a target whose formulaStats are null (the sandbox's obstacles) takes the table's weakness, without throwing", () => {
+  const fireSurge = { kind: "spell", spellId: "Fire Surge" };
+  assert.equal(getElementalWeaknessPercent(fireSurge, { npcTypeId: 0, formulaStats: null }), 0);
+  // TABLE, WIKI: a molanisk (1) is 60% weak to earth.
+  assert.equal(getElementalWeaknessPercent({ kind: "spell", spellId: "Earth Surge" }, { npcTypeId: 1, formulaStats: null }), 60);
 });
