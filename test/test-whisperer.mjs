@@ -139,4 +139,22 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.equal(shots[0], shots[1]);
 }
 
-console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five.");
+
+{
+  // Her weakness (TABLE, WIKI): 60% to earth in both versions, on her own stats; a spell of another element gets
+  // nothing more.
+  const { getElementalWeaknessPercent } = await import("../client/engine/playerAttack/plan.js");
+  for (const name of ["standing", "awakened-volleys"]) {
+    let boss = null;
+    await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/" + name), {
+      onTick(tick, engine) {
+        boss ??= engine.worldState.getNpc(BOSS);
+      },
+    });
+    assert.deepEqual(boss.formulaStats.elementalWeakness, { element: "earth", percent: 60 }, name);
+    assert.equal(getElementalWeaknessPercent({ kind: "spell", spellId: "Earth Surge" }, boss), 60, name);
+    assert.equal(getElementalWeaknessPercent({ kind: "spell", spellId: "Fire Surge" }, boss), 0, name);
+  }
+}
+
+console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five; her weakness to earth.");

@@ -18,7 +18,7 @@
 //
 // Sources, beside the usual: RSPSApp (data.js says what it is). Its timings are from recordings; where it says it
 // chose without one, inferred is written here.
-import { getMonsterFormulaStats } from "../../engine/monsterStats.js";
+import { getMonsterElementalWeakness, getMonsterFormulaStats } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { reviveNpc } from "../../engine/npcState.js";
 import { monsterByNpcTypeIdAndVersion } from "../../data/monsters.js";
@@ -179,11 +179,16 @@ function isBeside(npc, [x, y]) {
 }
 const inFootprint = (npc, [x, y]) => x >= npc.position[0] && x < npc.position[0] + npc.size && y >= npc.position[1] && y < npc.position[1] + npc.size;
 
-// The monster table has an entry for each version of 12204; each version names the one it takes.
+// The monster table has an entry for each version of 12204; each version names the one it takes. Its weakness too:
+// TABLE, WIKI: 60% to earth, in both versions, which the engine applies to the player's earth spells
+// (playerAttack/plan.js).
 function tableFormulaStats(version) {
   const entry = monsterByNpcTypeIdAndVersion.get(ids.boss + ":" + version.tableVersion);
   if (entry?.levels.hitpoints !== version.maxHp) throw new Error(`The Whisperer: the monster table's ${ids.boss} has no entry with ${version.maxHp} hitpoints`);
-  return structuredClone(getMonsterFormulaStats(ids.boss, version.tableVersion));
+  return {
+    ...structuredClone(getMonsterFormulaStats(ids.boss, version.tableVersion)),
+    elementalWeakness: getMonsterElementalWeakness(ids.boss, version.tableVersion),
+  };
 }
 // A soul: one hitpoint, and nothing to stop a hit (inferred: the table has no entry for it).
 const soulFormulaStats = () => ({
