@@ -435,11 +435,15 @@ const toVoid = (engine, stand = [40, 49]) => {
   // 31,48, 31,51 and, a click on the island beyond, off onto 29,51. A rock further along, or the island beyond from
   // the first rock, does nothing.
   const path = [];
+  const froms = [];
   for (const click of [[31, 48], [31, 45], [31, 51], [27, 50], [31, 48], [31, 51], [27, 50]]) {
     tick(engine, click);
     path.push(engine.player().position.join());
+    froms.push(engine.player().previousPosition.join());
   }
   assert.deepEqual(path, ["34,46", "31,45", "31,45", "31,45", "31,48", "31,51", "29,51"]);
+  // OBS (REC, 80 of 80): the jump onto the rock drawn from its landing (33,45), not from 34,46 a step off.
+  assert.equal(froms[1], "33,45");
   walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 12, [27, 50]);
   assert.deepEqual(VOID(engine).destroyed, ["northEast"]);
   walkUntil(engine, (e) => VOID(e).obliterating === null, 8, [27, 50]);
@@ -620,8 +624,13 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(state(engine).blade.came, true);
   // OBS (REC, 6 of 6): 4388 on the middle tile a tick after, and 4345 on him (at height 154) as his third form comes,
   // 8 ticks after.
+  assert.equal(state(engine).blade.portalsClosing, null);
   tick(engine);
   assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4388 && on === "31,41"));
+  // OBS (REC, 6 of 6): every portal closing (14831) from 2 ticks after the line.
+  assert.equal(state(engine).blade.portalsClosing, null);
+  tick(engine);
+  assert.equal(state(engine).blade.portalsClosing, came + 103);
   until(engine, (e) => state(e).phase === "void", 10);
   assert.equal(engine.worldState.tick - came, 109);
   assert.ok(playedGraphics(engine).some(({ id, on, height }) => id === 4345 && on === BOSS && height === 154));
