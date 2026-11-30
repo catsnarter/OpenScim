@@ -91,12 +91,10 @@ const burnPulses = 6;
 const burnPerStack = 2;
 const burnMax = 5;
 const burnStackMax = 5;
-// The bombs. OBS (REC, 3 casts, 14 tiles): 4 or 5 tiles for four players, each player's tile one of them, the others
-// beside them; they land 4 ticks on, on a player who stood on one as the tick before ended (1 hit, 16).
-// Solo, inferred: his tile and three more within 2 of it.
+// The bombs. OBS (REC, 3 casts, 14 tiles): 4 or 5 tiles for four players, each player's tile one of them and every other
+// beside one (14 of 14 within a tile of a player): inferred, a bomb on each player's tile and one beside it, the
+// players' overlapping. They land 4 ticks on, on a player who stood on one as the tick before ended (1 hit, 16).
 const bombTicks = 4;
-const extraBombs = 3;
-const bombReach = 2;
 const bombDamage = [15, 20]; // WIKI: "about 20 damage if not avoided"; OBS (REC): 16
 const blastReach = 7; // OBS (REC, 3 of 3): its graphics out to 7 tiles from his edge, the whole floor
 const blastMax = 45; // WIKI (Strategies): "up to 45 base damage" (the infobox says 63)
@@ -254,6 +252,8 @@ class XarthEncounter {
     if (this.phase === "waiting" && context.tick >= startTick) this.start(boss, context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
     if (boss?.alive && this.phase !== "dead") {
+      // OBS (REC): he faces his target every tick, between his attacks too.
+      if (this.phase !== "waiting" && context.world.getPlayer().alive) faceActorToward(boss, context.world.getPlayer());
       this.tickCorpses(boss, context);
       this.tickFire(context);
       this.holdDefenceFloor(boss);
@@ -344,6 +344,10 @@ class XarthEncounter {
       projectiles: [projectile(projectiles.ranged, centreOf(boss.position), buildActorVisualTarget(player))],
     });
     this.visual(context, { graphics: [onActor(spotAnims.rangedCharge, boss)] });
+    this.later(rangedImpactTicks, (ctx) => {
+      const you = ctx.world.getPlayer();
+      if (this.phase !== "dead" && you.alive) this.visual(ctx, { graphics: [onActor(spotAnims.rangedImpact, you)] });
+    });
     return attack;
   }
   // Beside him, a swipe (WIKI), on the tick it starts (OBS (REC)); in the second phase it bleeds.
@@ -379,18 +383,18 @@ class XarthEncounter {
     faceActorToward(boss, player);
     const target = [...player.position];
     const free = (tile) => onFloor(tile) && !within(boss.position, bossSize, tile) && !this.onIntactPillar(tile);
-    const around = [];
-    for (let dx = -bombReach; dx <= bombReach; dx++) for (let dy = -bombReach; dy <= bombReach; dy++) {
+    const beside = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const tile = [target[0] + dx, target[1] + dy];
-      if ((dx || dy) && free(tile)) around.push(tile);
+      if ((dx || dy) && free(tile)) beside.push(tile);
     }
-    const tiles = [target];
-    for (let i = 0; i < extraBombs && around.length; i++) tiles.push(around.splice(Math.floor(this.random() * around.length), 1)[0]);
+    const tiles = beside.length ? [target, this.pick(beside)] : [target];
     const from = centreOf(boss.position);
     this.visual(context, {
       animations: [[bossActorId, "bomb"]],
       projectiles: tiles.map((tile) => projectile(projectiles.bomb, from, { kind: "tile", position: [...tile] })),
-      graphics: tiles.flatMap((tile) => [onTile(spotAnims.bombWarning, tile, 30), onTile(spotAnims.bombFire, tile, 120)]),
+      // OBS (REC, 3 of 3): the mark on every player as they are thrown.
+      graphics: [onActor(spotAnims.bombTarget, player), ...tiles.flatMap((tile) => [onTile(spotAnims.bombWarning, tile, 30), onTile(spotAnims.bombFire, tile, 120)])],
     });
     context.tickEvents.emit({ type: "xarth_bombs", tile: from }); // its sounds (audio.js)
     // The first two blasts fill the quadrant the player is in; the third, and one that heals bring on, the whole room.
@@ -479,6 +483,7 @@ class XarthEncounter {
     ));
     const actor = context.world.getNpc(id);
     this.visual(context, { animations: [[id, "breaking"]], graphics: actor ? [onActor(spotAnims.pillarBreaking, actor)] : [] });
+    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: id, amount: 100, hitsplatType: "damage" }); // OBS (REC, 3 of 3): a hit of 100 on it
     this.later(pillarBreakTicks, (ctx) => ctx.world.getNpc(id) && ctx.despawnNpc(id));
   }
 

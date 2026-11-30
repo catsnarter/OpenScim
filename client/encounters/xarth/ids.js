@@ -25,11 +25,13 @@ export const seqIds = {
 
 export const spotAnims = {
   rangedCharge: 4373, // OBS (REC, 22 of 22): on him as he fires his ranged attack
+  rangedImpact: 4375, // OBS (REC, 7 of 7 read): on its target as it lands, prayed or not
   charge: 4380, // OBS (REC, 3 of 3): on him as the blast charges
   death: 4381, // OBS (REC)
   pillarBreaking: 4382, // OBS (REC, 3 of 3)
   corpseSpawn: 4383, // OBS (REC, 12 of 12): on a corpse as it rises
   corpseDeath: 4385, // OBS (REC, 12 of 12)
+  bombTarget: 4377, // OBS (REC, 3 of 3 casts, on every player): on the player as the bombs are thrown
   bombWarning: 1446, // OBS (REC, 14 of 14): on each bomb's tile, 30 cycles on
   bombFire: 4379, // OBS (REC, 14 of 14): on each bomb's tile, 120 cycles on (as it lands)
   blast: 3310, // OBS (REC, 3 of 3): on each tile the blast reaches, ring by ring
