@@ -679,8 +679,11 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.ok(outside.hits("Untether").every(({ effectiveDamage }) => effectiveDamage === 0)); // Protect from Magic
   let immune = false;
   const poses = [];
+  const casts = [];
   const under = specialFight("untether", (e, t) => {
     if (t !== null) poses[t] = state(e).bossPose;
+    const onPlayer = playedGraphics(e).filter(({ on }) => on === "player").map(({ id }) => id);
+    if (onPlayer.includes(4293) || onPlayer.includes(4298)) casts.push([onPlayer.includes(4293), onPlayer.includes(4298)]);
     if (t === 10) immune = e.encounter.getEngineRules().isPlayerAttackProtected("melee", boss(e));
     return "ProtectMagic";
   }, { limit: 600, stand: (e, t) => {
@@ -694,6 +697,8 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.equal(poses[30], null);
   assert.equal(under.hits("Void eruption").length, 0);
   assert.equal(under.hits("Untether").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
+  // OBS (REC, 7 Untethers in 3 raids): his four casts at the player, each 4293 and 4298 on the same tick.
+  assert.deepEqual(casts, [[true, true], [true, true], [true, true], [true, true]]);
 }
 {
   // Insolence: three swings at the player; standing still in the band, 35 to 45, and its cracks hurt 6 to 7 a tick.
