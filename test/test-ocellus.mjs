@@ -2,7 +2,7 @@
 // map square, on plane 1, and him); his fighting form is drawn as the fight
 // starts; his attacks are heard as he travels, and a crack's strike; his shield
 // broken, he breaks in the centre (14814); his second form and the Blade are
-// drawn, and the border portals as the game's objects; his third form is drawn,
+// drawn, the room's object of the Blade gone, and the border portals as the game's objects; his third form is drawn,
 // the arms' rocks and the fallen arms as the game's objects, a destroyed
 // quadrant's ruin; his fourth phase, the void under him, and his death, into
 // the victory screen. The mechanics
@@ -62,6 +62,9 @@ try {
 
   // The scene stands on plane 1's terrain (presentation.js), not plane 0's.
   assert.equal(await page.evaluate(() => typeof scene.resolveSurfaceHeight), "function");
+  // The room's object of the Blade (OBS: 62706 on the middle tile) stands there until the Blade comes.
+  const bladeObjectHidden = () => page.evaluate(() => [...(scene.locRenderer.requestedHiddenLocIds ?? [])].includes(62706));
+  assert.equal(await bladeObjectHidden(), false);
 
   // The fight starts: he is drawn in his fighting form (CACHE: 16674), and as he travels his attacks are heard
   // (OBS: 12519 the orange, 12516 the blue).
@@ -87,6 +90,8 @@ try {
     const drawn = [...scene.npcInstanceManager.instanceRegistry.values()].map((instance) => instance.npcTypeId);
     return drawn.includes(16675) && drawn.includes(16676);
   }, null, { timeout: 30000 });
+  // The Blade come, its object is gone from the middle tile (OBS: on the same tick, 5 of 5 raids).
+  await page.waitForFunction(() => [...(scene.locRenderer.requestedHiddenLocIds ?? [])].includes(62706), null, { timeout: 30000 });
   const portals = await page.evaluate(() => {
     for (let tick = 0; tick < 40 && engine.getEncounterSnapshot().state.blade.charging.length === 0; tick++) engine.advanceTick(engine.getState().playerPosition);
     const encounter = engine.getEncounterSnapshot();
@@ -151,9 +156,11 @@ try {
     const locs = new Function("return " + drawn)();
     for (let tick = 0; tick < 40 && !engine.getEncounterSnapshot().state.curse.active; tick++) engine.advanceTick(engine.getState().playerPosition);
     const slabs = scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick }).filter((object) => object.id.startsWith("ocellus-slab-")).map((object) => object.id);
-    return { hidden: [...scene.locRenderer.requestedHiddenLocIds].includes(62924), slabs };
+    const hidden = [...scene.locRenderer.requestedHiddenLocIds];
+    return { hidden: hidden.includes(62924), blade: hidden.includes(62706), slabs };
   }, drawnLocs.toString());
-  assert.deepEqual(floor, { hidden: true, slabs: ["ocellus-slab-southEast-62924", "ocellus-slab-southEast-62925"] });
+  // (The Blade's object stays gone: it never returns.)
+  assert.deepEqual(floor, { hidden: true, blade: true, slabs: ["ocellus-slab-southEast-62924", "ocellus-slab-southEast-62925"] });
   await page.waitForFunction(() => {
     const boss = engine.worldState.actors.get("ocellus");
     if (boss?.alive) {
