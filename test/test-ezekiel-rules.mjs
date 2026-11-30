@@ -143,7 +143,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
 }
 
 // --- the special: the star and the swords -----------------------------------------------
-// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 25 to 35; through Protect from Melee, 20 to 28 (OBS).
+// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 20 to 32, through Protect from Melee too (OBS).
 {
   const engine = fight({ seed: 9 });
   while (!state(engine).star) tick(engine);
@@ -157,7 +157,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const stars = hitsFrom(engine, "Star Explosion");
   if (onStar) {
     assert.deepEqual(stars.map((entry) => entry.tick), hitsAt);
-    for (const { baseDamage } of stars) assert.ok(baseDamage >= 25 && baseDamage <= 35);
+    for (const { baseDamage } of stars) assert.ok(baseDamage >= 20 && baseDamage <= 32);
   } else assert.equal(stars.length, 0);
 }
 {
@@ -172,7 +172,41 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(same(engine.player().position, tile), String(engine.player().position));
   const stars = hitsFrom(engine, "Star Explosion");
   assert.equal(stars.length, 2);
-  for (const { effectiveDamage } of stars) assert.ok(effectiveDamage >= 20 && effectiveDamage <= 28, String(effectiveDamage));
+  for (const { baseDamage, effectiveDamage } of stars) assert.ok(effectiveDamage === baseDamage && effectiveDamage >= 20 && effectiveDamage <= 32, String(effectiveDamage));
+}
+// Where the player was as the tick before ended: off it as it strikes, still hit; onto it as it strikes, not
+// (OBS: 20 of 20 on it so hit, 15 of 15 who walked onto it not).
+{
+  const offStar = (engine) => {
+    const { tiles } = state(engine).star;
+    const on = new Set(tiles.map(String));
+    const [px, py] = engine.player().position;
+    const edges = [];
+    for (const tile of tiles) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = [tile[0] + dx, tile[1] + dy];
+      if (!on.has(String(next)) && next[0] >= 27 && next[0] <= 35 && next[1] >= 27 && next[1] <= 35) edges.push({ tile, next });
+    }
+    // The edge nearest the player, to be there before it strikes.
+    const far = ({ tile }) => Math.max(Math.abs(tile[0] - px), Math.abs(tile[1] - py));
+    return edges.sort((a, b) => far(a) - far(b))[0];
+  };
+  const leaving = fight({ seed: 9 });
+  while (!state(leaving).star) tick(leaving);
+  const out = offStar(leaving);
+  const [first] = state(leaving).star.hitsAt;
+  while (leaving.worldState.tick < first - 1) tick(leaving, out.tile);
+  assert.ok(same(leaving.player().position, out.tile));
+  tick(leaving, out.next);
+  assert.ok(same(leaving.player().position, out.next));
+  assert.equal(hitsFrom(leaving, "Star Explosion").filter((entry) => entry.tick === first).length, 1, "off it as it struck: hit");
+
+  const arriving = fight({ seed: 9 });
+  while (!state(arriving).star) tick(arriving);
+  while (arriving.worldState.tick < first - 1) tick(arriving, out.next);
+  assert.ok(same(arriving.player().position, out.next));
+  tick(arriving, out.tile);
+  assert.ok(same(arriving.player().position, out.tile));
+  assert.equal(hitsFrom(arriving, "Star Explosion").filter((entry) => entry.tick === first).length, 0, "onto it as it struck: not hit");
 }
 // A sword flies 14 ticks after it came, across the room along its lane; a player in it is hit (up to 55, uncharged)
 // and bleeds 2, 7 times. In it as the tick before ended, a tile clicked as it flies: the dodge (OBS, 75 of 75).

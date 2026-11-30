@@ -7,7 +7,7 @@
 //   the 3 behind (up to 77; Protect from Melee lets little through). With the
 //   player not beside him, a magic attack instead;
 // - then his special: the Star Explosion, the tiles within four steps of him,
-//   twice, 3 and 5 ticks on (25 to 35, a fifth less through Protect from Melee), and three or four Animated Swords at the
+//   twice, 3 and 5 ticks on (20 to 32, Protect from Melee or not), and three or four Animated Swords at the
 //   room's edges. Each flies across the room 14 ticks after it comes, along its
 //   lane three tiles wide: up to 55 and a bleed to a player in it (70 once
 //   charged), +5% special energy to one who stepped out of it as it flew. A sword
@@ -103,10 +103,10 @@ const magicHitCycles = 30; // OBS (REC2, 4 of 4): 4168 on each player 30 cycles 
 const ring = [[1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3, 0], [3, -1], [2, -1], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [-1, 2], [-1, 3], [0, 3]];
 const starReach = 4; // OBS (REC, 18 stars): the tiles 4 steps or fewer (|dx| + |dy|) from his middle, his own not
 const starHitTicks = [3, 5]; // OBS (REC, 7 hits): twice, 3 and 5 ticks on (WIKI: "two ticks apart")
-const starDamage = [25, 35]; // WIKI: 25 to 35
-// OBS (REC, 7 hits, every one on a player praying Protect from Melee, none a miss): 20 to 28, which is 25 to 35 less a
-// fifth to the hitpoint, both ends. inferred: Protect from Melee leaves four fifths of it.
-const starPrayerLeaves = 0.8;
+// OBS (REC and REC2, 19 hits, none a miss): 20 to 32 on the 18 praying Protect from Melee, 21 on the one not: the
+// prayer does not cut it, and the roll is the recorded range (WIKI: 25 to 35, which 6 hits of 20 to 24 are under; and
+// 25 to 35 less a fifth through the prayer, 20 to 28, which 4 of 30 to 32 are over).
+const starDamage = [20, 32];
 const starCycles = [36, 66, 96]; // OBS (REC): its three graphics, cycles after the cast (on the tiles 3 from his middle)
 // OBS (REC, 527 tiles in 18 stars): each tile's graphics 34, 36 and 38 cycles on at 2, 3 and 4 tiles (Chebyshev) from his
 // middle: 2 cycles later each tile out.
@@ -536,7 +536,7 @@ class EzekielEncounter {
     for (const ticks of starHitTicks) {
       this.later(ticks, (ctx) => {
         if (this.phase !== "fighting") return;
-        if (taken.has(key(ctx.world.getPlayer().position))) this.hurt("Star Explosion", starDamage, { attackType: "melee", prayerReduction: { type: "reduce", value: starPrayerLeaves } });
+        if (taken.has(key(ctx.world.getPlayer().position))) this.hurt("Star Explosion", starDamage, { attackType: "melee", prayerReduction: { type: "bypass" } });
         if (ticks === starHitTicks.at(-1)) this.star = null;
       });
     }
