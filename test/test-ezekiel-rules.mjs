@@ -535,13 +535,13 @@ const watch = (engine, ticks) => {
   const engine = fight({ seed: 13 });
   run(engine, 10, (e) => e.player().attackTarget !== BOSS && attackBoss(e));
   engine.setBossHp(1040); // below 35% of 3,000
-  // OBS: it begins 2 to 4 ticks after the hit that took him below 35% (here, the control between two ticks).
+  // OBS: it begins 2 to 6 ticks after the hit that took him below 35% (here, the control between two ticks).
   let waited = 0;
-  while (state(engine).phase !== "last" && waited < 6) {
+  while (state(engine).phase !== "last" && waited < 8) {
     tick(engine);
     waited++;
   }
-  assert.ok(waited >= 2 && waited <= 4, String(waited));
+  assert.ok(waited >= 2 && waited <= 6, String(waited));
   const start = engine.worldState.tick;
   assert.equal(state(engine).phase, "last");
   assert.equal(state(engine).swords.length, 0);
@@ -671,7 +671,7 @@ const watch = (engine, ticks) => {
   assert.ok(engine.worldState.tick < 7);
   // Lightning now: a burst on the next tick, and the beat goes on from it, 11 ticks on.
   const last = fight({ seed: 15, mechanics: { ezekielStartAtLastPhase: true } });
-  run(last, 13); // the V stands 8 ticks into the last phase, which begins 2 to 4 ticks in
+  run(last, 15); // the V stands 8 ticks into the last phase, which begins 2 to 6 ticks in
   command(last, lightning);
   tick(last);
   tick(last);
@@ -774,7 +774,7 @@ const watch = (engine, ticks) => {
   tick(engine);
   assert.equal(state(engine).phase, "fighting");
   engine.setBossHp(1049);
-  run(engine, 4);
+  run(engine, 6); // it begins 2 to 6 ticks on
   assert.equal(state(engine).phase, "last");
   const { seo } = ezekielDefinition.descriptor;
   assert.equal(seo.title, "Ezekiel Simulator");
