@@ -39,8 +39,9 @@
 //
 // Not seen in any recording, and modelled from the wiki alone: an unblocked Zamorak or
 // Saradomin tome, and the ritual done (no raid let four channels run out).
-// Left out: Saradomin's shadows (blue ones struck by lightning, yellow ones that heal; OBS
-// (REC): their graphics, no damage recorded), Bandos's shockwave on the blocker's teammates
+// Left out: the damage of Saradomin's blue shadows struck by lightning and the heal of his
+// yellow ones (WIKI; OBS (REC): neither seen, only their graphics and the blue ones' heal,
+// both modelled), the damage of a blocked Bandos's shockwave on the blocker's teammates
 // (solo there are none), a rift's drain of prayer (its rate unrecorded), the wiki's "can also
 // hit players facing it within 6-8 tiles", and the Tonalztics of Ralos's Defence drain to 0
 // (the engine's drain applies).
