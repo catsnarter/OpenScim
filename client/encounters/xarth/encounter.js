@@ -145,7 +145,7 @@ const corpseStats = () => ({
 });
 
 const bossDefinition = defineNpc({ id: "xarth", move: false, tick: ({ actor, context, config }) => config.bossTurn(actor, context) });
-const corpseDefinition = defineNpc({ id: "xarth-corpse", move: false });
+const corpseDefinition = defineNpc({ id: "xarth-corpse", move: false, tick: ({ actor, context, config }) => config.corpseTurn(actor, context) });
 const pillarDefinition = defineNpc({ id: "xarth-pillar", move: false });
 
 const animations = { idle: null, walk: null, run: null, attack: null, death: null };
@@ -550,23 +550,27 @@ class XarthEncounter {
     this.visual(context, { graphics: [onActor(spotAnims.corpseSpawn, corpse)] });
   }
   // OBS (REC, 12 corpses): from the tick after it rises it walks to him, a tile a tick (diagonally too), and stops beside
-  // him; bound, it stands.
+  // him; bound, it stands. Its step is taken in its own turn, after the engine has noted where it stood (the scene draws
+  // the walk from that).
+  corpseTurn(corpse, context) {
+    const none = { environmentalDamages: [] };
+    const entry = this.corpses.find(({ id }) => id === corpse.id);
+    const boss = this.boss(context.world);
+    if (!entry || !corpse.alive || !boss?.alive || this.phase === "dead" || context.tick <= entry.bornAt) return none;
+    if (edgeDistance(boss.position, bossSize, corpse.position) <= 1 || isNpcBoundAtTick(corpse, context.tick)) return none;
+    const [cx, cy] = centreOf(boss.position);
+    corpse.position = [corpse.position[0] + Math.sign(cx - corpse.position[0]), corpse.position[1] + Math.sign(cy - corpse.position[1])];
+    corpse.isMoving = true;
+    faceActorToward(corpse, boss);
+    if (edgeDistance(boss.position, bossSize, corpse.position) <= 1) entry.reachedAt = context.tick;
+    return none;
+  }
+  // Beside him, a tick on and unbound, it heals him.
   tickCorpses(boss, context) {
     for (const entry of [...this.corpses]) {
       const corpse = context.world.getNpc(entry.id);
-      if (!corpse?.alive || context.tick <= entry.bornAt) continue;
-      const bound = isNpcBoundAtTick(corpse, context.tick);
-      if (edgeDistance(boss.position, bossSize, corpse.position) > 1) {
-        if (bound) continue;
-        const [cx, cy] = centreOf(boss.position);
-        const step = [corpse.position[0] + Math.sign(cx - corpse.position[0]), corpse.position[1] + Math.sign(cy - corpse.position[1])];
-        corpse.previousPosition = [...corpse.position];
-        corpse.position = step;
-        faceActorToward(corpse, boss);
-        continue;
-      }
-      entry.reachedAt ??= context.tick;
-      if (bound || context.tick - entry.reachedAt < absorbAfterTicks) continue;
+      if (!corpse?.alive || entry.reachedAt === null) continue;
+      if (isNpcBoundAtTick(corpse, context.tick) || context.tick - entry.reachedAt < absorbAfterTicks) continue;
       this.absorb(entry, corpse, boss, context);
     }
   }

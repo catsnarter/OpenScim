@@ -184,6 +184,10 @@ const record = (engine, until, { tile, each } = {}) => {
     const corpse = [...engine.worldState.actors.values()].find((actor) => actor.id.startsWith("xarth-corpse"));
     if (corpse && risen === null) {
       risen = { tick: engine.worldState.tick, position: [...corpse.position] };
+    } else if (corpse && risen.tick === engine.worldState.tick - 1) {
+      // A tile a tick, taken in its own turn: the scene sees it walk (its previous tile is the one it left).
+      assert.equal(Math.max(Math.abs(corpse.position[0] - risen.position[0]), Math.abs(corpse.position[1] - risen.position[1])), 1);
+      assert.deepEqual(corpse.previousPosition, risen.position);
     }
     healed += engine.getLastTickEvents().filter((e) => e.type === "hitsplat_spawned" && e.targetId === BOSS && e.hitsplatType === "heal").map((e) => e.amount).reduce((a, b) => a + b, 0);
     if (clips(engine).includes("bomb")) blast = true;
