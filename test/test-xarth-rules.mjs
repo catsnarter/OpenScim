@@ -248,7 +248,7 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
 }
 {
   // A water spell on a corpse: doused (16688), "Argh!", bound; it stands where it was struck.
-  const engine = fight({ seed: 9, mechanics: { [startAtSecondPhaseKey]: true }, equipment: { weapon: 21006 }, ammo: null, inventory: [555, 556, 21880] });
+  const engine = fight({ seed: 9, mechanics: { [startAtSecondPhaseKey]: true }, equipment: { weapon: 21006 }, ammo: null, inventory: [555, 556, 21880], supplies: { spellbook: "standard" } });
   let corpse = null;
   while (!corpse && engine.worldState.tick < 40) {
     tick(engine, [24, 31]);

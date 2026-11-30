@@ -85,6 +85,7 @@ export const scenarios = [
     mechanics: { infiniteHealth: true, [startAtSecondPhaseKey]: true },
     equipment: { ...magicGear.equipment, weapon: item.kodaiWand, shield: item.elidinisWardF },
     inventory: [555, 556, 21880], // water, air and wrath runes, for Water Surge
+    supplies: { spellbook: "standard" }, // the engine refuses a spell of another book (#284)
     script(tick, api) {
       if (state(api).phase === "waiting") return;
       if (api.player().activePrayer !== "ProtectRange") protect(api, "ProtectRange");
