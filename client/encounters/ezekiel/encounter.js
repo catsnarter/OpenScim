@@ -273,6 +273,7 @@ class EzekielEncounter {
     this.burstSerial = 0; // a burst asked for now starts the beat again: the one before it is dropped
     this.enragedAt = null;
     this.swordSoundAt = null;
+    this.swordHitAt = null; // the tick a sword last hit the player: one a tick
     this.updateArena();
   }
   randomInt([low, high]) {
@@ -599,7 +600,10 @@ class EzekielEncounter {
     }
     // WIKI: special energy for one out of its path at the last tick: the dodge (attackHits).
     const flying = this.swords.filter((other) => other.fliesAt === context.tick);
-    if (this.attackHits(context, (tile) => inLane(sword.lane, tile), (tile) => flying.some((other) => inLane(other.lane, tile)))) {
+    // One hit a tick, however many fly through the player: OBS (REC2, 5 of 5) one splat on a player in a lane two swords
+    // shared (a pair, flying at each other), as on one in a lane of one (6 of 6).
+    if (this.swordHitAt !== context.tick && this.attackHits(context, (tile) => inLane(sword.lane, tile), (tile) => flying.some((other) => inLane(other.lane, tile)))) {
+      this.swordHitAt = context.tick;
       this.hurt("Animated Sword", [0, charge > 0 ? chargedSwordMax : swordMax]);
       for (const ticks of bleedTicks) this.later(ticks, (ctx) => this.phase !== "dead" && this.hurt("Bleed", bleedDamage));
     }

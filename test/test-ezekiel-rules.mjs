@@ -317,6 +317,30 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const first = hit[0].tick;
   assert.deepEqual(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > first && entry.tick <= first + 16).map((entry) => entry.tick - first).slice(0, 7), [3, 5, 6, 8, 10, 11, 16]);
 }
+// A lane two swords share (a pair, flying at each other): one hit and one bleed, not two (OBS: 5 of 5, one splat).
+{
+  let engine = null;
+  for (let seed = 10; seed <= 60; seed++) {
+    engine = fight({ seed });
+    while (state(engine).swords.length === 0) tick(engine);
+    if (state(engine).swords.length === 4) break;
+  }
+  const { lane, fliesAt } = state(engine).swords[0];
+  assert.equal(state(engine).swords.filter((sword) => sword.lane.axis === lane.axis && sword.lane.low === lane.low).length, 2);
+  const others = state(engine).swords.filter((sword) => sword.lane.axis !== lane.axis);
+  // A tile of its lane the other pair's lane does not cross.
+  let laneTile = null;
+  for (let along = 27; along <= 35 && !laneTile; along++) {
+    const tile = lane.axis === 0 ? [lane.low + 1, along] : [along, lane.low + 1];
+    if (others.every((sword) => tile[sword.lane.axis] < sword.lane.low || tile[sword.lane.axis] > sword.lane.high) && !(tile[0] >= boss(engine).position[0] && tile[0] <= boss(engine).position[0] + 2 && tile[1] >= boss(engine).position[1] && tile[1] <= boss(engine).position[1] + 2)) laneTile = tile;
+  }
+  assert.ok(laneTile);
+  while (engine.worldState.tick < fliesAt) tick(engine, laneTile);
+  assert.ok(same(engine.player().position, laneTile), String(engine.player().position));
+  assert.equal(hitsFrom(engine, "Animated Sword").filter((entry) => entry.tick === fliesAt).length, 1);
+  run(engine, 17, (e) => tick(e, laneTile) && false);
+  assert.equal(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt && entry.tick <= fliesAt + 16).length, 7);
+}
 // A sword through him: "Agh!", the stun, its strike on him a tick on; his next cleave 12 ticks after (OBS, 16 of 16).
 {
   const engine = fight({ seed: 11 });
