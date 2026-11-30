@@ -67,13 +67,14 @@ const runLength = [3, 4]; // WIKI: "after 3-4 ranged attacks"; OBS (REC): runs o
 const specials = ["blade", "blade", "smoke"];
 const rangedMax = 32; // WIKI infobox
 const rangedImpactTicks = 1; // OBS (REC, 49 of 49): the hit the tick after the throw (WIKI: "no projectile delay")
-const rangedFlight = { start: 10, end: 30, startHeight: 340, endHeight: 95, slope: 135 }; // OBS (REC, 49 of 49), cycles
+// OBS (REC, 140 projectiles to four players): cycles, heights, slope and the start's offset out from her.
+const rangedFlight = { start: 10, end: 30, startHeight: 340, endHeight: 95, slope: 135, offset: 20 };
 const bladeMax = 44; // WIKI infobox (Strategies: "up to 45")
 const bladeImpactTicks = 6; // OBS (REC, 4 of 4): 6 ticks after she throws it from a side
 const enragedBladeImpactTicks = 7; // OBS (REC, 3 of 3): 7 from the middle
-const bladeFlight = { start: 15, end: 180, startHeight: 340, endHeight: 95, slope: 150 }; // OBS (REC), cycles
-const enragedBladeFlight = { ...bladeFlight, end: 210 }; // OBS (REC)
-const smokeFlight = { start: 20, end: 120, startHeight: 255, endHeight: 124, slope: 127 }; // OBS (REC), cycles
+const bladeFlight = { start: 15, end: 180, startHeight: 340, endHeight: 95, slope: 150, offset: 100 }; // OBS (REC, 16 of 16), cycles
+const enragedBladeFlight = { ...bladeFlight, end: 210 }; // OBS (REC, 16 of 16)
+const smokeFlight = { start: 20, end: 120, startHeight: 255, endHeight: 124, slope: 127, offset: 0 }; // OBS (REC, 2 of 2), cycles
 const infectTicks = 4; // OBS (REC, 2 of 2): "You are infected!" 4 ticks after the cast, with his first cough
 const coughEvery = 8; // WIKI, OBS (REC, 21 coughs)
 const coughHitTicks = 1; // OBS (REC, 21 of 21): its splat the tick after
@@ -356,7 +357,7 @@ class MoiaEncounter {
     const [cx, cy] = centreOf(boss.position);
     return {
       spotAnimId, sourcePosition: [cx + 0.5, cy + 0.5], target: buildActorVisualTarget(player),
-      startDelayCycles: flight.start, endDelayCycles: flight.end, slope: flight.slope, startOffset: 0, startHeight: flight.startHeight, endHeight: flight.endHeight,
+      startDelayCycles: flight.start, endDelayCycles: flight.end, slope: flight.slope, startOffset: flight.offset, startHeight: flight.startHeight, endHeight: flight.endHeight,
     };
   }
   blade(boss, player, context, impactDelayTicks, flight) {
