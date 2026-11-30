@@ -38,6 +38,7 @@ const at = {
   meleeRing: [31, 53], // Deflect Ranged, and everything but the ring round him void (OBS (REC): the players' tiles)
   siphonCast: 34, // 14855
   release: 50, // 14856
+  rifts: 59, // OBS (REC, 6 of 6): Void Rifts (bombs.js)
 };
 const deflectMelee = [0, 25]; // OBS (REC: his overhead, 15 of 15 cycles)
 const deflectRanged = [31, 53];
@@ -128,6 +129,7 @@ export class CursePhase {
     if (t === at.meleeRing[0]) this.setRing("outer", context);
     if (t === at.meleeRing[1]) this.setRing(null, context);
     for (const [i, start] of at.siphon.entries()) if (t === start) this.siphon(context, boss, player, i === 1);
+    if (t === at.rifts) e.bombs.rifts(context);
     for (const start of at.chains) {
       if (t === start && player.alive) {
         this.chainsLeft = chainCrashes;

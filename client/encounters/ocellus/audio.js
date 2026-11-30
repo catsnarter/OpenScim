@@ -34,6 +34,8 @@ const dischargeSounds = [4428, 444];
 const rubbleSound = 12619;
 // OBS (REC, 20 uses in 6 raids, each with its message): to the player a tick after a censer's use.
 const censerSounds = { bandos: 2538, armadyl: 2401, ancient: 9315, saradomin: 166 };
+// OBS (REC, 73 void bombs): on a bomb's tile a tick after it comes, and with its death (range 7; bombs.js).
+const bombSounds = { spawn: 12643, death: 12640 };
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
@@ -65,6 +67,10 @@ export const ocellusAudio = {
     ocellus_rubble: {
       preloadIds: [rubbleSound],
       resolve: (event) => play([onTile(rubbleSound, 1)(event.tile)]),
+    },
+    ocellus_bomb: {
+      preloadIds: Object.values(bombSounds),
+      resolve: (event) => play(bombSounds[event.sound] === undefined ? [] : [onTile(bombSounds[event.sound], 7)(event.tile)]),
     },
     ocellus_censer: {
       preloadIds: Object.values(censerSounds),

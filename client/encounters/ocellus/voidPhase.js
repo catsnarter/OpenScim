@@ -183,6 +183,8 @@ export class VoidPhase {
     boss.previousPosition = [...position];
     // OBS (REC: 4s6ZkB): he first moves 2 ticks after he appears.
     this.busyUntil = context.tick + 1;
+    // His void bombs' waves in this quadrant (bombs.js).
+    this.e.bombs.quadrantStarted(context, island, this.destroyed.length);
   }
   // A practice start in his fourth phase: the arena as his third phase leaves it, three quadrants gone and every rock
   // fallen, he and the player on the last one (the south-east, as in 4 raids of 6).
@@ -509,6 +511,7 @@ export class VoidPhase {
       e.say(ctx, ocellus, e.pick(destructionLines));
       e.visual(ctx, { animations: [["ocellus", "destroy"]], graphics: voidSpots.destroy.map((id) => e.onActor(id, ocellus)) });
       this.destroyed.push(quadrant);
+      e.bombs.islandGone(ctx, quadrant);
       this.destroyedAt[quadrant] = ctx.tick + obliteration.objects - obliteration.destroy;
       this.updateArena();
       ctx.tickEvents.emit({ type: "ocellus_quadrant_destroyed", quadrant });

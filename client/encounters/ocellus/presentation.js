@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs, cornerLocs, cornerLocIds, islandMarks, sceneSpotAnimIds } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs, cornerLocs, cornerLocIds, islandMarks, sceneSpotAnimIds, voidBombs } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -187,6 +187,8 @@ const renderConfig = {
     { npcTypeId: npcTypeIds.phase2, idleSeqId: seqIds.phase2Idle, attackClips: bossClips },
     { npcTypeId: npcTypeIds.phase3, idleSeqId: seqIds.phase3Idle, walkSeqId: voidWalk, attackClips: bossClips },
     { npcTypeId: npcTypeIds.blade, idleSeqId: -1 },
+    // His void bombs (bombs.js): each its stance, its coming and its death.
+    ...Object.values(voidBombs).map(({ npcTypeId, stand, spawn, death }) => ({ npcTypeId, idleSeqId: stand, attackClips: { spawn, death } })),
   ],
 };
 

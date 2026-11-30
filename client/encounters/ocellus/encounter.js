@@ -53,6 +53,7 @@ import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
 import { VoidPhase, voidDefenceFloor } from "./voidPhase.js";
 import { CursePhase } from "./cursePhase.js";
 import { Censers } from "./censers.js";
+import { VoidBombs, bombDefinition, isBombId } from "./bombs.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 
 export const ocellusKind = "ocellus";
@@ -172,11 +173,12 @@ export function centreCrack(facing, side) {
 class OcellusEncounter {
   kind = ocellusKind;
   constructor() {
-    this.definitions = new NpcDefinitionRegistry([bossDefinition, bladeDefinition].map((definition) => definition.register(this)));
+    this.definitions = new NpcDefinitionRegistry([bossDefinition, bladeDefinition, bombDefinition].map((definition) => definition.register(this)));
     this.blade = new BladePhase(this);
     this.void = new VoidPhase(this);
     this.curse = new CursePhase(this);
     this.censers = new Censers(this);
+    this.bombs = new VoidBombs(this);
     this.reset();
   }
   reset(seeds) {
@@ -209,6 +211,8 @@ class OcellusEncounter {
     this.curse?.reset();
     this.censers?.reset();
     this.censers?.place(createSeededRandom((this.seed ^ 0x63656e73) >>> 0)); // its own draws, from the fight's seed
+    this.bombs?.reset();
+    this.bombs?.place(createSeededRandom((this.seed ^ 0x626f6d62) >>> 0)); // the same
     this.dead = false;
   }
   randomInt([low, high]) {
@@ -293,6 +297,7 @@ class OcellusEncounter {
       if (this.swordStanding() && (context.tick - wakeTick) % 3 === 1) this.visual(context, { graphics: [onTile(spotAnims.swordGlow, middleTile)] });
       if (this.blade.active) this.blade.tick(context);
       if (this.void.active && !this.curse.active) this.void.tick(context);
+      if (this.void.active || this.curse.active) this.bombs.tick(context);
       if (this.curse.active) this.curse.tick(context);
       if (this.curse.active) boss.overheadPrayers = this.curse.deflecting(context.tick) ? [this.curse.deflecting(context.tick)] : undefined;
       if (!this.curse.active) boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
@@ -692,14 +697,19 @@ class OcellusEncounter {
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       // The Bandosian and Armadylean Censers' attack (censers.js): a max hit, at 4 ticks' speed.
-      consumePlayerGuaranteedMaxHit: (context) => this.censers.consumeMaxHit(context),
+      // A void bomb's max hit by its style (bombs.js), else the Bandosian and Armadylean Censers' (censers.js).
+      consumePlayerGuaranteedMaxHit: (context) => this.bombs.maxHitOn(context.player, context.world) || this.censers.consumeMaxHit(context),
+      // A Void Rift killed: the next attack at once (bombs.js).
+      playerAttackOnCooldown: () => this.bombs.attackOnCooldown(),
       modifyPlayerCombatParams: (params, context) => this.censers.attackSpeed(params, context),
     };
   }
   // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later, for 7 ticks.
   onNpcDefeated(defeat, context, completionOwnership) {
+    if (isBombId(defeat.npcId)) return this.bombs.defeated(context, defeat.npcId);
     if (defeat.npcId !== bossActorId || this.dead) return;
     this.dead = true;
+    this.bombs.clear(context);
     this.tasks = [];
     this.pending = [];
     this.later(1, (ctx) => {
@@ -754,6 +764,7 @@ class OcellusEncounter {
         void: voidState,
         curse: this.curse.snapshot(),
         censers: this.censers.snapshot(this.now),
+        bombs: this.bombs.snapshot(this.now),
         // The player's jump, for the scene (presentation.js) and its path follower (rendering.js: a forced move).
         playerAnimation: voidState.playerAnimation,
         forcedMoveCycles: voidState.forcedMoveCycles,

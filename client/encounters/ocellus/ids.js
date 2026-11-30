@@ -332,6 +332,17 @@ export const censers = {
 export const empowerTicks = 10;
 export const empoweredAttackSpeed = 4;
 
-// Every graphic the fight plays, for the scene to load (presentation.js): one left out is never drawn.
+// His void bombs (CACHE: "Void Rift" 16678, "Void Siphon" 16679, "Void Augmenter" 16680, 1 x 1, each its stance;
+// WIKI: 44 hitpoints, Defence 175, Magic 300, no attack). OBS (REC, 73 in 6 raids): each comes with its own animation
+// and, a tick later, 12643 on its tile (range 7); killed, a tick later its death animation and 12640 (range 7), and it is
+// gone 3 ticks after its death.
+export const voidBombs = {
+  rift: { npcTypeId: 16678, name: "Void Rift", stand: 14895, spawn: 14896, death: 14897, defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 } },
+  siphon: { npcTypeId: 16679, name: "Void Siphon", stand: 14899, spawn: 14900, death: 14901, defensive: { stab: 50, slash: 50, crush: 50, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 } },
+  augmenter: { npcTypeId: 16680, name: "Void Augmenter", stand: 14903, spawn: 14904, death: 14905, defensive: { stab: 50, slash: 50, crush: 50, rangedLight: 0, rangedStandard: 50, rangedHeavy: 50, magic: 0 } },
+};
+// OBS (REC, 19 Siphons, 41 shots): from 4 ticks after it comes, every 4 ticks, 4303 at Ocellus (30 cycles' flight,
+// heights 160 to 140, slope 2), and he heals 12 or 14 on that tick.
+export const siphonShot = { spotAnimId: 4303, first: 4, every: 4, flight: 30, startHeight: 160, endHeight: 140, slope: 2, heal: [12, 14] };
 const crackSpots = ["0,1", "0,-1", "-1,0", "1,0", "1,1", "1,-1", "-1,-1", "-1,1"].flatMap((flow) => crackGraphics(flow.split(",").map(Number)));
-export const sceneSpotAnimIds = [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...Object.values(curseSpots).flat(), ...crackSpots, ...slamRing, ...Object.values(censers).map(({ spot }) => spot)])];
+export const sceneSpotAnimIds = [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...Object.values(curseSpots).flat(), ...crackSpots, ...slamRing, ...Object.values(censers).map(({ spot }) => spot), siphonShot.spotAnimId])];
