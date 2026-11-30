@@ -292,6 +292,10 @@ const blockTome = (engine, god) => {
   blockTome(engine, "saradomin");
   run(engine, 2);
   assert.ok(engine.player().vitals.hp >= 50 + 17 && engine.player().vitals.hp <= 50 + 20 + 1, String(engine.player().vitals.hp));
+  // Standing on, his tile among the blue shadows: healed 5 ticks after the landing, up to 48 in splats of 24 (OBS).
+  const before = engine.player().vitals.hp;
+  run(engine, 4);
+  assert.equal(engine.player().vitals.hp, Math.min(99, before + 48), String(engine.player().vitals.hp));
   const away = fight({ seed: 14 });
   while (!(state(away).tome?.god === "saradomin")) tick(away);
   away.setBossHp(400);
