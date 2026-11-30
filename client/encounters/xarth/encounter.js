@@ -1,0 +1,700 @@
+// Xarth (https://oldschool.runescape.wiki/w/Xarth), a fourth-room boss of The
+// Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale 1
+// (the raid's minimum is 2, and its table gives both the same), 2,450 hitpoints.
+//
+// He stands in the middle of the room and never moves. On a beat the recording
+// shows to the tick:
+// - the first phase: a magic bolt every 4 ticks at the player (Protect from Magic
+//   lets a little through, and each bolt that lands sets him burning: a burn of 2
+//   a stack every 4 ticks, up to 5); beside him, a melee swipe instead. After five
+//   attacks, fire bombs on and around the player's tile (about 20 to one still on
+//   one as they land), and 6 ticks after them a blast that fills a quarter of the
+//   room, the side of him the player is on (up to 45 and 3 stacks of burn), but
+//   for the shadows of the three pillars of rubble. Each blast breaks a pillar.
+// - after the third blast, the second phase: fire spreads over the floor, and
+//   his attack is a ranged one (Protect from Missiles blocks it), still melee
+//   (up to 34 and a bleed) on a player beside him. Every fifth turn he spits
+//   flame at the room's edge and a corpse rises there, to walk to him and heal
+//   him twice its remaining hitpoints; two corpses reaching him within a minute
+//   and the blast comes again, the whole room, no pillar left. Water spells douse
+//   a corpse and bind it for 8 ticks; ice spells freeze it.
+//
+// Sources: WIKI Xarth, Corpse_(Xarth) and The_Fractured_Archive/Strategies (read 2026-11-29).
+// OBS (REC): the one recording of the game with Xarth, outside.wiki/sendtherapy/fight/
+// ajJJnsqeCxpOj-7OS8o8zQ, a raid of four on 2026-11-27, read tick by tick from "Challenge started:
+// Xarth." (its tick 916) to his death 216 ticks later: his script, the ids, tiles, projectiles,
+// blasts and corpses. One raid: where it and the wiki differ it wins and the line says so; what it
+// does not show is the wiki's, or marked inferred. He is not in the monster table: his stats are
+// the wiki's infobox (and the cache's levels, the same).
+//
+// Not seen in the recording, and modelled from the wiki alone: his melee in the first phase, the
+// damage of the blast and of the corpses' heal (nobody was hit by a blast, and every corpse was
+// doused before it could heal him), the second blast that two heals bring on.
+// Left out: the wiki's "fire shield" of the first phase (its text is a garble of "immune to melee,
+// except when a player is adjacent"; the recording's players never meleed him in it), the doused
+// corpses' maximum hits from crush and light ranged (the encounter does not see a hit's roll), the
+// bombs' bind (WIKI "binding fire bomb"; OBS (REC): the one player they hit walked on), and the
+// fire spells that raise more corpses.
+//
+// Not yet (each needs a seam): his 85% water weakness and the 80% demonbane as the engine's (#199).
+import { createSeededRandom } from "../../engine/random.js";
+import { isNpcBoundAtTick } from "../../engine/npcState.js";
+import { combatSpells } from "../../data/combatSpells.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget, faceActorToward } from "../shared/npcHelpers.js";
+import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
+import {
+  npcTypeIds, spotAnims, projectiles, mapSquare, bossSize, pillarSize, bossStart, playerStart, pillars, floorLow, floorHigh,
+  sameTile, within, edgeDistance, chebyshev, centreOf, onFloor, quadrantOf, inQuadrant, inShadow,
+} from "./ids.js";
+import { xarthLoadouts } from "./loadouts.js";
+
+export const xarthKind = "xarth";
+export const xarthMapSquare = mapSquare;
+export const bossActorId = "xarth";
+// A setup option for practice: the fight starts at his second phase (the three blasts done, the pillars broken).
+export const startAtSecondPhaseKey = "xarthStartAtSecondPhase";
+// Debug action for practice: his blast now (bombs, charge and blast), as two heals bring it on.
+export const blastNowCommand = { encounter: xarthKind, type: "xarth-blast-now" };
+
+const hitpoints = 2450; // WIKI: team sizes 1 and 2 (the raid's minimum scale is 2); CACHE: 2450
+const startTick = 1; // inferred: the fight starts as its countdown ends
+const firstAttackTicks = 6; // OBS (REC): his first attack 6 ticks after "Challenge started"
+const attackSpeed = 4; // WIKI, OBS (REC, 40 of 40)
+const attacksBeforeBombs = 5; // WIKI: "after five attacks"; OBS (REC, 3 of 3)
+const bombsToCharge = 3; // OBS (REC, 3 of 3)
+const chargeToBlast = 3; // OBS (REC, 3 of 3)
+const blastToAttack = 5; // OBS (REC, 2 of 2): his next attack 5 ticks after a blast
+const blastToSecondPhase = 7; // OBS (REC): his first attack of the second phase 7 ticks after the third blast
+const blastsBeforeSecondPhase = 3; // WIKI: "after the third explosion"; OBS (REC)
+const attacksBeforeFirstSpit = 2; // WIKI: "after two attacks he spits flame"; OBS (REC)
+const attacksBetweenSpits = 4; // WIKI: "he will perform four attacks before summoning another set"; OBS (REC, 5 of 5)
+const spitToAttack = 5; // OBS (REC, 5 of 5): his next attack 5 ticks after a spit
+const magicMax = 36; // WIKI: his magic max hit
+const magicImpactTicks = 3; // OBS (REC, 15 of 15)
+// OBS (REC, 16 splats on players praying Protect from Magic): 0 to 10; inferred: the prayer leaves 10/36 of the roll.
+const magicPrayerLeaves = 10 / magicMax;
+const rangedMax = 34; // WIKI
+const rangedImpactTicks = 4; // OBS (REC, 22 of 22)
+const meleeMax = 34; // WIKI
+const meleePrayerLeaves = 0.5; // WIKI: "halved with Protect from Melee"
+// OBS (REC, 1 melee hit, of 23 on a player praying Protect from Missiles): a bleed of 2, 2, 6, 11, 13 and 16 ticks
+// after it (WIKI: "can bleed, from 2 damage").
+const bleedTicks = [2, 6, 11, 13, 16];
+const bleedDamage = 2;
+// The burn (OBS (REC): the burn hitsplats of 3 players, 54 in all): every 4 ticks from the tick after the bolt that
+// set it; 2 for one stack, 4 for two, 5 with more (inferred: 2 a stack, at most 5); it goes out 6 burns after the last
+// bolt (3 of 3); a bolt that missed sets none (OBS (REC): the blue splats). WIKI: at most 5 stacks.
+const burnEvery = 4;
+const burnPulses = 6;
+const burnPerStack = 2;
+const burnMax = 5;
+const burnStackMax = 5;
+// The bombs. OBS (REC, 3 casts, 14 tiles): 4 or 5 tiles for four players, each player's tile one of them, the others
+// beside them; they land 4 ticks on, on a player who stood on one as the tick before ended (1 hit, 16).
+// Solo, inferred: his tile and three more within 2 of it.
+const bombTicks = 4;
+const extraBombs = 3;
+const bombReach = 2;
+const bombDamage = [15, 20]; // WIKI: "about 20 damage if not avoided"; OBS (REC): 16
+const blastReach = 7; // OBS (REC, 3 of 3): its graphics out to 7 tiles from his edge, the whole floor
+const blastMax = 45; // WIKI (Strategies): "up to 45 base damage" (the infobox says 63)
+const blastBurnStacks = 3; // WIKI
+const pillarBreakTicks = 3; // OBS (REC, 3 of 3): the breaking form gone, the ground scorched, 3 ticks after the blast
+// The fire of the second phase. OBS (REC): 7 fires as the third blast goes off, 2 to 4 tiles from his edge; then 3 more
+// (1 to 3 new ones seen, beside a fire) 12 ticks after each spit. WIKI: it "spreads and fills the room over time".
+const firstFires = 7;
+const firstFireReach = [2, 4];
+const spreadAfterSpit = 12;
+const firesPerSpread = 3;
+const fireBurnEvery = 4; // inferred: a player standing in the fire gets a burn stack every 4 ticks (WIKI gives no figure)
+// The corpses.
+const corpsesPerSpit = 1; // WIKI: one for a team of one (2 to 4: 2, as the recording's four had)
+const secondCorpseTicks = 2; // OBS (REC, 6 of 6): the second spit 2 ticks after the first
+const corpseRiseTicks = 3; // OBS (REC, 12 of 12): it rises 3 ticks after the flame is spat at its tile
+const corpseHitpoints = 62; // WIKI
+const healShare = 2; // WIKI (Corpse_(Xarth)): it heals him "for twice their remaining health"
+const absorbAfterTicks = 1; // inferred: it heals him a tick after it reaches him unbound (OBS (REC): every one was bound then)
+const healsForBlast = 2; // WIKI: "two heals within about a minute"
+const healBlastWindow = 100; // WIKI: about a minute
+const dousedBindTicks = 8; // WIKI: water spells bind a corpse 8 ticks (from 2, 11 November 2026)
+const corpseGoneTicks = 4; // OBS (REC, 12 of 12): gone 4 ticks after its death
+const deathTicks = 6; // OBS (REC): gone 6 ticks after his death ("Challenge complete")
+const defenceFloor = 102; // WIKI: 60% of his Defence (hotfix of 21 October 2026)
+
+// WIKI (Xarth infobox): his levels and bonuses.
+const bossStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 100,
+  poisonResistance: 100,
+  attributes: ["demon"],
+  levels: { attack: 250, strength: 225, defence: 170, ranged: 220, magic: 350 },
+  offensive: { atk: 150, ranged: 250, magic: 250, str: 30, rangedStr: 30, magicStr: 0 },
+  defensive: { stab: 60, slash: 105, crush: 20, rangedLight: 125, rangedStandard: 230, rangedHeavy: 155, magic: 205 },
+});
+// WIKI (Corpse_(Xarth) infobox).
+const corpseStats = () => ({
+  burnImmunity: null,
+  freezeResistance: 0,
+  poisonResistance: 0,
+  attributes: [],
+  levels: { attack: 50, strength: 40, defence: 100, ranged: 1, magic: 100 },
+  offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
+  defensive: { stab: 100, slash: 100, crush: 100, rangedLight: -20, rangedStandard: 80, rangedHeavy: 80, magic: 0 },
+});
+
+const bossDefinition = defineNpc({ id: "xarth", move: false, tick: ({ actor, context, config }) => config.bossTurn(actor, context) });
+const corpseDefinition = defineNpc({ id: "xarth-corpse", move: false });
+const pillarDefinition = defineNpc({ id: "xarth-pillar", move: false });
+
+const animations = { idle: null, walk: null, run: null, attack: null, death: null };
+const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
+const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
+const projectile = (flight, from, target) => ({
+  spotAnimId: flight.spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target,
+  startDelayCycles: flight.start, endDelayCycles: flight.end, slope: flight.slope, startOffset: flight.startOffset, startHeight: flight.startHeight, endHeight: flight.endHeight,
+});
+// The water spells (CACHE: the spell table's element), which douse a corpse (WIKI).
+const waterSpells = new Set(combatSpells.filter((spell) => spell.element === "water").map((spell) => spell.name));
+const castsWater = (attack) => waterSpells.has(attack?.spellId);
+
+class XarthEncounter {
+  kind = xarthKind;
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([bossDefinition, corpseDefinition, pillarDefinition].map((definition) => definition.register(this)));
+    this.mechanics = {};
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.phase = "waiting"; // "waiting" | "one" | "two" | "dead"
+    this.nextAt = Infinity;
+    this.attacks = 0; // since the last bombs (first phase) or spit (second)
+    this.spat = false; // the first spit comes after 2 attacks, the rest after 4
+    this.blasts = 0;
+    this.blastDue = false;
+    this.blast = null; // { bombsAt, landsAt, quadrant, tiles }
+    this.intact = new Set(pillars.map(({ id }) => id));
+    this.breaking = new Map(); // pillar id -> tick it broke
+    this.fires = [];
+    this.corpses = []; // { id, bornAt, reachedAt }
+    this.corpseCount = 0;
+    this.heals = [];
+    this.burn = null; // { stacks, nextAt, left }
+    this.fireBurnAt = -Infinity;
+  }
+  randomInt([low, high]) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  pick(list) {
+    return list[Math.floor(this.random() * list.length)];
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  boss(world) {
+    return world.getNpc(bossActorId);
+  }
+
+  // --- what the engine always calls ---------------------------------------------
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return { [startAtSecondPhaseKey]: false };
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+  configureRunStart(mechanics, context) {
+    this.mechanics = mechanics ?? {};
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+    const boss = context?.world.actors.get(bossActorId);
+    if (!boss) return;
+    boss.position = [...bossStart];
+    boss.previousPosition = [...bossStart];
+  }
+  createNpcs() {
+    return [
+      bossDefinition.createActor(
+        {
+          id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.xarth, archetypeId: "xarth", size: bossSize, alive: true,
+          position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
+          vitals: { hp: hitpoints, maxHp: hitpoints },
+          formulaStats: bossStats(),
+          combat: { attackSpeed, attackRange: 15, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        },
+        {},
+      ),
+    ];
+  }
+
+  // --- every tick ------------------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.context = context;
+    this.world = context.world;
+    const boss = this.boss(context.world);
+    if (this.phase === "waiting" && context.tick >= startTick) this.start(boss, context);
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    if (boss?.alive && this.phase !== "dead") {
+      this.tickCorpses(boss, context);
+      this.tickFire(context);
+      this.holdDefenceFloor(boss);
+    }
+    this.tickBurn(context);
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    return [];
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+  hurt(source, baseDamage, extra = {}) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position], ...extra });
+  }
+  visual(context, { animations: clips = [], graphics = [], projectiles: flights = [] }) {
+    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles: flights, graphics });
+  }
+  say(context, actorId, text) {
+    context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId }, overheadText: text, overheadCycle: 5 });
+  }
+
+  start(boss, context) {
+    if (this.mechanics[startAtSecondPhaseKey]) {
+      for (const pillar of pillars) this.breaking.set(pillar.id, -Infinity);
+      this.intact.clear();
+      this.blasts = blastsBeforeSecondPhase;
+      this.phase = "two";
+      this.lightFirstFires(boss);
+      this.nextAt = context.tick + firstAttackTicks;
+      return;
+    }
+    this.phase = "one";
+    this.nextAt = context.tick + firstAttackTicks;
+  }
+
+  // --- his turn ----------------------------------------------------------------------
+  bossTurn(boss, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    const player = context.world.getPlayer();
+    if (!boss.alive || !player.alive || this.phase === "dead" || this.phase === "waiting" || context.tick < this.nextAt) return none;
+    if (this.blastDue || (this.phase === "one" && this.attacks >= attacksBeforeBombs)) {
+      this.blastDue = false;
+      this.attacks = 0;
+      this.throwBombs(boss, player, context);
+      return none;
+    }
+    if (this.phase === "two" && this.attacks >= (this.spat ? attacksBetweenSpits : attacksBeforeFirstSpit)) {
+      this.attacks = 0;
+      this.spat = true;
+      this.spitFlame(boss, player, context);
+      this.nextAt = context.tick + spitToAttack;
+      return none;
+    }
+    this.attacks++;
+    this.nextAt = context.tick + attackSpeed;
+    if (edgeDistance(boss.position, bossSize, player.position) === 1) return { environmentalDamages: [], npcAttacks: [this.swipe(boss, player, context)] };
+    return { environmentalDamages: [], npcAttacks: [this.phase === "one" ? this.bolt(boss, player, context) : this.shoot(boss, player, context)] };
+  }
+  roll(boss, player, plan) {
+    const attack = rollNpcAttack({ attacker: boss, target: player, plan: { sourceDeathPolicy: "persist", ...plan }, random: this.random });
+    if (!attack) throw new TypeError("Missing formula stats for Xarth");
+    return attack;
+  }
+  // The first phase's bolt: its burn when it lands, if it hit.
+  bolt(boss, player, context) {
+    const attack = this.roll(boss, player, { formulaStyle: "magic", damageType: "magic", attackKind: "magic_shadow", maxHit: magicMax, impactDelayTicks: magicImpactTicks });
+    emitInfernoNpcAttack(context, {
+      actor: boss, target: player, clipId: "magic", kind: "xarth_magic", impactDelayTicks: magicImpactTicks,
+      projectiles: [projectile(projectiles.magic, centreOf(boss.position), buildActorVisualTarget(player))],
+    });
+    if (attack.accuracySucceeded) this.later(magicImpactTicks, () => this.phase !== "dead" && this.addBurn(1));
+    return { ...attack, prayerReduction: { type: "reduce", value: magicPrayerLeaves } };
+  }
+  // The second phase's shot: Protect from Missiles blocks it (WIKI, OBS (REC, 22 of 22 through it: 0)).
+  shoot(boss, player, context) {
+    const attack = this.roll(boss, player, { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", maxHit: rangedMax, impactDelayTicks: rangedImpactTicks });
+    emitInfernoNpcAttack(context, {
+      actor: boss, target: player, clipId: "ranged", kind: "xarth_ranged", impactDelayTicks: rangedImpactTicks,
+      projectiles: [projectile(projectiles.ranged, centreOf(boss.position), buildActorVisualTarget(player))],
+    });
+    this.visual(context, { graphics: [onActor(spotAnims.rangedCharge, boss)] });
+    return attack;
+  }
+  // Beside him, a swipe (WIKI), on the tick it starts (OBS (REC)); in the second phase it bleeds.
+  swipe(boss, player, context) {
+    const attack = this.roll(boss, player, { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: meleeMax, impactDelayTicks: 0 });
+    emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "melee", kind: "xarth_melee", impactDelayTicks: 0 });
+    if (this.phase === "two" && attack.accuracySucceeded && attack.rolledDamage > 0) {
+      for (const ticks of bleedTicks) this.later(ticks, () => this.phase !== "dead" && this.hurt("Bleed", bleedDamage, { hitsplatType: "bleed", noBlockAnimation: true }));
+    }
+    return { ...attack, prayerReduction: { type: "reduce", value: meleePrayerLeaves } };
+  }
+
+  // --- the burn ---------------------------------------------------------------------
+  addBurn(stacks) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.burn = { stacks: Math.min(burnStackMax, (this.burn?.stacks ?? 0) + stacks), nextAt: this.burn?.nextAt ?? this.now + 1, left: burnPulses };
+  }
+  tickBurn(context) {
+    if (!this.burn || context.tick < this.burn.nextAt) return;
+    if (!context.world.getPlayer().alive || this.phase === "dead") {
+      this.burn = null;
+      return;
+    }
+    this.hurt("Burn", Math.min(burnMax, burnPerStack * this.burn.stacks), { hitsplatType: "burn", noBlockAnimation: true });
+    this.burn.left -= 1;
+    this.burn.nextAt = context.tick + burnEvery;
+    if (this.burn.left <= 0) this.burn = null;
+  }
+
+  // --- the bombs and the blast --------------------------------------------------------
+  throwBombs(boss, player, context) {
+    faceActorToward(boss, player);
+    const target = [...player.position];
+    const free = (tile) => onFloor(tile) && !within(boss.position, bossSize, tile) && !this.onIntactPillar(tile);
+    const around = [];
+    for (let dx = -bombReach; dx <= bombReach; dx++) for (let dy = -bombReach; dy <= bombReach; dy++) {
+      const tile = [target[0] + dx, target[1] + dy];
+      if ((dx || dy) && free(tile)) around.push(tile);
+    }
+    const tiles = [target];
+    for (let i = 0; i < extraBombs && around.length; i++) tiles.push(around.splice(Math.floor(this.random() * around.length), 1)[0]);
+    const from = centreOf(boss.position);
+    this.visual(context, {
+      animations: [[bossActorId, "bomb"]],
+      projectiles: tiles.map((tile) => projectile(projectiles.bomb, from, { kind: "tile", position: [...tile] })),
+      graphics: tiles.flatMap((tile) => [onTile(spotAnims.bombWarning, tile, 30), onTile(spotAnims.bombFire, tile, 120)]),
+    });
+    context.tickEvents.emit({ type: "xarth_bombs", tile: from }); // its sounds (audio.js)
+    // The first two blasts fill the quadrant the player is in; the third, and one that heals bring on, the whole room.
+    const quadrant = this.phase === "one" && this.blasts < blastsBeforeSecondPhase - 1 ? quadrantOf(target) : null;
+    this.blast = { bombsAt: context.tick, landsAt: context.tick + bombsToCharge + chargeToBlast, quadrant, tiles };
+    this.nextAt = Infinity;
+    this.later(bombTicks, (ctx) => {
+      if (this.phase === "dead") return;
+      for (const tile of tiles) ctx.tickEvents.emit({ type: "xarth_bomb_lands", tile: [...tile] });
+      // A player on one as the tick before ended (OBS (REC)): this tick's hazards come before his step.
+      const you = ctx.world.getPlayer();
+      if (tiles.some((tile) => sameTile(tile, you.position))) this.hurt("Fire bomb", bombDamage);
+    });
+    this.later(bombsToCharge, (ctx) => {
+      const xarth = this.boss(ctx.world);
+      if (!xarth?.alive || this.phase === "dead") return;
+      faceActorToward(xarth, ctx.world.getPlayer());
+      this.visual(ctx, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, xarth)] });
+      ctx.tickEvents.emit({ type: "xarth_charge", tile: centreOf(xarth.position) });
+    });
+    this.later(bombsToCharge + chargeToBlast, (ctx) => this.explode(ctx));
+  }
+  blastTiles(quadrant) {
+    const tiles = [];
+    for (let x = floorLow; x <= floorHigh; x++) for (let y = floorLow; y <= floorHigh; y++) {
+      const tile = [x, y];
+      const distance = edgeDistance(bossStart, bossSize, tile);
+      if (distance < 1 || distance > blastReach || this.onIntactPillar(tile)) continue;
+      if (quadrant && !inQuadrant(quadrant, tile)) continue;
+      if (this.shadowOf(tile)) continue;
+      tiles.push(tile);
+    }
+    return tiles;
+  }
+  shadowOf(tile) {
+    return pillars.find((pillar) => this.intact.has(pillar.id) && inShadow(pillar.position, tile)) ?? null;
+  }
+  onIntactPillar(tile) {
+    return pillars.some((pillar) => this.intact.has(pillar.id) && within(pillar.position, pillarSize, tile));
+  }
+  explode(context) {
+    const boss = this.boss(context.world);
+    const blast = this.blast;
+    this.blast = null;
+    if (!boss?.alive || this.phase === "dead" || !blast) return;
+    const player = context.world.getPlayer();
+    const tiles = this.blastTiles(blast.quadrant);
+    this.visual(context, { graphics: tiles.map((tile) => onTile(spotAnims.blast, tile, edgeDistance(boss.position, bossSize, tile))) });
+    context.tickEvents.emit({ type: "xarth_blast", tile: centreOf(boss.position) });
+    if (tiles.some((tile) => sameTile(tile, player.position))) {
+      this.hurt("Blast", [0, blastMax]);
+      this.addBurn(blastBurnStacks);
+    }
+    // OBS (REC, 3 of 3): each blast broke one pillar, the one the team hid behind. inferred: with nobody behind one,
+    // the one in the blast's quadrant, else the nearest to the player.
+    const shelter = this.shadowOf(player.position);
+    const standing = pillars.filter((pillar) => this.intact.has(pillar.id));
+    const broken = shelter
+      ?? standing.find((pillar) => blast.quadrant && inQuadrant(blast.quadrant, pillar.position))
+      ?? standing.sort((a, b) => chebyshev(a.position, player.position) - chebyshev(b.position, player.position))[0];
+    if (broken) this.breakPillar(broken, context);
+    this.blasts++;
+    if (this.phase === "one" && this.blasts >= blastsBeforeSecondPhase) {
+      this.phase = "two";
+      this.attacks = 0;
+      this.lightFirstFires(boss);
+      this.nextAt = context.tick + blastToSecondPhase;
+      return;
+    }
+    this.nextAt = context.tick + blastToAttack;
+  }
+  // OBS (REC, 3 of 3): a pillar breaking is an NPC of its own (16686), with its animation and graphic, 3 ticks; then
+  // the ground is scorched.
+  breakPillar(pillar, context) {
+    this.intact.delete(pillar.id);
+    this.breaking.set(pillar.id, context.tick);
+    const id = `xarth-pillar-${pillar.id}`;
+    context.spawnNpc(pillarDefinition.createActor(
+      {
+        id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.pillarBreaking, archetypeId: "xarth-pillar", size: pillarSize, alive: true, untargetable: true,
+        position: [...pillar.position], previousPosition: [...pillar.position], facing: 0, history: new Map(), spawnTick: context.tick,
+        vitals: { hp: 1, maxHp: 1 }, formulaStats: null,
+        combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+      },
+      {},
+    ));
+    const actor = context.world.getNpc(id);
+    this.visual(context, { animations: [[id, "breaking"]], graphics: actor ? [onActor(spotAnims.pillarBreaking, actor)] : [] });
+    this.later(pillarBreakTicks, (ctx) => ctx.world.getNpc(id) && ctx.despawnNpc(id));
+  }
+
+  // --- the fire -----------------------------------------------------------------------
+  lightFirstFires(boss) {
+    const open = [];
+    for (let x = floorLow; x <= floorHigh; x++) for (let y = floorLow; y <= floorHigh; y++) {
+      const tile = [x, y];
+      const distance = edgeDistance(boss.position, bossSize, tile);
+      if (distance >= firstFireReach[0] && distance <= firstFireReach[1] && !this.onIntactPillar(tile)) open.push(tile);
+    }
+    for (let i = 0; i < firstFires && open.length; i++) this.fires.push(open.splice(Math.floor(this.random() * open.length), 1)[0]);
+  }
+  spreadFire(boss) {
+    const burning = new Set(this.fires.map((tile) => tile.join()));
+    const next = new Map();
+    for (const [x, y] of this.fires) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const tile = [x + dx, y + dy];
+      if (!onFloor(tile) || burning.has(tile.join()) || within(boss.position, bossSize, tile) || this.onIntactPillar(tile)) continue;
+      next.set(tile.join(), tile);
+    }
+    const open = [...next.values()];
+    for (let i = 0; i < firesPerSpread && open.length; i++) this.fires.push(open.splice(Math.floor(this.random() * open.length), 1)[0]);
+  }
+  tickFire(context) {
+    if (!this.fires.length) return;
+    const player = context.world.getPlayer();
+    if (!this.fires.some((tile) => sameTile(tile, player.position)) || context.tick - this.fireBurnAt < fireBurnEvery) return;
+    this.fireBurnAt = context.tick;
+    this.addBurn(1);
+  }
+
+  // --- the corpses ----------------------------------------------------------------------
+  spitFlame(boss, player, context) {
+    faceActorToward(boss, player);
+    const edge = [];
+    for (let x = floorLow; x <= floorHigh; x++) for (let y = floorLow; y <= floorHigh; y++) {
+      if (x === floorLow || x === floorHigh || y === floorLow || y === floorHigh) edge.push([x, y]);
+    }
+    for (let i = 0; i < corpsesPerSpit; i++) {
+      const tile = edge.splice(Math.floor(this.random() * edge.length), 1)[0];
+      const spit = (ctx) => {
+        const xarth = this.boss(ctx.world);
+        if (!xarth?.alive || this.phase === "dead") return;
+        this.visual(ctx, { animations: i === 0 ? [[bossActorId, "spit"]] : [], projectiles: [projectile(projectiles.flameSpit, centreOf(xarth.position), { kind: "tile", position: [...tile] })] });
+      };
+      if (i === 0) spit(context);
+      else this.later(secondCorpseTicks * i, spit);
+      this.later(secondCorpseTicks * i + corpseRiseTicks, (ctx) => this.raiseCorpse(tile, ctx));
+    }
+    this.later(spreadAfterSpit, () => this.phase === "two" && this.spreadFire(boss));
+  }
+  raiseCorpse(tile, context) {
+    if (this.phase === "dead") return;
+    const id = `xarth-corpse-${++this.corpseCount}`;
+    context.spawnNpc(corpseDefinition.createActor(
+      {
+        id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.corpse, archetypeId: "xarth-corpse", size: 1, alive: true,
+        position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick,
+        vitals: { hp: corpseHitpoints, maxHp: corpseHitpoints }, formulaStats: corpseStats(),
+        combat: { attackSpeed: 4, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { ...animations } },
+      },
+      {},
+    ));
+    const corpse = context.world.getNpc(id);
+    if (!corpse) return;
+    faceActorToward(corpse, this.boss(context.world));
+    this.corpses.push({ id, bornAt: context.tick, reachedAt: null });
+    this.visual(context, { graphics: [onActor(spotAnims.corpseSpawn, corpse)] });
+  }
+  // OBS (REC, 12 corpses): from the tick after it rises it walks to him, a tile a tick (diagonally too), and stops beside
+  // him; bound, it stands.
+  tickCorpses(boss, context) {
+    for (const entry of [...this.corpses]) {
+      const corpse = context.world.getNpc(entry.id);
+      if (!corpse?.alive || context.tick <= entry.bornAt) continue;
+      const bound = isNpcBoundAtTick(corpse, context.tick);
+      if (edgeDistance(boss.position, bossSize, corpse.position) > 1) {
+        if (bound) continue;
+        const [cx, cy] = centreOf(boss.position);
+        const step = [corpse.position[0] + Math.sign(cx - corpse.position[0]), corpse.position[1] + Math.sign(cy - corpse.position[1])];
+        corpse.previousPosition = [...corpse.position];
+        corpse.position = step;
+        faceActorToward(corpse, boss);
+        continue;
+      }
+      entry.reachedAt ??= context.tick;
+      if (bound || context.tick - entry.reachedAt < absorbAfterTicks) continue;
+      this.absorb(entry, corpse, boss, context);
+    }
+  }
+  absorb(entry, corpse, boss, context) {
+    const heal = Math.min(healShare * corpse.vitals.hp, boss.vitals.maxHp - boss.vitals.hp);
+    boss.vitals = { ...boss.vitals, hp: boss.vitals.hp + heal };
+    if (heal > 0) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount: heal, hitsplatType: "heal" });
+    this.corpses = this.corpses.filter((other) => other !== entry);
+    context.despawnNpc(entry.id);
+    this.heals = [...this.heals.filter((tick) => context.tick - tick < healBlastWindow), context.tick];
+    if (this.heals.length >= healsForBlast) {
+      this.heals = [];
+      this.blastDue = true;
+    }
+  }
+  // A water spell on a corpse binds it (WIKI: each, 8 ticks); the first douses it: its form changes and it cries out
+  // (OBS (REC, 10 of 10): "Argh!" as it changed).
+  douse(corpse, context) {
+    corpse.debuffs = { ...corpse.debuffs, boundFromTick: context.tick, boundUntilTick: context.tick + dousedBindTicks };
+    if (corpse.npcTypeId === npcTypeIds.corpseDoused) return;
+    corpse.npcTypeId = npcTypeIds.corpseDoused;
+    this.say(context, corpse.id, "Argh!");
+  }
+  holdDefenceFloor(boss) {
+    const levels = boss.formulaStats?.levels;
+    if (levels && levels.defence < defenceFloor) levels.defence = defenceFloor;
+  }
+
+  // --- the player's hits -------------------------------------------------------------------
+  getEngineRules() {
+    return {
+      playerDamageOnNpc: (damage, { target, attack }) => {
+        // The target handed here may be a copy: the corpse itself is the world's.
+        const corpse = target.id.startsWith("xarth-corpse") && castsWater(attack) ? this.world?.getNpc(target.id) : null;
+        if (corpse?.alive && this.context) this.douse(corpse, this.context);
+        return damage;
+      },
+    };
+  }
+  // Run at the start of the next tick; null when it does not apply now.
+  executeCommand(command, context) {
+    if (command?.encounter !== xarthKind || command.type !== blastNowCommand.type) return null;
+    if (this.phase === "dead" || this.phase === "waiting" || this.blast || !this.boss(context.world)?.alive) return null;
+    this.blastDue = true;
+    this.nextAt = context.tick;
+    return { gameEvents: [] };
+  }
+  onNpcDefeated(defeat, context, completionOwnership) {
+    const entry = this.corpses.find(({ id }) => id === defeat.npcId);
+    if (entry) {
+      this.corpses = this.corpses.filter((other) => other !== entry);
+      const corpse = context.world.getNpc(entry.id);
+      if (corpse) this.visual(context, { graphics: [onActor(spotAnims.corpseDeath, corpse)] });
+      this.later(corpseGoneTicks, (ctx) => ctx.world.getNpc(entry.id) && ctx.despawnNpc(entry.id));
+      return;
+    }
+    if (defeat.npcId !== bossActorId) return;
+    this.phase = "dead";
+    this.tasks = [];
+    this.pending = [];
+    this.blast = null;
+    this.burn = null;
+    const boss = this.boss(context.world);
+    if (boss) this.visual(context, { graphics: [onActor(spotAnims.death, boss)] });
+    for (const { id } of this.corpses) if (context.world.getNpc(id)) context.despawnNpc(id);
+    this.corpses = [];
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
+  }
+  getOutcome() {
+    return this.outcome;
+  }
+  // The replay's auto markers (client/replay/markers.js).
+  getAutoMarkers() {
+    return this.phase === "two" ? [{ id: "second-phase", label: "phase 2" }] : [];
+  }
+  // The scene draws the pillars, scorched ground and fire from this (presentation.js); a script reads what is coming
+  // (tools/determinism/scenarios/xarth.mjs).
+  getSnapshot() {
+    return {
+      kind: this.kind,
+      state: {
+        phase: this.phase,
+        nextAttackAt: this.nextAt,
+        blasts: this.blasts,
+        blast: this.blast ? { landsAt: this.blast.landsAt, quadrant: this.blast.quadrant, bombs: this.blast.tiles.map((tile) => [...tile]) } : null,
+        pillars: pillars.map(({ id, position, locId }) => ({
+          id, position: [...position], locId,
+          state: this.intact.has(id) ? "intact" : this.now - (this.breaking.get(id) ?? -Infinity) < pillarBreakTicks ? "breaking" : "scorched",
+        })),
+        fires: this.fires.map((tile) => [...tile]),
+        corpses: this.corpses.map(({ id }) => id),
+        burnStacks: this.burn?.stacks ?? 0,
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel(npcId) {
+    return npcId === bossActorId ? "Xarth" : "Corpse";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+}
+
+export const xarthDefinition = {
+  kind: xarthKind,
+  factory: () => new XarthEncounter(),
+  descriptor: {
+    kind: xarthKind,
+    displayName: "Xarth",
+    description: "A fourth boss of The Fractured Archive. Hide from his blasts behind the pillars, keep his burn down, and stop the corpses before they heal him.",
+    mapSquare: xarthMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    collision: { mode: "auto", seed: playerStart },
+    victory: { title: "VICTORY", narrative: "XARTH DEFEATED", accent: "gold" },
+    isWorkInProgress: true,
+    loadouts: xarthLoadouts,
+  },
+  controls: {
+    defaultMechanicsConfig: { [startAtSecondPhaseKey]: false },
+    mechanicsToggles: [{ key: startAtSecondPhaseKey, label: "Start at his second phase", setup: true }],
+    debugActions: [{ command: blastNowCommand, label: "His blast now" }],
+  },
+};
+export { xarthDefinition as definition };
+export const order = 89;
