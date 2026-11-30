@@ -52,6 +52,7 @@ import { ocellusLoadouts } from "./loadouts.js";
 import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
 import { VoidPhase, voidDefenceFloor } from "./voidPhase.js";
 import { CursePhase } from "./cursePhase.js";
+import { Censers } from "./censers.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 
 export const ocellusKind = "ocellus";
@@ -175,6 +176,7 @@ class OcellusEncounter {
     this.blade = new BladePhase(this);
     this.void = new VoidPhase(this);
     this.curse = new CursePhase(this);
+    this.censers = new Censers(this);
     this.reset();
   }
   reset(seeds) {
@@ -205,6 +207,8 @@ class OcellusEncounter {
     this.blade?.reset();
     this.void?.reset();
     this.curse?.reset();
+    this.censers?.reset();
+    this.censers?.place(createSeededRandom((this.seed ^ 0x63656e73) >>> 0)); // its own draws, from the fight's seed
     this.dead = false;
   }
   randomInt([low, high]) {
@@ -658,8 +662,10 @@ class OcellusEncounter {
     this.say(context, boss, "End...");
     this.curse.start(context);
   }
-  // The player's feet in his third phase: from rock to rock (voidPhase.js).
+  // The player's feet: stopped for a censer he uses (censers.js); in his third phase, from rock to rock (voidPhase.js).
   moveDisplacedPlayer(player, targetTile, place, playerStep) {
+    const censer = this.censers.moveDisplacedPlayer(player, targetTile);
+    if (censer !== undefined) return censer;
     return this.void.active ? this.void.moveDisplacedPlayer(player, targetTile, place, playerStep) : undefined;
   }
   onActor(...args) {
@@ -685,6 +691,9 @@ class OcellusEncounter {
       // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
+      // The Bandosian and Armadylean Censers' attack (censers.js): a max hit, at 4 ticks' speed.
+      consumePlayerGuaranteedMaxHit: (context) => this.censers.consumeMaxHit(context),
+      modifyPlayerCombatParams: (params, context) => this.censers.attackSpeed(params, context),
     };
   }
   // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later, for 7 ticks.
@@ -744,6 +753,7 @@ class OcellusEncounter {
         blade: this.blade.snapshot(),
         void: voidState,
         curse: this.curse.snapshot(),
+        censers: this.censers.snapshot(this.now),
         // The player's jump, for the scene (presentation.js) and its path follower (rendering.js: a forced move).
         playerAnimation: voidState.playerAnimation,
         forcedMoveCycles: voidState.forcedMoveCycles,

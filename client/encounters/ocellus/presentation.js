@@ -125,12 +125,16 @@ const sword = ({ locId, seqId, startTick }) => ({
 // The corridor's vines once the fight has started (encounter.js, vines()): closing, then closed, in the map's place
 // (OcellusScene hides it), each animation from the tick it started.
 const vines = ({ locId, seqId, startTick }) => voidLoc("vines", { locId, tile: vineLocs.tile, size: vineLocs.size, seqId }, 22, startTick);
+// The four censers in the room's corners (censers.js), shape 10 as the game places them: ready, with its option, or
+// used (14835) and spent.
+const censerObjects = (list = []) => list.map(({ tile, locId, seqId, startTick, menu }) => voidLoc("censer", { locId, tile, seqId, menu: menu ?? undefined }, 10, startTick ?? undefined));
 const borderPortals = () => ({
   consumeEvents() {},
   update({ state }) {
     const encounter = state.encounter?.state;
-    if (encounter?.void?.split) return voidObjects(encounter.void);
-    const corridor = encounter?.vines ? [vines(encounter.vines)] : [];
+    const censers = censerObjects(encounter?.censers);
+    if (encounter?.void?.split) return [...voidObjects(encounter.void), ...censers];
+    const corridor = [...(encounter?.vines ? [vines(encounter.vines)] : []), ...censers];
     const blade = encounter?.blade;
     if (!blade?.portalsPlaced) return corridor;
     const charging = new Set(blade.charging.map((tile) => tile.join()));

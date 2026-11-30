@@ -309,3 +309,25 @@ export const sameTile = (a, b) => a[0] === b[0] && a[1] === b[1];
 // Edge to edge, Chebyshev: 0 under him, 1 beside him (diagonally too).
 export const edgeDistance = (position, size, [x, y]) =>
   Math.max(Math.max(position[0] - x, 0, x - (position[0] + size - 1)), Math.max(position[1] - y, 0, y - (position[1] + size - 1)));
+
+// The four censers, one in each corner of the room (CACHE: "Bandosian Censer" 62693 and the others, 1 x 1, the one
+// option "Interact", models 62437 to 62440, stance 14833; each then its spent form, 62694 and the others, no option,
+// stance 14834). OBS (REC, 21 uses in 6 raids): the game places them (not the map), shape 10, unturned; which stands in
+// which corner differs by raid (inferred: shuffled for each fight). WIKI: a player in a censer's quadrant can use it,
+// once in the fight, for the team; OBS (REC): used with no player within 3 tiles of it, the nearest on its island.
+export const censerCorners = { northEast: [42, 52], northWest: [20, 52], southWest: [20, 30], southEast: [42, 30] };
+// OBS (REC, 21 of 21): on its use it plays 14835; a tick later the message, its graphic on every player (h 0) and its
+// sound (to the player, audio.js); 3 ticks after the use its spent form, playing 14835.
+export const censerSeqs = { used: 14835 };
+export const censerTicks = { effects: 1, spent: 3 };
+// The colours of the game's highlights mes_hl_ora, _blu, _pur and _cya (inferred: their look in the recordings' chat).
+export const censers = {
+  bandos: { name: "Bandosian Censer", locId: 62693, spentId: 62694, spot: 4342, message: "The Bandosian Censer empowers you!", color: "#ff9040", empowers: "melee" },
+  armadyl: { name: "Armadylean Censer", locId: 62695, spentId: 62696, spot: 4344, message: "The Armadylean Censer empowers you!", color: "#00b4ff", empowers: "ranged" },
+  ancient: { name: "Ancient Censer", locId: 62697, spentId: 62698, spot: 4341, message: "The Ancient Censer invigorates you!", color: "#c050ff", special: 50 },
+  saradomin: { name: "Saradomin Censer", locId: 62699, spentId: 62700, spot: 4343, message: "The Saradomin Censer refreshes you!", color: "#00ffff", hitpoints: 40, prayer: 40 },
+};
+// WIKI (Bandosian and Armadylean Censers): "one successful max hit on the next [melee or ranged] attack performed
+// within 10 ticks", which "lowers the attack speed to 4 ticks (2.4s) if applicable"; only one hit of a multi-hit weapon.
+export const empowerTicks = 10;
+export const empoweredAttackSpeed = 4;
