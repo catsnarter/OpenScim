@@ -11,13 +11,15 @@
 //   "...guide the flow!" water, "...focus the winds!" air, "...strengthen the bond!"
 //   earth). A spell of that element that hits him in the 18 ticks interrupts it:
 //   "Argh!", his max hit, he is stunned for 12 ticks and takes 15% more. A channel
-//   that runs out charges the cauldron by a quarter: at four the ritual is done;
-//   the three then surge at the player, through prayer (a wipe, WIKI);
+//   that runs out, or a tome unblocked, charges the cauldron by a quarter: at four
+//   the ritual is done; the three then surge at the player, through prayer (a
+//   wipe, WIKI);
 // - a monk empowers a god tome (Zamorak, Bandos, Saradomin in turn) and its line,
 //   from him to the cauldron, shows: the player on it as its power flies blocks
 //   it ("Curse you!"): Zamorak's burns him and drops fireballs round him,
 //   Bandos's hits him hard, Saradomin's heals him. Unblocked, Zamorak's and
-//   Bandos's hit him anyway and Saradomin's heals the three;
+//   Bandos's hit him anyway and Saradomin's heals the three, and each charges the
+//   cauldron;
 // - the shield broken, the three restore it ("The power of Zamorak protects
 //   us!") at a fifth of the ritual's stability, and demonic rifts open in a
 //   corner, clockwise round the room: a player beside a rift closes it; open,
@@ -108,7 +110,9 @@ const afterChannelThrow = 5; // inferred: on his beat once it has run out
 // OBS (REC, 14 of 14): a monk kneels at his station again 12 ticks after his "Argh!" (10 to 13).
 const kneelAfterStun = 12;
 const kneelAfterSuccess = 2;
-const chargePerChannel = 25; // WIKI: the charge bar in 25% steps; OBS (REC, 2 of 2): a splat of 25 on the cauldron
+// WIKI: the charge bar in 25% steps, for a channel that runs out or a tome unblocked. OBS (REC): a splat of 25 on the
+// cauldron and its bar from 0 to 15 of 60, for a channel (1 of 1) and for Bandos's tome unblocked (1 of 1, as it flies).
+const chargePerMiss = 25;
 const stabilityPerBreak = 20; // WIKI: 20% steps; OBS (REC, 15 of 15): a splat of 20 on the cauldron
 const elements = ["fire", "water", "air", "earth"];
 const channelLines = { fire: "I'll feed the flames!", water: "I'll guide the flow!", air: "I'll focus the winds!", earth: "I'll strengthen the bond!" };
@@ -591,11 +595,16 @@ class DagonhaiEncounter {
       graphics: [onActor(channelSpots[who][channel.element] + 1, caster)],
       projectiles: cauldron ? [projectileVisual(caster, cauldron, { spotAnimId: surgeProjectiles[channel.element], endCycles: 30, startHeight: 188, endHeight: 124, slope: 0 })] : [],
     });
-    this.charge = Math.min(100, this.charge + chargePerChannel);
-    if (cauldron) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: cauldronId, amount: chargePerChannel, hitsplatType: "damage" });
+    this.chargeCauldron(context);
     if (casterId === elderId) this.nextThrowAt = context.tick + afterChannelThrow;
     // OBS (REC, 1 of 1): the monk kneels at his station again 2 ticks on.
     else this.later(kneelAfterSuccess, (ctx) => this.phase === "ritual" && !this.channels.has(casterId) && this.visual(ctx, { animations: [[casterId, "kneel"]] }));
+  }
+  // A miss, a channel run out or a tome unblocked: the cauldron charged a quarter; the fourth completes the ritual.
+  chargeCauldron(context) {
+    const cauldron = context.world.getNpc(cauldronId);
+    this.charge = Math.min(100, this.charge + chargePerMiss);
+    if (cauldron) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: cauldronId, amount: chargePerMiss, hitsplatType: "damage" });
     if (this.charge >= 100 && !this.ritualDone) this.completeRitual(context);
   }
   // WIKI: the ritual done, the three "empower themselves, gain a set amount of health" and "start attacking the team":
@@ -656,6 +665,8 @@ class DagonhaiEncounter {
       this.later(tomeLandsTicks, (ctx) => this.tomeLands(ctx, tome, true));
     } else {
       if (cauldron) this.visual(context, { projectiles: [projectileVisual(monk, cauldron, flight)] });
+      // OBS (REC, 1 of 1, Bandos's): the cauldron charged as the power flies to it. WIKI: any tome unblocked.
+      this.chargeCauldron(context);
       this.later(unblockedLandsTicks, (ctx) => this.tomeLands(ctx, tome, false));
     }
     this.later(tomeLandsTicks + unblockedLandsTicks, () => this.tome === tome && (this.tome = null));
