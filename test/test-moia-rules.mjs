@@ -6,7 +6,7 @@
 // lands, stops it); her smoke infects the player, who coughs 2, 5, 13 and 20 and
 // as much prayer, the count starting again when he is cured between coughs; her
 // binders walk the route every 15 ticks and strike a player 1 or 2 off; every 30
-// ticks she raises more, and with all nine tiles taken she slams instead and
+// ticks she raises more; a binder beside him catches the cough and coughs with him, and with all nine tiles taken she slams instead and
 // heals; below 34% she goes, her binders whole and on the ring, and comes back
 // in the middle, healed 80 and the middle binder's hitpoints, melee reaching her
 // now; her countdown of 41 ends in her explosion, 25 a binder, or in six new
@@ -136,6 +136,21 @@ const corner = [34, 34];
   assert.deepEqual(ramp, [2, 5, 13, 20]); // WIKI, OBS
   assert.ok(engine.player().prayerState.points <= 99 - 40);
 
+  // A binder beside him at a cough catches it, coughs on that tick with him (OBS: 1 binder), and takes 20 (WIKI) a tick later.
+  {
+    const spread = fight();
+    until(spread, () => hits(spread, "Cough").length === 1, 200);
+    const binder = binders(spread).find((npc) => !npc.id.endsWith("-8")) ?? binders(spread)[0];
+    const beside = [spread.player().position[0] + 1, spread.player().position[1]];
+    binder.position = [...beside];
+    binder.previousPosition = [...beside];
+    const hp = binder.vitals.hp;
+    const coughsBefore = state(spread).coughs;
+    until(spread, () => state(spread).coughs > coughsBefore, 10);
+    assert.ok(spread.getLastTickEvents().some((event) => event.type === "overhead_text" && event.anchor.actorId === binder.id && event.overheadText === "*Cough*"));
+    tick(spread);
+    assert.equal(binder.vitals.hp, hp - 20);
+  }
   const sanfew = 10925;
   const cured = fight({ inventory: [sanfew, sanfew, sanfew, sanfew] });
   let drunk = 0;

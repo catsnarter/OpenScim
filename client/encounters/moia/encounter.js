@@ -457,7 +457,8 @@ class MoiaEncounter {
     if (toBinders) {
       for (const binder of this.livingBinders(context.world)) {
         const record = this.binders.get(binder.id);
-        if (!record.infection && chebyshev(binder.position, tile) <= 1) record.infection = { nextCoughAt: context.tick + coughEvery, coughs: 0 };
+        // OBS (REC, 1 binder): it coughs on the tick it caught it, with the player, and with him after (749, 757, 765).
+        if (!record.infection && chebyshev(binder.position, tile) <= 1) record.infection = { nextCoughAt: context.tick, coughs: 0 };
       }
       return;
     }
