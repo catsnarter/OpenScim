@@ -164,11 +164,17 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.ok(jellyHits.every((hit) => hit.effectiveDamage === 0));
 
   // A Jelly killed: its death animation a tick or more after the killing hit (OBS: most often 2).
-  const victim = jellies(engine).find((jelly) => jelly.alive);
+  // Its pool on the tick of the killing hit, before the animation (OBS: on the tick its bar shows 0, 68 of 110).
+  const victim = jellies(engine).find((jelly) => jelly.alive && !state(engine).pools.some((pool) => pool.join() === jelly.position.join()));
   victim.vitals = { ...victim.vitals, hp: 1 };
-  run(engine, 20, (e) => e.player().attackTarget !== victim.id && victim.alive && e.injectAction({ type: "attackTarget", targetId: victim.id }));
+  let pooledAt = null;
+  run(engine, 20, (e) => {
+    if (victim.alive && e.player().attackTarget !== victim.id) e.injectAction({ type: "attackTarget", targetId: victim.id });
+    if (pooledAt === null && !victim.alive && state(e).pools.some((pool) => pool.join() === victim.position.join())) pooledAt = now(e);
+  });
   assert.equal(victim.alive, false);
   assert.ok(victim.deathAnimationTick > victim.death.killTick, JSON.stringify(victim.death));
+  assert.equal(pooledAt, victim.death.killTick);
 }
 
 // --- two slams at 65%, three at 45% -------------------------------------------------------------

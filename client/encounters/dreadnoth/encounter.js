@@ -632,7 +632,9 @@ class DreadnothEncounter {
     }
     const jelly = context.world.getNpc(defeat.npcId);
     if (jelly?.archetypeId !== "dreadnoth-jelly") return;
-    // OBS (REC, 96 of 127): a pool where it died (the rest died on a pool already).
+    // OBS (REC, 96 of 127): a pool where it died (the rest died on a pool already), on the tick of the killing hit, before
+    // its death animation: on the tick its bar shows 0 (68 of 110), else a tick or two before it (26), the bar showing
+    // late.
     this.formPool(jelly.position, context);
     if (!this.bossDead || this.outcome.phase !== "active" || this.completionOwnership !== "encounter-owned") return;
     // The room is won with him and every Jelly dead (WIKI); those left at his death rise 3 ticks after it.
