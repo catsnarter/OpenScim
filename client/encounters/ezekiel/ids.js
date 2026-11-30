@@ -18,6 +18,7 @@ export const seqIds = {
   walk: 14684, // CACHE, OBS (REC): his pose walking
   cleave: 14685, // OBS (REC, 74 cleaves in 4 raids)
   special: 14687, // OBS (REC, 18 of 18): the Star Explosion and the swords
+  magic: 14686, // OBS (REC2, 1 of 1, SzJnqG): his magic attack, the tank under him
   stunned: 14691, // OBS (REC, 17 of 17): "Agh!", a sword struck him
   stunnedPose: 14692, // OBS (REC, 17 of 17): the pose he holds, stunned, until he recovers
   recover: 14693, // OBS (REC, 16 of 16): 8 ticks after it
@@ -52,6 +53,8 @@ export const veeModels = { tip: 62639, left: 62641, right: 62642 };
 
 export const spotAnims = {
   special: 4169, // OBS (REC, 18 of 18): on him as he casts
+  magic: 4167, // OBS (REC2, 1 of 1): on him as he casts his magic attack
+  magicHit: 4168, // OBS (REC2, 4 of 4): on each player, 30 cycles after (no projectile)
 // The floor's graphics: OBS (REC): their z is -250, the floor's own height there; drawn on the floor (height 0).
   star: [4170, 4171, 4172], // OBS (REC): on each tile of the star, 36, 66 and 96 cycles on
   cleave: 4394, // OBS (REC): on each of the 13 tiles it strikes

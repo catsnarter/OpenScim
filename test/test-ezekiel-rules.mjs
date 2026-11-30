@@ -127,12 +127,19 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const engine = fight({ seed: 8 });
   const corners = [[27, 27], [35, 35]];
   let goal = corners[0];
+  const casts = [];
   for (let i = 0; i < 40; i++) {
     if (same(engine.player().position, goal)) goal = goal === corners[0] ? corners[1] : corners[0];
     tick(engine, goal);
+    const graphics = engine.getLastTickEvents().flatMap((event) => event.graphics ?? []);
+    if (graphics.some((graphic) => graphic.spotAnimId === 4167)) casts.push({ tick: engine.worldState.tick, graphics });
   }
   const magic = engine.damageHistory.filter((entry) => entry.source === "Ezekiel" && entry.attackType === "magic");
   assert.ok(magic.length > 0, "no magic attack");
+  // OBS: 14686 and 4167 on him, 4168 on the player 30 cycles on, the splat 2 ticks after.
+  assert.ok(casts.length > 0);
+  for (const { graphics } of casts) assert.ok(graphics.some((graphic) => graphic.spotAnimId === 4168 && graphic.delayCycles === 30));
+  for (const { tick: at } of magic) assert.ok(casts.some((cast) => cast.tick === at - 2), String(at));
 }
 
 // --- the special: the star and the swords -----------------------------------------------

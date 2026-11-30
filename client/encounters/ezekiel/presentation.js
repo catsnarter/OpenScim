@@ -13,7 +13,7 @@ import { ezekielAudio } from "./audio.js";
 const bossClips = {
   cleave: seqIds.cleave,
   special: seqIds.special,
-  magic: seqIds.special, // inferred: his magic attack is in no recording (encounter.js)
+  magic: seqIds.magic,
   stunned: seqIds.stunned,
   recover: seqIds.recover,
   strengthen: seqIds.strengthen,
@@ -91,7 +91,7 @@ function withSwordTimers(overlay) {
 const renderConfig = {
   terrainMapSquare: ezekielMapSquare,
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.ezekiel, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
-  spotAnimIds: [...new Set([spotAnims.special, ...spotAnims.star, spotAnims.cleave, ...spotAnims.enrage, ...spotAnims.lightning, ...Object.values(lightningSwords).map(({ struck }) => struck)])],
+  spotAnimIds: [...new Set([spotAnims.special, spotAnims.magic, spotAnims.magicHit, ...spotAnims.star, spotAnims.cleave, ...spotAnims.enrage, ...spotAnims.lightning, ...Object.values(lightningSwords).map(({ struck }) => struck)])],
   preloadNpcTypes: [
     { npcTypeId: npcTypeIds.ezekiel, idleSeqId: seqIds.idle, walkSeqId: seqIds.walk, attackClips: bossClips, deathSeqId: seqIds.death, bossDeathAnimationEnabled: true },
     { npcTypeId: npcTypeIds.animatedSword, idleSeqId: seqIds.animatedSword },

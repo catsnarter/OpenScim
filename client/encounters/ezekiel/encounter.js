@@ -34,8 +34,8 @@
 // not in the monster table: his stats are the wiki's infobox (and the cache's levels).
 // Numbers no source gives are marked inferred.
 //
-// Not seen in any recording, and modelled from the wiki alone: his magic attack (the tank
-// was always beside him). His heal when no sword strikes him: in REC2 only (in REC one did, 17 times of 17).
+// Seen in REC2 only: his magic attack (once: in REC the tank was always beside him; its damage still the wiki's),
+// and his heal when no sword strikes him (in REC one did, 17 times of 17).
 // Left out: the wiki's lower damage to him in his last phase (OBS (REC, 4 of 4): the recorder's hits on him
 // as high in it as before it, at most 51 to 56 against 52 to 61), and
 // "attacking him mid-strike deals the player one instance of damage" (not seen).
@@ -96,7 +96,8 @@ const cleaveMax = 77; // WIKI: his max hit (inferred to be the cleave's, his str
 // (no item of theirs cuts damage, and he hit the others of that raid as hard as in the rest).
 const cleavePrayerLeaves = 9 / cleaveMax;
 const magicMax = 77; // inferred: WIKI "a powerful magic attack that targets all players", his max hit; never seen
-const magicImpactTicks = 2; // inferred
+const magicImpactTicks = 2; // OBS (REC2, 1 of 1): its splats 2 ticks after it
+const magicHitCycles = 30; // OBS (REC2, 4 of 4): 4168 on each player 30 cycles after it
 // OBS (REC, 74 cleaves): the 16 tiles round him, clockwise from the middle of his north side; the 3 safe are those
 // opposite his facing, the middle one round(facing / 128) steps on from there (facing south, the middle three north).
 const ring = [[1, 3], [2, 3], [3, 3], [3, 2], [3, 1], [3, 0], [3, -1], [2, -1], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [-1, 2], [-1, 3], [0, 3]];
@@ -504,10 +505,12 @@ class EzekielEncounter {
     if (!attack) throw new TypeError("Missing formula stats for Ezekiel");
     return { ...attack, prayerReduction: { type: "reduce", value: cleavePrayerLeaves } };
   }
-  // WIKI: "If he cannot cleave the tank, he uses a powerful magic attack". inferred: its animation his special's, its
-  // timing and its answer to Protect from Magic a monster's usual.
+  // WIKI: "If he cannot cleave the tank, he uses a powerful magic attack". OBS (REC2, 1 of 1, SzJnqG, the tank under
+  // him): 14686 and 4167 on him, no projectile, 4168 on each player 30 cycles on, the splats 2 ticks after (22 and 13 on
+  // two praying Protect from Melee, 0 on two). inferred: its answer to Protect from Magic a monster's usual.
   magic(boss, player, context) {
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "magic", kind: "ezekiel_magic", impactDelayTicks: magicImpactTicks });
+    this.visual(context, { graphics: [onActor(spotAnims.magic, boss), onActor(spotAnims.magicHit, player, magicHitCycles)] });
     const attack = rollNpcAttack({
       attacker: boss, target: player,
       plan: { formulaStyle: "magic", damageType: "magic", attackKind: "magic_fire", maxHit: magicMax, impactDelayTicks: magicImpactTicks, sourceDeathPolicy: "persist" },
