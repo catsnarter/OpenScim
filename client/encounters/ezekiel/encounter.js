@@ -11,7 +11,7 @@
 //   room's edges. Each flies across the room 14 ticks after it comes, along its
 //   lane three tiles wide: up to 55 and a bleed to a player in it (70 once
 //   charged), +5% special energy to one who stepped out of it as it flew. A sword
-//   whose lane he stands in strikes him ("Agh!"): its damage, more the more the
+//   whose lane he stands wholly in strikes him ("Agh!"): its damage, more the more the
 //   player charged it (wind spells most), and he is stunned for 8 ticks. No
 //   sword on him, and he heals and grows stronger;
 // - at 35% of his hitpoints his last phase: he goes to a side of the middle,
@@ -26,7 +26,11 @@
 // outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw (read tick by tick) and outside.wiki/
 // sendtherapy/fight/ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w and nWRWLSQJjIUNmfMTl-R2CQ
 // (their timings, tiles and hits counted across all four). His script ran the same in all
-// four, to the tick. Where they and the wiki differ, they win and the line says so. He is
+// four, to the tick. OBS (REC2): four more, read for what the first four could not settle:
+// outside.wiki/vaerric/fight/6V1pT3z-dWB-HjUrDE8knA and a third of vaerric's of 2026-11-27 (kept
+// as fight.jsonl, its id not kept), kills by three; vaerric/fight/SzJnqGtvPOfu5ngsx48nZQ, a raid
+// of four that fell to him (20 specials in those three); and sendtherapy/fight/
+// ajJJnsqeCxpOj-7OS8o8zQ of 2026-11-25, a kill by four. Where they and the wiki differ, they win and the line says so. He is
 // not in the monster table: his stats are the wiki's infobox (and the cache's levels).
 // Numbers no source gives are marked inferred.
 //
@@ -212,7 +216,10 @@ const inMiddle = ([x, y]) => x >= middle.low && x <= middle.high && y >= middle.
 // A sword's lane: it flies along x from the west or east edge, else along y; three tiles wide.
 const laneOf = ([x, y]) => (x === roomLow || x === roomHigh ? { axis: 1, low: y, high: y + swordSize - 1, to: [roomLow + roomHigh - x, y] } : { axis: 0, low: x, high: x + swordSize - 1, to: [x, roomLow + roomHigh - y] });
 const inLane = (lane, tile) => tile[lane.axis] >= lane.low && tile[lane.axis] <= lane.high;
-const footprintInLane = (lane, position) => position[lane.axis] <= lane.high && position[lane.axis] + bossSize - 1 >= lane.low;
+// A sword strikes him only with all of him in its lane, his 3 x 3 on its 3: OBS (REC and REC2, 41 sets of 41), he
+// was stunned when one flew so, on the tick it flew, and not otherwise; in 5 a lane over a part of him (a row or two
+// of his 3) flew by him unfelt.
+const footprintInLane = (lane, position) => position[lane.axis] === lane.low;
 
 class EzekielEncounter {
   kind = ezekielKind;

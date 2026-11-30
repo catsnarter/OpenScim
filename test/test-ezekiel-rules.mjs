@@ -58,6 +58,17 @@ const run = (engine, ticks, each = () => {}) => {
   }
 };
 const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTarget", targetId: id });
+// A tick with him held wholly in the lane of the next sword to fly, if one is out (a sword strikes him only so: OBS).
+const tickInLane = (engine) => {
+  const sword = encounter(engine).swords.find((entry) => entry.flewAt === undefined);
+  if (sword) {
+    const position = [...boss(engine).position];
+    position[sword.lane.axis] = sword.lane.low;
+    boss(engine).position = position;
+    boss(engine).previousPosition = [...position];
+  }
+  tick(engine);
+};
 const said = (engine) => engine.getLastTickEvents().filter((event) => event.type === "overhead_text").map((event) => event.overheadText);
 const hitsFrom = (engine, source) => engine.damageHistory.filter((entry) => entry.source === source && entry.targetId === "player");
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
@@ -254,12 +265,20 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
 // A sword through him: "Agh!", the stun, its strike on him a tick on; his next cleave 12 ticks after (OBS, 16 of 16).
 {
   const engine = fight({ seed: 11 });
+  while (state(engine).swords.length === 0) tick(engine);
+  // Him wholly in the first sword's lane (OBS: struck only so, 41 sets of 41), held there until it flies.
+  const { lane } = encounter(engine).swords[0];
   let aghAt = null;
-  for (let i = 0; i < 120 && aghAt === null; i++) {
+  for (let i = 0; i < 20 && aghAt === null; i++) {
+    const position = [...boss(engine).position];
+    position[lane.axis] = lane.low;
+    boss(engine).position = position;
+    boss(engine).previousPosition = [...position];
     tick(engine);
     if (said(engine).includes("Agh!")) aghAt = engine.worldState.tick;
   }
   assert.ok(aghAt !== null, "no sword struck him");
+  assert.equal(aghAt, encounter(engine).swords[0]?.flewAt ?? aghAt);
   assert.equal(state(engine).stunnedUntil, aghAt + 8);
   let nextCleave = null;
   for (let i = 0; i < 20 && nextCleave === null; i++) {
@@ -268,6 +287,20 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   }
   assert.equal(nextCleave, aghAt + 12);
   assert.ok(engine.damageHistory.some((entry) => entry.source === "Animated Sword" && entry.targetId === BOSS && entry.tick === aghAt + 1));
+}
+// A lane over a part of him only (a row or two of his 3): it flies by him, no "Agh!" (OBS: 5 such).
+{
+  const engine = fight({ seed: 11 });
+  while (state(engine).swords.length === 0) tick(engine);
+  let agh = false;
+  for (let i = 0; i < 20; i++) {
+    // Each tick, a lane over his two eastern rows, wherever he walked.
+    const [low] = boss(engine).position;
+    for (const sword of encounter(engine).swords) sword.lane = { ...sword.lane, axis: 0, low: low + 1, high: low + 3 };
+    tick(engine);
+    agh ||= said(engine).includes("Agh!");
+  }
+  assert.ok(!agh, "a lane over a part of him struck him");
 }
 // No sword through him: "Saradomin, give me strength.", he heals and his levels (not Ranged) rise (WIKI).
 {
@@ -529,7 +562,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const engine = fight({ seed: 11 });
   const events = [];
   for (let i = 0; i < 120 && !events.some((event) => event.type === "ezekiel_struck"); i++) {
-    tick(engine);
+    tickInLane(engine);
     events.push(...engine.getLastTickEvents().filter((event) => event.type.startsWith("ezekiel_")).map((event) => ({ ...event, tick: engine.worldState.tick })));
   }
   const flights = events.filter((event) => event.type === "ezekiel_sword");
@@ -544,7 +577,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const engine = fight({ seed: 11 });
   let poses = [];
   for (let i = 0; i < 120 && !poses.includes("stunned"); i++) {
-    tick(engine);
+    tickInLane(engine);
     poses.push(state(engine).pose);
   }
   const stunnedAt = engine.worldState.tick;
