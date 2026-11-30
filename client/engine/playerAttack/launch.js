@@ -9,7 +9,7 @@ import {
 } from "../weapons.js";
 import { combatXpBonusByNpcTypeId } from "../../data/combatXpBonus.js";
 import { getCanonicalEquipmentId } from "../../data/equipment.js";
-import { getSpellDefinition } from "../../data/combatSpells.js";
+import { combatSpells, getSpellDefinition } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
@@ -40,6 +40,18 @@ const ASCENSION_CROSSBOWS_RESET_TICKS = 9;
 function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
+}
+// WIKI (Twinflame staff): with the standard book's "elemental spells (excluding Strike and Surge spells)", a second
+// spell lands a tick after the first, "dealing 40% of the damage dealt by the first", rounded down; it takes no runes
+// and gives no experience. inferred: by hand and by autocast alike; only after a first that landed (a splash deals
+// none), from its rolled damage; no projectile of its own is drawn (none is named).
+const TWINFLAME_STAFF_WEAPON_ID = 30634;
+function getTwinflameSecondSpellDamage(weaponId, spellId, firstLanded, firstDamage) {
+  if (weaponId === undefined || getBaseItemId(weaponId) !== TWINFLAME_STAFF_WEAPON_ID || !firstLanded) return undefined;
+  const spell = spellId === undefined ? undefined : combatSpells.find((candidate) => candidate.name === spellId);
+  if (spell?.spellbook !== "standard" || !spell.element || !/ (Bolt|Blast|Wave)$/.test(spell.name)) return undefined;
+  const damage = Math.floor((firstDamage * 40) / 100);
+  return damage > 0 ? damage : undefined;
 }
 function resolveValueOrCallback(valueOrCallback, encounterContext) {
   if (typeof valueOrCallback == "function") {
@@ -631,6 +643,35 @@ function launchPlayerAttack(attack) {
         },
       );
       scheduleNpcRetaliation(attack.target, pendingHit);
+    }
+    const twinflameDamage = getTwinflameSecondSpellDamage(attack.player.equipment.weapon, attack.spellId, primaryLanded, primaryHit.damage);
+    if (twinflameDamage !== undefined) {
+      attack.deps.combatSystem.queuePendingHit(
+        attack.deps.world,
+        {
+          sourceId: attack.player.id,
+          targetId: attack.target.id,
+          style: primaryHit.style,
+          attackKind: primaryHit.attackKind,
+          launchTick: attack.deps.world.tick,
+          impactTick: attack.deps.world.tick + primaryHit.impactDelayTicks + 1,
+          rolledDamage: twinflameDamage,
+          accuracySucceeded: true,
+          onKillEffect: onKillEffect,
+          ...(attack.deps.encounterRules?.playerDamageOnNpc ? { weaponId: attack.player.equipment.weapon, spellId: attack.spellId } : {}),
+          ...(primaryHit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: primaryHit.protectedByNpcPrayer }),
+          launchDamageMultipliers: {
+            incomingDamageMultiplier: undefined,
+            outgoingDamageMultiplier: attack.outgoingDamageMultiplier,
+            specDamageMultiplier: attack.specialAttackDamageMultiplier,
+          },
+          sourceDeathPolicy: "persist",
+        },
+        {
+          source: attack.player,
+          target: attack.target,
+        },
+      );
     }
     awardAttackXp(attack, [
       {
