@@ -12,7 +12,7 @@
 //   earth). A spell of that element that hits him in the 18 ticks interrupts it:
 //   "Argh!", his max hit, he is stunned for 12 ticks and takes 15% more. A channel
 //   that runs out charges the cauldron by a quarter: at four the ritual is done;
-//   the Elder's throws are then empowered;
+//   the three then surge at the player, through prayer (a wipe, WIKI);
 // - a monk empowers a god tome (Zamorak, Bandos, Saradomin in turn) and its line,
 //   from him to the cauldron, shows: the player on it as its power flies blocks
 //   it ("Curse you!"): Zamorak's burns him and drops fireballs round him,
@@ -242,7 +242,11 @@ const elderDefinition = defineNpc({
   move: ({ actor, config }) => config.walkStep(actor),
   tick: ({ actor, context, config }) => config.elderTurn(actor, context),
 });
-const monkDefinition = defineNpc({ id: "dagonhai-monk", move: ({ actor, config }) => config.walkStep(actor) });
+const monkDefinition = defineNpc({
+  id: "dagonhai-monk",
+  move: ({ actor, config }) => config.walkStep(actor),
+  tick: ({ actor, context, config }) => config.monkTurn(actor, context),
+});
 const cauldronDefinition = defineNpc({ id: "dagonhai-cauldron", move: ({ actor, context, config }) => config.cauldronStep(actor, context) });
 const riftDefinition = defineNpc({ id: "dagonhai-rift", move: false });
 const impDefinition = defineNpc({ id: "dagonhai-imp", tick: ({ actor, context, config }) => config.impTurn(actor, context) });
@@ -272,6 +276,7 @@ class DagonhaiEncounter {
     this.charge = 0;
     this.ritualDone = false;
     this.nextThrowAt = Infinity;
+    this.nextSurgeAt = new Map(); // monk id -> tick, once the ritual is done
     this.channels = new Map(); // caster id -> { element, startedAt, endsAt }
     this.stunnedUntil = new Map(); // caster id -> tick
     this.walkTo = new Map(); // actor id -> tile
@@ -424,9 +429,10 @@ class DagonhaiEncounter {
     const tomeCaster = k % 2 === 0 ? staffMonkId : bookMonkId;
     const channeler = k % 2 === 0 ? bookMonkId : staffMonkId;
     const at = (tick, task) => this.tasks.push({ tick, task });
-    at(elderAt, (ctx) => this.phase === "ritual" && this.beginChannel(ctx, elderId));
-    at(start + tomeTicks + beat * k, (ctx) => this.phase === "ritual" && this.beginTome(ctx, tomeCaster, tomeGods[k % 3]));
-    at(start + monkChannelTicks + beat * k, (ctx) => this.phase === "ritual" && this.beginChannel(ctx, channeler));
+    const going = () => this.phase === "ritual" && !this.ritualDone; // the ritual done, no more channels or tomes
+    at(elderAt, (ctx) => going() && this.beginChannel(ctx, elderId));
+    at(start + tomeTicks + beat * k, (ctx) => going() && this.beginTome(ctx, tomeCaster, tomeGods[k % 3]));
+    at(start + monkChannelTicks + beat * k, (ctx) => going() && this.beginChannel(ctx, channeler));
     at(start + cauldronMoveTicks + beat * k, (ctx) => {
       if (this.phase !== "ritual") return;
       const cauldron = ctx.world.getNpc(cauldronId);
@@ -488,7 +494,8 @@ class DagonhaiEncounter {
     if (this.phase !== "ritual" || !elder.alive || !player.alive || context.tick < this.nextThrowAt) return none;
     if (this.channels.has(elderId) || this.isStunned(elderId)) return none;
     this.nextThrowAt = context.tick + throwEvery;
-    const magic = this.random() < 0.5; // OBS (REC): 49 Water Surges, 43 rocks
+    // OBS (REC): 49 Water Surges, 43 rocks. The ritual done, surges alone (WIKI: "a barrage of empowered surge spells").
+    const magic = this.ritualDone || this.random() < 0.5;
     const projectile = magic ? projectiles.elderMagic : projectiles.elderRanged;
     emitInfernoNpcAttack(context, {
       actor: elder, target: player, clipId: magic ? "magic" : "ranged", kind: magic ? "dagonhai_magic" : "dagonhai_ranged", impactDelayTicks: throwLandTicks,
@@ -509,6 +516,36 @@ class DagonhaiEncounter {
     });
     if (!attack) throw new TypeError("Missing formula stats for the Dagon'hai Elder");
     return { environmentalDamages: [], npcAttacks: [this.ritualDone ? { ...attack, prayerReduction: { type: "reduce", value: empoweredPrayerLeaves } } : attack] };
+  }
+
+  // The ritual done, a monk surges at the player as the Elder does (WIKI: "the three will attack all players in the
+  // room with a barrage of empowered surge spells"). inferred: the Elder's Water Surge and its timing, and the monk's
+  // animation as his channel's success; none in the recordings.
+  monkTurn(monk, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    const player = context.world.getPlayer();
+    if (!this.ritualDone || this.phase !== "ritual" || !monk.alive || !player.alive) return none;
+    if (context.tick < (this.nextSurgeAt.get(monk.id) ?? Infinity) || this.isStunned(monk.id)) return none;
+    this.nextSurgeAt.set(monk.id, context.tick + throwEvery);
+    emitInfernoNpcAttack(context, {
+      actor: monk, target: player, clipId: "success", kind: "dagonhai_magic", impactDelayTicks: throwLandTicks,
+      projectiles: [projectileVisual(monk, player, projectiles.elderMagic)],
+    });
+    this.later(throwLandTicks, (ctx) => {
+      const target = ctx.world.getPlayer();
+      if (this.phase === "ritual" && target.alive) this.visual(ctx, { graphics: [onActor(spotAnims.magicHit, target, 0, 124)] });
+    });
+    const attack = rollNpcAttack({
+      attacker: monk, target: player,
+      plan: {
+        formulaStyle: "magic", damageType: "magic", attackKind: "magic_water",
+        maxHit: empoweredMax, impactDelayTicks: throwLandTicks, prayerCheckAt: "impact", sourceDeathPolicy: "persist",
+      },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for a Dagon'hai Monk");
+    return { environmentalDamages: [], npcAttacks: [{ ...attack, prayerReduction: { type: "reduce", value: empoweredPrayerLeaves } }] };
   }
 
   // --- the channels -------------------------------------------------------------------------
@@ -561,11 +598,17 @@ class DagonhaiEncounter {
     else this.later(kneelAfterSuccess, (ctx) => this.phase === "ritual" && !this.channels.has(casterId) && this.visual(ctx, { animations: [[casterId, "kneel"]] }));
     if (this.charge >= 100 && !this.ritualDone) this.completeRitual(context);
   }
-  // inferred: the wiki's "empowered, gain a set amount of health": the shield whole, and the Elder's throws empowered.
+  // WIKI: the ritual done, the three "empower themselves, gain a set amount of health" and "start attacking the team":
+  // "a barrage of empowered surge spells that deal significant damage through prayer", likely a wipe. inferred: the
+  // shield whole; the channels and tomes over (a tome in flight lands); each of the three surging every 5 ticks.
   completeRitual(context) {
     this.ritualDone = true;
     this.shield = shieldHitpoints;
     this.syncTrio(context.world);
+    this.channels.clear();
+    this.tome = null;
+    this.nextThrowAt = Math.min(this.nextThrowAt, context.tick + throwEvery);
+    for (const id of [staffMonkId, bookMonkId]) this.nextSurgeAt.set(id, context.tick + throwEvery);
     this.message(context, "The ritual is complete!", "#ff0000");
   }
 
