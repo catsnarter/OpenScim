@@ -12,8 +12,9 @@
 //   room, the side of him the player is on (up to 45 and 3 stacks of burn), but
 //   for the shadows of the three pillars of rubble. Each blast breaks a pillar.
 // - after the third blast, the second phase: fire spreads over the floor, and
-//   his attack is a ranged one (Protect from Missiles blocks it), still melee
-//   (up to 34 and a bleed) on a player beside him. Every fifth turn he spits
+//   his attack is a ranged one (Protect from Missiles blocks it), at a player
+//   beside him too, and now and then a swipe there instead (up to 34 and a
+//   bleed). Every fifth turn he spits
 //   flame at the room's edge and a corpse rises there, to walk to him and heal
 //   him twice its remaining hitpoints; two corpses reaching him within a minute
 //   and the blast comes again, the whole room, no pillar left. Water spells douse
@@ -78,6 +79,10 @@ const magicPrayerLeaves = 10 / magicMax;
 const rangedMax = 34; // WIKI
 const rangedImpactTicks = 4; // OBS (REC, 22 of 22)
 const meleeMax = 34; // WIKI
+// Beside him: WIKI, his melee in the first phase (never seen: nobody stood there in the recording). In the second, OBS (REC,
+// the target beside him as the tick before his turn ended, 3 turns): one swipe and two shots, the shots at the recorder,
+// who meleed him from there all phase (8 shots at him beside him). inferred: a swipe one time in three.
+const secondPhaseMeleeChance = 1 / 3;
 const meleePrayerLeaves = 0.5; // WIKI: "halved with Protect from Melee"
 // OBS (REC, 1 melee hit, of 23 on a player praying Protect from Missiles): a bleed of 2, 2, 6, 11, 13 and 16 ticks
 // after it (WIKI: "can bleed, from 2 damage").
@@ -318,7 +323,8 @@ class XarthEncounter {
     }
     this.attacks++;
     this.nextAt = context.tick + attackSpeed;
-    if (edgeDistance(boss.position, bossSize, player.position) === 1) return { environmentalDamages: [], npcAttacks: [this.swipe(boss, player, context)] };
+    const beside = edgeDistance(boss.position, bossSize, player.position) === 1;
+    if (beside && (this.phase === "one" || this.random() < secondPhaseMeleeChance)) return { environmentalDamages: [], npcAttacks: [this.swipe(boss, player, context)] };
     return { environmentalDamages: [], npcAttacks: [this.phase === "one" ? this.bolt(boss, player, context) : this.shoot(boss, player, context)] };
   }
   roll(boss, player, plan) {

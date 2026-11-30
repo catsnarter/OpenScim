@@ -93,11 +93,11 @@ export const scenarios = [
     },
   },
   {
-    // From his second phase, beside him with the scythe and Protect from Melee: his swipe instead of his shot, halved
-    // by the prayer, and a bleed after each that lands.
+    // From his second phase, beside him with the scythe and Protect from Melee: mostly his shot, now and then his swipe,
+    // halved by the prayer, and a bleed after each that lands.
     name: "xarth/melee-beside",
     kind: KIND,
-    seed: 7,
+    seed: 13,
     ticks: 60,
     mechanics: { infiniteHealth: true, [startAtSecondPhaseKey]: true },
     equipment: { ...twoHanded, weapon: item.scytheOfVitur },

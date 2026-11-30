@@ -5,7 +5,7 @@
 // stack every 4 ticks, at most 5, out 6 burns after the last bolt); the bombs on the
 // player's tile; the blast's quarter of the room and the pillars' shadows (fitted to
 // the recording's blasts), a pillar broken by each blast; the second phase's shot,
-// blocked by Protect from Missiles, and the swipe beside him with its bleed; the fire;
+// blocked by Protect from Missiles, and beside him now and then the swipe, with its bleed; the fire;
 // the corpses that rise at the room's edge, walk to him and heal him twice what they
 // have left, two heals bringing the blast; a water spell douses and binds one; his
 // death; his setups are the wiki's (loadouts.js).
@@ -160,13 +160,16 @@ const record = (engine, until, { tile, each } = {}) => {
   const engine = fight({ seed: 7, mechanics: { [startAtSecondPhaseKey]: true }, equipment: { weapon: 22325 }, ammo: null });
   engine.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
   let swipes = 0;
+  let shots = 0;
   const bleeds = [];
-  while (engine.worldState.tick < 60) {
+  while (engine.worldState.tick < 160) {
     tick(engine, [29, 31]); // beside his west edge
     swipes += clips(engine).filter((clip) => clip === "melee").length;
+    shots += clips(engine).filter((clip) => clip === "ranged").length;
     bleeds.push(...splats(engine, "bleed"));
   }
-  assert.ok(swipes >= 5);
+  // OBS (REC): beside him in his second phase, his shot too; a swipe about one turn in three (inferred).
+  assert.ok(swipes >= 3 && shots > swipes, JSON.stringify({ swipes, shots }));
   assert.ok(bleeds.length > 0 && bleeds.every((amount) => amount === 2)); // OBS (REC): a bleed of 2
 }
 
