@@ -914,6 +914,108 @@ const toCurses = (seed = 3) => {
 }
 
 
+// --- his void bombs (bombs.js) -------------------------------------------------------------------
+{
+  // OBS (REC): each quadrant one type, all three once; in his first a wave 84 ticks after he appears; one alone
+  // (inferred), on his island 2 to 5 tiles from him.
+  const engine = fight({ seed: 4, startAt: "void" });
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  const bombs = engine.encounter.bombs;
+  assert.deepEqual([...bombs.order].sort(), ["augmenter", "rift", "siphon"]);
+  bombs.order = ["siphon", "rift", "augmenter"];
+  until(engine, (e) => VOID(e).quadrant !== null, 20);
+  const appeared = engine.worldState.tick;
+  const island = VOID(engine).quadrant;
+  until(engine, (e) => state(e).bombs.length > 0, 100);
+  assert.equal(engine.worldState.tick - appeared, 84);
+  const [bomb] = state(engine).bombs;
+  assert.deepEqual({ kind: bomb.kind, island: bomb.island, n: state(engine).bombs.length }, { kind: "siphon", island, n: 1 });
+  const npc = engine.worldState.actors.get(bomb.id);
+  assert.equal(npc.npcTypeId, 16679);
+  assert.equal(npc.vitals.hp, 44);
+  assert.equal(islandOf(npc.position), island);
+  const b = boss(engine);
+  const away = Math.max(Math.max(b.position[0] - npc.position[0], 0, npc.position[0] - (b.position[0] + 2)), Math.max(b.position[1] - npc.position[1], 0, npc.position[1] - (b.position[1] + 2)));
+  assert.ok(away >= 2 && away <= 5, String(away));
+  assert.ok(engine.getLastTickEvents().some((event) => event.type === "inferno_visual" && event.animations?.some(({ actorId, clipId }) => actorId === bomb.id && clipId === "spawn")));
+  tick(engine);
+  assert.ok(engine.getLastTickEvents().some((event) => event.type === "ocellus_bomb" && event.sound === "spawn"));
+  assert.deepEqual(ocellusAudio.rules.ocellus_bomb.resolve({ sound: "spawn", tile: [1, 2] }).sound.map(({ id, range }) => [id, range]), [[12643, 7]]);
+  // OBS (REC, 19 Siphons): from 4 ticks, every 4, its shot at Ocellus (4303), and he heals 12 or 14.
+  b.vitals = { ...b.vitals, hp: b.vitals.hp - 200 };
+  const heals = [];
+  for (let i = 0; i < 11; i++) {
+    const before = b.vitals.hp;
+    tick(engine);
+    if (b.vitals.hp > before) heals.push([state(engine).bombs[0].age, b.vitals.hp - before]);
+  }
+  assert.deepEqual(heals.map(([age]) => age), [4, 8, 12]);
+  assert.ok(heals.every(([, amount]) => amount === 12 || amount === 14), JSON.stringify(heals));
+  // WIKI: not destroyed in 30 ticks, it explodes, its damage its hitpoints left (inferred): 44 on the player.
+  const from = engine.worldState.tick;
+  until(engine, (e) => state(e).bombs.length === 0 || state(e).bombs[0].dying, 30);
+  assert.equal(engine.worldState.tick - from + 12, 30);
+  tick(engine);
+  assert.deepEqual(hits(engine, "Void Siphon", from).map(({ baseDamage, attackType }) => [baseDamage, attackType]), [[44, "typeless"]]);
+  assert.equal(hits(engine, "Void Siphon", from).length, 1);
+}
+{
+  // WIKI: killed, its gift: the Augmenter's boost, the Siphon's 22 hitpoints, the Rift's attack at once; max hits by its
+  // style (the twisted bow is ranged: the Rift's and the Siphon's, not the Augmenter's). OBS (REC): its death a tick on,
+  // gone 3 ticks after it dies.
+  const engine = fight({ seed: 4, startAt: "void" });
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  const bombs = engine.encounter.bombs;
+  for (const kind of ["augmenter", "siphon", "rift"]) {
+    bombs.order = [kind, kind, kind];
+    bombs.wave = null;
+    until(engine, (e) => VOID(e).quadrant !== null, 20);
+    bombs.spawn(engine.encounter.context, kind, VOID(engine).quadrant);
+    const { id } = bombs.bombs.at(-1);
+    const player = engine.player();
+    player.attackTarget = id;
+    assert.equal(bombs.maxHitOn(player, engine.worldState), kind !== "augmenter", kind);
+    player.attackTarget = null;
+    const npc = engine.worldState.actors.get(id);
+    player.vitals = { ...player.vitals, hp: 50 };
+    const before = { attack: player.stats.attack.current, ranged: player.stats.ranged.current };
+    let died = null;
+    for (let i = 0; i < 40 && died === null; i++) {
+      npc.vitals = { ...npc.vitals, hp: Math.min(npc.vitals.hp, 1) };
+      if (engine.player().attackTarget !== id && npc.alive) engine.injectAction({ type: "attackTarget", targetId: id });
+      tick(engine);
+      if (!npc.alive) died = engine.worldState.tick;
+    }
+    assert.ok(died !== null, kind + " never died");
+    tick(engine);
+    assert.ok(engine.getLastTickEvents().some((event) => event.type === "inferno_visual" && event.animations?.some(({ actorId, clipId }) => actorId === id && clipId === "death")), kind);
+    tick(engine);
+    tick(engine);
+    assert.equal(engine.worldState.actors.has(id), false, kind);
+    assert.equal(engine.worldState.tick - died, 3);
+    if (kind === "augmenter") assert.deepEqual([player.stats.attack.current, player.stats.ranged.current], [Math.max(before.attack, player.stats.attack.max + 5 + Math.floor(player.stats.attack.max * 0.15)), Math.max(before.ranged, player.stats.ranged.max + 4 + Math.floor(player.stats.ranged.max * 0.1))]);
+    if (kind === "siphon") assert.ok(player.vitals.hp >= 72, String(player.vitals.hp));
+    if (kind === "rift") {
+      assert.deepEqual(engine.encounter.getEngineRules().playerAttackOnCooldown(), { keepCooldown: false });
+      assert.equal(engine.encounter.getEngineRules().playerAttackOnCooldown(), undefined);
+    }
+  }
+}
+{
+  // OBS (REC, 6 of 6): in his fourth phase, on the last tick of each 60-tick cycle, Void Rifts: two, then three.
+  const engine = fight({ seed: 4, startAt: "curses" });
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  const waves = [];
+  for (let i = 0; i < 160 && waves.length < 2; i++) {
+    const before = new Set(state(engine).bombs.map(({ id }) => id));
+    tick(engine);
+    const fresh = state(engine).bombs.filter(({ id }) => !before.has(id));
+    if (fresh.length) waves.push([state(engine).curse.cycleTick, fresh.length, fresh.every(({ kind }) => kind === "rift")]);
+    for (const each of state(engine).bombs) if (!each.dying) engine.encounter.bombs.remove(engine.encounter.context, engine.encounter.bombs.bombs.find(({ id }) => id === each.id));
+  }
+  assert.deepEqual(waves, [[59, 2, true], [59, 3, true]]);
+}
+
 // --- the censers (censers.js) ------------------------------------------------------------------
 {
   // CACHE, OBS (REC): one in each corner, ready with "Interact"; which stands where differs by fight.
