@@ -371,10 +371,12 @@ class MoiaEncounter {
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "attack", kind: "moia_blade", impactDelayTicks, projectiles: [this.projectile(boss, player, spotAnims.bladeProjectile, flight)] });
     context.tickEvents.emit({ type: "moia_throw", blade: true, variant: 0 });
     this.bladeLandsAt = context.tick + impactDelayTicks;
-    // OBS (REC): on the player as it lands.
+    // OBS (REC): on the player as it lands, with its sound (audio.js).
     this.later(impactDelayTicks, (ctx) => {
       const you = ctx.world.getPlayer();
-      if (you.alive) this.visual(ctx, { graphics: [onActor(spotAnims.bladeImpact, you, 0, 80)] });
+      if (!you.alive) return;
+      this.visual(ctx, { graphics: [onActor(spotAnims.bladeImpact, you, 0, 80)] });
+      ctx.tickEvents.emit({ type: "moia_blade_lands" });
     });
     return attack;
   }
@@ -413,6 +415,7 @@ class MoiaEncounter {
   smoke(boss, player, context) {
     emitInfernoNpcAttack(context, { actor: boss, target: player, clipId: "smoke", kind: "moia_smoke", impactDelayTicks: infectTicks, projectiles: [this.projectile(boss, player, spotAnims.smokeProjectile, smokeFlight)] });
     this.visual(context, { graphics: [onActor(spotAnims.smoke, boss)] });
+    context.tickEvents.emit({ type: "moia_smoke", tile: centreOf(boss.position) }); // its sound (audio.js)
     // OBS (REC): in red, the tick she casts it.
     this.message(context, "Moia casts a smoke spell, targeting you!");
     this.later(infectTicks, (ctx) => this.infectPlayer(ctx));
@@ -436,6 +439,7 @@ class MoiaEncounter {
     infection.stage = infection.coughs === 0 || !poisoned ? 0 : Math.min(infection.stage + 1, coughDamage.length - 1);
     infection.coughs++;
     this.say(context, you.id, "*Cough*");
+    context.tickEvents.emit({ type: "moia_cough" }); // its sound (audio.js)
     const damage = coughDamage[infection.stage];
     this.later(coughHitTicks, (ctx) => {
       if (!ctx.world.getPlayer().alive) return;
