@@ -36,6 +36,8 @@ const renderConfig = {
     { npcTypeId: npcTypeIds.boss, idleSeqId: seqIds.idle, walkSeqId: seqIds.walk, attackClips: bossClips, deathSeqId: seqIds.death, bossDeathAnimationEnabled: true },
     {
       npcTypeId: npcTypeIds.jelly, idleSeqId: seqIds.jellyIdle, walkSeqId: seqIds.jellyWalk, deathSeqId: seqIds.jellyDeath,
+      // CACHE: 1587 holds its last frame for 20,068 cycles; OBS (REC, 127 of 127): a Jelly gone 3 ticks after it.
+      deathDurationMs: 1800,
       attackClips: { attack: seqIds.jellyAttack, spawn: seqIds.jellySpawn, rise: seqIds.jellyRise },
     },
   ],

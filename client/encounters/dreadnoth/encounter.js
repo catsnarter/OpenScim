@@ -104,6 +104,9 @@ const jellyHitpoints = 75; // CACHE; OBS (REC, 104 of 104): 75 dealt to each to 
 const deathJellyHitpoints = 37; // WIKI: half; OBS (REC, 21 of 21): 37
 const jellyAttackSpeed = 3; // OBS (REC, 108 of 176 gaps between a Jelly's attacks 3, the rest longer) (WIKI: 5)
 const jellyFirstAttack = 5; // OBS (REC, 22 of 41 Jellies: 5 ticks after it rose, the rest 3 to 4 or later)
+// OBS (REC, 125 Jellies): its first step 2 ticks after it rose (67), 3 (29), later when it had no way. Those left at his
+// death: inferred, a tick, as their rise (14774, 30 cycles) is a tick long against the special's (15162, 82 cycles).
+const jellyRiseTicks = { spawn: 2, rise: 1 };
 const jellyMax = 17; // WIKI
 // WIKI: "Their attacks drain prayer points". OBS (REC, the recorder's 460 Jelly attacks through Protect from Melee): none
 // through, his points a point or so lower at each; inferred: 1 a blocked hit.
@@ -138,7 +141,12 @@ const bossDefinition = defineNpc({
   move: ({ actor, context, config }) => config.bossMoves(actor, context),
   tick: ({ actor, context, config }) => config.bossTurn(actor, context),
 });
-const jellyDefinition = defineNpc({ id: "dreadnoth-jelly", tick: ({ actor, context, config }) => config.jellyTurn(actor, context) });
+// A Jelly stays where it rose until its rise has played (risesAt), then chases the player.
+const jellyDefinition = defineNpc({
+  id: "dreadnoth-jelly",
+  move: ({ actor, context }) => (context.tick < (actor.risesAt ?? 0) ? [] : getNpcPursuitMoves(actor, context)),
+  tick: ({ actor, context, config }) => config.jellyTurn(actor, context),
+});
 
 const animations = { idle: null, walk: null, run: null, attack: null, death: null };
 const key = (tile) => tile.join();
@@ -357,6 +365,7 @@ class DreadnothEncounter {
       if (!dreadnoth?.alive || this.bossDead) return;
       const you = ctx.world.getPlayer();
       this.hurt("Slam", [0, slamMax], "melee");
+      ctx.tickEvents.emit({ type: "dreadnoth_struck", by: "slam" }); // its sound on the player (audio.js)
       this.formPools(dreadnoth, slamPools, ctx);
       // The three projectiles, at the player where he stands now; their blobs fall beside that tile.
       const thrownAt = [...you.position];
@@ -367,8 +376,10 @@ class DreadnothEncounter {
         })),
       });
       ctx.tickEvents.emit({ type: "dreadnoth_gel", tile: centreOf(dreadnoth.position) }); // its sound (audio.js)
-      for (const at of gelHitTicks) this.later(at - slamHitTicks, () => {
-        if (!this.bossDead) this.hurt("Gelatinous projectile", [0, gelMax], "range");
+      for (const at of gelHitTicks) this.later(at - slamHitTicks, (hit) => {
+        if (this.bossDead) return;
+        this.hurt("Gelatinous projectile", [0, gelMax], "range");
+        hit.tickEvents.emit({ type: "dreadnoth_struck", by: "gel" });
       });
       this.later(blobTicks - slamHitTicks, (later) => this.fallBlobs(thrownAt, share, later));
     });
@@ -416,7 +427,7 @@ class DreadnothEncounter {
     context.spawnNpc(jellyDefinition.createActor(
       {
         id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.jelly, archetypeId: "dreadnoth-jelly", size: 1, alive: true,
-        position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick,
+        position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick, risesAt: context.tick + jellyRiseTicks[clipId],
         vitals: { hp, maxHp: jellyHitpoints },
         formulaStats: jellyStats(),
         combat: { attackSpeed: jellyAttackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick + jellyFirstAttack, targetId: "player", lastAttackTick: null, animations: { ...animations } },
@@ -493,14 +504,24 @@ class DreadnothEncounter {
     const to = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
       .map(([dx, dy]) => [wanted[0] + dx, wanted[1] + dy])
       .find((tile) => isArenaFootprintWalkable(tile, bossSize)) ?? from;
-    if (!sameTile(from, to)) {
-      boss.previousPosition = [...to];
-      boss.position = [...to];
-      // The scene draws the leap over 2 ticks (as the Archive Guardian's chase), not as a walk of one.
-      boss.crawlMovement = { from, to: [...to], startTick: context.tick };
-    }
     faceActorToward(boss, player);
     this.visual(context, { animations: [[bossActorId, "jump"]] });
+    // OBS (REC, nWRWLS tick 871): the game has his tile at the landing from the jump's tick, and the client glides him
+    // there over 3 ticks, an even third a tick, to land on the slam's tick. Here he is moved a third of the way a tick
+    // (the scene draws each step over its tick), the last on the tick before the slam.
+    if (!sameTile(from, to)) {
+      for (let step = 1; step <= landingTicks; step++) {
+        const leap = (ctx) => {
+          const dreadnoth = this.boss(ctx.world);
+          if (!dreadnoth?.alive || this.bossDead) return;
+          const at = [Math.round(from[0] + ((to[0] - from[0]) * step) / landingTicks), Math.round(from[1] + ((to[1] - from[1]) * step) / landingTicks)];
+          dreadnoth.previousPosition = [...dreadnoth.position];
+          dreadnoth.position = step === landingTicks || isArenaFootprintWalkable(at, bossSize) ? at : [...dreadnoth.position];
+        };
+        if (step === 1) leap(context);
+        else this.later(step - 1, leap);
+      }
+    }
     this.later(landingTicks, (ctx) => this.land(ctx));
   }
   land(context) {

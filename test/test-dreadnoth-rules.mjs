@@ -128,7 +128,11 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.equal(jellies(engine).length, 6);
   assert.ok(jellies(engine).every((jelly) => jelly.vitals.hp === 75 && jelly.npcTypeId === 16666)); // CACHE, OBS: 75
   assert.equal(state(engine).phase, "special");
-  run(engine, 2);
+  // A Jelly holds still while it rises (OBS: its first step 2 ticks on, 67 of 125).
+  const risenAt = new Map(jellies(engine).map((jelly) => [jelly.id, jelly.position.join()]));
+  tick(engine);
+  assert.ok(jellies(engine).every((jelly) => jelly.position.join() === risenAt.get(jelly.id)));
+  tick(engine);
   assert.equal(state(engine).phase, "walking"); // 10 ticks after the slam
   assert.equal(state(engine).specialsDone, 1);
 
@@ -184,12 +188,22 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
   for (let i = 0; i < 60; i++) {
     const from = [...boss(engine).position];
     tick(engine, corners[Math.floor(i / 10) % corners.length]);
-    if (animations(engine, BOSS).includes("jump")) jumps.push({ at: now(engine), from, to: [...boss(engine).position] });
+    if (animations(engine, BOSS).includes("jump")) jumps.push({ at: now(engine), from, path: [[...boss(engine).position]] });
+    else if (jumps.length && now(engine) - jumps.at(-1).at <= 2) jumps.at(-1).path.push([...boss(engine).position]);
   }
   assert.ok(jumps.length >= 6, JSON.stringify(jumps));
   assert.equal(jumps[0].at, enragedAt + 5);
   for (let index = 1; index < jumps.length; index++) assert.equal(jumps[index].at - jumps[index - 1].at, 8);
-  for (const { from, to } of jumps) assert.ok(Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])) <= 5, JSON.stringify({ from, to }));
+  // He glides there a third of the way a tick (OBS: over 3 ticks), there on the tick before the slam.
+  for (const { from, path } of jumps.slice(0, -1)) {
+    const to = path.at(-1);
+    assert.equal(path.length, 3, JSON.stringify(path));
+    assert.ok(Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])) <= 5, JSON.stringify({ from, path }));
+    path.forEach((at, index) => {
+      const share = (index + 1) / 3;
+      assert.deepEqual(at, [Math.round(from[0] + (to[0] - from[0]) * share), Math.round(from[1] + (to[1] - from[1]) * share)], JSON.stringify({ from, path }));
+    });
+  }
   // Each landing's slam 3 ticks after the jump, its projectile 3 after that.
   const landings = hits(engine, "Slam").map((hit) => hit.tick);
   for (const { at } of jumps.slice(0, -1)) assert.ok(landings.includes(at + 3), `${at}: ${landings}`);

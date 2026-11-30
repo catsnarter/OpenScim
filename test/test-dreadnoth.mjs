@@ -70,6 +70,8 @@ try {
   });
   assert.ok(pools.length > 0 && pools.every((locId) => locId === 62609), JSON.stringify(pools));
   await page.waitForFunction(() => playedSounds.includes(12387), null, { timeout: 30000 });
+  // The slam and its projectiles striking the player (OBS: 12388, 12385), and his slam's own frames' sound (CACHE: 12376).
+  await page.waitForFunction(() => [12388, 12385, 12376].every((id) => playedSounds.includes(id)), null, { timeout: 30000 });
 
   // Its Jellies rise and are drawn as their type (CACHE: 16666).
   await page.waitForFunction(() => [...scene.npcInstanceManager.instanceRegistry.values()].some((instance) => instance.npcTypeId === 16666), null, { timeout: 30000 });
@@ -94,6 +96,13 @@ try {
     if (next && engine.player().attackTarget !== next.id) engine.injectAction({ type: "attackTarget", targetId: next.id });
     return engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("DREADNOTH THE JELLIED DEFEATED");
   }, null, { timeout: 120000, polling: 200 });
+  // The Jellies were hurt and died with their sounds (OBS: 12384, 12383); a dead one is drawn no longer than the game
+  // keeps it (3 ticks), not the 20,068 cycles its death animation holds.
+  const heard = await page.evaluate(() => [...new Set(playedSounds)]);
+  assert.ok([12384, 12383].every((id) => heard.includes(id)), JSON.stringify(heard));
+  await page.waitForTimeout(2500);
+  const drawnJellies = await page.evaluate(() => [...scene.npcInstanceManager.instanceRegistry.values(), ...[...(scene.npcInstanceManager.dyingInstances?.values() ?? [])].map((dying) => dying.instance)].filter((instance) => instance?.npcTypeId === 16666).length);
+  assert.equal(drawnJellies, 0);
   assert.deepEqual(errors, []);
   console.log("dreadnoth: ok");
 } finally {
