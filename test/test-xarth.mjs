@@ -91,6 +91,7 @@ try {
   await page.evaluate(() => {
     const corpse = engine.getEncounterSnapshot().state.corpses[0];
     engine.player().inventory.splice(0, 3, { id: 555, quantity: 1000 }, { id: 556, quantity: 1000 }, { id: 21880, quantity: 1000 });
+    engine.player().combatSupplies.spellbook = "standard"; // the engine refuses a spell of another book (#284)
     engine.injectAction({ type: "manualCast", targetId: corpse, spellName: "Water Surge" });
   });
   await page.waitForFunction(() => {
