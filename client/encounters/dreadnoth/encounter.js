@@ -111,7 +111,8 @@ const jellyFirstAttack = 5; // OBS (REC, 22 of 41 Jellies: 5 ticks after it rose
 const jellyRiseTicks = { spawn: 2, rise: 1 };
 const jellyMax = 17; // WIKI
 // WIKI: "Their attacks drain prayer points". OBS (REC, the recorder's 460 Jelly attacks through Protect from Melee): none
-// through, his points a point or so lower at each; inferred: 1 a blocked hit.
+// through, and 1 point each: his points fell 0.55 a tick with no Jelly attack (498 ticks, his prayers unchanged), 1.55
+// with one (22) and 2.5 to 2.75 with two (14).
 const jellyPrayerDrain = 1;
 const victoryTicks = 3; // inferred: as the last Jelly's death plays (OBS (REC): a Jelly gone 3 ticks after it)
 // WIKI (28 October 2026): his offensive stats can be lowered by at most half.
@@ -313,7 +314,8 @@ class DreadnothEncounter {
     const none = { environmentalDamages: [] };
     const player = context.world.getPlayer();
     if (!boss.alive || !player.alive || this.phase !== "walking" || context.tick < this.nextAt) return none;
-    // OBS (REC, 33 hits): those under him or beside him, diagonally too (3 at once in one slam).
+    // OBS (REC, 20 swings): a player beside him as the tick began (16), or diagonal to him (3); every player there hit,
+    // even one who stepped away that tick (3 at once in one swing).
     if (edgeDistance(boss.position, bossSize, player.position) > 1) return none;
     const attack = rollNpcAttack({
       attacker: boss, target: player,
@@ -359,7 +361,8 @@ class DreadnothEncounter {
       this.phase = "walking";
       this.nextAt = Math.max(this.nextAt, ctx.tick);
       this.nextStepAt = ctx.tick;
-      // OBS (REC): a hit taken in the special past the next threshold: its special (or his enrage) as he walks again.
+      // inferred (no recording crossed one in a special): a hit taken in the special past the next threshold gives its
+      // special, or his enrage, as he walks again.
       const boss = this.boss(ctx.world);
       if (boss?.alive) this.checkThresholds(boss, ctx);
     });
