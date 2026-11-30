@@ -1,4 +1,4 @@
-// Ocellus's rules (client/encounters/ocellus/), his first three phases, each fought out
+﻿// Ocellus's rules (client/encounters/ocellus/), his first three phases, each fought out
 // in the engine on the trimmed cache: he starts with his line, his fighting form
 // and, 4 ticks later, sets off with Protect from Melee, a tile a tick, an attack
 // every 5 ticks (Protect from Magic stops the orange, Protect from Missiles the
@@ -475,6 +475,55 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(hits(engine, "The void").length, 0);
   assert.equal(state(engine).phase, "curses");
   assert.equal(engine.getEncounterOutcome().phase, "active");
+}
+{
+  // OBS (REC: 4 raids, to the tick): the island's marks. They appear 11 ticks after the arms fall, stand from the next
+  // tick, flash on the tick of his Obliteration line and go; the next island's appear 5 ticks after the ruin comes; none
+  // on the last island.
+  const engine = fight({ seed: 3 });
+  toVoid(engine, [34, 46]);
+  const seen = [];
+  const record = (e) => {
+    const { marks, obliterating } = VOID(e);
+    const last = seen[seen.length - 1];
+    const now = e.worldState.tick;
+    if (obliterating && !seen.some((entry) => entry.line === obliterating.quadrant)) seen.push({ line: obliterating.quadrant, at: now });
+    const key = marks ? `${marks.island} ${marks.stage} ${marks.startTick}` : null;
+    if ((last?.key ?? null) !== key) seen.push({ key, at: now });
+  };
+  const step = (tile) => {
+    tick(engine, typeof tile === "function" ? tile(engine) : tile);
+    record(engine);
+  };
+  const stepUntil = (done, limit, tile) => {
+    for (let i = 0; i < limit && !done(engine); i++) step(tile);
+  };
+  stepUntil((e) => VOID(e).quadrant !== null && VOID(e).marks?.stage === "stand", 20, [34, 46]);
+  const splitAt = VOID(engine).splitAt;
+  for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
+    stepUntil((e) => VOID(e).marks?.stage === "stand", 12, (e) => e.player().position);
+    boss(engine).vitals = { ...boss(engine).vitals, hp };
+    stepUntil((e) => VOID(e).obliterating !== null, 40, (e) => e.player().position);
+    stepUntil((e) => state(e).phase === "curses" || VOID(e).obliterating === null, 30, (e) => nextClick(e.player().position, next));
+  }
+  stepUntil((e) => state(e).phase === "curses", 6, (e) => e.player().position);
+  stepUntil(() => false, 10, (e) => e.player().position);
+  const { destroyedAt } = VOID(engine);
+  const lines = Object.fromEntries(seen.filter((entry) => entry.line).map(({ line, at }) => [line, at]));
+  assert.deepEqual(seen.filter((entry) => !entry.line).map(({ key, at }) => [key, at]), [
+    [`northEast appear ${splitAt + 11}`, splitAt + 11],
+    [`northEast stand ${splitAt + 12}`, splitAt + 12],
+    [`northEast flash ${lines.northEast}`, lines.northEast],
+    [null, lines.northEast + 1],
+    [`northWest appear ${destroyedAt.northEast + 5}`, destroyedAt.northEast + 5],
+    [`northWest stand ${destroyedAt.northEast + 6}`, destroyedAt.northEast + 6],
+    [`northWest flash ${lines.northWest}`, lines.northWest],
+    [null, lines.northWest + 1],
+    [`southWest appear ${destroyedAt.northWest + 5}`, destroyedAt.northWest + 5],
+    [`southWest stand ${destroyedAt.northWest + 6}`, destroyedAt.northWest + 6],
+    [`southWest flash ${lines.southWest}`, lines.southWest],
+    [null, lines.southWest + 1],
+  ]);
 }
 {
   // OBS (REC, 6 of 6, to the tick): the corridor's vines close behind the player as he says "Now... ascension...":

@@ -123,7 +123,8 @@ try {
     for (let tick = 0; tick < 8; tick++) engine.advanceTick([40, 49]);
     return locs();
   }, drawnLocs.toString());
-  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62924, 62925, 62926, 62933, 62934, 62935, 62936]);
+  // With them each quadrant's corner pair (OBS: 62894 and 62895, the map's hidden).
+  assert.deepEqual(voidLocs, [62686, 62687, 62688, 62689, 62690, 62894, 62895, 62924, 62925, 62926, 62933, 62934, 62935, 62936]);
   // His first special, the Void Spin: its rubble lands on the player's tile as debris (62702), drawn as the game's object.
   const debris = await page.evaluate((drawn) => {
     const locs = new Function("return " + drawn)();
@@ -150,7 +151,7 @@ try {
       for (let tick = 0; tick < 40 && v().obliterating === null; tick++) engine.advanceTick(engine.getState().playerPosition);
       for (let tick = 0; tick < 30 && v().obliterating !== null && engine.getEncounterSnapshot().state.phase !== "end"; tick++) {
         engine.advanceTick(next());
-        if (!ruin && v().ruins.length) ruin = locs().filter((id) => id >= 62937);
+        if (!ruin && v().ruins.length) ruin = locs().filter((id) => id >= 62937 && id <= 62948);
       }
     }
     return ruin;
