@@ -28,7 +28,7 @@ import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
-import { voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile } from "./ids.js";
+import { voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile, islandMarks } from "./ids.js";
 import { islands, islandOf, counterClockwise, arms, landing, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
 
 // OBS (REC, 6 of 6), ticks from his third form.
@@ -593,6 +593,17 @@ export class VoidPhase {
     if (this.special?.name === "untether" && now - this.special.startedAt < untetherPoseTicks) return "untetherFloat";
     return null;
   }
+  // The island's pair of marks now (ids.js, islandMarks): which island, which of the three (appearing, standing,
+  // flashing), and the tick its animation started; null when there are none.
+  marks(now) {
+    const { afterSplit, afterRuin } = islandMarks;
+    if (this.obliterating) return now === this.obliterating.startedAt ? { island: this.obliterating.quadrant, stage: "flash", startTick: now } : null;
+    if (this.quadrant === null || this.thresholdsPassed >= thresholds.length || this.splitAt === null) return null;
+    const last = this.destroyed[this.destroyed.length - 1];
+    const from = last === undefined ? this.splitAt + afterSplit : this.destroyedAt[last] + afterRuin;
+    if (now < from) return null;
+    return now === from ? { island: this.quadrant, stage: "appear", startTick: from } : { island: this.quadrant, stage: "stand", startTick: from + 1 };
+  }
   snapshot() {
     const now = this.e.now;
     const jumping = this.jump?.tick === now;
@@ -604,6 +615,7 @@ export class VoidPhase {
       splitAt: this.splitAt,
       destroyed: [...this.destroyed],
       ruins: this.destroyed.filter((name) => now >= this.destroyedAt[name]), // drawn 2 ticks after (OBS (REC))
+      marks: this.marks(now),
       destroyedAt: { ...this.destroyedAt },
       rocks: Object.entries(arms).flatMap(([name, arm]) => (this.fallenArms.includes(name) ? [] : arm.rocks.map((tile, i) => ({ tile: [...tile], arm: name, index: i, locId: arm.locIds[i], fallingAt: this.fallingArms.find((f) => f.name === name)?.at ?? null })))),
       // For a script: the next action and when, the sweep about to hit, his charge.

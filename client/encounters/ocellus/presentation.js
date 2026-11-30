@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs, cornerLocs, cornerLocIds, islandMarks } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -59,6 +59,13 @@ const slab = ({ locId, at: [x, y], rotation }, key) => ({
 const voidObjects = (v) => [
   // The quadrants' floor, the map's taken away (OcellusScene): every slab but those of a destroyed quadrant.
   ...Object.entries(floorSlabs).flatMap(([quadrant, slabs]) => (v.ruins.includes(quadrant) ? [] : slabs.map((each) => slab(each, quadrant)))),
+  // The pair at each standing quadrant's corner, the map's taken away (ids.js, cornerLocs).
+  ...Object.entries(cornerLocs).flatMap(([quadrant, pair]) => (v.ruins.includes(quadrant) ? [] : pair.map(({ locId, tile, rotation, shape }) => voidLoc(`corner-${locId}`, { locId, tile, rotation }, shape)))),
+  // The island's marks (voidPhase.js, marks()), each animation from the tick it started.
+  ...(v.marks ? islandMarks.tiles[v.marks.island].map(({ tile, rotation }, i) => {
+    const { locIds, seqId } = islandMarks[v.marks.stage];
+    return voidLoc(`mark-${v.marks.stage}`, { locId: locIds[i], tile, rotation, seqId }, 10, v.marks.startTick);
+  }) : []),
   // OBS (REC: objdefs 62686 to 62690): each rock "Gap", its one option "Jump" (a click on its tile: voidPhase.js), in
   // the game's menus (data.menu: Grid.js picks such an object, once its menus know of them).
   ...v.rocks.map((rock) => voidLoc(`rock-${rock.fallingAt ?? "up"}`, { locId: rock.locId, tile: rock.tile, seqId: rock.fallingAt === null ? -1 : voidLocs.rockFalling[rock.index], menu: rock.fallingAt === null ? { name: "Gap", actions: ["Jump"] } : undefined }, 22, rock.fallingAt ?? undefined)),
@@ -227,7 +234,7 @@ export const presentation = (BaseScene) => ({
         // The map's sword is swapped as the Blade comes (the encounter's drawn in its place until it goes, and none in
         // the phases after, a practice start included); the floor goes as the arms fall.
         const bladeGone = Boolean(encounter?.blade?.came) || encounter?.phase === "void" || encounter?.phase === "curses";
-        this.hideLocs([...(encounter?.phase && encounter.phase !== "dormant" ? [vineLocs.map] : []), ...(bladeGone ? [bladeLocs.map] : []), ...(encounter?.void?.split ? floorLocIds : [])]);
+        this.hideLocs([...(encounter?.phase && encounter.phase !== "dormant" ? [vineLocs.map] : []), ...(bladeGone ? [bladeLocs.map] : []), ...(encounter?.void?.split ? [...floorLocIds, ...cornerLocIds] : [])]);
         return super.build(input, ...rest);
       }
       // OBS (REC): as he floats (Untether; his fourth phase) and holds his Obliteration, the game gives him another

@@ -169,6 +169,34 @@ export const floorLocIds = [62924, 62925, 62926, 62927, 62928, 62950, 62954, 629
 // animation 14873), the sword (CACHE: model 62699; the NPC's own model, 43034, is not it). On the tick the Blade (16676)
 // comes it is swapped for 62707 (the same sword and animation, from its start); 27 ticks later for 62709 (animation
 // 14875); and on the tick he says "This... is enough..." that goes, never to return.
+// OBS (REC: objects of 4 raids, each placed by its tile, shape and rotation): a pair at each quadrant's outer corner, 62894
+// (shape 22) and 62895 (shape 10, animated: 10772), standing until the quadrant is destroyed: they go on the tick its ruin
+// comes. The map's are hidden from the split (by id, as the loc renderer hides) and the standing ones drawn by the scene.
+export const cornerLocs = {
+  southWest: [{ locId: 62894, tile: [22, 32], rotation: 0, shape: 22 }, { locId: 62895, tile: [22, 32], rotation: 0, shape: 10 }],
+  northWest: [{ locId: 62894, tile: [22, 50], rotation: 1, shape: 22 }, { locId: 62895, tile: [22, 50], rotation: 3, shape: 10 }],
+  northEast: [{ locId: 62894, tile: [40, 50], rotation: 2, shape: 22 }, { locId: 62895, tile: [40, 50], rotation: 2, shape: 10 }],
+  southEast: [{ locId: 62894, tile: [40, 32], rotation: 3, shape: 22 }, { locId: 62895, tile: [40, 32], rotation: 1, shape: 10 }],
+};
+export const cornerLocIds = [62894, 62895];
+// OBS (REC: 4 raids, to the tick): on the island he and the player are on, a pair of objects (shape 10) on its edge
+// beside its two arms' middle rocks: each appears (63003 or 63004, 14977) 11 ticks after the arms fall, or 5 after a
+// quadrant's ruin comes, the next tick stands (63000 or 63001, 14970), and on the tick he says his Obliteration line
+// flashes (63006 or 63007, 14978) and goes. None on the last island. The two models: 62102 (the first of each pair) and
+// 62103 (CACHE).
+export const islandMarks = {
+  tiles: {
+    northEast: [{ tile: [39, 42], rotation: 1 }, { tile: [32, 48], rotation: 2 }],
+    northWest: [{ tile: [30, 49], rotation: 0 }, { tile: [24, 42], rotation: 1 }],
+    southWest: [{ tile: [23, 40], rotation: 3 }, { tile: [30, 34], rotation: 0 }],
+    southEast: [{ tile: [32, 33], rotation: 2 }, { tile: [38, 40], rotation: 3 }],
+  },
+  appear: { locIds: [63003, 63004], seqId: 14977 },
+  stand: { locIds: [63000, 63001], seqId: 14970 },
+  flash: { locIds: [63006, 63007], seqId: 14978 },
+  afterSplit: 11,
+  afterRuin: 5,
+};
 // OBS (REC, 6 of 6 raids, to the tick): the vines across the corridor's end behind the player (31,28; 3x1, shape 22,
 // unturned; CACHE: model 62273), open (62951, 15027) until he says "Now... ascension...": on that tick swapped for 62953
 // (closing, 15028), 3 ticks later for 62952 (closed, 15029), which go with the corridor's end as the arms fall.
