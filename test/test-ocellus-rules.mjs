@@ -22,6 +22,7 @@ const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../clien
 const { quadrants, isFloor } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
 const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick } = await import("../client/encounters/ocellus/voidGeometry.js");
+const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -562,6 +563,28 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.deepEqual(glows, []);
 }
 {
+  // OBS (REC, 6 of 6, to the tick): the tick before each of the Blade's three discharges (33, 70 and 101 ticks after it
+  // comes, the last on "This... is enough..."), the room's middle sounds: 4428, and 444 a tick later. With the first
+  // two, 4305 on him; the damage reaches him the tick after.
+  const engine = fight();
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  assert.ok(toBlade(engine));
+  until(engine, (e) => Boolean(e.worldState.actors.get(BLADE)), 20);
+  const came = engine.worldState.tick;
+  const sounds = [];
+  const shown = [];
+  while (state(engine).phase === "blade") {
+    tick(engine);
+    const at = engine.worldState.tick - came;
+    if (engine.getLastTickEvents().some((event) => event.type === "ocellus_blade_discharge")) sounds.push(at);
+    if (playedGraphics(engine).some(({ id, on }) => id === 4305 && on === BOSS)) shown.push(at);
+  }
+  assert.deepEqual(sounds, [33, 70, 101]);
+  assert.deepEqual(shown, [33, 70]);
+  const played = ocellusAudio.rules.ocellus_blade_discharge.resolve({ tile: [31, 41], tick: 0 });
+  assert.deepEqual(played.sound.map(({ id, range, delayCycles }) => [id, range, delayCycles]), [[4428, 15, 0], [444, 10, 30]]);
+}
+{
   // OBS (REC, 6 of 6, to the tick): the corridor's vines close behind the player as he says "Now... ascension...":
   // 62953 (closing, 15028) on that tick, 62952 (closed, 15029) 3 ticks later; none before (the map's, open), and none
   // once the arms fall (they go with the corridor's end).
@@ -654,8 +677,13 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   const flicked = specialFight("spin", (e, t) => (t === 3 ? null : "ProtectMelee"));
   assert.equal(flicked.hits("Void Spin").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
   let down = false;
+  const rubbleTicks = [];
   const kept = specialFight("spin", (e, t) => {
     if (t === 5 && e.player().activePrayer === null) down = true;
+    // OBS (REC, 6 raids): the rubble's sound (12619, range 1) on its tile with its graphic.
+    const fell = playedGraphics(e).filter(({ id }) => id === 4346).map(({ on }) => on);
+    const heard = e.getLastTickEvents().filter((event) => event.type === "ocellus_rubble").map((event) => event.tile.join());
+    if (fell.length || heard.length) rubbleTicks.push([fell, heard]);
     return t !== null && t >= 4 && t <= 5 ? undefined : "ProtectMelee";
   });
   const spin = kept.hits("Void Spin").filter(({ effectiveDamage }) => effectiveDamage > 0);
@@ -667,6 +695,8 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   const rubble = kept.hits("Rubble");
   assert.ok(rubble.length === 1 && rubble[0].effectiveDamage >= 14 && rubble[0].effectiveDamage <= 20, JSON.stringify(rubble));
   assert.equal(rubble[0].tick - kept.started, 8);
+  assert.ok(rubbleTicks.length >= 1 && rubbleTicks.every(([fell, heard]) => fell.length > 0 && JSON.stringify(fell) === JSON.stringify(heard)), JSON.stringify(rubbleTicks));
+  assert.deepEqual(ocellusAudio.rules.ocellus_rubble.resolve({ tile: [24, 45], tick: 0 }).sound.map(({ id, range }) => [id, range]), [[12619, 1]]);
 }
 {
   // Untether: off his footprint as the ground erupts (29 ticks in): 34 to 40. Under him then, and out on the tick of
