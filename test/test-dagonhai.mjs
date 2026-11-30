@@ -62,6 +62,11 @@ try {
     .every((id) => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(id))), null, { timeout: 60000, polling: 100 });
   assert.deepEqual(await Promise.all(["dagonhai-elder", "dagonhai-staff-monk", "dagonhai-book-monk", "dagonhai-cauldron"].map(typeOf)), [16643, 16645, 16647, 16649]);
 
+  // The cauldron's bar is the ritual's charge, on every tick as the game draws it: empty at the start, the overlay's
+  // own health bar for it swapped for it (presentation.js).
+  await page.waitForFunction(() => scene.uiOverlayRenderer?.dagonhaiCauldronBar === true, null, { timeout: 30000 });
+  assert.deepEqual(await page.evaluate(() => engine.worldState.actors.get("dagonhai-cauldron").shieldBar), { ratio: 0 });
+
   // The Elder's throws are heard (OBS: 4030 the Water Surge, 4025 the rock); the monks kneel at their stations, the
   // kneel held (OBS: 14622 and 14630, looped).
   await page.waitForFunction(() => playedSounds.includes(4030) || playedSounds.includes(4025), null, { timeout: 60000 });
