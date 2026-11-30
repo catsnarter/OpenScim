@@ -672,6 +672,23 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   return { engine, hits: (source) => hits(engine, source, from), started };
 };
 {
+  // OBS (REC, 16 of 18, to the tick): as his first Void Spin with a count of quadrants destroyed ends (9 ticks in with
+  // none), one of three lines; his next Spin says nothing.
+  const engine = fight({ seed: 4, startAt: "void" });
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  const spins = [];
+  const said = [];
+  for (let i = 0; i < 600 && spins.length < 2; i++) {
+    tick(engine);
+    const v = VOID(engine);
+    if (v.special === "spin" && v.specialTick === 0) spins.push(engine.worldState.tick);
+    for (const event of engine.getLastTickEvents()) if (event.type === "overhead_text") said.push([engine.worldState.tick, event.overheadText]);
+  }
+  assert.equal(spins.length, 2);
+  const spinLines = said.filter(([, text]) => ["Await... the void...", "Your panic... is futile...", "The void... will take you..."].includes(text));
+  assert.deepEqual(spinLines.map(([at]) => at), [spins[0] + 9], JSON.stringify(said));
+}
+{
   // Void Spin in his first quadrant: Protect from Melee for the spin, the overhead down the tick before his explosion
   // (5 ticks in) and up on it: nothing. Kept up: the explosion hits and the prayer is taken down.
   const flicked = specialFight("spin", (e, t) => (t === 3 ? null : "ProtectMelee"));
