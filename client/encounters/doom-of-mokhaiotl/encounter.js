@@ -190,7 +190,10 @@ class DemonicShield {
 
 class DoomEncounter {
   kind = doomKind;
-  runStartMechanicsKeys = [delveKey, runKey];
+  // runKey joins these only for a run (configureRunStart): the encounter's defaults have no runKey, so a fight of one
+  // delve would have a replay rebuild capture `doomRun: undefined` into the mechanics the live run never had, and the
+  // longer list itself is a field a fight of one delve did not have.
+  runStartMechanicsKeys = [delveKey];
   constructor(firstDelve = 1) {
     this.firstDelve = firstDelve;
     if (firstDelve > 1) this.kind = doomDeepKind;
@@ -283,8 +286,13 @@ class DoomEncounter {
     const chosen = Number(mechanics[delveKey]) || this.firstDelve;
     this.rules = delveRules(Math.min(high, Math.max(low, chosen)));
     // Kept only for a run, so that a fight of one delve has the fields it had.
-    if (mechanics[runKey] === "on") this.run = true;
-    else delete this.run;
+    if (mechanics[runKey] === "on") {
+      this.run = true;
+      this.runStartMechanicsKeys = [delveKey, runKey];
+    } else {
+      delete this.run;
+      this.runStartMechanicsKeys = [delveKey];
+    }
     this.random = createSeededRandom(this.seed);
     this.startRun();
     const boss = context?.world.actors.get(bossActorId);
@@ -526,6 +534,8 @@ class DoomEncounter {
     if (npc && this.punish && defeat.tick - this.punish.tick <= 1) holyWater(this, context, npc);
     if (completionOwnership !== "encounter-owned") return;
     // A run goes on below delve 8: delve 1's room hands it to the room below, which goes on from there itself.
+    // The application follows the hand-over's `next` only in a live fight, never while replay.replayMode is on
+    // (application.js), so a replay of a run's delve 1 has no ending: it stays "active" after the kill.
     if (this.run && this.rules.delve < 8) {
       const handOver = this.firstDelve === 1;
       this.later(ticksFromDefeatToVictory, (ctx) => {

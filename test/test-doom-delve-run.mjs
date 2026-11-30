@@ -69,4 +69,14 @@ async function ticksOf(name) {
   assert.equal(ticks.at(-1).outcome.phase, "victory");
 }
 
+{
+  // A replay rebuild (and Take over) ends as the live run, a fight of one delve as a run: a rebuild captures the
+  // encounter's runStartMechanicsKeys into its mechanics, and a key the live run's mechanics lack (doomRun in a fight
+  // of one delve) must not come back as `doomRun: undefined`.
+  for (const name of ["doom/delve-1-ranged", "doom/delve-5-burrow", "doom/run-delves-5-to-8", "doom/run-delve-1-hands-over"]) {
+    const result = await runScenario(scenarios.find((scenario) => scenario.name === name));
+    assert.equal(result.replayMatches, true, `${name}: ${JSON.stringify(result.replayDifference)}`);
+  }
+}
+
 console.log("doom delve run ok");
