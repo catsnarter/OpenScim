@@ -6,7 +6,7 @@
 // unrotated: a tile here is the recording's world tile minus (4032, 5632).
 export const npcTypeIds = {
   moia: 16667, // CACHE "Moia", 3 x 3, stands 14783
-  binder: 16670, // CACHE "Undead binder", 1 x 1, stands 14790, walks 14789
+  binder: 16670, // CACHE "Undead binder", 1 x 1; OBS (REC): stands 14789, walks 14790
 };
 
 export const seqIds = {
@@ -16,8 +16,10 @@ export const seqIds = {
   smoke: 14786, // OBS (REC, 2 of 2): the smoke spell
   strength: 14787, // OBS (REC, 3 of 3): "Useless corpses... Give me your strength!" and "Again!"
   vanish: 14788, // OBS (REC, 4 of 4): she goes, to come back on another side the tick after
-  binderIdle: 14790, // CACHE
-  binderWalk: 14789, // CACHE
+  // OBS (REC, 8 binders, every tick): their pose 14789 standing, 14790 walking (the cache lists them the other way
+  // round); the walk's frames carry 12471, heard while they walk, every 0.8 ticks.
+  binderIdle: 14789,
+  binderWalk: 14790,
   binderAttack: 14791, // OBS (REC, 27 attacks)
   binderDeath: 14792, // OBS (REC, 52 of 52)
 };
