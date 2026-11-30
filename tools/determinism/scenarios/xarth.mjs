@@ -75,8 +75,8 @@ export const scenarios = [
   {
     // From his second phase (the setup option), in magic gear with the Kodai wand: Protect from Missiles, and Water
     // Surge on each corpse as it rises and again until it dies (the first douses it, "Argh!"; each binds it 8 ticks),
-    // and on Xarth between them. His spell's 5 ticks are slow against a corpse's walk: one reaches Xarth and heals him,
-    // and walking for a line of sight past the rubble he comes beside Xarth and is swiped and bled.
+    // and on Xarth between them. His spell's 5 ticks are slow against a corpse's walk: one, hurt, reaches Xarth and heals
+    // him twice what it has left.
     name: "xarth/corpses-doused",
     kind: KIND,
     seed: 6,

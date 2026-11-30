@@ -178,6 +178,7 @@ const record = (engine, until, { tile, each } = {}) => {
   let risen = null;
   let healed = 0;
   let blast = false;
+  const walked = new Map();
   while (engine.worldState.tick < 130) {
     tick(engine, [24, 31]);
     if (spitAt === null && clips(engine).includes("spit")) spitAt = engine.worldState.tick;
@@ -189,10 +190,23 @@ const record = (engine, until, { tile, each } = {}) => {
       assert.equal(Math.max(Math.abs(corpse.position[0] - risen.position[0]), Math.abs(corpse.position[1] - risen.position[1])), 1);
       assert.deepEqual(corpse.previousPosition, risen.position);
     }
+    for (const actor of engine.worldState.actors.values()) {
+      if (!actor.id.startsWith("xarth-corpse") || !actor.alive) continue;
+      const path = walked.get(actor.id) ?? [];
+      if (!path.length || path.at(-1).join() !== actor.position.join()) path.push([...actor.position]);
+      walked.set(actor.id, path);
+    }
     healed += engine.getLastTickEvents().filter((e) => e.type === "hitsplat_spawned" && e.targetId === BOSS && e.hitsplatType === "heal").map((e) => e.amount).reduce((a, b) => a + b, 0);
     if (clips(engine).includes("bomb")) blast = true;
   }
   assert.equal(risen.tick - spitAt, 3); // OBS (REC, 12 of 12)
+  // OBS (REC, 10 of 10): each stops beside a side of him, not at a corner, and its last steps are the diagonal ones.
+  for (const [id, path] of walked) {
+    const [x, y] = path.at(-1);
+    assert.ok((x >= 30 && x <= 32) || (y >= 30 && y <= 32), `${id} stopped at ${x},${y}`);
+    const diagonal = path.slice(1).map((tile, i) => tile[0] !== path[i][0] && tile[1] !== path[i][1]);
+    assert.ok(diagonal.indexOf(true) < 0 || diagonal.slice(diagonal.indexOf(true)).every(Boolean), `${id}: ${JSON.stringify(path)}`);
+  }
   assert.ok([23, 39].includes(risen.position[0]) || [23, 39].includes(risen.position[1]), JSON.stringify(risen)); // the room's edge
   assert.ok(healed >= 2 * 124 && healed % 124 === 0, String(healed)); // WIKI: twice what each has left (62), each that reached him
   assert.ok(blast, "two heals bring the blast on (WIKI)");

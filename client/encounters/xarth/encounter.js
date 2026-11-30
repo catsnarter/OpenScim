@@ -554,17 +554,30 @@ class XarthEncounter {
     this.corpses.push({ id, bornAt: context.tick, reachedAt: null });
     this.visual(context, { graphics: [onActor(spotAnims.corpseSpawn, corpse)] });
   }
-  // OBS (REC, 12 corpses): from the tick after it rises it walks to him, a tile a tick (diagonally too), and stops beside
-  // him; bound, it stands. Its step is taken in its own turn, after the engine has noted where it stood (the scene draws
-  // the walk from that).
+  // OBS (REC, 10 corpses' paths, every one): it walks to the tile beside the side of him it came from, across from it
+  // as far as his footprint reaches (a corner's corpse to the side it is further out on: 1 of 1), a tile a tick from the
+  // tick after it rises: straight first, then diagonally for the last steps (as many as it is off to the side). Bound, it
+  // stands. Its step is taken in its own turn, after the engine has noted where it stood (the scene draws the walk).
+  corpseGoal(boss, [x, y]) {
+    const [low, high] = [boss.position, [boss.position[0] + bossSize - 1, boss.position[1] + bossSize - 1]];
+    const [cx, cy] = centreOf(boss.position);
+    const clamp = (value, axis) => Math.max(low[axis], Math.min(high[axis], value));
+    if (Math.abs(x - cx) >= Math.abs(y - cy)) return [x < cx ? low[0] - 1 : high[0] + 1, clamp(y, 1)];
+    return [clamp(x, 0), y < cy ? low[1] - 1 : high[1] + 1];
+  }
   corpseTurn(corpse, context) {
     const none = { environmentalDamages: [] };
     const entry = this.corpses.find(({ id }) => id === corpse.id);
     const boss = this.boss(context.world);
     if (!entry || !corpse.alive || !boss?.alive || this.phase === "dead" || context.tick <= entry.bornAt) return none;
     if (edgeDistance(boss.position, bossSize, corpse.position) <= 1 || isNpcBoundAtTick(corpse, context.tick)) return none;
-    const [cx, cy] = centreOf(boss.position);
-    corpse.position = [corpse.position[0] + Math.sign(cx - corpse.position[0]), corpse.position[1] + Math.sign(cy - corpse.position[1])];
+    entry.goal ??= this.corpseGoal(boss, corpse.position);
+    const dx = entry.goal[0] - corpse.position[0];
+    const dy = entry.goal[1] - corpse.position[1];
+    // The longer way first, alone, until both ways are as long; then both at once.
+    const stepX = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
+    const stepY = Math.abs(dy) >= Math.abs(dx) ? Math.sign(dy) : 0;
+    corpse.position = [corpse.position[0] + stepX, corpse.position[1] + stepY];
     corpse.isMoving = true;
     faceActorToward(corpse, boss);
     if (edgeDistance(boss.position, bossSize, corpse.position) <= 1) entry.reachedAt = context.tick;
