@@ -70,7 +70,9 @@ const slamPools = 3; // OBS (REC, 18 slams): 3 (12) or 2 (6) new pools a tick af
 const gelFlights = [[10, 90], [12, 120], [14, 150]];
 const gelHitTicks = [4, 5, 6]; // from the slam
 const gelMax = 30; // WIKI: "up to 30"
-const blobTicks = 4; // OBS (REC, 18 slams): its blobs fall 4 ticks after it (graphic 4210 on their tiles, each tick)
+// OBS (REC, 18 slams): the blobs fall as the projectiles land, from 4 ticks after it (graphic 4210 on their tiles, each
+// tick); a blob that hops off the first lands 30 cycles into its tick.
+const blobHopCycles = 30;
 const jelliesAfterLastSlam = 8; // OBS (REC, 9 of 9)
 const walkAfterLastSlam = 10; // OBS (REC, 6 specials he was not held after)
 // OBS (REC): 12 Jellies a special (11 twice, a tile taken) for 4, 6 and 7 players; WIKI: three blobs land around each
@@ -144,6 +146,11 @@ const bossDefinition = defineNpc({
 // A Jelly stays where it rose until its rise has played (risesAt), then chases the player.
 const jellyDefinition = defineNpc({
   id: "dreadnoth-jelly",
+  // OBS (REC, 127 deaths): its death animation 0 to 3 ticks after its bar reached 0, most often 2: the engine's queued
+  // death (a tick after the killing hit, or 3 after its last step).
+  deathPolicy: "queued",
+  // Its death sound goes with its animation (audio.js).
+  onDeathAnimation: ({ actor, context }) => context.tickEvents.emit({ type: "dreadnoth_jelly_death", actorId: actor.id, tile: [...actor.position] }),
   move: ({ actor, context }) => (context.tick < (actor.risesAt ?? 0) ? [] : getNpcPursuitMoves(actor, context)),
   tick: ({ actor, context, config }) => config.jellyTurn(actor, context),
 });
@@ -295,8 +302,11 @@ class DreadnothEncounter {
   bossMoves(actor, context) {
     if (this.phase !== "walking" || !actor.alive || context.tick < this.nextStepAt) return [];
     const moves = getNpcPursuitMoves(actor, context);
-    if (moves.length > 0) this.nextStepAt = context.tick + stepTicks;
-    return moves;
+    if (moves.length === 0) return moves;
+    this.nextStepAt = context.tick + stepTicks;
+    // OBS (REC): his walk pose (14778) the whole time he walks, the client gliding him a tile over the 2 ticks: a crawl,
+    // which the scene draws over 2 ticks too, not as a step and a stand.
+    return moves.map((move) => ({ ...move, path: move.path.slice(0, 1), movementSpeed: "crawl" }));
   }
   bossTurn(boss, context) {
     this.now = context.tick;
@@ -367,8 +377,7 @@ class DreadnothEncounter {
       this.hurt("Slam", [0, slamMax], "melee");
       ctx.tickEvents.emit({ type: "dreadnoth_struck", by: "slam" }); // its sound on the player (audio.js)
       this.formPools(dreadnoth, slamPools, ctx);
-      // The three projectiles, at the player where he stands now; their blobs fall beside that tile.
-      const thrownAt = [...you.position];
+      // The three projectiles, at the player; their blobs fall where they land.
       this.visual(ctx, {
         projectiles: gelFlights.map(([start, end]) => ({
           spotAnimId: spotAnims.gel, sourcePosition: fromMiddle(dreadnoth.position), target: buildActorVisualTarget(you),
@@ -376,44 +385,68 @@ class DreadnothEncounter {
         })),
       });
       ctx.tickEvents.emit({ type: "dreadnoth_gel", tile: centreOf(dreadnoth.position) }); // its sound (audio.js)
-      for (const at of gelHitTicks) this.later(at - slamHitTicks, (hit) => {
+      // The slam's blobs, shared among its three projectiles as each lands (OBS (REC): 3, 4 and 5 a tick for 4 players).
+      const landing = { first: null };
+      gelHitTicks.forEach((at, index) => this.later(at - slamHitTicks, (hit) => {
         if (this.bossDead) return;
         this.hurt("Gelatinous projectile", [0, gelMax], "range");
         hit.tickEvents.emit({ type: "dreadnoth_struck", by: "gel" });
-      });
-      this.later(blobTicks - slamHitTicks, (later) => this.fallBlobs(thrownAt, share, later));
+        const count = Math.floor(share / gelHitTicks.length) + (index < share % gelHitTicks.length ? 1 : 0);
+        this.fallBlobs(landing, count, hit);
+      }));
     });
   }
-  // The blobs fall on free tiles of the floor about the player's tile. OBS (REC, 106 blobs): on it or a tile beside it
+  // OBS (REC, nWRWLS ticks 627 to 629): a projectile lands on the player's tile and its blob falls there (graphic 4210,
+  // with the splash 1576); the slam's further blobs hop off that first one (projectile 4210, flat, 30 cycles) to a tile
+  // near it and land as the hop ends, with their splash. OBS (REC, 106 blobs): on the player's tile or one beside it
   // (89), the rest 2 tiles off; never two on a tile.
-  fallBlobs(around, count, context) {
-    if (this.bossDead) return;
+  fallBlobs(landing, count, context) {
     const boss = this.boss(context.world);
+    const player = context.world.getPlayer();
     const taken = new Set(this.blobs.map(({ tile }) => key(tile)));
     const open = (tile) => !taken.has(key(tile)) && isArenaFootprintWalkable(tile, 1) && !(boss && within(boss.position, bossSize, tile));
-    for (let placed = 0; placed < count; placed++) {
-      let tile = null;
-      for (const reach of [1, 2]) {
+    const near = (around) => {
+      for (const reach of [0, 1, 2]) {
         const tiles = [];
         for (let dx = -reach; dx <= reach; dx++) for (let dy = -reach; dy <= reach; dy++) {
           const candidate = [around[0] + dx, around[1] + dy];
-          if (open(candidate)) tiles.push(candidate);
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === reach && open(candidate)) tiles.push(candidate);
         }
-        if (tiles.length > 0) {
-          tile = this.pick(tiles);
-          break;
-        }
+        if (tiles.length > 0) return this.pick(tiles);
       }
-      if (!tile) return;
-      taken.add(key(tile));
-      this.blobs.push({ tile, fellAt: context.tick });
-      this.visual(context, { graphics: [onTile(spotAnims.splash, tile)] }); // OBS (REC): as it first lands
+      return null;
+    };
+    for (let placed = 0; placed < count; placed++) {
+      const hop = landing.first !== null;
+      const at = hop ? this.hopTile(landing.first, open) : near(player.position);
+      if (!at) return;
+      taken.add(key(at));
+      this.blobs.push({ tile: at, fellAt: context.tick });
+      const delay = hop ? blobHopCycles : 0;
+      this.visual(context, {
+        graphics: [onTile(spotAnims.blob, at, delay), onTile(spotAnims.splash, at, delay)],
+        projectiles: hop ? [{ spotAnimId: spotAnims.blob, sourcePosition: [landing.first[0] + 0.5, landing.first[1] + 0.5], target: { kind: "tile", position: [...at] }, startDelayCycles: 0, endDelayCycles: blobHopCycles, slope: 0, startOffset: 0, startHeight: 0, endHeight: 0 }] : [],
+      });
+      if (!hop) landing.first = at;
     }
   }
-  // OBS (REC): a blob's graphic is sent again every tick until its Jelly rises.
+  // A hop: a free tile beside the first blob, else 2 tiles off.
+  hopTile(from, open) {
+    for (const reach of [1, 2]) {
+      const tiles = [];
+      for (let dx = -reach; dx <= reach; dx++) for (let dy = -reach; dy <= reach; dy++) {
+        const candidate = [from[0] + dx, from[1] + dy];
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === reach && open(candidate)) tiles.push(candidate);
+      }
+      if (tiles.length > 0) return this.pick(tiles);
+    }
+    return null;
+  }
+  // OBS (REC): a blob's graphic is sent again every tick until its Jelly rises (those that fell this tick have theirs).
   dropBlobs(context) {
-    if (this.blobs.length === 0) return;
-    this.visual(context, { graphics: this.blobs.map(({ tile }) => onTile(spotAnims.blob, tile)) });
+    const fallen = this.blobs.filter(({ fellAt }) => fellAt < context.tick);
+    if (fallen.length === 0) return;
+    this.visual(context, { graphics: fallen.map(({ tile }) => onTile(spotAnims.blob, tile)) });
   }
   raiseJellies(context) {
     const blobs = this.blobs;

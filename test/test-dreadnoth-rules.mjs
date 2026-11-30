@@ -71,9 +71,16 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.deepEqual(boss(engine).vitals, { hp: 2100, maxHp: 2100 }); // WIKI: team sizes 1 and 2
   assert.deepEqual(boss(engine).position, [29, 29]);
   const tiles = [];
-  run(engine, 9, (e) => tiles.push([now(e), boss(e).position.join()]));
+  const crawls = [];
+  run(engine, 9, (e) => {
+    tiles.push([now(e), boss(e).position.join()]);
+    if (boss(e).crawlMovement) crawls.push({ ...boss(e).crawlMovement, at: now(e) });
+  });
   // A new tile every 2 ticks (WIKI, OBS), toward the player at 24,31.
   const moves = tiles.filter(([, tile], index) => index > 0 && tile !== tiles[index - 1][1]).map(([at]) => at);
+  // Each step drawn over its 2 ticks, in his walk pose (OBS: 14778 the whole time he walks).
+  const steps = new Set(crawls.map((crawl) => crawl.startTick));
+  assert.ok(moves.every((at) => steps.has(at)), JSON.stringify({ moves, crawls }));
   assert.ok(moves.length >= 3, JSON.stringify(tiles));
   for (let index = 1; index < moves.length; index++) assert.equal(moves[index] - moves[index - 1], 2, JSON.stringify(tiles));
   // Beside him, praying Protect from Melee: a swing every 4 ticks, up to 30.
@@ -114,7 +121,19 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.ok(state(engine).pools.length >= 1 && state(engine).pools.length <= 3);
   for (const pool of state(engine).pools) assert.ok(edge(where, 5, pool) <= 1, JSON.stringify(pool));
   pray(engine, "ProtectRange");
-  run(engine, 6);
+  // The first projectile lands 4 ticks after the slam: its blob on the player's tile, and the next hops off it (OBS:
+  // projectile 4210, flat, 30 cycles), landing 30 cycles in.
+  while (now(engine) < slamAt + 4) tick(engine);
+  const visuals = engine.getLastTickEvents().filter((event) => event.type === "inferno_visual");
+  const blobGraphics = visuals.flatMap((event) => event.graphics ?? []).filter((graphic) => graphic.spotAnimId === 4210);
+  const hops = visuals.flatMap((event) => event.projectiles ?? []).filter((projectile) => projectile.spotAnimId === 4210);
+  assert.equal(blobGraphics.length, 2);
+  assert.deepEqual(blobGraphics[0].target.position, engine.player().position);
+  assert.equal(blobGraphics[0].delayCycles, 0);
+  assert.equal(hops.length, 1);
+  assert.deepEqual(hops[0].target.position, blobGraphics[1].target.position);
+  assert.equal(blobGraphics[1].delayCycles, 30);
+  run(engine, 2);
   // The three projectiles, 4, 5 and 6 ticks after the slam, blocked by Protect from Missiles.
   const projectiles = hits(engine, "Gelatinous projectile", slamAt);
   assert.deepEqual(projectiles.map((hit) => hit.tick - slamAt), [4, 5, 6]);
@@ -143,6 +162,13 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   const jellyHits = engine.damageHistory.slice(before).filter((entry) => entry.sourceNpcTypeId === 16666);
   assert.ok(jellyHits.length > 0);
   assert.ok(jellyHits.every((hit) => hit.effectiveDamage === 0));
+
+  // A Jelly killed: its death animation a tick or more after the killing hit (OBS: most often 2).
+  const victim = jellies(engine).find((jelly) => jelly.alive);
+  victim.vitals = { ...victim.vitals, hp: 1 };
+  run(engine, 20, (e) => e.player().attackTarget !== victim.id && victim.alive && e.injectAction({ type: "attackTarget", targetId: victim.id }));
+  assert.equal(victim.alive, false);
+  assert.ok(victim.deathAnimationTick > victim.death.killTick, JSON.stringify(victim.death));
 }
 
 // --- two slams at 65%, three at 45% -------------------------------------------------------------

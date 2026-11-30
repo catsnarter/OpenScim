@@ -68,9 +68,10 @@ export const dreadnothAudio = {
       preloadIds: [jellyAttack],
       resolve: ({ attack }) => play(attack === "dreadnoth_jelly" ? [everywhere(jellyAttack)] : []),
     },
-    actor_died: {
+    // With its death animation (OBS: the sound and 1587 on the same tick), which comes a tick or more after the kill.
+    dreadnoth_jelly_death: {
       preloadIds: [jellyDies],
-      resolve: ({ actorId }) => play(typeof actorId === "string" && actorId.startsWith(jellyPrefix) ? [everywhere(jellyDies)] : []),
+      resolve: () => play([everywhere(jellyDies)]),
     },
   },
 };
