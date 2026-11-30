@@ -121,6 +121,7 @@ export class CursePhase {
       e.visual(context, { animations: [["ocellus", "curseLand"]] });
       this.setRing(null, context);
     }
+    if (t === at.siphon[0] + 1) e.visual(context, { graphics: [e.onActor(curseSpots.firstSiphon, boss)] });
     if (t === at.siphonCast) e.visual(context, { animations: [["ocellus", "curseSiphon"]], graphics: [e.onActor(curseSpots.siphonCast, boss)] });
     if (t === at.release) e.visual(context, { animations: [["ocellus", "curseRelease"]] });
     for (const [i, start] of at.blast.entries()) if (t === start) this.chargeBlast(context, boss, i);
@@ -232,7 +233,7 @@ export class CursePhase {
       this.fragment = null;
       player.vitals = { ...player.vitals, hp: Math.min(player.vitals.maxHp, player.vitals.hp + fragment.amount) };
       context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: fragment.amount, hitsplatType: "heal" });
-      this.e.visual(context, { graphics: [this.e.onTile(curseSpots.fragmentTaken, fragment.tile)] });
+      this.e.visual(context, { graphics: [this.e.onTile(curseSpots.fragmentTaken, fragment.tile), this.e.onActor(curseSpots.fragmentBack, player)] });
       return;
     }
     if (context.tick >= fragment.until) {

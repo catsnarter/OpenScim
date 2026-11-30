@@ -1,4 +1,4 @@
-// Ocellus (https://oldschool.runescape.wiki/w/Ocellus), the last boss of The
+﻿// Ocellus (https://oldschool.runescape.wiki/w/Ocellus), the last boss of The
 // Fractured Archive raid ("TFA"), in his chamber. Solo: the wiki's team scale
 // 1, a first phase of 2,500.
 //
@@ -46,7 +46,7 @@ import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
-  isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots, vineLocs,
+  isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots, vineLocs, thirdFormHeight,
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
 import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
@@ -648,7 +648,7 @@ class OcellusEncounter {
     const boss = this.boss(context.world);
     this.phase = "void";
     boss.npcTypeId = npcTypeIds.phase3;
-    this.visual(context, { animations: [[bossActorId, "phase3Start"]] });
+    this.visual(context, { animations: [[bossActorId, "phase3Start"]], graphics: [onActor(spotAnims.thirdForm, boss, 0, thirdFormHeight)] });
     this.void.start(context);
   }
   // OBS (REC, 6 of 6): "End...", his fourth phase, 18 ticks after his third charge (cursePhase.js).

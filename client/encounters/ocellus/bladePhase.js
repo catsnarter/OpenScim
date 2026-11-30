@@ -283,6 +283,7 @@ export class BladePhase {
     const boss = e.boss(context.world);
     this.enoughAt = context.tick;
     e.say(context, boss, "This... is enough..."); // OBS (REC, 6 of 6)
+    e.later(1, (ctx) => e.visual(ctx, { graphics: [e.onTile(spotAnims.enoughAfter, middle)] }));
     e.visual(context, {
       animations: [["ocellus", "enough"]],
       graphics: [...spotAnims.enough.map((id, i) => e.onActor(id, boss, 0, i === 1 ? 0 : 150)), e.onTile(spotAnims.enoughMiddle, middle)],

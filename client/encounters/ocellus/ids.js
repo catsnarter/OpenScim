@@ -1,4 +1,4 @@
-// Ocellus's ids and his chamber's tiles. The ids are the game cache's (CACHE:
+﻿// Ocellus's ids and his chamber's tiles. The ids are the game cache's (CACHE:
 // `node tools/cache-objects.mjs npc 16671 ... 16677`) and the recordings'
 // (OBS (REC): outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, a raid of four
 // of The Fractured Archive, game revision 243, his room from tick 1413 to 2374,
@@ -51,10 +51,15 @@ export const spotAnims = {
   orangePortalClose: 4273, // OBS (REC)
   bladeDischarge: 4305, // OBS (REC): on him, as the Blade's stored damage reaches him
   enoughMiddle: 4280, // OBS (REC): on the room's middle tile, "This... is enough..."
+  enoughAfter: 4388, // OBS (REC, 6 of 6): on the middle tile a tick after
+  thirdForm: 4345, // OBS (REC, 6 of 6): on him as his third form comes, 8 ticks after "This... is enough..." (at thirdFormHeight)
   enough: [4281, 4282, 4283], // OBS (REC): on him then
 };
 
 // OBS (REC, 6 raids): his third phase's sequences, by what the presentation calls them.
+// OBS (REC, 6 of 6): the height his third form's graphic (spotAnims.thirdForm) plays at.
+export const thirdFormHeight = 154;
+
 export const voidSeqs = {
   voidMelee: 14842, // his melee
   voidShot: 14851, // the void shot, when he cannot reach
@@ -139,6 +144,8 @@ export const curseSeqs = {
 export const curseSpots = {
   siphon: 4313, // on the player, as his hitpoints are taken
   siphonCast: 4315, // on him
+  firstSiphon: 4316, // OBS (REC, 6 of 6): on him a tick after the cycle's first siphon
+  fragmentBack: 4314, // OBS (REC, 6 raids): on the player as he takes his hitpoints back from the fragment
   fragment: 4311, // the Soul Fragment, as he floats
   fragmentRing: 4309, // ... and in the ring round him
   fragmentShown: 4310,
