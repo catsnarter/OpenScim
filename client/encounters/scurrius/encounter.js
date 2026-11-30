@@ -567,4 +567,4 @@ export const scurriusDefinition = {
   controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
 };
 export { scurriusDefinition as definition };
-export const order = 80;
+export const order = 82; // a place of its own in the encounter picker: 80 is three others', 81 and 85 to 87 are taken
