@@ -1,7 +1,8 @@
 // Moia loads on her route and is drawn from the trimmed cache (her room's map
 // square, her and her binders); she comes on the room's west side and her
 // binders rise, each with its sound; her throws are heard; enraged, she is not
-// drawn while she is away and is drawn again in the middle; she dies, her death
+// drawn while she is away and is drawn again in the middle, and her call for her
+// binders' strength is heard (Vorbis recordings); she dies, her death
 // animation played, into the victory screen. The mechanics themselves are
 // digested by the determinism harness (tools/determinism/scenarios/moia.mjs) and
 // fought out in test/test-moia-rules.mjs.
@@ -70,6 +71,9 @@ try {
     const drawn = scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("moia"));
     return drawn?.npcTypeId === 16667;
   }, null, { timeout: 10000 });
+  // "Useless corpses... Give me your strength!" (14787): its frames' sounds, Vorbis recordings of the cache (12806 to
+  // 12811), decoded (client/audio/vorbis.js).
+  await page.waitForFunction(() => [12806, 12807, 12808, 12809, 12810, 12811].some((id) => playedSounds.includes(id)), null, { timeout: 30000 });
 
   // Killed, she plays her death (14784), into the victory screen.
   await page.evaluate(() => engine.setBossHp(0));
