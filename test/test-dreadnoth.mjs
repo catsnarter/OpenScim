@@ -82,12 +82,19 @@ try {
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.primaryTrack?.clip?.seqId === 14780, null, { timeout: 30000, polling: 50 });
 
   // Killed: his death (14782), seven Jellies where he stood; once they are dead, the victory screen.
-  await page.evaluate(() => engine.setBossHp(0));
+  await page.evaluate(() => {
+    window.diedAt = engine.worldState.tick;
+    engine.setBossHp(0);
+  });
   await page.waitForFunction(() => {
     const dying = scene.npcInstanceManager.dyingInstances?.get("primary-npc")?.instance ?? scene.npcInstanceManager.instanceRegistry.get("primary-npc");
     return dying?.animController?.primaryTrack?.clip?.seqId === 14782;
   }, null, { timeout: 30000, polling: 50 });
-  await page.waitForFunction(() => engine.worldState.getNpcs().filter((npc) => npc.archetypeId === "dreadnoth-jelly" && npc.alive && npc.vitals.hp === 37).length === 7, null, { timeout: 30000 });
+  // The seven that rose after his death, at 37 as they rose (the player may hit one before this looks).
+  await page.waitForFunction(() => {
+    const risen = engine.worldState.getNpcs().filter((npc) => npc.archetypeId === "dreadnoth-jelly" && npc.spawnTick > diedAt);
+    return risen.length === 7 && risen.every((npc) => npc.vitals.maxHp === 75 && npc.vitals.hp <= 37);
+  }, null, { timeout: 30000 });
   await page.evaluate(() => {
     for (const npc of engine.worldState.getNpcs()) if (npc.archetypeId === "dreadnoth-jelly" && npc.alive) npc.vitals = { ...npc.vitals, hp: 1 };
   });
