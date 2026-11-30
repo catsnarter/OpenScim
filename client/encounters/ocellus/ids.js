@@ -38,6 +38,8 @@ export const spotAnims = {
   rangedCast: 4231, // OBS (REC): on him as he throws the blue attack
   rangedProjectile: 4232, // OBS (REC): the blue attack; Protect from Missiles stops it
   slam: 4261, // OBS (REC): on him as he slams
+  crackStrike: 4260, // OBS (REC, 6 of 6): on him as each crack strikes, in the quadrants and the centre
+  swordGlow: 4304, // OBS (REC, 6 of 6): on the room's middle tile every 3 ticks (1 after the start, on its beat), until the sword goes
   charge: 4266, // OBS (REC)
   teleport: 4267, // OBS (REC)
   release: 4307, // OBS (REC): on each player, a tick before the release hits

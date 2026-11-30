@@ -62,6 +62,7 @@ const shieldHitpoints = 2500; // WIKI: phase 1, team size 1
 const remainderHitpointsSolo = 5250; // WIKI: phases 2 to 4, team size 1 (bladePhase.js)
 const thresholds = [2 / 3, 1 / 4]; // WIKI: "At 66%", "At 25%"; OBS (REC, 6 raids): a third, then three quarters, of the shield gone
 const wakeTick = 1; // inferred: the fight starts as the countdown ends
+const middleTile = [centre[0] + 1, centre[1] + 1]; // the room's middle tile, 31,41
 const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
 const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
 const attackMax = 36; // WIKI: max hit 36
@@ -285,6 +286,7 @@ class OcellusEncounter {
         if (this.startPhase === "blade" || this.startPhase === "void" || this.startPhase === "curses") this.startLater(boss, context);
         else this.start(boss, context);
       }
+      if (this.swordStanding() && (context.tick - wakeTick) % 3 === 1) this.visual(context, { graphics: [onTile(spotAnims.swordGlow, middleTile)] });
       if (this.blade.active) this.blade.tick(context);
       if (this.void.active && !this.curse.active) this.void.tick(context);
       if (this.curse.active) this.curse.tick(context);
@@ -489,7 +491,7 @@ class OcellusEncounter {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.shieldBroken) return;
     const [, , strike] = crackGraphics(crack.flow);
-    this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(strike, tile, i)) });
+    this.visual(context, { graphics: [...crack.tiles.map((tile, i) => onTile(strike, tile, i)), onActor(spotAnims.crackStrike, boss)] });
     context.tickEvents.emit({ type: "ocellus_crack", tile: [...crack.tiles[crack.tiles.length - 1]], tick: context.tick }); // its sound (audio.js)
     const player = context.world.getPlayer();
     if (player.alive && crack.tiles.some((tile) => sameTile(tile, player.position))) {
@@ -662,6 +664,11 @@ class OcellusEncounter {
   }
   onActor(...args) {
     return onActor(...args);
+  }
+  // The room's sword stands (ids.js, bladeLocs) from the room's loading until "This... is enough...": not in a practice
+  // start at the void or the curses.
+  swordStanding() {
+    return this.blade.enoughAt === null && this.startPhase !== "void" && this.startPhase !== "curses" && this.phase !== "void" && this.phase !== "curses";
   }
   onTile(...args) {
     return onTile(...args);
