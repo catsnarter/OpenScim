@@ -1,4 +1,4 @@
-// Ocellus's third phase (encounter.js starts it with his third form, 116 ticks
+﻿// Ocellus's third phase (encounter.js starts it with his third form, 116 ticks
 // into the second). He wields the Blade. The arms between the quadrants fall
 // away into the void, leaving four islands with three floating rocks ("Gap",
 // Jump) across each arm; he appears in the player's quadrant and fights there:
@@ -434,7 +434,7 @@ export class VoidPhase {
       this.during(at, (ctx) => {
         pools(ctx);
         const player = ctx.world.getPlayer();
-        if (player.alive) this.e.visual(ctx, { graphics: [this.e.onActor(voidSpots.untetherCast, player)] });
+        if (player.alive) this.e.visual(ctx, { graphics: [this.e.onActor(voidSpots.untetherCast, player), this.e.onActor(voidSpots.untetherCastWith, player)] });
       });
     }
     for (const at of untetherMagicHits) this.during(at, () => this.e.hurt("Untether", untetherMagicDamage, { attackType: "magic" }));

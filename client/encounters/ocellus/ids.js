@@ -90,6 +90,7 @@ export const voidSpots = {
   spinBurst: 4327, // OBS (REC): on him before his last explosion
   rubble: 4346, // OBS (REC): falling on each player's tile
   untetherCast: 4293, // OBS (REC): on each player, 4 ticks before each of his magic hits as he floats
+  untetherCastWith: 4298, // OBS (REC, 7 Untethers in 3 raids): on each player with it, on the same tick
   untetherMark: 4321, // OBS (REC): on him 11 ticks before he slams
   untetherGlow: 4319, // OBS (REC): on his middle tile 4 ticks before he slams
   insolence: 4336, // OBS (REC): the band of each swing, ring by ring
