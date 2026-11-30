@@ -477,6 +477,41 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(engine.getEncounterOutcome().phase, "active");
 }
 {
+  // OBS (REC, 6 of 6, to the tick): the corridor's vines close behind the player as he says "Now... ascension...":
+  // 62953 (closing, 15028) on that tick, 62952 (closed, 15029) 3 ticks later; none before (the map's, open), and none
+  // once the arms fall (they go with the corridor's end).
+  const engine = fight();
+  assert.equal(state(engine).vines, null);
+  until(engine, (e) => said(e, "Now... ascension..."), 4);
+  const started = engine.worldState.tick;
+  assert.deepEqual(state(engine).vines, { locId: 62953, seqId: 15028, startTick: started });
+  run(engine, 3);
+  assert.deepEqual(state(engine).vines, { locId: 62952, seqId: 15029, startTick: started + 3 });
+  const third = fight({ startAt: "void" });
+  until(third, (e) => VOID(e).split, 10);
+  assert.equal(state(third).vines, null);
+}
+{
+  // OBS (REC, 6 of 6, to the tick): the room's sword (62706) is swapped as the Blade comes for 62707, its animation
+  // (14873) from the start; 27 ticks later for 62709 (14875); and it goes as he says "This... is enough...".
+  const engine = fight();
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
+  assert.ok(toBlade(engine));
+  assert.equal(state(engine).blade.sword, null);
+  assert.equal(state(engine).blade.came, false);
+  until(engine, (e) => Boolean(e.worldState.actors.get(BLADE)), 20);
+  const came = engine.worldState.tick;
+  assert.equal(state(engine).blade.came, true);
+  assert.deepEqual(state(engine).blade.sword, { locId: 62707, seqId: 14873, startTick: came });
+  until(engine, (e) => state(e).blade.sword?.locId === 62709, 30);
+  assert.equal(engine.worldState.tick - came, 27);
+  assert.deepEqual(state(engine).blade.sword, { locId: 62709, seqId: 14875, startTick: came + 27 });
+  until(engine, (e) => state(e).blade.sword === null, 90);
+  assert.equal(engine.worldState.tick - came, 101);
+  assert.ok(said(engine, "This... is enough..."));
+  assert.equal(state(engine).blade.came, true);
+}
+{
   // The practice choice: from his second phase, or his third (the player put on the nearest island as the arms fall).
   const blade = fight({ startAt: "blade" });
   walk(blade, 2, (e) => e.player().position);

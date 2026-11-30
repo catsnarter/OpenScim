@@ -1,4 +1,4 @@
-// Ocellus loads on his route and is drawn from the trimmed cache (his chamber's
+﻿// Ocellus loads on his route and is drawn from the trimmed cache (his chamber's
 // map square, on plane 1, and him); his fighting form is drawn as the fight
 // starts; his attacks are heard as he travels, and a crack's strike; his shield
 // broken, he breaks in the centre (14814); his second form and the Blade are
@@ -71,6 +71,12 @@ try {
   await page.evaluate(() => engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true }));
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16674, null, { timeout: 30000 });
   await page.waitForFunction(() => playedSounds.includes(12519) || playedSounds.includes(12516), null, { timeout: 30000 });
+  // The corridor's vines have closed behind the player (OBS: 62952), drawn by the encounter in the map's place (62951).
+  const corridor = await page.evaluate(() => ({
+    drawn: scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick }).map((object) => object.data.locId),
+    hidden: [...(scene.locRenderer.requestedHiddenLocIds ?? [])].includes(62951),
+  }));
+  assert.deepEqual(corridor, { drawn: [62952], hidden: true });
   // In the quadrant he gathers, and a crack's strike is heard on the tile beside him (OBS: 12512).
   await page.waitForFunction(() => playedSounds.includes(12512), null, { timeout: 60000 });
 
@@ -102,7 +108,8 @@ try {
     const place = (data) => [data.localX, data.localY];
     return { count: drawn.length, locs: [...new Set(drawn.map((object) => object.data.locId))].sort(), vertical: place(at("ocellus-portal-31-40")), horizontal: place(at("ocellus-portal-33-41")) };
   });
-  assert.deepEqual(portals, { count: 24, locs: [62684, 62685], vertical: [31, 39], horizontal: [32, 41] });
+  // With them the room's sword on the middle tile, swapped as the Blade came (OBS: 62707), and the corridor's vines.
+  assert.deepEqual(portals, { count: 26, locs: [62684, 62685, 62707, 62952], vertical: [31, 39], horizontal: [32, 41] });
   // On to his third form (16677), in the north-east quadrant: the arms fall, and their rocks (62686 to 62690), the
   // fallen arms (62933 to 62936) and the quadrants' floor slabs (62924 to 62926, the map's hidden) are drawn as the
   // game's objects.
