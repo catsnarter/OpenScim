@@ -93,6 +93,9 @@ const until = (engine, done, limit = 400, each = () => {}) => {
   }
   assert.ok(done(engine), "never came");
 };
+// The graphics of the last tick: each spot animation's id, what it is on (an actor's id, or a tile as "x,y") and height.
+const playedGraphics = (engine) => engine.getLastTickEvents().filter((event) => event.type === "inferno_visual").flatMap((event) => event.graphics ?? [])
+  .map(({ spotAnimId, target, height }) => ({ id: spotAnimId, on: target?.kind === "tile" ? target.position.join() : target?.actorId, height }));
 const said = (engine, text) => engine.getLastTickEvents().some((event) => event.type === "overhead_text" && event.overheadText === text);
 const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) => entry.source === source && entry.tick >= from);
 
@@ -592,6 +595,13 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(engine.worldState.tick - came, 101);
   assert.ok(said(engine, "This... is enough..."));
   assert.equal(state(engine).blade.came, true);
+  // OBS (REC, 6 of 6): 4388 on the middle tile a tick after, and 4345 on him (at height 154) as his third form comes,
+  // 8 ticks after.
+  tick(engine);
+  assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4388 && on === "31,41"));
+  until(engine, (e) => state(e).phase === "void", 10);
+  assert.equal(engine.worldState.tick - came, 109);
+  assert.ok(playedGraphics(engine).some(({ id, on, height }) => id === 4345 && on === BOSS && height === 154));
 }
 {
   // The practice choice: from his second phase, or his third (the player put on the nearest island as the arms fall).
@@ -730,11 +740,15 @@ const toCurses = (seed = 3) => {
   // them back.
   const hp = engine.player().vitals.hp;
   walkUntil(engine, (e) => CURSE(e).fragment !== null, 6, (e) => e.player().position);
+  // OBS (REC, 6 of 6): on him a tick after the cycle's first siphon, 4316.
+  assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4316 && on === BOSS));
   const { fragment } = CURSE(engine);
   assert.equal(fragment.amount, Math.floor(hp / 2));
   assert.ok(Math.max(Math.abs(fragment.tile[0] - 37), Math.abs(fragment.tile[1] - 35)) >= 3); // 2 or more off his edge
   walkUntil(engine, (e) => CURSE(e).fragment === null, 30, () => fragment.tile);
   assert.equal(engine.player().vitals.hp, hp);
+  // OBS (REC: the heal splat's tick): on the player as he takes them back, 4314.
+  assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4314 && on === "player"));
   assert.equal(boss(engine).vitals.hp, before);
 }
 {
