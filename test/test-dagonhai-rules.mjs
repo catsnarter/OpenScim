@@ -271,8 +271,8 @@ for (const [monk, cauldron, blocker] of [[[41, 31], [31, 31], [38, 32]], [[32, 2
 }
 // Zamorak's, blocked (the player on its line as it flies): "Curse you!", 24 to 26 on him, "You have been set alight!", a
 // burn of 3 five times, 4 ticks apart (OBS); and fireballs about him that burst 3 to 5 ticks on.
-// Saradomin's, the third, comes after four channels have run out: the cauldron's charge kept from its end (the
-// ritual's end is tested above).
+// The later tomes come after four misses (channels run out, tomes unblocked): the cauldron's charge kept from its end
+// (the ritual's end is tested above).
 const unended = (engine) => (encounter(engine).charge = 0);
 const blockTome = (engine, god) => {
   for (let i = 0; i < 200; i++) {
@@ -315,10 +315,18 @@ const blockTome = (engine, god) => {
   const [hit] = hitsFrom(engine, "Bandos's tome");
   assert.ok(hit.effectiveDamage >= 45 && hit.effectiveDamage <= 55, String(hit.effectiveDamage));
   const away = fight({ seed: 12 });
-  while (!(state(away).tome?.god === "bandos")) tick(away, [41, 38]);
-  run(away, 12, (e) => tick(e, [41, 38]));
+  while (!(state(away).tome?.god === "bandos")) (unended(away), tick(away, [41, 38]));
+  unended(away);
+  const { fliesAt } = state(away).tome;
+  const charged = [];
+  run(away, 12, (e) => {
+    tick(e, [41, 38]);
+    for (const event of e.getLastTickEvents()) if (event.type === "hitsplat_spawned" && event.targetId === cauldronId) charged.push([e.worldState.tick, event.amount]);
+  });
   const [wave] = hitsFrom(away, "Bandos's shockwave");
   assert.ok(wave && wave.effectiveDamage >= 23 && wave.effectiveDamage <= 29);
+  // Unblocked, it charges the cauldron a quarter as it flies (OBS (REC, 1 of 1), WIKI).
+  assert.ok(charged.some(([at, amount]) => at === fliesAt && amount === 25), JSON.stringify([fliesAt, charged]));
 }
 // Saradomin's blocked heals him (OBS: 17, WIKI up to 20); unblocked, the three heal 55 (WIKI).
 {
