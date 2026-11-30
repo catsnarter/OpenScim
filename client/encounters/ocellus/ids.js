@@ -331,3 +331,7 @@ export const censers = {
 // within 10 ticks", which "lowers the attack speed to 4 ticks (2.4s) if applicable"; only one hit of a multi-hit weapon.
 export const empowerTicks = 10;
 export const empoweredAttackSpeed = 4;
+
+// Every graphic the fight plays, for the scene to load (presentation.js): one left out is never drawn.
+const crackSpots = ["0,1", "0,-1", "-1,0", "1,0", "1,1", "1,-1", "-1,-1", "-1,1"].flatMap((flow) => crackGraphics(flow.split(",").map(Number)));
+export const sceneSpotAnimIds = [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...Object.values(curseSpots).flat(), ...crackSpots, ...slamRing, ...Object.values(censers).map(({ spot }) => spot)])];

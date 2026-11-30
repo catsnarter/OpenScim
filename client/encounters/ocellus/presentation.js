@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs, cornerLocs, cornerLocIds, islandMarks } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs, cornerLocs, cornerLocIds, islandMarks, sceneSpotAnimIds } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -172,7 +172,6 @@ const bossClips = {
   ...voidSeqs,
   ...curseSeqs,
 };
-const crackSpots = ["0,1", "0,-1", "-1,0", "1,0", "1,1", "1,-1", "-1,-1", "-1,1"].flatMap((flow) => crackGraphics(flow.split(",").map(Number)));
 
 const renderConfig = {
   terrainMapSquare: ocellusMapSquare,
@@ -180,7 +179,7 @@ const renderConfig = {
   // own height.
   locRender: { bounds: null, levels: [0, 1, 2, 3] },
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.phase1, basePosition: bossStart, size: bossSize },
-  spotAnimIds: [...new Set([...Object.values(spotAnims).flat(), ...Object.values(voidSpots).flat(), ...Object.values(curseSpots).flat(), ...crackSpots, ...slamRing])],
+  spotAnimIds: sceneSpotAnimIds,
   createSceneObjectController: borderPortals,
   preloadNpcTypes: [
     { npcTypeId: npcTypeIds.dormant, idleSeqId: seqIds.idle, walkSeqId: seqIds.move, attackClips: bossClips },
