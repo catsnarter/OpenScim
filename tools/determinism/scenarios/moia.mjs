@@ -102,4 +102,19 @@ export const scenarios = [
       if (!hidden && api.player().attackTarget !== BOSS) attack(api, BOSS);
     },
   },
+  {
+    // Practice, "Start enraged": she enrages at her first turn; away, back in the middle with her first binders on the
+    // ring; the countdown runs out on them (her explosion); Protect from Melee for the binders, his bow on her.
+    name: "moia/practice-enraged",
+    kind: KIND,
+    seed: 6,
+    ticks: 90,
+    mechanics: { infiniteHealth: true, moiaStartEnraged: true },
+    ...rangedGear,
+    script(tick, api) {
+      if (tick < 2) return;
+      if (api.player().activePrayer !== "ProtectMelee") protect(api, "ProtectMelee");
+      if (!state(api).hidden && api.player().attackTarget !== BOSS) attack(api, BOSS);
+    },
+  },
 ];

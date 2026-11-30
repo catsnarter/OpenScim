@@ -53,6 +53,9 @@ import { moiaLoadouts } from "./loadouts.js";
 export const moiaKind = "moia";
 export const moiaMapSquare = mapSquare;
 export const bossActorId = "moia";
+// A setup choice for practice: the fight starts with her just under 34%, so that she enrages at her first turn, her
+// first binders walking to the ring.
+export const startEnragedKey = "moiaStartEnraged";
 
 const hitpoints = 1900; // WIKI: team sizes 1 and 2. OBS (REC): 3,462 dealt to her by four, healed a little (WIKI 3,550 for 4)
 const binderHitpoints = 95; // WIKI: team sizes 1 and 2
@@ -168,6 +171,7 @@ const walk = (from, to) => {
 
 class MoiaEncounter {
   kind = moiaKind;
+  runStartMechanicsKeys = [startEnragedKey];
   constructor() {
     this.definitions = new NpcDefinitionRegistry([bossDefinition, binderDefinition].map((definition) => definition.register(this)));
     this.reset();
@@ -216,7 +220,7 @@ class MoiaEncounter {
     return { encounterSeed: this.seed };
   }
   getDefaultMechanicsConfig() {
-    return {};
+    return { [startEnragedKey]: false };
   }
   getDefaultPlayerStart() {
     return [...playerStart];
@@ -227,7 +231,8 @@ class MoiaEncounter {
   getArenaConfig() {
     return { bounds: null, collisionMap: null, walkableTiles: null };
   }
-  configureRunStart() {
+  configureRunStart(mechanics) {
+    this.startEnraged = mechanics?.[startEnragedKey] === true;
     this.random = createSeededRandom(this.seed);
     this.startRun();
   }
@@ -299,6 +304,8 @@ class MoiaEncounter {
   // --- the start ----------------------------------------------------------------------
   begin(context) {
     this.phase = "fighting";
+    const moia = this.boss(context.world);
+    if (this.startEnraged && moia) moia.vitals = { ...moia.vitals, hp: Math.ceil(moia.vitals.maxHp * enrageBelow) - 1 };
     this.later(appearTicks, (ctx) => {
       const moia = this.boss(ctx.world);
       if (!moia?.alive) return;
@@ -784,7 +791,11 @@ export const moiaDefinition = {
     isWorkInProgress: true,
     loadouts: moiaLoadouts,
   },
-  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+  controls: {
+    defaultMechanicsConfig: { [startEnragedKey]: false },
+    mechanicsToggles: [{ key: startEnragedKey, label: "Start enraged", setup: true }],
+    debugActions: [],
+  },
 };
 export { moiaDefinition as definition };
 export const order = 88;

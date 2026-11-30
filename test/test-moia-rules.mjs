@@ -11,7 +11,7 @@
 // in the middle, healed 80 and the middle binder's hitpoints, melee reaching her
 // now; her countdown of 41 ends in her explosion, 25 a binder, or in six new
 // binders; dead, her binders die 2 ticks later and the fight is won 5 after her;
-// her setups are the wiki's (loadouts.js). Plain Node with the harness's module
+// her setups are the wiki's (loadouts.js); "Start enraged" enrages her at her first turn. Plain Node with the harness's module
 // hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -37,12 +37,12 @@ await prepareArena("moia");
 const BOSS = "moia";
 // The encounter draws its own seed from Math.random as it is made: a seeded one for that, as the harness does.
 const seededRandom = (seed) => () => ((seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0) / 2 ** 32);
-const fight = ({ seed = 2, equipment = { weapon: 20997 }, ammo = 11212, inventory = [], infiniteHealth = true } = {}) => {
+const fight = ({ seed = 2, equipment = { weapon: 20997 }, ammo = 11212, inventory = [], infiniteHealth = true, startEnraged = false } = {}) => {
   const random = Math.random;
   Math.random = seededRandom(seed);
   try {
     return engineModule.createSimulationEngine({
-      encounterConfig: { kind: "moia", mechanics: { infiniteHealth } },
+      encounterConfig: { kind: "moia", mechanics: { infiniteHealth, moiaStartEnraged: startEnraged } },
       objTypeLoader,
       combatSeed: seed,
       inventory: inventory.map((id) => ({ id })),
@@ -274,6 +274,21 @@ const corner = [34, 34];
   assert.equal(binders(engine).length, 0);
   run(engine, 3);
   assert.equal(engine.getEncounterOutcome().phase, "victory");
+}
+
+// --- practice: "Start enraged" -- her first turn is the enrage, the binders she raised going to the ring ---------
+{
+  const engine = fight({ startEnraged: true });
+  assert.deepEqual(moiaDefinition.controls.mechanicsToggles.map(({ key }) => key), ["moiaStartEnraged"]);
+  let enragedAt = null;
+  for (let i = 0; i < 12 && enragedAt === null; i++) {
+    tick(engine);
+    if (said(engine, "Cease this futile resistance!")) enragedAt = now(engine);
+  }
+  assert.equal(enragedAt, 9); // her first turn, 8 ticks after the start
+  assert.equal(boss(engine).vitals.hp, 645);
+  until(engine, () => state(engine).phase === "enraged", 15);
+  assert.deepEqual(boss(engine).position, centre);
 }
 
 console.log("moia rules: ok");
