@@ -86,6 +86,9 @@ const crackTicks = 16; // OBS (REC, 21 of 21)
 const thresholds = [0.75, 0.5, 0.25];
 const obliterationLines = ["Obliteration...", "Run... It matters not..."]; // OBS (REC: 10 and 8)
 const destructionLines = ["You can't... escape... the end...", "This end... comes...", "Everything... ends..."]; // OBS (REC)
+// OBS (REC, 16 of 18 in 6 raids, to the tick; never on a later Spin): as his first Void Spin with each count of
+// quadrants destroyed ends (9, 12 or 15 ticks in), one of these (7, 5 and 4 times).
+const spinLines = ["Await... the void...", "Your panic... is futile...", "The void... will take you..."];
 // OBS (REC, 18 of 18), ticks from his charge: his second sequence, the quadrant destroyed with his line, the next
 // one (he is there 6 ticks on), the rocks to the old one falling and gone, and his first attack there.
 const obliteration = { second: 2, destroy: 11, objects: 13, appear: 17, rocksFall: 18, rocksGone: 20, nextAttack: 21, end: 18 };
@@ -117,6 +120,7 @@ export class VoidPhase {
     this.lastActionAt = -Infinity;
     this.busyUntil = -Infinity;
     this.nextIsSpin = true;
+    this.spokeOnSpin = -1; // the count of quadrants destroyed when he last said a Spin's line
     this.nextOther = "untether"; // OBS (REC, 6 of 6): his first quadrant's first other special Untether, every later one's Insolence
     this.special = null;
     this.sweep = null; // the sweep about to hit: { tiles, at }
@@ -383,6 +387,13 @@ export class VoidPhase {
   }
   voidSpin(boss, context) {
     const done = this.destroyed.length;
+    if (this.spokeOnSpin !== done) {
+      this.spokeOnSpin = done;
+      this.e.later(specials.spin(done).next, (ctx) => {
+        const ocellus = this.e.boss(ctx.world);
+        if (this.active && !this.obliterating && ocellus?.alive) this.e.say(ctx, ocellus, this.e.pick(spinLines));
+      });
+    }
     this.e.visual(context, { graphics: [this.e.onActor(voidSpots.spin, boss)] });
     this.during(spinHitTicks, (ctx) => {
       if (this.onHisIsland(ctx.world.getPlayer())) this.e.hurt("Void Spin", spinDamage, { attackType: "melee" });
