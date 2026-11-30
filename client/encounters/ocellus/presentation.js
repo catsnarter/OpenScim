@@ -3,7 +3,7 @@
 // ids are the game cache's and the recordings' (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { ocellusKind, ocellusMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocId } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, crackGraphics, slamRing, bossStart, bossSize, plane, portalLocs, voidSeqs, voidWalk, voidSpots, voidLocs, curseSeqs, curseSpots, floorSlabs, floorLocIds, bladeLocs, vineLocs } from "./ids.js";
 import { allBorderPortals } from "./bladePhase.js";
 import { ocellusAudio } from "./audio.js";
 
@@ -104,15 +104,30 @@ function darkenVoid(loader) {
     return model;
   };
 }
+// The room's sword on the middle tile while the Blade is out (bladePhase.js, ids.js bladeLocs): the map's is hidden
+// from the Blade's coming (OcellusScene), and this one drawn in its place, its animation from the tick it started.
+const sword = ({ locId, seqId, startTick }) => ({
+  id: `ocellus-sword-${locId}`,
+  meshId: `ocellus-sword-${locId}`,
+  materialId: "osrs-npc",
+  modelMatrix: identity,
+  lifecycle: { kind: "sync" },
+  classification: "sceneMesh",
+  data: { kind: "loc", locId, modelType: 10, rotation: 0, localX: 31, localY: 41, level: plane, seqId, animationStartTick: startTick },
+});
+// The corridor's vines once the fight has started (encounter.js, vines()): closing, then closed, in the map's place
+// (OcellusScene hides it), each animation from the tick it started.
+const vines = ({ locId, seqId, startTick }) => voidLoc("vines", { locId, tile: vineLocs.tile, size: vineLocs.size, seqId }, 22, startTick);
 const borderPortals = () => ({
   consumeEvents() {},
   update({ state }) {
     const encounter = state.encounter?.state;
     if (encounter?.void?.split) return voidObjects(encounter.void);
+    const corridor = encounter?.vines ? [vines(encounter.vines)] : [];
     const blade = encounter?.blade;
-    if (!blade?.portalsPlaced) return [];
+    if (!blade?.portalsPlaced) return corridor;
     const charging = new Set(blade.charging.map((tile) => tile.join()));
-    return allBorderPortals.map((each) => portal(each, charging.has(each.tile.join())));
+    return [...corridor, ...allBorderPortals.map((each) => portal(each, charging.has(each.tile.join()))), ...(blade.sword ? [sword(blade.sword)] : [])];
   },
 });
 // A sequence of the encounter's on the player (a jump from rock to rock), once for the tick it names (as Yama's
@@ -209,10 +224,10 @@ export const presentation = (BaseScene) => ({
         // (This scene is its own compositor: Yama's wraps one.)
         playOnPlayer(this, encounter?.playerAnimation, encounter?.void?.now);
         this.poseBoss(encounter?.bossPose ?? null);
-        // The Blade's object goes as the Blade comes (and stays gone in the phases after it, a practice start included);
-        // the floor as the arms fall.
+        // The map's sword is swapped as the Blade comes (the encounter's drawn in its place until it goes, and none in
+        // the phases after, a practice start included); the floor goes as the arms fall.
         const bladeGone = Boolean(encounter?.blade?.came) || encounter?.phase === "void" || encounter?.phase === "curses";
-        this.hideLocs([...(bladeGone ? [bladeLocId] : []), ...(encounter?.void?.split ? floorLocIds : [])]);
+        this.hideLocs([...(encounter?.phase && encounter.phase !== "dormant" ? [vineLocs.map] : []), ...(bladeGone ? [bladeLocs.map] : []), ...(encounter?.void?.split ? floorLocIds : [])]);
         return super.build(input, ...rest);
       }
       // OBS (REC): as he floats (Untether; his fourth phase) and holds his Obliteration, the game gives him another

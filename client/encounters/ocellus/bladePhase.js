@@ -21,7 +21,7 @@
 // cross by the orange portal; here the lanes fire on whichever quadrant the player
 // is in, so walking across gains nothing).
 import { defineNpc } from "../shared/npcDefinitions.js";
-import { npcTypeIds, spotAnims, centre, isFloor } from "./ids.js";
+import { bladeLocs, npcTypeIds, spotAnims, centre, isFloor } from "./ids.js";
 
 export const bladeActorId = "ocellus-blade";
 export const bladeDefinition = defineNpc({ id: "ocellus-blade", move: false });
@@ -107,7 +107,8 @@ export class BladePhase {
   }
   reset() {
     this.started = null;
-    this.came = false; // the Blade has come (and the room's object of it gone: presentation.js)
+    this.cameAt = null; // the tick the Blade came (and the room's sword was swapped: presentation.js)
+    this.enoughAt = null; // the tick of "This... is enough..." (and the sword gone)
     this.stored = 0;
     this.patternStart = 0;
     this.charging = []; // the border portals charging, as tiles
@@ -151,7 +152,7 @@ export class BladePhase {
   }
   bladeComes(context) {
     const e = this.e;
-    this.came = true;
+    this.cameAt = context.tick;
     e.say(context, e.boss(context.world), "Your time... comes..."); // OBS (REC, 6 of 6)
     context.spawnNpc(bladeDefinition.createActor(
       {
@@ -280,6 +281,7 @@ export class BladePhase {
   enough(context) {
     const e = this.e;
     const boss = e.boss(context.world);
+    this.enoughAt = context.tick;
     e.say(context, boss, "This... is enough..."); // OBS (REC, 6 of 6)
     e.visual(context, {
       animations: [["ocellus", "enough"]],
@@ -292,10 +294,20 @@ export class BladePhase {
     if (damage >= target.vitals.hp) target.vitals = { ...target.vitals, hp: damage + 1 };
     return damage;
   }
+  // The room's sword as the fight has it now (ids.js, bladeLocs): from the Blade's coming to "This... is enough...",
+  // and the tick its animation started.
+  sword(now) {
+    if (this.cameAt === null || this.enoughAt !== null) return null;
+    const { came, rising } = bladeLocs;
+    const risen = now - this.cameAt >= rising.after;
+    const { locId, seqId } = risen ? rising : came;
+    return { locId, seqId, startTick: risen ? this.cameAt + rising.after : this.cameAt };
+  }
   snapshot() {
     return {
       active: this.active,
-      came: this.came,
+      came: this.cameAt !== null,
+      sword: this.sword(this.e.now),
       stored: this.stored,
       portalsPlaced: this.active,
       charging: this.charging.map((tile) => [...tile]),

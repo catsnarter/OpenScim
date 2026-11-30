@@ -46,7 +46,7 @@ import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
-  isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots,
+  isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots, vineLocs,
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
 import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
@@ -186,6 +186,7 @@ class OcellusEncounter {
     this.now = 0;
     this.tasks = [];
     this.pending = [];
+    this.startedAt = null; // the tick he said "Now... ascension..." (or a practice start's): the vines close
     this.phase = "dormant"; // "dormant" | "waiting" (his line said, not yet off) | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken" | "blade" | "void" (his third phase) | "end"
     this.slotAt = Infinity;
     this.heading = null; // the quadrant he travels to
@@ -330,6 +331,7 @@ class OcellusEncounter {
   // OBS (REC, 6 of 6): "Now... ascension...", his fighting form, and 4 ticks later he sets off.
   start(boss, context) {
     this.phase = "waiting";
+    this.startedAt = context.tick;
     boss.npcTypeId = npcTypeIds.phase1;
     boss.untargetable = false;
     this.say(context, boss, "Now... ascension...");
@@ -340,6 +342,7 @@ class OcellusEncounter {
   }
   // A practice start in a later phase: his shield already broken, he is in the centre, and the phase starts at once.
   startLater(boss, context) {
+    this.startedAt = context.tick;
     this.shieldBroken = true;
     boss.npcTypeId = npcTypeIds.phase2;
     context.world.occupancy?.step(boss, boss.position, centre);
@@ -703,6 +706,15 @@ class OcellusEncounter {
     if (this.blade.active) return [{ id: "blade", label: "the Blade" }];
     return this.shieldBroken ? [{ id: "shield-broken", label: "shield broken" }] : [];
   }
+  // The corridor's vines as the fight has them now (ids.js, vineLocs), for the scene (presentation.js): none before
+  // the fight starts (the map's, open) or once the arms fall (they go with the corridor's end).
+  vines() {
+    if (this.startedAt === null || this.void.split) return null;
+    const { closing, closed } = vineLocs;
+    const shut = this.now - this.startedAt >= closed.after;
+    const { locId, seqId } = shut ? closed : closing;
+    return { locId, seqId, startTick: shut ? this.startedAt + closed.after : this.startedAt };
+  }
   // A script reads what is coming (tools/determinism/scenarios/ocellus.mjs); the tests read the rest.
   getSnapshot() {
     const voidState = this.void.snapshot();
@@ -710,6 +722,7 @@ class OcellusEncounter {
       kind: this.kind,
       state: {
         phase: this.phase,
+        vines: this.vines(),
         heading: this.heading,
         shield: this.shieldBroken ? 0 : (this.world?.getNpc(bossActorId)?.vitals.hp ?? shieldHitpoints),
         prayingMelee: this.prayingMelee,

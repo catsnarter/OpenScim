@@ -165,9 +165,25 @@ export const floorSlabs = {
 // The map's objects the scene stops drawing once the arms fall (CACHE): the slabs (drawn again by the encounter while
 // their quadrant stands), the arms, the corridor's end and the middle.
 export const floorLocIds = [62924, 62925, 62926, 62927, 62928, 62950, 62954, 62955];
-// OBS (REC, 5 of 5 raids): "The Blade", the map's object on the middle tile (31,41; animation 14873), stands there from
-// the start and goes on the tick the Blade (16676) comes, never to return: the object becomes the NPC.
-export const bladeLocId = 62706;
+// OBS (REC, 6 of 6 raids, to the tick): "The Blade", the map's object on the middle tile (31,41; shape 10, unturned;
+// animation 14873), the sword (CACHE: model 62699; the NPC's own model, 43034, is not it). On the tick the Blade (16676)
+// comes it is swapped for 62707 (the same sword and animation, from its start); 27 ticks later for 62709 (animation
+// 14875); and on the tick he says "This... is enough..." that goes, never to return.
+// OBS (REC, 6 of 6 raids, to the tick): the vines across the corridor's end behind the player (31,28; 3x1, shape 22,
+// unturned; CACHE: model 62273), open (62951, 15027) until he says "Now... ascension...": on that tick swapped for 62953
+// (closing, 15028), 3 ticks later for 62952 (closed, 15029), which go with the corridor's end as the arms fall.
+export const vineLocs = {
+  tile: [31, 28],
+  size: [3, 1],
+  map: 62951,
+  closing: { locId: 62953, seqId: 15028 },
+  closed: { locId: 62952, seqId: 15029, after: 3 },
+};
+export const bladeLocs = {
+  map: 62706,
+  came: { locId: 62707, seqId: 14873 },
+  rising: { locId: 62709, seqId: 14875, after: 27 },
+};
 
 // OBS (REC): the border's portals (map objects of shape 10), one every 2 tiles on each of the four arms between
 // the quadrants: idle, and open (charging) for the 4 ticks before they fire.
