@@ -66,6 +66,19 @@ try {
   await page.waitForFunction(() => playedSounds.includes(12454), null, { timeout: 10000 });
   // A sword through him: he holds his stunned pose (OBS: 14692) as his stand while stunned, and his own after.
   const stand = () => page.evaluate(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId);
+  // A sword strikes him only with all of him in its lane (OBS): he is held in the next one to fly until it does.
+  await page.evaluate(() => {
+    const hold = setInterval(() => {
+      if (engine.getEncounterSnapshot().state.pose === "stunned") return clearInterval(hold);
+      const sword = engine.encounter.swords.find((entry) => entry.flewAt === undefined);
+      const boss = engine.worldState.actors.get("ezekiel");
+      if (!sword || !boss) return;
+      const position = [...boss.position];
+      position[sword.lane.axis] = sword.lane.low;
+      boss.position = position;
+      boss.previousPosition = [...position];
+    }, 20);
+  });
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.pose === "stunned", null, { timeout: 60000, polling: 50 });
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId === 14692, null, { timeout: 5000, polling: 50 });
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.pose === null, null, { timeout: 30000, polling: 50 });
