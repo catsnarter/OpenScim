@@ -72,6 +72,10 @@ const record = (engine, until, { tile, each } = {}) => {
   return log;
 };
 
+// --- his water weakness (WIKI: 85%) and demonbane vulnerability (WIKI: 80%), the engine's ---------
+assert.deepEqual(boss(fight()).formulaStats.elementalWeakness, { element: "water", percent: 85 });
+assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
+
 // --- his script ------------------------------------------------------------------------
 {
   const engine = fight();

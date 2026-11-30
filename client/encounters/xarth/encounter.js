@@ -40,7 +40,7 @@
 // "binding fire bomb"; OBS (REC): the two players they hit walked on), the fire spells that raise
 // more corpses, and the blast's second graphic (4030, on 7 tiles at shadows' edges: no rule found).
 //
-// Not yet (each needs a seam): his 85% water weakness and the 80% demonbane as the engine's (#199).
+// His 85% water weakness (#199) and his 80% demonbane vulnerability are the engine's, on his formulaStats.
 import { createSeededRandom } from "../../engine/random.js";
 import { isNpcBoundAtTick } from "../../engine/npcState.js";
 import { CollisionFlag } from "../../engine/collision.js";
@@ -144,6 +144,10 @@ const bossStats = () => ({
   freezeResistance: 100,
   poisonResistance: 100,
   attributes: ["demon"],
+  // WIKI (Xarth infobox): 85% weak to water. He is not in the monster table, so the engine reads it here (plan.js).
+  elementalWeakness: { element: "water", percent: 85 },
+  // WIKI (Xarth): "80% demonbane vulnerability", the arclight's 70% as 56% (formula.js scales the bonus by it).
+  demonbaneVulnerability: 0.8,
   levels: { attack: 250, strength: 225, defence: 170, ranged: 220, magic: 350 },
   offensive: { atk: 150, ranged: 250, magic: 250, str: 30, rangedStr: 30, magicStr: 0 },
   defensive: { stab: 60, slash: 105, crush: 20, rangedLight: 125, rangedStandard: 230, rangedHeavy: 155, magic: 205 },
