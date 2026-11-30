@@ -11,9 +11,7 @@
 //
 // Six of her frames' sounds (12806 to 12811, of "Give me your strength" and
 // "Again!", 14787) are Vorbis recordings in the cache, in her cache groups and decoded
-// by client/audio/vorbis.js (test-sound-vorbis.mjs lists them). One of
-// her binders' strike's four (12464) is left out too: it synthesizes to a peak of 6 of
-// 128, under the sound test's floor of 12 (test-sound-synth.mjs), and is near silent.
+// by client/audio/vorbis.js (test-sound-vorbis.mjs lists them).
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 const toPlayer = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
 

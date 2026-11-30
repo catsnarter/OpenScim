@@ -61,8 +61,10 @@ const originalSiteConverter = (await import("data:text/javascript;base64," + Buf
 // volume 20 of 100 under an envelope that peaks at 35914 of 65535, which is 3590
 // of 32768; its volume is modulated by a noise that does not move on in that
 // time and halves it, and the filter leaves 1486 of that, which is 5 of 128.
+// CACHE, 12464 (the fourth sound of an Undead binder's strike, Moia's; OBS: the game
+// plays it with each of 17 recorded strikes): its loudest sample is 6 of 128.
 const AUDIBLE = 12;
-const faint = new Map([[10352, 4], [3052, 5]]);
+const faint = new Map([[10352, 4], [3052, 5], [12464, 6]]);
 
 test("every sound effect in the trimmed cache synthesizes to audible PCM", async () => {
   assert.equal(SAMPLE_RATE, 22050);
