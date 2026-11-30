@@ -5,18 +5,18 @@
 // that a broken one goes. The ids are the game cache's and the recording's (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { xarthKind, xarthMapSquare, bossActorId } from "./encounter.js";
-import { npcTypeIds, seqIds, spotAnims, projectiles, locIds, bossStart, bossSize } from "./ids.js";
+import { npcTypeIds, seqIds, spotAnims, projectiles, locIds, fireSeq, burningPiles, bossStart, bossSize } from "./ids.js";
 import { xarthAudio } from "./audio.js";
 
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-const loc = (key, locId, [x, y]) => ({
+const loc = (key, locId, [x, y], seqId = -1) => ({
   id: `xarth-${key}`,
   meshId: `xarth-${key}`,
   materialId: "osrs-npc",
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: "groundDecal",
-  data: { kind: "loc", locId, modelType: 10, rotation: 0, localX: x, localY: y, level: 0, seqId: -1 },
+  data: { kind: "loc", locId, modelType: 10, rotation: 0, localX: x, localY: y, level: 0, seqId },
 });
 const floorObjects = () => ({
   consumeEvents() {},
@@ -28,7 +28,8 @@ const floorObjects = () => ({
       if (pillar.state === "intact") objects.push(loc(`pillar-${pillar.id}`, pillar.locId, pillar.position));
       else if (pillar.state === "scorched") objects.push(loc(`scorched-${pillar.id}`, locIds.scorched, pillar.position));
     }
-    for (const tile of snapshot.fires ?? []) objects.push(loc(`fire-${tile[0]}-${tile[1]}`, locIds.fire, tile));
+    for (const tile of snapshot.fires ?? []) objects.push(loc(`fire-${tile[0]}-${tile[1]}`, locIds.fire, tile, fireSeq));
+    if (snapshot.phase === "two") for (const pile of burningPiles) objects.push(loc(`pile-${pile.locId}`, pile.locId, pile.tile, pile.seqId));
     return objects;
   },
 });

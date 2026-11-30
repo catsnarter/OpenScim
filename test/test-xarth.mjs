@@ -2,7 +2,8 @@
 // square and its neighbours, him, the breaking pillars and the corpses); the
 // map's own pillars are left out and drawn by the encounter, as the game's
 // objects, until a blast breaks one, when its scorched ground is drawn instead; the
-// fire of his second phase is drawn where it burns; a corpse a water spell douses is
+// fire of his second phase is drawn where it burns, and the burning piles of corpses
+// at the room's edges; his shot is heard; a corpse a water spell douses is
 // drawn in its new form; a blast is heard; he dies into the victory screen. The
 // mechanics themselves are digested by the determinism harness
 // (tools/determinism/scenarios/xarth.mjs) and fought out in test/test-xarth-rules.mjs.
@@ -81,6 +82,10 @@ try {
   });
   assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.phase), "two");
   assert.ok((await drawnPillars()).filter((id) => id === 62713).length >= 7); // OBS: the fire, 62713
+  // OBS: the eight burning piles of corpses at the room's edges (62748 to 62762), each with its animation.
+  assert.deepEqual((await drawnPillars()).filter((id) => id >= 62748 && id <= 62762).sort(), [62748, 62750, 62752, 62754, 62756, 62758, 62760, 62762]);
+  // His shot is heard: its frames' sounds (CACHE: 12688), and the sound to its target as it lands (OBS: 12687).
+  await page.waitForFunction(() => playedSounds.includes(12688) && playedSounds.includes(12687), null, { timeout: 30000 });
   await page.waitForFunction(() => engine.getEncounterSnapshot().state.corpses.length > 0, null, { timeout: 60000 });
   // A water spell on it: doused, and drawn in its new form (CACHE: 16688).
   await page.evaluate(() => {

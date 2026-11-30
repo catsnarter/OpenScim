@@ -51,6 +51,19 @@ export const projectiles = {
 // blasts break; a broken pillar's scorched ground (OBS (REC): 29733 on its south-west tile, 3 ticks after); the fire
 // of the second phase.
 export const locIds = { rubble: 62712, rubbleEast: 62711, scorched: 29733, fire: 62713 };
+export const fireSeq = 12005; // CACHE: the Fire's own animation
+// OBS (REC, as the third blast goes off): beside each of the room's eight piles of corpses (the map's 62747 to 62761) a
+// burning one appears, each its own object and animation (CACHE: the same), for the rest of the fight.
+export const burningPiles = [
+  { locId: 62748, tile: [31, 42], seqId: 15008 },
+  { locId: 62750, tile: [40, 32], seqId: 15009 },
+  { locId: 62752, tile: [31, 21], seqId: 15010 },
+  { locId: 62754, tile: [20, 32], seqId: 15011 },
+  { locId: 62756, tile: [20, 39], seqId: 15012 },
+  { locId: 62758, tile: [40, 39], seqId: 15013 },
+  { locId: 62760, tile: [40, 19], seqId: 15014 },
+  { locId: 62762, tile: [19, 20], seqId: 15015 },
+];
 
 export const mapSquare = { x: 65, y: 86 }; // OBS (REC): the scene's templates
 export const bossSize = 3; // CACHE
