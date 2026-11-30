@@ -517,6 +517,9 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [4153, defaultSingleHitProfile], // Granite maul, Quick Smash: "does not increase accuracy", nor damage (WIKI)
+  [12848, defaultSingleHitProfile], // Granite maul (clamp)
+  [24225, defaultSingleHitProfile], // Granite maul (ornate handle)
   [
     27690, // Voidwaker
     {

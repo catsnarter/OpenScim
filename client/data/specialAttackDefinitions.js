@@ -443,12 +443,22 @@ var specialAttackDefinitionByWeaponId = {
   },
   // Granite maul, Quick Smash: 60% (WIKI: Granite maul; 50% with the ornate handle). Dragon battleaxe, Rampage, and
   // Ancient mace, Favour of the War God: 100% (WIKI: Special attacks).
+  // Quick Smash (WIKI: Granite maul): "deals an instant attack" with no more accuracy, and "does not give the player
+  // any attack cooldown" (launch.js, isInstantAttackSpecialReady). Not done: two in one tick, the bar clicked twice.
   4153: {
     energyCost: 60,
+    instantAttack: true,
     animationId: 1667,
   },
   12848: {
     energyCost: 60,
+    instantAttack: true,
+    animationId: 1667,
+  },
+  // The ornate handle's mauls: 50% (WIKI: Granite maul).
+  24225: {
+    energyCost: 50,
+    instantAttack: true,
     animationId: 1667,
   },
   1377: {
