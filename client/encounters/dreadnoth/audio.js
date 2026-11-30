@@ -4,9 +4,27 @@
 //
 // OBS (REC): the recordings of encounter.js. His melee's, slam's, jump's and
 // death's sounds come with their animations (their frames' sounds, which the
-// scene plays from the cache). Here are those the game sends of its own: a pool
-// forming, his projectiles as he throws them, the Jellies rising.
+// scene plays from the cache); the Jellies' animations have none. Here are those
+// the game sends of its own: a pool forming, his projectiles as he throws them,
+// the Jellies rising, and those the recorder heard of his own fight (with no
+// place): his and the Jellies' hurt, a Jelly's attack on him and its death, the
+// special's slam and projectiles striking him.
+import { bossActorId } from "./encounter.js";
+
+const jellyPrefix = "dreadnoth-jelly-"; // encounter.js
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
+const everywhere = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
+
+// OBS (REC): on the tick of a hit of the recorder's on him, 0 or not (98 of 128). It was heard on 98 of the 189 ticks
+// with such a hit, with no rule found in the weapon or the hit: here, on each.
+const hurt = 12370;
+const jellyHurt = 12384; // OBS (REC, 85 of 85): on the tick of a hit of the recorder's on a Jelly
+const jellyAttack = 12382; // OBS (REC, 47 of the 61 ticks a Jelly attacked the recorder): with its animation
+const jellyDies = 12383; // OBS (REC, 24): as a Jelly dies
+const struck = { slam: 12388, gel: 12385 }; // OBS (REC, 6 of 6 slams, 18 of 18 projectiles): as each hits him, 0 or not
+// The shared rule's magic splash (application.js, coreAudioRules), which an answer here would hide: the game plays both.
+const splash = 227;
+const isSplash = ({ accurate, attackKind }) => accurate === false && typeof attackKind === "string" && attackKind.startsWith("magic");
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
@@ -31,7 +49,28 @@ export const dreadnothAudio = {
     // OBS (REC, 3 of 3 specials): 12386, 30 cycles on, as the Jellies rise.
     dreadnoth_jellies: {
       preloadIds: [12386],
-      resolve: () => play([{ id: 12386, delayCycles: 30, channel: "sfx" }]),
+      resolve: () => play([everywhere(12386, 30)]),
+    },
+    dreadnoth_struck: {
+      preloadIds: Object.values(struck),
+      resolve: ({ by }) => play(struck[by] ? [everywhere(struck[by])] : []),
+    },
+    hit_applied: {
+      preloadIds: [hurt, jellyHurt, splash],
+      resolve(event) {
+        const { targetId, targetPosition } = event;
+        const own = targetId === bossActorId ? hurt : typeof targetId === "string" && targetId.startsWith(jellyPrefix) ? jellyHurt : null;
+        if (own === null) return { kind: "pass" };
+        return play([everywhere(own), ...(isSplash(event) && targetPosition ? [onTile(splash, 10)(targetPosition)] : [])]);
+      },
+    },
+    zuk_attack: {
+      preloadIds: [jellyAttack],
+      resolve: ({ attack }) => play(attack === "dreadnoth_jelly" ? [everywhere(jellyAttack)] : []),
+    },
+    actor_died: {
+      preloadIds: [jellyDies],
+      resolve: ({ actorId }) => play(typeof actorId === "string" && actorId.startsWith(jellyPrefix) ? [everywhere(jellyDies)] : []),
     },
   },
 };
