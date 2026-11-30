@@ -40,8 +40,8 @@
 // as high in it as before it, at most 51 to 56 against 52 to 61), and
 // "attacking him mid-strike deals the player one instance of damage" (not seen).
 //
-// Not yet (each needs a seam): his 25% earth weakness and the swords' air weakness as the
-// engine's (#199); here wind spells on a sword are handled by the encounter's rules.
+// His 25% earth weakness is the engine's elemental weakness (#199). The swords' air weakness stays the encounter's
+// own rule (wind spells always their max and 125% more), which the engine's has no form for.
 import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
@@ -185,6 +185,9 @@ const bossStats = () => ({
   freezeResistance: 0, // WIKI
   poisonResistance: 100, // WIKI: immune to poison and venom
   attributes: [],
+  // WIKI: weak to earth, 25%: a standard spellbook earth spell hits him for a quarter more, and likelier (the engine's
+  // elemental weakness, playerAttack/plan.js). His magic resistance below still takes 85% of what lands.
+  elementalWeakness: { element: "earth", percent: 25 },
   levels: { ...baseLevels },
   offensive: { atk: 280, ranged: 0, magic: 250, str: 80, rangedStr: 0, magicStr: 30 }, // WIKI
   defensive: { stab: 150, slash: 90, crush: 35, rangedLight: 445, rangedStandard: 370, rangedHeavy: 320, magic: 200 }, // WIKI

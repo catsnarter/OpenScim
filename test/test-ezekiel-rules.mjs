@@ -514,6 +514,18 @@ const watch = (engine, ticks) => {
   if (engine.worldState.actors.get(id)) assert.ok(charged()?.ratio > 0, "kept as it flies");
 }
 
+// His earth weakness (WIKI: 25%), the engine's: a standard earth spell 25% more, nothing else; none on a sword (its
+// air weakness is the encounter's own rule, above).
+{
+  const { getElementalWeaknessPercent } = await import("../client/engine/playerAttack/plan.js");
+  const engine = fight({ seed: 12 });
+  const spell = (spellId) => ({ kind: "spell", spellId });
+  assert.equal(getElementalWeaknessPercent(spell("Earth Surge"), boss(engine)), 25);
+  assert.equal(getElementalWeaknessPercent(spell("Fire Surge"), boss(engine)), 0);
+  while (state(engine).swords.length === 0) tick(engine);
+  const sword = engine.worldState.actors.get(state(engine).swords[0].id);
+  assert.equal(getElementalWeaknessPercent(spell("Wind Surge"), sword), 0);
+}
 // His magic resistance (WIKI): 85% of a spell's damage on him taken off; his melee damage as it is.
 {
   const engine = fight();
