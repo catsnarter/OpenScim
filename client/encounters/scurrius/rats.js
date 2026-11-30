@@ -47,6 +47,9 @@ export const ratDefinition = defineNpc({
   },
 });
 
+// The tiles of a rat's body from its south-west corner, as "x,y".
+const footprint = ([x, y]) => Array.from({ length: ratSize * ratSize }, (_, n) => [x + (n % ratSize), y + Math.floor(n / ratSize)].join());
+
 export class Rats {
   constructor(encounter) {
     this.encounter = encounter;
@@ -64,7 +67,8 @@ export class Rats {
     return this.living(world).length > 0;
   }
   // A floor tile for a rat's south-west corner: its whole body on open floor,
-  // on no tile another rat of the wave came to.
+  // and none of it on a tile another rat of the wave came to (`taken`: every
+  // tile of their bodies).
   freeTile(taken) {
     const random = this.encounter.random;
     for (let attempt = 0; attempt < tileAttempts; attempt++) {
@@ -72,8 +76,9 @@ export class Rats {
         floor.minX + Math.floor(random() * (floor.maxX - ratSize + 1 - floor.minX + 1)),
         floor.minY + Math.floor(random() * (floor.maxY - ratSize + 1 - floor.minY + 1)),
       ];
-      if (!taken.has(tile.join()) && isArenaFootprintWalkable(tile, ratSize)) {
-        taken.add(tile.join());
+      const body = footprint(tile);
+      if (!body.some((key) => taken.has(key)) && isArenaFootprintWalkable(tile, ratSize)) {
+        for (const key of body) taken.add(key);
         return tile;
       }
     }
