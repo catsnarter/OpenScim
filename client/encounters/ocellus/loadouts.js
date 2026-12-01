@@ -132,6 +132,7 @@ export const ocellusLoadouts = {
     ],
     supplies: {
       equippedAmmo: null,
+      blowpipe: { id: 11230 }, // Dragon dart, as the other fights' blowpipes
       runePouch: { kind: "standard", slots: [null, null, null] },
       selectedSpell: null,
       spellbook: "standard",
