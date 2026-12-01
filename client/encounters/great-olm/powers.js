@@ -25,10 +25,10 @@ const lightningDamage = [10, 15]; // OBS: 11, 11 and 15 (3 strikes); WIKI "moder
 const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
 const lightningPrayerTicks = 6; // inferred: as the bind; WIKI "can't use protection prayers"
 const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
-// OBS (9 portals): 5 a tile of the way it takes him, up to a roll: 5, 10, 10 and 15 at 1 to 3 tiles, exactly; 19, 28,
-// 17 and 4 at 8 to 12. inferred: the roll is up to 30 (28 the most seen).
+// WIKI (Strategies): "5 if adjacent, 10 if two tiles away", 50 at most. OBS (11 portals, both parts): exactly 5 a tile
+// of the way it takes him (5, 10, 10, 15, 25, 45 at 1 to 9 tiles); the 5 lower hits were his last hitpoints.
 const teleportPerTile = 5;
-const teleportRoll = [0, 30];
+const teleportMax = 50;
 // OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16); the bombs', the floor's middle, x 29 to 35 and y 37 to
 // 50 (21 of 21). The acid spray's pools are anywhere on the floor (85).
 const portalArea = { x: [28, 37], y: [37, 51] };
@@ -189,7 +189,7 @@ export const powers = {
         this.movePlayer(ctx, tile);
         this.sound(ctx, olmSoundIds.taken);
         this.animate(ctx, [], [onActor(spotAnims.teleport, you)]);
-        const damage = Math.min(teleportPerTile * distance, this.randomInt(teleportRoll));
+        const damage = Math.min(teleportPerTile * distance, teleportMax);
         this.later(1, () => this.hurt("Teleport", damage));
       });
     }
