@@ -110,7 +110,7 @@ export const powers = {
       if (player.alive && sameTile(player.position, tile)) {
         this.message(ctx, "The crystal beneath your feet grows rapidly and shunts you to the side.");
         const to = this.shuntTile(tile);
-        if (to) ctx.teleportPlayer(to, player.facing);
+        if (to) this.movePlayer(ctx, to);
         this.hurt("Crystal burst", burstDamage);
       }
       this.later(1, (next) => {
@@ -186,7 +186,7 @@ export const powers = {
         }
         const distance = chebyshev(you.position, tile);
         this.message(ctx, "As you had no pairing... you are taken to a random spot.");
-        ctx.teleportPlayer(tile, you.facing);
+        this.movePlayer(ctx, tile);
         this.sound(ctx, olmSoundIds.taken);
         this.animate(ctx, [], [onActor(spotAnims.teleport, you)]);
         const damage = Math.min(teleportPerTile * distance, this.randomInt(teleportRoll));
@@ -310,7 +310,7 @@ export const powers = {
       // WIKI: a player on a wall's tile leaps out of it, burnt.
       if (you.alive && rows.includes(you.position[1])) {
         const out = [you.position[0], you.position[1] + (you.position[1] > y ? 1 : -1)];
-        if (isArenaFootprintWalkable(out, 1)) ctx.teleportPlayer(out, you.facing);
+        if (isArenaFootprintWalkable(out, 1)) this.movePlayer(ctx, out);
         this.hurt("Flame wall", wallLeapDamage);
       }
       for (const row of rows) for (let x = floorX[0]; x <= floorX[1]; x++) this.spawnFire(ctx, [x, row]);

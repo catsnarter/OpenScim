@@ -172,6 +172,7 @@ class GreatOlmEncounter {
     this.lastPhaseSpecials = 0;
     this.deaths = 0;
     this.respawned = false;
+    this.forcedMoveAt = -2;
   }
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -643,7 +644,10 @@ class GreatOlmEncounter {
     return {
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       playerAlwaysAccurate: (context, attack) => this.floor.fires.includes(attack.target?.id),
-      playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil,
+      // A bind holds his step; so does the Olm moving him (a shunt, a portal, the flame wall), and the tick after it the
+      // clicked tile is dropped (the input lock): he does not walk back to it, as in the game.
+      playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil || rules.tick === this.forcedMoveAt,
+      playerInputLocked: (rules) => rules.tick === this.forcedMoveAt + 1,
       playerRespawn: () => this.respawn(),
       onTickStart: () => this.takeRuleOutcome(),
     };
@@ -663,6 +667,11 @@ class GreatOlmEncounter {
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     return { position: [...respawnTile] };
+  }
+  movePlayer(context, tile) {
+    const player = context.world.getPlayer();
+    context.teleportPlayer(tile, player.facing);
+    this.forcedMoveAt = context.tick;
   }
   takeRuleOutcome() {
     const outcome = {};

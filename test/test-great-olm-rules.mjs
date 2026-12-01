@@ -42,11 +42,11 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
 {
   const facings = new Map();
   const shots = [];
-  await run({ ticks: 80, script: (tick, api) => tick === 1 && api.moveTo(31, 50) }, (tick, engine) => {
+  await run({ ticks: 80, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 50) }, (tick, engine) => { // back to row 50 if a portal moves him
     facings.set(tick, state(engine).facing);
     if (shotsOf(engine).length) shots.push(tick);
   });
-  assert.equal(facings.get(79), "left", "a player at row 50 has the head face its left (north on the west wall)");
+  assert.equal(facings.get(60), "left", "a player at row 50 has the head face its left (north on the west wall)");
   assert.ok(shots.length >= 4, `the head shoots a player who stays in its third: ${shots}`);
   for (let i = 1; i < shots.length; i++) assert.equal((shots[i] - shots[i - 1]) % 4, 0, `on its 4-tick beat: ${shots}`);
 }
@@ -67,8 +67,9 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
       api.moveTo(30, rows[moves++ % rows.length]);
     },
   }, (tick, engine) => {
-    // Lightning binds him where he stands: those shots are fair.
+    // Lightning binds him where he stands, and a portal or a crystal burst moves him: those shots are fair.
     if (state(engine).bound) boundAt = tick;
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /taken to a random spot|shunts you/.test(event.segments[0].text))) boundAt = tick + 4;
     if (tick > 42 && tick > boundAt + 4 && shotsOf(engine).length) shots.push(tick);
   });
   assert.deepEqual(shots, [], "a player who changes thirds between its steps is never shot");
@@ -79,7 +80,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let sphereAt = null;
   let hpBefore = null;
   let hpAfter = null;
-  await run({ ticks: 400, mechanics: {}, script: (tick, api) => tick === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+  await run({ ticks: 600, mechanics: {}, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 43) }, (tick, engine) => {
     const text = engine.getLastTickEvents().filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")).join("|");
     if (sphereAt === null && /fires a sphere/.test(text)) {
       sphereAt = tick;
@@ -87,7 +88,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
     }
     if (sphereAt !== null && tick === sphereAt + 6) hpAfter = engine.player().vitals.hp;
   });
-  assert.ok(sphereAt !== null, "a sphere within 400 ticks");
+  assert.ok(sphereAt !== null, "a sphere within 600 ticks");
   assert.ok(hpAfter <= Math.ceil(hpBefore / 2) + 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
 }
 
@@ -236,5 +237,23 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.ok(most > 0 && most <= 30, `the bow does a third on the left claw: at most ${most}`);
 }
 
-console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench and the third of an off-style hit all hold");
+// --- moved by the Olm, he stays moved: a crystal burst shunts him off the tile he clicked, and he does not walk back ---
+{
+  let shuntedAt = null;
+  let later = null;
+  await run({
+    ticks: 40,
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(32, 41);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "crystalBurst" } });
+    },
+  }, (tick, engine) => {
+    if (shuntedAt === null && engine.getLastTickEvents().some((event) => event.type === "game_message" && /shunts you/.test(event.segments[0].text))) shuntedAt = tick;
+    if (shuntedAt !== null && tick === shuntedAt + 4) later = [...engine.player().position];
+  });
+  assert.ok(shuntedAt !== null, "the burst shunts him");
+  assert.notDeepEqual(later, [32, 41], "he stays off the crystal");
+}
+
+console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench, the third of an off-style hit and a shunt that holds all hold");
 process.exit(0);
