@@ -38,7 +38,7 @@ import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev } from "./ids.js";
+import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, barrier, onBarrier, sameTile, sides, headRow, partSize, chebyshev } from "./ids.js";
 import { powers } from "./powers.js";
 import { greatOlmLoadouts } from "./loadouts.js";
 import { olmSoundIds } from "./audio.js";
@@ -186,6 +186,7 @@ class GreatOlmEncounter {
     this.respawned = false;
     this.forcedMoveAt = -2;
     this.heldUntil = -1; // after a death: the ticks he is gone, up the rope and back down
+    this.passedOn = null; // the barrier's tile he was let through on, while the interface still hands it in
     this.clawHp = { leftClaw: null, rightClaw: null };
     this.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
   }
@@ -711,6 +712,7 @@ class GreatOlmEncounter {
     // must find no one to attack.
     this.inRoom = false;
     this.lastTile = null;
+    this.passedOn = null;
     this.floor.burn = null;
     this.floor.dripUntil = -1;
     this.floor.boundUntil = -1;
@@ -718,6 +720,25 @@ class GreatOlmEncounter {
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     return { position: [...respawnTile] };
+  }
+  // The barrier: a click on it ("Pass") walks him up to it, and from the tile in front he steps through it to the
+  // tile beyond, two tiles in one tick (OBS: the click on [31, 33] at 2098, at [32, 32] at 2102 and [32, 34] at
+  // 2103). The interface keeps handing in the tile clicked: he does not pass back on it until he clicks elsewhere.
+  moveDisplacedPlayer(player, targetTile, place) {
+    if (this.passedOn && !(targetTile && sameTile(targetTile, this.passedOn))) this.passedOn = null;
+    if (player.attackTarget || !targetTile || !onBarrier(targetTile)) return undefined;
+    const [x, y] = player.position;
+    const across = y === barrier.row - 1 ? 1 : y === barrier.row + 1 ? -1 : 0;
+    if (this.passedOn || !across || x < barrier.x[0] || x > barrier.x[1]) {
+      if (!this.passedOn) return undefined; // on his way to it
+      player.previousPosition = [...player.position];
+      player.movementPath = [];
+      player.isMoving = false;
+      return false;
+    }
+    this.passedOn = [...targetTile];
+    place([x, barrier.row + across], across > 0 ? 1024 : 0);
+    return true;
   }
   movePlayer(context, tile) {
     const player = context.world.getPlayer();
@@ -907,9 +928,10 @@ export const greatOlmDefinition = {
     mapSquare: greatOlmMapSquare,
     playerStart,
     loadsMapLocs: true,
-    // CACHE: the barrier (29879, "Pass") is left out of the collision: the player walks in through it. The walkable area
-    // is found from a tile of the antechamber: the rope's foot, where he stands, is not one (he steps off it).
-    collision: { mode: "auto", seed: [32, 28], excludedStaticLocIds: new Set([29879]) },
+    // CACHE: the barrier is left out of the map's collision so that the walkable area, found from a tile of the
+    // antechamber (the rope's foot, where he stands, is not one), takes in the room; it is made solid again on top
+    // (powers.js, blockedTiles). It is passed by clicking it (moveDisplacedPlayer).
+    collision: { mode: "auto", seed: [32, 28], excludedStaticLocIds: new Set([barrier.locId]) },
     // It waits for the player to come in (encounter.js, tickEntry): nothing to count down to.
     fightStartCountdown: false,
     victory: { title: "VICTORY", narrative: "THE GREAT OLM COLLAPSES", accent: "gold" },

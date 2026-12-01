@@ -15,7 +15,7 @@
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { olmSoundIds } from "./audio.js";
-import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor } from "./ids.js";
+import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier } from "./ids.js";
 
 // --- the claw's specials ---------------------------------------------------------
 const burstGrowTicks = 4; // OBS (6 of 6): the crystals grow 4 ticks after they are planted
@@ -351,7 +351,9 @@ export const powers = {
     return water.test(attack?.spellId ?? "");
   },
   blockedTiles() {
+    // The barrier is solid: he goes through only by clicking it (encounter.js, moveDisplacedPlayer).
     const blocked = new Set();
+    for (let x = barrier.x[0]; x <= barrier.x[1]; x++) blocked.add(key([x, barrier.row]));
     const world = this.world;
     for (const id of this.floor.fires) {
       const fire = world?.getNpc(id);

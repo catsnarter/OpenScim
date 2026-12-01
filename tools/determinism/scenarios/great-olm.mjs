@@ -25,6 +25,14 @@ function target(api) {
   }
   return right?.id ?? left?.id ?? (state(api).finalStand ? npc(api, HEAD)?.id : null) ?? null;
 }
+// Outside the barrier (the start, and after a death): a click on it, which takes him through from the tile in front.
+function enter(api) {
+  const [x, y] = api.player().position;
+  if (y >= 34) return false;
+  if (api.player().attackTarget !== null) attack(api, null);
+  api.moveTo(Math.min(34, Math.max(31, x)), 33);
+  return true;
+}
 // The flame wall's middle row is a trap: out of it, a row up or down past a wall, as soon as it is thrown.
 function leaveWall(api) {
   const wall = state(api).wall;
@@ -45,6 +53,7 @@ function wield(api, itemId, slot) {
 function fight(api, tick) {
   // Nothing once it is dead: an input queued after the last tick is in no replay.
   if (state(api).phase === "dead") return;
+  if (enter(api)) return;
   if (!api.player().activePrayer && tick % 3 === 1) protect(api, "ProtectMagic");
   // Deep Burn drains 2 of each combat stat a burn: a dose of the potion when they are low, as a player would.
   const drink = (doses, stat) => {
@@ -100,6 +109,7 @@ export const scenarios = [
     mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
     ...switches,
     script(tick, api) {
+      if (enter(api)) return;
       if (tick > 20 && tick < 120 && npc(api, HEAD) && api.player().attackTarget !== HEAD) return attack(api, HEAD);
       if (tick >= 120 && tick < 200) {
         if (npc(api, LEFT) && api.player().attackTarget !== LEFT) attack(api, LEFT);
@@ -127,17 +137,18 @@ export const scenarios = [
         const next = order[(tick - 30) / 25];
         if (next) command(api, { encounter: KIND, ...next });
       }
+      if (enter(api)) return;
       if (tick % 25 === 1) api.moveTo(31, 43);
     },
   },
-  // The snapshot of a fresh fight: the player walks in through the barrier, and it rises with the power of crystal.
+  // The snapshot of a fresh fight: the player passes the barrier and walks in, and it rises with the power of crystal.
   {
     name: "great-olm/start",
     kind: KIND,
     seed: 1,
     ticks: 24,
     script(tick, api) {
-      if (tick === 1) api.moveTo(32, 37);
+      if (!enter(api) && tick < 12) api.moveTo(32, 37);
     },
   },
 ];

@@ -6,6 +6,7 @@
 // ticks after; in the last phase a claw grows back while the other lives; the
 // flame wall's fires block their tiles until a water spell douses one; a death
 // sends the player back outside the barrier, whole, and the fight goes on; the
+// barrier is passed only by clicking it; the
 // Olm rises only as he first comes in.
 // (client/encounters/great-olm/; the recorded numbers are named there.)
 import assert from "node:assert/strict";
@@ -16,7 +17,27 @@ const LEFT = "great-olm-left-claw";
 const RIGHT = "great-olm-right-claw";
 const HEAD = "great-olm-head";
 const state = (engine) => engine.getEncounterSnapshot().state;
-const run = (scenario, onTick) => runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ...scenario }, { onTick });
+// A tile on the other side of the barrier is reached as a player reaches it: a click on the barrier ("Pass"), then
+// on the tile once through. A script's moveTo names only the tile.
+const throughBarrier = (script) => {
+  if (!script) return script;
+  let wanted = null;
+  return (tick, api) => {
+    const moveTo = api.moveTo;
+    const steer = () => {
+      if (!wanted) return;
+      const [x, y] = api.player().position;
+      const across = (y < 34) !== (wanted[1] < 34);
+      if (across) return moveTo(Math.min(34, Math.max(31, x)), 33);
+      moveTo(...wanted);
+      wanted = null; // through: the tile itself, once
+    };
+    const result = script(tick, { ...api, player: api.player, moveTo: (x, y) => { wanted = [x, y]; steer(); } });
+    steer();
+    return result;
+  };
+};
+const run = (scenario, onTick) => runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ...scenario, script: throughBarrier(scenario.script) }, { onTick });
 // A part brought to 1 hitpoint with no defence, so that the next hit on it kills it.
 const weaken = (npc) => {
   npc.vitals.hp = 1;
@@ -232,6 +253,24 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(hitAfter, 0, "nothing of the Olm's reaches him outside");
 }
 
+// --- the barrier is solid: a click past it does not go through; a click on it ("Pass") takes him through from the ---
+// --- tile in front, two tiles in a tick, and out again the same way (OBS: [32, 32] at 2102, [32, 34] at 2103) ---
+{
+  const at = {};
+  await runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ticks: 34, script: (tick, api) => {
+    if (tick === 1) api.moveTo(32, 36); // a tile past it, three rows in
+    if (tick === 10) api.moveTo(32, 33); // the barrier
+    if (tick === 16) api.moveTo(33, 37);
+    if (tick === 20) api.moveTo(33, 33); // the barrier, from inside
+  } }, { onTick: (tick, engine) => { at[tick] = engine.player().position.join(","); } });
+  assert.equal(at[9], "32,32", "walking to a tile past it stops in front of it");
+  assert.equal(at[10], "32,34", "the barrier clicked from in front: through it");
+  assert.equal(at[19], "33,37");
+  assert.equal(at[21], "33,34", "walked up to it from inside");
+  assert.equal(at[22], "33,32", "and back out");
+  assert.equal(at[30], "33,32", "the same tile, still handed in, does not take him back");
+}
+
 // --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
 // --- and a style other than a part's own does a third: the bow on the left claw ---
 {
@@ -317,5 +356,5 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(missed, 0, "each of its hits is damage the head can be forced by");
 }
 
-console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
+console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
 process.exit(0);

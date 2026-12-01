@@ -46,8 +46,8 @@ try {
       return scene.sceneObjectController.update({ state: { encounter, tick: engine.worldState.tick }, interpolatedTick: engine.worldState.tick });
     };
     const locsOf = (objects) => [...new Set(objects.map((object) => object.data.locId))].sort((a, b) => a - b);
-    // The player walks in from outside the barrier; it rises 7 ticks after, its parts up 7 ticks later.
-    for (let tick = 0; tick < 24; tick++) engine.advanceTick([31, 43]);
+    // The player passes the barrier (a click on it) and walks in; it rises 7 ticks after, its parts up 7 ticks later.
+    for (let tick = 0; tick < 28; tick++) engine.advanceTick(engine.player().position[1] < 34 ? [32, 33] : [31, 43]);
     const risen = locsOf(draw());
     engine.injectAction({ type: "encounterCommand", command: { encounter: "great_olm", type: "power", power: "acidSpray" } });
     let pools = null;

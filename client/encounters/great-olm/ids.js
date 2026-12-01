@@ -115,6 +115,9 @@ export const mapSquare = { x: 50, y: 89 }; // CACHE: region 12889
 // first comes into the room (part 1) and where he comes back down after each death (24 of 24).
 export const playerStart = [32, 23];
 export const roomEntryY = 34; // OBS: "As you pass through the barrier" as he steps onto row 34 (23 of 23 entries)
+// CACHE: the "Mystical barrier" (29879, "Pass" and "Quick-pass"), 4 by 1 across the way in. OBS: on row 33, x 31 to 34.
+export const barrier = { locId: 29879, row: 33, x: [31, 34] };
+export const onBarrier = (tile) => tile[1] === barrier.row && tile[0] >= barrier.x[0] && tile[0] <= barrier.x[1];
 
 // OBS: the NPC tiles (south-west) of the parts on each wall, and the socket
 // locs' tiles (the map's: 5 by 8 turned along the wall, so 8 wide and 5 deep).
