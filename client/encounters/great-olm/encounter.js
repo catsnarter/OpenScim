@@ -265,6 +265,7 @@ class GreatOlmEncounter {
       this.tickBurn(context);
       if (this.finalStand) this.rainCrystals(context, this.finalStandAt);
     }
+    this.syncTargets(context);
     const damages = this.pending;
     this.pending = [];
     return damages;
@@ -323,6 +324,18 @@ class GreatOlmEncounter {
       if (this.riseAt === Infinity) this.riseAt = context.tick + riseAfterEntry;
     }
     this.inRoom = inside;
+    this.syncTargets(context);
+  }
+  // OBS: while he is out of the room it does nothing. inferred: nor can he attack it from there (through the barrier,
+  // the head is within a bow's reach of the antechamber): its parts are his to attack only while he is in the room.
+  syncTargets(context) {
+    const set = (id, open) => {
+      const npc = context.world.getNpc(id);
+      if (npc?.alive) npc.untargetable = !(open && this.inRoom);
+    };
+    set(headActorId, this.phase === "active");
+    set(leftClawActorId, this.claws.leftClaw === "up" && context.tick >= this.clenchedUntil);
+    set(rightClawActorId, this.claws.rightClaw === "up");
   }
 
   // --- rising and sinking ------------------------------------------------------------
@@ -574,8 +587,8 @@ class GreatOlmEncounter {
     const none = { environmentalDamages: [] };
     this.attackLook();
     const phase = this.phaseAt(this.phaseIndex);
-    const pool = phase.powers.filter((name) => name !== this.lastPower);
-    if (this.finalStand) pool.push("lifeSiphon"); // OBS: once, in its final stand
+    // OBS: Life Siphon once, in its final stand. Like the others, never twice running.
+    const pool = [...phase.powers, ...(this.finalStand ? ["lifeSiphon"] : [])].filter((name) => name !== this.lastPower);
     if (this.powerCooldown <= 0 && this.random() < powerChance[this.phaseIndex] && pool.length) {
       const power = pool[Math.floor(this.random() * pool.length)];
       this.lastPower = power;
@@ -643,6 +656,7 @@ class GreatOlmEncounter {
       this.animate(context, [], [], [this.shotVisual(spotAnims.deepBurn, player, burnEnd)]);
       return this.deepBurn(context, Math.floor(burnEnd / 30));
     }
+    if (power === "sphere") return this.sphere(player, context);
     return this[power](context);
   }
 
@@ -703,8 +717,9 @@ class GreatOlmEncounter {
   // (Deep Burn, the acid drip, a bind) goes with the death, and what was coming at him (a sphere, a portal, the falling
   // crystals of a cry) is for a life that has ended: each of those checks `deaths` as it lands. The engine drops his
   // queued hits.
+  // A hit thrown before the head died may still kill him as it collapses: he comes back down all the same, and the
+  // kill stands.
   respawn(tick) {
-    if (this.phase === "dead") return null;
     this.deaths++;
     this.respawned = true;
     this.heldUntil = tick + respawnHeldTicks;
@@ -960,9 +975,12 @@ export const greatOlmDefinition = {
       powerAction("acidDrip", "Acid drip now"),
       powerAction("flameWall", "Flame wall now"),
       powerAction("deepBurn", "Deep Burn now"),
+      powerAction("lifeSiphon", "Life Siphon now"),
+      powerAction("sphere", "Sphere now"),
       clawAction("crystalBurst", "Crystal burst now"),
       clawAction("lightning", "Lightning now"),
       clawAction("teleport", "Teleport now"),
+      clawAction("healingHand", "Healing hand now"),
     ],
   },
 };

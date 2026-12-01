@@ -140,19 +140,22 @@ export const powers = {
     for (let i = 0; i < count && columns.length; i++) {
       const x = columns.splice(Math.floor(this.random() * columns.length), 1)[0];
       const north = this.random() < 0.5;
-      this.floor.bolts.push({ x, y: north ? floorY[1] : floorY[0], dy: north ? -1 : 1, struck: false });
+      this.floor.bolts.push({ x, y: north ? floorY[1] : floorY[0], dy: north ? -1 : 1, struck: false, bornAt: context.tick });
     }
     // OBS: the bolts' first tiles on the claw's own tick (2789, its sequence and the bolts together); a tile a tick
-    // from there, each judged as it comes (tickBolts).
-    this.animate(context, [], this.floor.bolts.map((bolt) => onTile(spotAnims.lightning, [bolt.x, bolt.y])));
-    for (const bolt of this.floor.bolts) bolt.y += bolt.dy;
+    // from there, each judged as it comes: the first tile here, the rest in tickBolts.
+    this.strikeBolts(context, this.floor.bolts.filter((bolt) => bolt.bornAt === context.tick));
   },
   tickBolts(context) {
-    if (this.floor.bolts.length === 0) return;
+    // A bolt thrown this tick has had its first tile already.
+    this.strikeBolts(context, this.floor.bolts.filter((bolt) => bolt.bornAt !== context.tick));
+  },
+  strikeBolts(context, bolts) {
+    if (bolts.length === 0) return;
     const player = context.world.getPlayer();
     const graphics = [];
     let struck = false;
-    for (const bolt of this.floor.bolts) {
+    for (const bolt of bolts) {
       graphics.push(onTile(spotAnims.lightning, [bolt.x, bolt.y]));
       if (player.alive && sameTile(player.position, [bolt.x, bolt.y])) struck = true;
       bolt.y += bolt.dy;
@@ -328,8 +331,10 @@ export const powers = {
       if (this.floor.wall !== wall) return;
       const you = ctx.world.getPlayer();
       if (!you.alive || !rows.includes(you.position[1]) || !onFloor(you.position)) return;
-      const out = [you.position[0], you.position[1] + (you.position[1] > y ? 1 : -1)];
-      if (isArenaFootprintWalkable(out, 1)) this.movePlayer(ctx, out);
+      // inferred: with no tile beyond the wall to land on (the floor's edge), he leaps the other way, between the walls.
+      const away = you.position[1] > y ? 1 : -1;
+      const out = [[you.position[0], you.position[1] + away], [you.position[0], y]].find((tile) => isArenaFootprintWalkable(tile, 1));
+      if (out) this.movePlayer(ctx, out);
       this.message(ctx, "You leap away from the flame, getting slightly scorched in the process.");
       this.hurt("Flame wall", wallLeapDamage);
     };
