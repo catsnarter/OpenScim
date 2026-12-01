@@ -492,6 +492,84 @@ var weaponCategoryDefinitions = {
       },
     ],
   },
+  // WIKI (Polestaff): Bash, Pound and Block, all crush, and no autocast. The icons are the staff's (inferred).
+  polestaff: {
+    name: "Polestaff",
+    styles: [
+      {
+        name: "Bash",
+        attackType: "Crush",
+        combatStyle: "Accurate",
+        icon: "staff_bash.png",
+      },
+      {
+        name: "Pound",
+        attackType: "Crush",
+        combatStyle: "Aggressive",
+        icon: "staff_pound.png",
+      },
+      {
+        name: "Block",
+        attackType: "Crush",
+        combatStyle: "Defensive",
+        icon: "staff_focus.png",
+      },
+    ],
+  },
+  // WIKI (Hallowed flail): Chop, Slash and Block, all slash. The icons are the slash sword's (inferred).
+  flail: {
+    name: "Flail",
+    styles: [
+      {
+        name: "Chop",
+        attackType: "Slash",
+        combatStyle: "Accurate",
+        icon: "slash_sword_chop.png",
+      },
+      {
+        name: "Slash",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Block",
+        attackType: "Slash",
+        combatStyle: "Defensive",
+        icon: "slash_sword_block.png",
+      },
+    ],
+  },
+  // WIKI (Infernal tecpatl): Poke (stab), Slash, Pound (crush) and Block (slash). The icons are the swords' and blunt's (inferred).
+  multi_melee: {
+    name: "Multi-Melee",
+    styles: [
+      {
+        name: "Poke",
+        attackType: "Stab",
+        combatStyle: "Accurate",
+        icon: "stab_sword_stab.png",
+      },
+      {
+        name: "Slash",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Pound",
+        attackType: "Crush",
+        combatStyle: "Aggressive",
+        icon: "blunt_pound.png",
+      },
+      {
+        name: "Block",
+        attackType: "Slash",
+        combatStyle: "Defensive",
+        icon: "slash_sword_block.png",
+      },
+    ],
+  },
   bow: {
     name: "Bow",
     styles: [
@@ -878,7 +956,7 @@ function getActiveSpell({
 // unarmed, as before. The table wins where it names a weapon. Bladed staves
 // (Toxic staff of the dead, Staff of light, ...) are staves, as the table
 // already has the Staff of the dead (11791).
-var weaponCategoryKeyBySyncedName = { Chinchompas: "chinchompa", "Bladed Staff": "staff" };
+var weaponCategoryKeyBySyncedName = { Chinchompas: "chinchompa", "Bladed Staff": "staff", "Multi-Melee": "multi_melee" };
 function getSyncedWeaponCategory(itemId) {
   const definition = getEquipmentDefinition(itemId);
   if ((definition?.slot !== "weapon" && definition?.slot !== "2h") || !definition.category || definition.category === "Unarmed") {
