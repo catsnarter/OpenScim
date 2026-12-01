@@ -38,8 +38,10 @@ import { isRatBoneWeapon } from "./profiles.js";
 const CRUMBLE_UNDEAD_REFUSAL = "This spell only affects skeletons, zombies, ghosts and shades.";
 // What the game says when an attack has nothing to fire or cast with (resolveAttackResources' reason). The wrong
 // ammunition line is OBS (TFA recordings: "with your bow", "with your crossbow"; "weapon" for anything else is
-// inferred). The others are the game's as remembered, not recorded (inferred), and the level is the spell's
-// (spells.js). A reason not listed here (a spell of another book) stays as silent as it was.
+// inferred). The no ammunition line is WIKI (Ammunition, trivia: "certain weapons" give it; the ammo slot is the
+// "quiver", which is where atlatl darts are worn too). The spell lines are the game's as remembered, not recorded
+// (inferred), and the level is the spell's (spells.js). A reason not listed here (a spell of another book) stays as
+// silent as it was.
 function getResourceRefusalMessage(resources, weaponId) {
   switch (resources.reason) {
     case "no-ammo":
