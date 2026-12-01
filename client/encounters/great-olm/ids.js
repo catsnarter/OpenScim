@@ -107,6 +107,7 @@ export const spotAnims = {
   crystalShadow: 1447, // where a falling crystal will land
   burst: 1338, // the crystal burst bursting
   bombExplosion: 40,
+  exitCrystal: 1337, // OBS: as the head dies, on the crystal that blocks the way out
 };
 
 export const mapSquare = { x: 50, y: 89 }; // CACHE: region 12889

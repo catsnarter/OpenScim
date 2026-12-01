@@ -470,6 +470,8 @@ class GreatOlmEncounter {
     this.tasks.push({ tick: defeat.tick + victoryTicks, task: (ctx) => {
       this.look("head", "socket", -1);
       this.message(ctx, "As the Great Olm collapses, the crystal blocking your exit has been shattered.");
+      // OBS: on the exit's crystal (the map's loc 30018 at 32,53), 5 cycles on.
+      this.animate(ctx, [], [{ spotAnimId: spotAnims.exitCrystal, target: { kind: "tile", position: [33, 55] }, height: 0, delayCycles: 5, onGround: true }]);
     } });
     for (const id of [leftClawActorId, rightClawActorId]) if (context.world.getNpc(id)) context.despawnNpc(id);
     if (completionOwnership !== "encounter-owned") return;
