@@ -6,18 +6,18 @@
 // the ids are the game cache's (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { greatOlmKind, greatOlmMapSquare } from "./encounter.js";
-import { npcTypeIds, locIds, locSeqIds, spotAnims, sides, floorX } from "./ids.js";
+import { npcTypeIds, locIds, locSeqIds, spotAnims, sides, floorX, barrier } from "./ids.js";
 import { greatOlmAudio } from "./audio.js";
 
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-const loc = (id, locId, [x, y], { rotation = 0, seqId = -1, start, decal = false } = {}) => ({
+const loc = (id, locId, [x, y], { rotation = 0, seqId = -1, start, decal = false, menu } = {}) => ({
   id,
   meshId: `${id}-${locId}`,
   materialId: "osrs-npc",
   modelMatrix: identity,
   lifecycle: { kind: "sync" },
   classification: decal ? "groundDecal" : "sceneMesh",
-  data: { kind: "loc", locId, modelType: 10, rotation, localX: x, localY: y, level: 0, seqId, ...(start === undefined ? {} : { animationStartTick: start }) },
+  data: { kind: "loc", locId, modelType: 10, rotation, localX: x, localY: y, level: 0, seqId, ...(start === undefined ? {} : { animationStartTick: start }), ...(menu ? { menu } : {}) },
 });
 const partLocs = {
   head: { socket: locIds.headSocket, rising: locIds.headRising, active: locIds.head },
@@ -28,11 +28,14 @@ const partLocs = {
 // Olm is up, the part in its place where one is, as the game swaps them (OBS: 29885 gone and 29884 there as the left
 // claw rises). Both on one tile, they would flicker through each other.
 const socketLocIds = [locIds.headSocket, locIds.leftSocket, locIds.rightSocket];
+// The barrier too is drawn here, with its cache name and options ("Pass"), so that it is clicked: the map's own objects
+// have no menu. A click on it is a click on its tile (encounter.js, moveDisplacedPlayer). CACHE: it turns, 7503.
+const barrierLoc = loc("great-olm-barrier", barrier.locId, [barrier.x[0], barrier.row], { rotation: 2, seqId: 7503, start: 0, menu: true });
 const olmObjects = () => ({
   consumeEvents() {},
   update({ state }) {
     const olm = state.encounter?.state;
-    const drawn = [];
+    const drawn = [barrierLoc];
     for (const [sideName, side] of Object.entries(sides)) {
       for (const name of Object.keys(partLocs)) {
         const look = olm?.side === sideName ? olm.looks?.[name] : null;
@@ -62,7 +65,7 @@ const renderConfig = {
   terrainMapSquare: greatOlmMapSquare,
   // The whole map square's scenery, not only what is near the walkable area: the walls, the sockets and the floor's
   // rubble all round (CACHE: 22652 to 22655 and 30036 to 30045, which the recordings show over the whole floor).
-  locRender: { bounds: null, excludedLocIds: socketLocIds },
+  locRender: { bounds: null, excludedLocIds: [...socketLocIds, barrier.locId] },
   createSceneObjectController: olmObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims))],
   preloadNpcTypes: [
