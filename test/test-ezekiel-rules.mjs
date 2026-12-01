@@ -209,7 +209,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.equal(hitsFrom(arriving, "Star Explosion").filter((entry) => entry.tick === first).length, 0, "onto it as it struck: not hit");
 }
 // A sword flies 14 ticks after it came, across the room along its lane; a player in it is hit (up to 55, uncharged)
-// and bleeds 2, 7 times. In it as the tick before ended, a tile clicked as it flies: the dodge (OBS, 75 of 75).
+// and bleeds 2, at 6, 11 and 16 ticks and by chance between. In it as the tick before ended, a tile clicked as it flies: the dodge (OBS, 75 of 75).
 {
   const engine = fight({ seed: 10 });
   while (state(engine).swords.length === 0) tick(engine);
@@ -311,11 +311,12 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(hit.length >= 1);
   for (const { baseDamage } of hit) assert.ok(baseDamage <= 55);
   run(engine, 18, (e) => tick(e, laneTile) && false);
-  assert.ok(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt).length >= 7);
   for (const { baseDamage } of hitsFrom(engine, "Bleed")) assert.equal(baseDamage, 2);
-  // OBS: 3, 5, 6, 8, 10, 11 and 16 ticks after the hit.
+  // OBS (16 of 16): 6, 11 and 16 ticks after the hit, and others from 2 to 15 by chance; none after 16.
   const first = hit[0].tick;
-  assert.deepEqual(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > first && entry.tick <= first + 16).map((entry) => entry.tick - first).slice(0, 7), [3, 5, 6, 8, 10, 11, 16]);
+  const at = hitsFrom(engine, "Bleed").filter((entry) => entry.tick > first && entry.tick <= first + 18).map((entry) => entry.tick - first);
+  for (const ticks of [6, 11, 16]) assert.ok(at.includes(ticks), String(at));
+  for (const ticks of at) assert.ok(ticks >= 2 && ticks <= 16, String(at));
 }
 // A lane two swords share (a pair, flying at each other): one hit and one bleed, not two (OBS: 5 of 5, one splat).
 {
@@ -339,7 +340,10 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(same(engine.player().position, laneTile), String(engine.player().position));
   assert.equal(hitsFrom(engine, "Animated Sword").filter((entry) => entry.tick === fliesAt).length, 1);
   run(engine, 17, (e) => tick(e, laneTile) && false);
-  assert.equal(hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt && entry.tick <= fliesAt + 16).length, 7);
+  // One bleed: each of its ticks once (two would put two splats on a tick).
+  const bleeds = hitsFrom(engine, "Bleed").filter((entry) => entry.tick > fliesAt && entry.tick <= fliesAt + 16).map((entry) => entry.tick);
+  assert.equal(new Set(bleeds).size, bleeds.length, String(bleeds));
+  for (const ticks of [6, 11, 16]) assert.ok(bleeds.includes(fliesAt + ticks));
 }
 // A sword through him: "Agh!", the stun, its strike on him a tick on; his next cleave 12 ticks after (OBS, 16 of 16).
 {
