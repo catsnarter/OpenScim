@@ -82,6 +82,8 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   const steps = new Set(crawls.map((crawl) => crawl.startTick));
   assert.ok(moves.every((at) => steps.has(at)), JSON.stringify({ moves, crawls }));
   assert.ok(moves.length >= 3, JSON.stringify(tiles));
+  // His first new tile 3 ticks in (OBS: 3 ticks after "Challenge started", 4 of 4).
+  assert.equal(moves[0], 3, JSON.stringify(tiles));
   for (let index = 1; index < moves.length; index++) assert.equal(moves[index] - moves[index - 1], 2, JSON.stringify(tiles));
   // Beside him, praying Protect from Melee: a swing every 4 ticks, up to 30.
   pray(engine, "ProtectMelee");

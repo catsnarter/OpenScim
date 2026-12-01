@@ -53,7 +53,10 @@ export const bossActorId = "dreadnoth";
 export const startEnragedKey = "dreadnothStartEnraged";
 
 const hitpoints = 2100; // WIKI: team sizes 1 and 2 (the raid's minimum scale), and CACHE
-const startTick = 1; // inferred: he sets off as the fight-start countdown ends
+// OBS (REC, 4 of 4): he takes a player as his target 1 tick after "Challenge started: Dreadnoth the Jellied.", and his
+// tile first changes 2 ticks after that (inferred: the fight's tick 0 as that message).
+const startTick = 1;
+const firstStepTicks = 2;
 const stepTicks = 2; // WIKI: a tile every 1.2 seconds; OBS (REC): his tile changes every 2 ticks as he walks
 const attackSpeed = 4; // WIKI; OBS (REC, 13 melee in a raid): never less than 4 apart
 const meleeMax = 45; // WIKI: his max hit
@@ -299,6 +302,7 @@ class DreadnothEncounter {
   startWalking(context) {
     this.phase = this.enragedAt === null ? "walking" : "enraged";
     this.nextAt = Math.max(this.nextAt === Infinity ? 0 : this.nextAt, context.tick);
+    this.nextStepAt = context.tick + firstStepTicks;
   }
   // A tile every 2 ticks after the player, while he walks (not in a special or enraged). Bound or frozen, he stays
   // (getNpcPursuitMoves).
