@@ -271,6 +271,23 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(at[30], "33,32", "the same tile, still handed in, does not take him back");
 }
 
+// --- the flame wall: a step out on the tick after the throw escapes it; one tried as the flames land is held, and ---
+// --- the player between the walls is scorched (OBS: the leap the tick after the throw, the rows held from the flames) ---
+for (const [stepAt, escapes] of [[41, true], [43, false]]) {
+  let scorched = false;
+  let at50 = null;
+  await run({ ticks: 52, script: (tick, api) => {
+    if (tick === 1) api.moveTo(31, 43);
+    if (tick === 40) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
+    if (tick === stepAt) api.moveTo(31, 39);
+  } }, (tick, engine) => {
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /scorched by the imbued/.test(event.segments[0].text))) scorched = true;
+    if (tick === 50) at50 = engine.player().position[1];
+  });
+  assert.equal(scorched, !escapes, `a step at ${stepAt - 40} ticks after the throw ${escapes ? "escapes" : "is held"}`);
+  if (!escapes) assert.equal(at50, 43, "held in the middle row");
+}
+
 // --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
 // --- and a style other than a part's own does a third: the bow on the left claw ---
 {
@@ -356,5 +373,5 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(missed, 0, "each of its hits is damage the head can be forced by");
 }
 
-console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
+console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall and its escape, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
 process.exit(0);

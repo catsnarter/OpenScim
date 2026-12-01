@@ -51,7 +51,8 @@ const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
 const wallFireTicks = 4; // and the fires that block and can be doused, 4
 const wallBurnTicks = 11; // OBS (4 of 4): gone 11 ticks after, burning a player still inside
 const wallDamage = [50, 65]; // OBS: 52; WIKI 50-65
-const wallLeapDamage = [8, 10]; // WIKI: a player on a wall's tile leaps out
+const wallLeapDamage = [8, 10]; // WIKI: a player on a wall's tile leaps out. OBS (1): 8, the tick after the throw
+const wallLeapTicks = 1;
 const burnCount = 6; // OBS (7 of 7) and WIKI: six burns
 const burnEvery = 8; // OBS: a burn every 8 ticks
 const burnDamage = 5; // OBS, WIKI
@@ -307,22 +308,38 @@ export const powers = {
   },
   flameWall(context) {
     const player = context.world.getPlayer();
-    const y = Math.min(floorY[1] - 1, Math.max(floorY[0] + 1, player.position[1]));
+    // OBS: the rows either side of the targeted player's as the Olm acts, across the floor (4 of 4 solo; in two-player
+    // raids, about the teammate it took).
+    // WIKI: it "requires a certain amount of space to deploy", failing otherwise: on the floor's first or last row, one
+    // wall would be off it, and nothing comes.
+    const y = player.position[1];
+    if (!onFloor(player.position) || y - 1 < floorY[0] || y + 1 > floorY[1]) return;
     const rows = [y - 1, y + 1];
     const mouth = this.mouth("mid");
     const far = this.side === "west" ? floorX[1] : floorX[0];
     this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, [far, row], 60)));
     const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
     this.floor.wall = wall;
-    this.later(wallFireTicks, (ctx) => {
+    // WIKI: a player on a wall's tile leaps out of it, away from the trap, burnt. OBS (1 of 1): on the tick after the
+    // throw ("You leap away from the flame, getting slightly scorched in the process.", 8). Again as the flames land,
+    // for one who stepped onto a wall's row after it; from then on the rows hold (the flames, then their fires), and a
+    // player still between them is trapped.
+    const leap = (ctx) => {
       if (this.floor.wall !== wall) return;
       const you = ctx.world.getPlayer();
-      // WIKI: a player on a wall's tile leaps out of it, burnt.
-      if (you.alive && rows.includes(you.position[1])) {
-        const out = [you.position[0], you.position[1] + (you.position[1] > y ? 1 : -1)];
-        if (isArenaFootprintWalkable(out, 1)) this.movePlayer(ctx, out);
-        this.hurt("Flame wall", wallLeapDamage);
-      }
+      if (!you.alive || !rows.includes(you.position[1]) || !onFloor(you.position)) return;
+      const out = [you.position[0], you.position[1] + (you.position[1] > y ? 1 : -1)];
+      if (isArenaFootprintWalkable(out, 1)) this.movePlayer(ctx, out);
+      this.message(ctx, "You leap away from the flame, getting slightly scorched in the process.");
+      this.hurt("Flame wall", wallLeapDamage);
+    };
+    this.later(wallLeapTicks, leap);
+    this.later(wallFlameTicks, (ctx) => {
+      leap(ctx);
+      if (this.floor.wall === wall) this.updateArena();
+    });
+    this.later(wallFireTicks, (ctx) => {
+      if (this.floor.wall !== wall) return;
       for (const row of rows) for (let x = floorX[0]; x <= floorX[1]; x++) this.spawnFire(ctx, [x, row]);
       this.updateArena();
     });
@@ -358,6 +375,12 @@ export const powers = {
     for (const id of this.floor.fires) {
       const fire = world?.getNpc(id);
       if (fire?.alive) blocked.add(key(fire.position));
+    }
+    // The flame wall's rows from as its flames land until its fires are there (then each fire holds its own tile, and
+    // one doused opens).
+    const wall = this.floor.wall;
+    if (wall && this.now >= wall.flamesAt && this.now < wall.firesAt) {
+      for (const row of wall.rows) for (let x = floorX[0]; x <= floorX[1]; x++) blocked.add(key([x, row]));
     }
     return blocked;
   },
