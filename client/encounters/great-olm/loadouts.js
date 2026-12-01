@@ -10,14 +10,20 @@
 //   magic worn, melee and ranged switches.
 // - budget: a mid-level account's three styles (inferred).
 //
-// What differs, and why: the raid's own potions (overloads, Xeric's aids,
-// revitalisations, prayer enhances) are not in the client: the nearest it has,
-// divine super combat and divine ranging, Saradomin brews and super restores.
-const anglerfish = 13441;
-const brew = 6685; // Saradomin brew(4)
-const superRestore = 3024; // Super restore(4)
-const divineCombat = 23685; // Divine super combat potion(4)
-const divineRanging = 23733; // Divine ranging potion(4)
+// Supplies are the raid's own potions (engine/consumables.js), full doses:
+// - max: two overloads, a prayer enhance, three revitalisations, and Xeric's
+//   aids in the rest (inferred: the guide gives no solo inventory).
+// - recorded: OBS, the most the recorder carried in the room (tick 1965): an
+//   overload, a prayer enhance, four revitalisations and four Xeric's aids,
+//   part-drunk there, with two slots empty; one more aid fills a slot here.
+// - budget: the standard overload and Xeric's aid; the revitalisation and the
+//   prayer enhance are (+), the only strength the client has.
+const overload = 20996; // Overload (+)(4)
+const prayerEnhance = 20972; // Prayer enhance (+)(4)
+const revitalisation = 20960; // Revitalisation (+)(4)
+const aid = 20984; // Xeric's aid (+)(4)
+const overloadStandard = 20992; // Overload (4)
+const aidStandard = 20980; // Xeric's aid (4)
 const stamina = 12625; // Stamina potion(4)
 const runePouch = 27281; // Divine rune pouch
 
@@ -39,10 +45,10 @@ export const greatOlmLoadouts = {
       22978, 22322, 29801, 21295, // Dragon hunter lance, Avernic defender, Amulet of rancour, Infernal cape: the left claw
       27275, 21018, 21021, 21024, // Tumeken's shadow, Ancestral hat, robe top and robe bottom: the right claw
       12002, 19544, 28313, 21791, // Occult necklace, Tormented bracelet, Magus ring, Imbued Saradomin cape
-      divineCombat, divineRanging, stamina, superRestore,
-      superRestore, superRestore, brew, brew,
-      brew, brew, anglerfish, anglerfish,
-      anglerfish, anglerfish, anglerfish, anglerfish,
+      overload, overload, prayerEnhance, revitalisation,
+      revitalisation, revitalisation, aid, aid,
+      aid, aid, aid, aid,
+      aid, aid, aid, aid,
     ],
     supplies: { equippedAmmo: { id: 11212 }, selectedSpell: null, spellbook: "standard" }, // Dragon arrows
   },
@@ -65,9 +71,9 @@ export const greatOlmLoadouts = {
       13576, 12954, 21000, 19547, // Dragon warhammer, Dragon defender, Twisted buckler, Necklace of anguish
       29801, 7462, 22109, 26219, // Amulet of rancour, Barrows gloves, Ava's assembler, Osmumten's fang
       11834, 25867, 22978, 21012, // Bandos tassets, Bow of Faerdhinen (c), Dragon hunter lance, Dragon hunter crossbow
-      divineCombat, divineRanging, superRestore, superRestore, // for the overload and the prayer enhance
-      brew, brew, brew, brew, // for the Xeric's aids
-      stamina, anglerfish, anglerfish, runePouch,
+      overload, prayerEnhance, revitalisation, revitalisation,
+      revitalisation, revitalisation, aid, aid,
+      aid, aid, aid, runePouch,
     ],
     supplies: { equippedAmmo: { id: 9243 }, selectedSpell: null, spellbook: "standard" }, // Diamond bolts (e), for the crossbow
   },
@@ -86,12 +92,12 @@ export const greatOlmLoadouts = {
     },
     inventory: [
       12006, 11907, 4089, 4091, // Abyssal tentacle, Trident of the Seas, Mystic hat and robe top
-      4093, superRestore, superRestore, superRestore, // Mystic robe bottom
-      2444, 12695, brew, brew, // Ranging potion(4), Super combat potion(4)
-      brew, brew, anglerfish, anglerfish,
-      anglerfish, anglerfish, anglerfish, anglerfish,
-      anglerfish, anglerfish, anglerfish, anglerfish,
-      anglerfish, anglerfish, stamina, anglerfish,
+      4093, overloadStandard, prayerEnhance, revitalisation, // Mystic robe bottom
+      revitalisation, revitalisation, aidStandard, aidStandard,
+      aidStandard, aidStandard, aidStandard, aidStandard,
+      aidStandard, aidStandard, aidStandard, aidStandard,
+      aidStandard, aidStandard, aidStandard, aidStandard,
+      aidStandard, aidStandard, stamina, aidStandard,
     ],
     supplies: { equippedAmmo: { id: 9243 }, selectedSpell: null, spellbook: "standard" },
   },
