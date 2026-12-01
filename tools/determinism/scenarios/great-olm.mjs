@@ -39,6 +39,8 @@ function wield(api, itemId, slot) {
   if (index >= 0) equip(api, index, slot);
 }
 function fight(api, tick) {
+  // Nothing once it is dead: an input queued after the last tick is in no replay.
+  if (state(api).phase === "dead") return;
   if (!api.player().activePrayer && tick % 3 === 1) protect(api, "ProtectMagic");
   // Deep Burn drains 2 of each combat stat a burn: a dose of the potion when they are low, as a player would.
   const drink = (potionId, stat) => {
