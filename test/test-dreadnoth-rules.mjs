@@ -260,15 +260,15 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
   assert.equal(state(engine).nextJumpAt, enragedAt + 5);
 }
 {
-  // Standing still under him as he lands: crushed for 30, and he heals 30 to 40.
+  // Standing still under him as he lands: crushed for 29 or 30, and he heals 30 to 40.
   const engine = fight({ seed: 8, mechanics: { dreadnothStartEnraged: true } });
   tick(engine);
   const hpBefore = boss(engine).vitals.hp;
   run(engine, 9);
   const crushed = hits(engine, "Crushed");
   assert.equal(crushed.length, 1);
-  assert.equal(crushed[0].effectiveDamage, 30);
-  // In place of the slam, not with it (OBS: one hit of 30).
+  assert.ok([29, 30].includes(crushed[0].effectiveDamage), String(crushed[0].effectiveDamage));
+  // In place of the slam, not with it (OBS: one hit of 30, and of 29).
   assert.equal(hits(engine, "Slam").filter((hit) => hit.tick === crushed[0].tick).length, 0);
   const healed = boss(engine).vitals.hp - hpBefore;
   assert.ok(healed >= 30 && healed <= 40, String(healed));

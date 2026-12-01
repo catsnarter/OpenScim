@@ -87,8 +87,9 @@ const jumpEvery = 8; // OBS (REC, 21 of 21)
 const jumpReach = 5; // WIKI: up to 5 tiles; OBS (REC, 25 jumps): his south-west tile moves 5 at most
 const landingTicks = 3; // OBS (REC, 25 jumps): the hits on every player 3 ticks after the jump
 const landingMax = 30; // inferred: as the special's slam (OBS (REC): through Protect from Melee every hit 0)
-// OBS (REC, 1 player under him as he landed, praying Protect from Melee): 30, and a heal of 38. WIKI: he heals 30 to 40.
-const crushedDamage = 30;
+// OBS (REC, 2 players under him as he landed, praying Protect from Melee): 30 with a heal of 38, and 29 with a heal of
+// 37. WIKI: he heals 30 to 40. inferred: a roll between the two hits seen.
+const crushedDamage = [29, 30];
 const crushedHeal = [30, 40];
 const landingPools = 4; // OBS (REC, 25 landings): 1 to 5 new pools under him or beside him, 4 most often
 // OBS (REC): one projectile a player 3 ticks after the jump (cycles 10 to 90): the hit 3 ticks later. WIKI: up to 30;
@@ -565,10 +566,10 @@ class DreadnothEncounter {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.bossDead) return;
     const player = context.world.getPlayer();
-    // A player under him as the tick begins is crushed, in place of the slam (OBS (REC, nWRWLS tick 850): one hit of 30,
-    // and no other, on the recorder, under him the tick before).
+    // A player under him as the tick begins is crushed, in place of the slam (OBS (REC, nWRWLS tick 850 and AuxPIu tick
+    // 3262): one hit of 30 or 29, and no other, on a player under him the tick before).
     if (within(boss.position, bossSize, player.position)) {
-      this.hurt("Crushed", crushedDamage);
+      this.hurt("Crushed", this.randomInt(crushedDamage));
       healNpc(boss, this.randomInt(crushedHeal), context.tickEvents);
     } else {
       this.hurt("Slam", [0, landingMax], "melee");

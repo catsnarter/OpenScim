@@ -57,7 +57,7 @@ export const scenarios = [
     },
   },
   {
-    // Standing still under his jumps, with no prayer: the landing crushes the player under him (30) and heals him, and
+    // Standing still under his jumps, with no prayer: the landing crushes the player under him (29 or 30) and heals him, and
     // the pools under the player hurt him every tick.
     name: "dreadnoth/crushed",
     kind: KIND,
