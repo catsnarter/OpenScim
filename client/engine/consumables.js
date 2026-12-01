@@ -135,6 +135,10 @@ var STAT_RESTORE_FORMULAS = {
     percent: 0.3,
     flat: 4,
   },
+  revitalisation_plus: {
+    percent: 0.3, // WIKI (Revitalisation (+)): "11 + 30% of the player's base level"
+    flat: 11,
+  },
 };
 function createRangingBoostEffects() {
   return [
@@ -635,11 +639,15 @@ var prepotEffectOpSet = new Set([
   "apply_timed_effect",
   "cure_poison",
 ]);
+// An effect of another op is drunk before the fight when it says so (`prepot: true`: an overload's timer, not its hits).
+function isPrepotEffect(effect) {
+  return prepotEffectOpSet.has(effect.op) || effect.prepot === true;
+}
 function filterPrepotEffects(effects) {
-  return effects.filter((effect) => prepotEffectOpSet.has(effect.op));
+  return effects.filter(isPrepotEffect);
 }
 function hasPrepotEffect(consumableDefinition) {
-  return consumableDefinition.effects.some((effect) => prepotEffectOpSet.has(effect.op));
+  return consumableDefinition.effects.some(isPrepotEffect);
 }
 function boostStatLevel(maxLevel, currentLevel, boostAmount) {
   return Math.max(currentLevel, Math.min(currentLevel + boostAmount, maxLevel + boostAmount));
@@ -938,6 +946,49 @@ function applyTimedEffect(playerState, effectType, durationTicks, ringExtended =
     activeEffects: [...keptEffects, timedEffect],
   };
 }
+// A potion that acts over time (an overload, a prayer enhance): an active effect of the player's that applies other
+// effects on ticks after the drink and others at its end (the engine's tickActiveEffects; getDuePulsedEffects). Each
+// pulse is due `count` times, `everyTicks` apart from `firstTick` after the drink. A count may be a share of a level
+// ({ scaleStat, percent, flat }); with `spreadOverTicks` in place of `everyTicks`, the pulses are that many ticks
+// divided by the count apart, the first one interval after the drink. It lasts `durationTicks`, or to its last pulse.
+// A second of the same type replaces it, without its end. A death ends it, without its end too.
+function applyPulsedEffect(playerState, effect) {
+  const pulses = effect.pulses.map((pulse) => {
+    const count =
+      typeof pulse.count === "number"
+        ? pulse.count
+        : scalePercentPlusFlat(playerState.stats[pulse.count.scaleStat].max, pulse.count.percent, pulse.count.flat);
+    const everyTicks = pulse.everyTicks ?? Math.floor(pulse.spreadOverTicks / count);
+    return { firstTick: pulse.firstTick ?? everyTicks, everyTicks: everyTicks, count: count, effects: pulse.effects };
+  });
+  const durationTicks = effect.durationTicks ?? Math.max(...pulses.map((pulse) => pulse.firstTick + (pulse.count - 1) * pulse.everyTicks));
+  const pulsedEffect = {
+    id: effect.effectType + "_" + playerState.currentTick,
+    type: effect.effectType,
+    ticksRemaining: durationTicks,
+    tickDuration: durationTicks,
+    startedTick: playerState.currentTick,
+    data: { pulses: pulses, endEffects: effect.endEffects ?? [] },
+  };
+  return {
+    ...playerState,
+    activeEffects: [...playerState.activeEffects.filter((activeEffect) => activeEffect.type !== effect.effectType), pulsedEffect],
+  };
+}
+// The effects a pulsed effect applies `elapsedTicks` after it started; at its end, its end effects after them.
+function getDuePulsedEffects(activeEffect, elapsedTicks) {
+  if (!activeEffect.data?.pulses) {
+    return [];
+  }
+  const due = activeEffect.data.pulses.flatMap((pulse) => {
+    const sinceFirst = elapsedTicks - pulse.firstTick;
+    return sinceFirst >= 0 && sinceFirst % pulse.everyTicks === 0 && sinceFirst / pulse.everyTicks < pulse.count ? pulse.effects : [];
+  });
+  return elapsedTicks >= activeEffect.tickDuration ? [...due, ...activeEffect.data.endEffects] : due;
+}
+function isPulsedEffect(activeEffect) {
+  return activeEffect.data?.pulses !== undefined;
+}
 function applyConsumableEffect(effect, playerState, effectModifiers) {
   switch (effect.op) {
     case "heal":
@@ -984,8 +1035,20 @@ function applyConsumableEffect(effect, playerState, effectModifiers) {
           effectModifiers?.prayerRestore,
         ),
       );
+    case "restore_prayer":
+      return applyRestorePrayerFormula(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.prayerRestore));
     case "restore_all_stats":
       return applyRestoreAllStats(playerState, effect.formula);
+    case "remove_boost": {
+      // A boost's end: each stat above its level goes back to it; a drained one stays.
+      let stats = playerState.stats;
+      for (const statName of effect.stats) {
+        stats = withStatCurrentLevel(stats, statName, Math.min(stats[statName].current, stats[statName].max));
+      }
+      return stats === playerState.stats ? playerState : { ...playerState, stats: stats };
+    }
+    case "pulsed_effect":
+      return applyPulsedEffect(playerState, effect);
     case "restore_run":
       return applyRestoreRun(playerState, effect.amount);
     case "surge":
@@ -1089,4 +1152,6 @@ export {
   withCooldownTrackDelay,
   isSurgeEffectBlocked,
   applyConsumableEffects,
+  getDuePulsedEffects,
+  isPulsedEffect,
 };

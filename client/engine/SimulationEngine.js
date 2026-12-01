@@ -98,6 +98,8 @@ import {
   withCooldownTrackDelay,
   isSurgeEffectBlocked,
   applyConsumableEffects,
+  getDuePulsedEffects,
+  isPulsedEffect,
 } from "./consumables.js";
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
 import { activateVengeance, tickVengeanceCooldown, vengeanceCast, vengeanceExperience } from "./vengeance.js";
@@ -3966,6 +3968,7 @@ var SimulationEngine = class {
             effect.op !== "delayed_heal")) &&
         (!itemRestrictions?.blockPrayerRestore ||
           (effect.op !== "restore_prayer_formula" &&
+            effect.op !== "restore_prayer" &&
             (effect.op !== "apply_timed_effect" ||
               effect.effectType !== "prayer_regeneration"))),
     );
@@ -4173,7 +4176,15 @@ var SimulationEngine = class {
         remainingEffects.push(effect);
         continue;
       }
+      // A potion acting over time (consumables.js, applyPulsedEffect) ends with a death, without its end: OBS (the
+      // Chambers of Xeric, an overload): no hit and no boost after the player stands up.
+      if (isPulsedEffect(effect) && !player.alive) {
+        continue;
+      }
       const ticksRemaining = effect.ticksRemaining - 1;
+      if (isPulsedEffect(effect)) {
+        this.applyPulsedConsumableEffects(getDuePulsedEffects(effect, effect.tickDuration - ticksRemaining), tick);
+      }
       if (ticksRemaining <= 0) {
         if ("delayed_heal" === effect.type && player.alive) {
           const healedHp = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
@@ -4200,6 +4211,31 @@ var SimulationEngine = class {
       }
     }
     player.activeEffects = remainingEffects;
+  }
+  // The effects a potion acting over time applies on this tick: as a drink's (the fight's item restrictions hold), its
+  // hits on the player shown as a drink's are. Its active effects stay as they are: tickActiveEffects keeps them.
+  applyPulsedConsumableEffects(effects, tick) {
+    if (effects.length === 0) {
+      return;
+    }
+    const player = this.player();
+    const playerState = this.buildConsumableState(tick);
+    const { filteredEffects, newState } = this.applyItemEffectsWithRestrictions({ effects: effects }, playerState, player);
+    player.vitals.hp = newState.playerHP;
+    player.stats = newState.stats;
+    player.prayerState = newState.prayerState;
+    const selfDamage = Math.max(0, playerState.playerHP - newState.playerHP);
+    if (filteredEffects.some((effect) => effect.op === "self_damage")) {
+      clearPowerOfDeathIfWeaponRemoved(player, selfDamage);
+      this.tickEvents.emit({
+        type: "hitsplat_spawned",
+        targetId: player.id,
+        amount: selfDamage,
+        hitsplatType: selfDamage > 0 ? "damage" : "block",
+      });
+      this.tryTriggerRedemption(tick);
+    }
+    this.syncVitalsToStats();
   }
   tickPoison(tick) {
     const player = this.player();
