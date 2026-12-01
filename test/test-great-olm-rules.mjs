@@ -9,7 +9,7 @@
 // Olm rises only as he first comes in.
 // (client/encounters/great-olm/; the recorded numbers are named there.)
 import assert from "node:assert/strict";
-import { runScenario } from "../tools/determinism/harness.mjs";
+import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 
 const KIND = "great_olm";
 const LEFT = "great-olm-left-claw";
@@ -51,28 +51,34 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   for (let i = 1; i < shots.length; i++) assert.equal((shots[i] - shots[i - 1]) % 4, 0, `on its 4-tick beat: ${shots}`);
 }
 
-// --- the swerve: a third changed every 4 ticks, it only turns ---
+// --- what each facing sees, and where it turns (OBS, 665 recorded steps; WIKI's spots 1 to 8) ---
+// On the west wall, rows from its own (44), towards its left (north): left sees 46 and up, the middle 41 to 48, the
+// right 43 and down. A player it does not see turns it to the middle if the middle sees him, else to the side that
+// does; unless a claw was damaged in the 3 ticks before, which turns it to that claw's side.
 {
-  const shots = [];
-  // As the recorder did it (OBS, 1610 to 1663): a step to the next third just after the head's step, there before
-  // the next; to and fro between the south, middle and north thirds.
-  const rows = [38, 44, 50, 44];
-  let moves = 0;
-  let boundAt = -Infinity;
-  await run({
-    ticks: 160,
-    script: (tick, api) => {
-      if (tick === 1) api.moveTo(30, 44);
-      if (tick < 30 || api.engine.getEncounterSnapshot().state.nextStepAt - tick !== 3) return;
-      api.moveTo(30, rows[moves++ % rows.length]);
-    },
-  }, (tick, engine) => {
-    // Lightning binds him where he stands, and a portal or a crystal burst moves him: those shots are fair.
-    if (state(engine).bound) boundAt = tick;
-    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /taken to a random spot|shunts you/.test(event.segments[0].text))) boundAt = tick + 4;
-    if (tick > 42 && tick > boundAt + 4 && shotsOf(engine).length) shots.push(tick);
-  });
-  assert.deepEqual(shots, [], "a player who changes thirds between its steps is never shot");
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.side = "west";
+  olm.now = 100;
+  const seenFrom = (facing) => [35, 40, 41, 43, 44, 45, 46, 48, 49, 52].filter((y) => olm.sees(facing, [30, y]));
+  assert.deepEqual(seenFrom("left"), [46, 48, 49, 52]);
+  assert.deepEqual(seenFrom("mid"), [41, 43, 44, 45, 46, 48]);
+  assert.deepEqual(seenFrom("right"), [35, 40, 41, 43]);
+  const turn = (facing, y, hurt = {}) => {
+    olm.facing = facing;
+    olm.clawHurtAt = { leftClaw: hurt.left ?? -Infinity, rightClaw: hurt.right ?? -Infinity };
+    return olm.turnTowards([30, y]);
+  };
+  assert.equal(turn("left", 45), "mid", "from the left, row 45 is the middle's");
+  assert.equal(turn("left", 36), "right", "row 36 only the right sees");
+  assert.equal(turn("right", 47), "mid");
+  assert.equal(turn("mid", 50), "left");
+  assert.equal(turn("left", 45, { right: 98 }), "right", "the right claw hit 2 ticks before: forced right");
+  assert.equal(turn("left", 45, { right: 96 }), "mid", "4 ticks before is too long ago");
+  assert.equal(turn("mid", 38, { left: 99 }), "left", "the left claw hit: forced left, wherever he is");
+  // The east wall mirrors it: its left is south.
+  olm.side = "east";
+  assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42]);
 }
 
 // --- a sphere not prayed against takes half the player's hitpoints ---
@@ -255,5 +261,39 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.notDeepEqual(later, [32, 41], "he stays off the crystal");
 }
 
-console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench, the third of an off-style hit and a shunt that holds all hold");
+// --- a thrall's hit on a claw counts for a forced turn (WIKI: "all damage, such as thralls and burns") ---
+// The player raises a ghost, casts once at the right claw to give it its target, and walks off: from then on the hits
+// on the claw are the thrall's, and each is the damage the head turns by (the claw's hitpoints, read every tick).
+{
+  const arceuus = {
+    equipment: { weapon: 24425, shield: 25818, head: 21018, body: 21021, legs: 21024, amulet: 12002 }, // Eldritch nightmare staff, Book of the Dead, Ancestral, Occult
+    inventory: [27281], // Divine rune pouch
+    supplies: { spellbook: "arceuus", runePouch: { kind: "divine", slots: [{ id: 554 }, { id: 565 }, { id: 30843 }, { id: 560 }] } }, // fire, blood, aether, death
+  };
+  let thrallHits = 0;
+  let missed = 0;
+  let pending = null;
+  await run({
+    ticks: 110, ...arceuus,
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(31, 43);
+      if (tick === 24) api.act({ type: "castThrall", spell: "Resurrect Greater Ghost" });
+      if (tick === 30) api.act({ type: "manualCast", targetId: RIGHT, spellName: "Ghostly Grasp" });
+      if (tick === 36) api.moveTo(32, 44); // and leaves the claw to the thrall
+    },
+  }, (tick, engine) => {
+    if (pending !== null) {
+      if (engine.encounter.clawHurtAt.rightClaw < pending) missed++;
+      pending = null;
+    }
+    if (tick > 42 && engine.getLastTickEvents().some((event) => event.type === "hit_applied" && event.targetId === RIGHT && event.damage > 0)) {
+      thrallHits++;
+      pending = tick;
+    }
+  });
+  assert.ok(thrallHits > 0, "the thrall hits the claw on its own");
+  assert.equal(missed, 0, "each of its hits is damage the head can be forced by");
+}
+
+console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
 process.exit(0);

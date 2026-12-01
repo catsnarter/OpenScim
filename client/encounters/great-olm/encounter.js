@@ -36,7 +36,7 @@ import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev, floorX } from "./ids.js";
+import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev } from "./ids.js";
 import { powers } from "./powers.js";
 import { greatOlmLoadouts } from "./loadouts.js";
 import { olmSoundIds } from "./audio.js";
@@ -92,7 +92,15 @@ const powerCooldown = 2; // inferred: standard attacks after a power before anot
 // two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
 const clenchThreshold = 30; // 5% of 600
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
-const zoneHalfWidth = 3; // OBS: the middle is within 3 rows of the head's (369 of 433 turns)
+// What the head sees as it faces each way, in rows from its own (44), counted towards its left. OBS: the rows it stayed
+// and attacked on and the rows it turned from, by its facing (665 steps, both walls): the views overlap, and are a
+// row off the middle as an NPC's true tile is its south-west corner (WIKI). WIKI: "the spots where Olm's head will be
+// forced to turn, as they are outside of its visual range" (Strategies, the picture of spots 1 to 8) are these.
+const views = { left: [2, Infinity], mid: [-3, 4], right: [-Infinity, -1] };
+// WIKI (Strategies): "If the right hand is damaged within 4 ticks and Olm does not scan a player, it will always turn
+// its head to the right", the left likewise; "all damage, such as thralls and burns". OBS: damage in the 3 ticks
+// before its step (NPCs act before players, so the step's own tick is too late): 371 of 412 steps out of view.
+const forcedTurnTicks = 3;
 // OBS: the rotation of the left claw's specials, a fourth in the last phase (crystal burst, lightning, teleport, the healing hand).
 const clawRotation = ["crystalBurst", "lightning", "teleport"];
 const finalClawRotation = ["crystalBurst", "lightning", "teleport", "healingHand"];
@@ -173,6 +181,8 @@ class GreatOlmEncounter {
     this.deaths = 0;
     this.respawned = false;
     this.forcedMoveAt = -2;
+    this.clawHp = { leftClaw: null, rightClaw: null };
+    this.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
   }
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -471,10 +481,32 @@ class GreatOlmEncounter {
     const offset = facing === "left" ? 2 * side.leftward : facing === "right" ? -2 * side.leftward : 0;
     return [side.mouthX, headRow + offset];
   }
-  // The third of the room a tile is in, from the head's side (OBS).
-  zoneOf(tile) {
-    const along = (tile[1] - headRow) * sides[this.side].leftward;
-    return along > zoneHalfWidth ? "left" : along < -zoneHalfWidth ? "right" : "mid";
+  // A tile's row from the head's, counted towards its left.
+  alongOf(tile) {
+    return (tile[1] - headRow) * sides[this.side].leftward;
+  }
+  sees(facing, tile) {
+    const along = this.alongOf(tile);
+    return along >= views[facing][0] && along <= views[facing][1];
+  }
+  // Where it turns to a player it does not see: towards a claw damaged just before (WIKI, forced), else the middle if it
+  // sees him from there, else the side that does (OBS: from the left, a player in the middle's view turned it to the
+  // middle, 68 of 68 without damage on a claw).
+  turnTowards(tile) {
+    const recently = (name) => this.now - this.clawHurtAt[name] <= forcedTurnTicks;
+    if (recently("rightClaw") && this.facing !== "right") return "right";
+    if (recently("leftClaw") && this.facing !== "left") return "left";
+    if (this.sees("mid", tile)) return "mid";
+    return this.sees("left", tile) ? "left" : "right";
+  }
+  // The claws' damage, whatever dealt it (a player, a thrall, a burn): read off their hitpoints each tick.
+  noteClawDamage(context) {
+    for (const [name, id] of [["leftClaw", leftClawActorId], ["rightClaw", rightClawActorId]]) {
+      const claw = context.world.getNpc(id);
+      const hp = claw?.alive ? claw.vitals.hp : null;
+      if (hp !== null && this.clawHp[name] !== null && hp < this.clawHp[name]) this.clawHurtAt[name] = context.tick - 1;
+      this.clawHp[name] = hp;
+    }
   }
   headTurn(head, context) {
     this.now = context.tick;
@@ -482,16 +514,16 @@ class GreatOlmEncounter {
     const player = context.world.getPlayer();
     const seen = this.lastTile;
     this.lastTile = [...player.position];
+    this.noteClawDamage(context);
     if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
     this.nextStepAt = context.tick + stepTicks;
     const step = beat[this.stepIndex];
     this.stepIndex = (this.stepIndex + 1) % beat.length;
     if (!this.inRoom) return none;
-    const zone = player.alive && seen ? this.zoneOf(seen) : this.facing;
     // The claw's special comes on its step whatever the head does (WIKI: specials are never caught up, nor skipped).
     if (step === "X") this.clawSpecial(context);
-    if (zone !== this.facing) {
-      this.turn(zone);
+    if (player.alive && seen && !this.sees(this.facing, seen)) {
+      this.turn(this.turnTowards(seen));
       if (step === "S") this.catchUp = true;
       return none;
     }
@@ -864,12 +896,13 @@ export const greatOlmDefinition = {
     isWorkInProgress: true,
     loadouts: greatOlmLoadouts,
     combatAchievements: greatOlmCombatAchievements,
-    // The edges of the third of the room the head counts as its middle (OBS: 3 rows either side of its own, 44): a
-    // player stepping across them every 4 ticks turns the head instead of being shot.
+    // WIKI (Chambers of Xeric/Strategies, "Safespotting", its picture "Great Olm safespots.png"): spots 1 to 4 against
+    // the west wall and 5 to 8 against the east, where the head is "forced to turn, as they are outside of its visual
+    // range". Their rows are read off the picture (inferred); each is in the view the wiki gives it (views, above).
     tileMarkerPresets: [{
-      id: "great_olm_zones", name: "Head zones", description: "The two rows where the head's middle third ends: cross one between its steps and it turns instead of attacking",
-      link: "https://oldschool.runescape.wiki/w/Great_Olm",
-      markers: [headRow - zoneHalfWidth, headRow + zoneHalfWidth].flatMap((y) => Array.from({ length: floorX[1] - floorX[0] + 1 }, (_, i) => [floorX[0] + i, y, "#88FFD700"])),
+      id: "great_olm_safespots", name: "Head-turning spots", description: "The wiki's spots 1 to 8, where the head turns (with it on the far wall): 1 and 8 turn it left, 4 and 5 right, 2 and 7 to the middle from the right, 3 and 6 to the middle from the left",
+      link: "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Safespotting",
+      markers: [[28, 39, "1"], [28, 41, "2"], [28, 47, "3"], [28, 51, "4"], [37, 39, "5"], [37, 42, "6"], [37, 46, "7"], [37, 51, "8"]].map(([x, y, label]) => [x, y, "#CCFFFF00", label]),
     }],
   },
   controls: {
