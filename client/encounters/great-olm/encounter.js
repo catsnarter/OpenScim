@@ -88,7 +88,7 @@ const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 thro
 const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
-const powerCooldown = 2; // inferred: standard attacks after a power before another; OBS shares 18, 21 and 24% of the attack steps
+const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
 // hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
 // two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
