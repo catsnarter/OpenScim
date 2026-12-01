@@ -2,8 +2,9 @@
 // tools/cache-objects.mjs npc 16667 16670`, `spot 4213 ...`) and the recording's
 // (OBS (REC): outside.wiki/sendtherapy/fight/ajJJnsqeCxpOj-7OS8o8zQ, a raid of The
 // Fractured Archive by four players, game revision 243; her room from tick 531 to
-// 815). The room is an instance of map square 63,88 (region 16216), level 0, copied
-// unrotated: a tile here is the recording's world tile minus (4032, 5632).
+// 815); OBS (RECS): it and the ten more listed in encounter.js. The room is an
+// instance of map square 63,88 (region 16216), level 0, copied unrotated: a tile
+// here is the recording's world tile minus (4032, 5632).
 export const npcTypeIds = {
   moia: 16667, // CACHE "Moia", 3 x 3, stands 14783
   binder: 16670, // CACHE "Undead binder", 1 x 1; OBS (REC): stands 14789, walks 14790
@@ -36,7 +37,7 @@ export const spotAnims = {
   death: 4221, // OBS (REC)
   strength: 4224, // OBS (REC, 3 of 3): on every binder a tick after "Give me your strength" and "Again!"
   strengthDrawn: 4223, // OBS (REC): on them 3 ticks after that
-  // OBS (REC, 2 explosions with binders standing, recordings 4s6ZkBsFJJ86HEwjhtL6lw and 6V1pT3z-dWB-HjUrDE8knA): as
+  // OBS (RECS, 2 explosions with binders standing, recordings 4s6ZkBsFJJ86HEwjhtL6lw and 6V1pT3z-dWB-HjUrDE8knA): as
   // her countdown runs out, on each binder standing, and on each player 60 cycles on.
   explosionBinder: 4222,
   explosionPlayer: 4225,
@@ -46,7 +47,8 @@ export const spotAnims = {
 export const mapSquare = { x: 63, y: 88 }; // OBS (REC): the scene's template
 export const bossSize = 3; // CACHE
 // OBS (REC, 5 of 5 phase-one places): her south-west tile on the room's west side (where she comes first) and its
-// north side. inferred: the east and south sides the same, turned.
+// north side; OBS (RECS, 11 recordings: encounter.js): she stood on no other. inferred: the east and south sides the
+// same, turned.
 export const sides = {
   west: [23, 30],
   north: [30, 37],

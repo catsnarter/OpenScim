@@ -24,14 +24,21 @@
 //   need her to vanish.
 //
 // Sources: WIKI Moia, Undead_binder and The_Fractured_Archive/Strategies (read
-// 2026-11-29). OBS (REC): the one recording of the game with Moia,
+// 2026-11-29). OBS (REC): the first recording of the game with Moia,
 // outside.wiki/sendtherapy/fight/ajJJnsqeCxpOj-7OS8o8zQ, a raid of four players on
 // 2026-11-27 (her room from tick 531 to 815, read tick by tick: ids, tiles, the
 // beat, her specials, the binders' route, raising, ring and death, the smoke's
-// coughs). One fight is thin: where it settles nothing the wiki's number is used,
-// or the line says inferred. Where they differ the recording wins and the line
-// says so. She and her binders are not in the monster table: their stats are the
-// wiki's infoboxes.
+// coughs). OBS (RECS): it and ten more of her room, read on 2026-12-01 for the
+// timings, raises, ring sets and countdowns: outside.wiki/vaerric/fight/
+// bp4f8KmYqjsRgGBgkwxa3Q, 4s6ZkBsFJJ86HEwjhtL6lw, 6V1pT3z-dWB-HjUrDE8knA and three
+// more of 27 and 28 November (the last saved as fight.jsonl), _0zWUZEWxAsWhzxqBU9Obg,
+// SwUF-qROjEIRdFDG-Hvsjg, WUMKrx8FIkr9F32bTFm04A, 0_pia19dWs-B_H2VtTAigQ and
+// V-MGWgKUgkx1wl4eBFz4MQ of 1 December, and outside.wiki/sburb/fight/
+// UV0R_qgP1joM_F9P72cpAw of 21 November: four duos, four trios, three of four
+// players, ten kills and a wipe, none solo. Where they settle nothing the wiki's
+// number is used, or the line says inferred. Where they differ the recordings win
+// and the line says so. She and her binders are not in the monster table: their
+// stats are the wiki's infoboxes.
 //
 // Left out:
 // - The binders' shove of a player under one as it strikes another (WIKI): solo there is no other.
@@ -62,12 +69,12 @@ const hitpoints = 1900; // WIKI: team sizes 1 and 2. OBS (REC): 3,462 dealt to h
 const binderHitpoints = 95; // WIKI: team sizes 1 and 2
 const enrageBelow = 0.34; // WIKI: "below 34% health"; OBS (REC): her bar at 34 of 100 on the tick before
 const startTick = 1; // inferred: the fight starts as its countdown ends ("Challenge started")
-const appearTicks = 3; // OBS (REC): she comes 3 ticks after the start
-const bindersTicks = 6; // OBS (REC): her eight binders rise 6 ticks after the start
-const firstAttackTicks = 8; // OBS (REC): her first throw 8 ticks after the start
-const attackSpeed = 5; // WIKI, OBS (REC, 57 of 57)
-const runLength = [3, 4]; // WIKI: "after 3-4 ranged attacks"; OBS (REC): runs of 4, 3, 4, 4, 3, 3, 3, 3
-// OBS (REC): her specials, in this turn: two blades, then the smoke (WIKI: "after two magic attacks").
+const appearTicks = 3; // OBS (RECS, 11 of 11): she comes 3 ticks after the start
+const bindersTicks = 6; // OBS (RECS, 11 of 11): her eight binders rise 6 ticks after the start
+const firstAttackTicks = 8; // OBS (RECS, 11 of 11): her first throw 8 ticks after the start
+const attackSpeed = 5; // WIKI, OBS (REC, 57 of 57; RECS, 386 of the gaps between her attacks, the rest a turn or the enrage)
+const runLength = [3, 4]; // WIKI: "after 3-4 ranged attacks"; OBS (RECS, before the enrage): 40 runs of 3, 35 of 4
+// OBS (RECS, 11 of 11): her specials, in this turn: two blades, then the smoke (WIKI: "after two magic attacks").
 const specials = ["blade", "blade", "smoke"];
 const rangedMax = 32; // WIKI infobox
 const rangedImpactTicks = 1; // OBS (REC, 49 of 49): the hit the tick after the throw (WIKI: "no projectile delay")
@@ -87,7 +94,9 @@ const coughDamage = [2, 5, 13, 20];
 const coughs = 4; // WIKI, OBS (REC)
 const clearedTicks = 3; // OBS (REC, 2 of 2): "You are no longer infected." 3 ticks after the last cough
 // OBS (REC, varp 102, 13 coughs): each cough poisons him ("You have been poisoned!") at the level whose hit is its damage:
-// 10, 25 and 62 for 2, 5 and 13 (a poison hits a fifth of its level, rounded up). inferred: 100 for the 20.
+// 10, 25 and 62 for 2, 5 and 13 (a poison hits a fifth of its level, rounded up). inferred: 100 for the 20 (OBS (RECS):
+// the one cough of 20 recorded, in 6V1pT3z-dWB-HjUrDE8knA, did not poison the player, who was neither poisoned nor
+// immune; it was a cough caught from another player, so a poisoning 20 is kept until another is seen).
 const coughPoison = [10, 25, 62, 100];
 const binderCoughDamage = 20; // WIKI: "20 damage per cycle"
 const binderMax = 22; // WIKI
@@ -95,27 +104,29 @@ const binderReach = 2; // WIKI: "2-tile attack range (same as halberds)"
 const binderSpeed = 5; // WIKI
 // OBS (REC): none of the binders just raised struck in its first 6 ticks, with players beside it (4 of 4); one struck
 // 4 ticks after it came to its tile (31,33, the player 2 off from the tick after), one a tick after a player came 2
-// off. inferred: ready 5 ticks after it rises, 4 after it arrives.
+// off. OBS (RECS): 12 binders raised on the route, a player in reach throughout, struck 4 ticks after they came to their
+// tile; one struck 7 after it rose, the first tick a player came in reach. inferred: ready 5 ticks after it rises.
 const raisedReadyTicks = 5;
 const arrivedReadyTicks = 4;
 const binderMoveEvery = 15; // OBS (REC, 18 moves): every 15 ticks (WIKI: 10)
 const firstBinderMoveTicks = 13; // OBS (REC): their first steps 13 ticks after the start, 7 after they rise
 const raiseFirstTicks = 23; // OBS (REC): her first binder raised 23 ticks after the start
-const raiseEvery = 30; // WIKI, OBS (REC, 5 of 5)
-// inferred, from the recording's five (1, 1, 1, 1 and 3 raised, with 7, 6, 6, 5 and 3 standing): she raises up to six
-// standing, one at the least, on the route's empty tiles in its order from the first (OBS (REC, 7 of 7)).
+const raiseEvery = 30; // WIKI, OBS (RECS, 57 of 57)
+// OBS (RECS, 66 of 68 raises, the enrage's among them): she raises up to six standing, one at the least, on the
+// route's empty tiles in its order from the first (OBS (REC, 7 of 7)).
 const raiseUpTo = 6;
 const slamDamage = [30, 40]; // WIKI: with nine standing, she slams instead "for 30-40" and heals what it dealt
-// The enrage. OBS (REC): her line on her beat; gone the tick after; back 10 ticks later; "Give me your strength" 2 after
-// that; her first throw 7 after she came back.
+// The enrage. OBS (RECS, 11 of 11): her line on her beat; gone the tick after; back 10 ticks later; "Give me your
+// strength" 2 after that; her first throw 7 after she came back.
 const goneTicks = 1;
 const backTicks = 11;
 const strengthTicks = 13;
 const enragedFirstAttackTicks = 18;
 // WIKI: the middle binder's hitpoints "plus 80 HP" for a small team. OBS (REC, 1 of 1): with no binder in the middle she
-// came back healed nothing (her bar 1,193 as she went, 1,172 after a hit of 21 when back).
+// came back healed nothing (her bar 1,193 as she went, 1,172 after a hit of 21 when back). OBS (RECS): the four teams with
+// a binder in the middle killed it before she came back, so its heal is unrecorded.
 const comebackHeal = 80;
-// OBS (REC, 11 recordings): "Again!" 41, 39 and 37 ticks after each start (WIKI: the countdown 35 ticks, each 2
+// OBS (RECS): "Again!" 41, 39 and 37 ticks after each start (WIKI: the countdown 35 ticks, each 2
 // shorter). The countdown itself runs out 5 ticks before "Again!" (OBS (REC): her explosion then, before 5 of the 14
 // "Again!"s; before the other nine her throw of the tick before was still playing), the new set and her line 5 ticks
 // later, and no throw of hers in between (14 of 14).
@@ -127,7 +138,7 @@ const explosionLead = 5;
 // 46 and 50 to three. The hit lands the tick after her animation.
 const explosionPerBinder = 25;
 const explosionHitTicks = 1;
-// OBS (REC, 11 recordings): six binders raised on the ring with 2, 3 and 4 players, on six of its eight tiles (12 of 14
+// OBS (RECS): six binders raised on the ring with 2, 3 and 4 players, on six of its eight tiles (12 of 14
 // sets). The other two: a binder killed just before "Again!" still lay on a ring tile, and five were raised, none on its
 // tile. inferred: six tiles drawn, a tile with a binder on it (living or dying) left empty.
 const binderSet = 6;
@@ -406,7 +417,8 @@ class MoiaEncounter {
   }
   // OBS (REC, 4 of 4): she goes (14788, 4219) on her beat, and the tick after she is on another side (4220), throwing
   // the blade at once; her next throw is on her beat, 5 ticks after she went. inferred: the side is the other one
-  // nearest the player (OBS: west and north in turn, 4 of 4, the players in the north-west corner throughout).
+  // nearest the player (OBS: west and north in turn, 4 of 4, the players in the north-west corner throughout; OBS (RECS):
+  // all 213 blades from the west or north, or enraged from the middle, with every team in the north-west).
   vanishTo(boss, player, context) {
     faceActorToward(boss, player);
     this.visual(context, { animations: [[bossActorId, "vanish"]], graphics: [onActor(spotAnims.vanish, boss)] });
