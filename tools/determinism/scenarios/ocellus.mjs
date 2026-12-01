@@ -1,4 +1,4 @@
-// Ocellus (client/encounters/ocellus/), his first three phases. He stands with his
+// Ocellus (client/encounters/ocellus/), his four phases. He stands with his
 // south-west tile at 30,37 (3 x 3); the player comes in at 31,33, south of him.
 // The snapshot tells what a player watches for: his phase ("dormant",
 // "waiting", "travel", "gather", "charge", "centre", "breaking", "broken",

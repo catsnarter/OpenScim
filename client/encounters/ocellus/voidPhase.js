@@ -9,7 +9,7 @@
 // - At 75%, 50% and 25% of his hitpoints he charges ("Obliteration..."), and 11
 //   ticks later destroys the quadrant: the player still on it dies. He appears in
 //   the quadrant the player ran to, and the rocks to the old one fall. After the
-//   third, "End..." (his fourth phase, not yet fought here: the fight ends).
+//   third, "End..." (his fourth phase, cursePhase.js).
 //
 // - His specials: Void Spin (a spin, then one explosion more for each quadrant
 //   destroyed: drop the overhead the tick before, Protect from Melee on it; rubble
@@ -17,7 +17,7 @@
 //   magic; the ground erupts off his footprint, then he slams it) and Insolence
 //   (three bands at the player, leaving cracks).
 //
-// Not here yet: the void bombs, the Void Vine, the pools as he arrives.
+// His void bombs are bombs.js's. Left out: the Void Vine, the pools as he arrives.
 //
 // Sources: OBS (REC): the six recordings of encounter.js (their phases 3: 405 to
 // 645 ticks), read tick by tick for 4s6ZkB; WIKI (Ocellus infobox, phase 3;

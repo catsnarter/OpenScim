@@ -9,7 +9,7 @@
 // the next quadrant, clockwise, before the old one is swept by every lane. As the
 // orange portal opens, half the damage stored in the Blade reaches Ocellus. After
 // the third turn: "This... is enough...", the Blade is gone, and his third form
-// comes (not yet fought here: the fight ends).
+// comes (voidPhase.js).
 //
 // Sources: OBS (REC): the six recordings of encounter.js, whose second phases
 // follow one script to the tick (116 ticks, every one); WIKI (The Fractured

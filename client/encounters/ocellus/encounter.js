@@ -744,7 +744,6 @@ class OcellusEncounter {
     if (defeat.npcId !== bossActorId || this.dead) return;
     this.dead = true;
     this.bombs.clear(context);
-    this.tasks = [];
     this.dropTasks();
     this.pending = [];
     this.later(1, (ctx) => {

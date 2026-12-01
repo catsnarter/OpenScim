@@ -9,7 +9,7 @@ export const npcTypeIds = {
   dormant: 16673, // CACHE "Ocellus" (16671's form, as the recordings show him before the fight), stands 14804
   phase1: 16674, // CACHE "Ocellus", level 1,121; OBS (REC): his form as the fight starts
   phase2: 16675, // CACHE, OBS (REC, 6 of 6): his form 7 ticks after his shield breaks; no "Attack" option
-  phase3: 16677, // CACHE "Ocellus", OBS (REC, 6 of 6): his form 116 ticks into his second phase (not yet fought here)
+  phase3: 16677, // CACHE "Ocellus", OBS (REC, 6 of 6): his form 116 ticks into his second phase
   blade: 16676, // CACHE "The Blade", 3 x 3, hitpoints 1,000, Defence 250, Magic 220; OBS (REC): in his second phase
 };
 

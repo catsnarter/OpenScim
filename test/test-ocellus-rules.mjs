@@ -1,4 +1,4 @@
-﻿// Ocellus's rules (client/encounters/ocellus/), his first three phases, each fought out
+﻿// Ocellus's rules (client/encounters/ocellus/), his four phases, each fought out
 // in the engine on the trimmed cache: he starts with his line, his fighting form
 // and, 4 ticks later, sets off with Protect from Melee, a tile a tick, an attack
 // every 5 ticks (Protect from Magic stops the orange, Protect from Missiles the
