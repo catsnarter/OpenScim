@@ -17,8 +17,9 @@
 // 234 ticks), read tick by tick for 4s6ZkB; WIKI (The Fractured Archive/
 // Strategies, Ocellus: Phase 4). Numbers no source gives are marked inferred.
 //
-// Left out: the Void Rifts that come at each cycle's end (as phase 3's minions);
-// a dodged chain shortening the player's next attack (WIKI).
+// The Void Rifts that come at each cycle's end are bombs.js's.
+//
+// Left out: a dodged chain shortening the player's next attack (WIKI).
 import { Prayer } from "../../engine/prayerTables.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { curseSpots, isFloor, bossSize, sameTile, edgeDistance } from "./ids.js";
