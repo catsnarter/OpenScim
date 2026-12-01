@@ -106,6 +106,18 @@ const lines = (engine, until) => {
   // No throw while he channels.
   assert.ok(!throws.some((when) => when >= 21 && when < 39), String(throws));
 }
+// The Elder's channels as most often recorded, then every 51 (OBS (REC): 275 to 326); the ritual kept from its end.
+{
+  const engine = fight({ seed: 6 });
+  const begun = [];
+  while (engine.worldState.tick < 340) {
+    encounter(engine).charge = 0;
+    tick(engine);
+    const channel = state(engine).channels.find(({ caster }) => caster === elderId);
+    if (channel && begun.at(-1) !== channel.startedAt) begun.push(channel.startedAt);
+  }
+  assert.deepEqual(begun.map((when) => when - 1), [20, 71, 122, 172, 222, 273, 324]);
+}
 
 // --- the throws --------------------------------------------------------------------------
 // OBS (REC, 110 of 110): the hit 5 ticks after the throw; nothing through the right prayer as it lands.
