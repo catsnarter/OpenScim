@@ -479,29 +479,38 @@ var specialAttackDefinitionByWeaponId = {
     defenceStyle: "melee_slash",
     animationId: 1203,
   },
+  // The spears' Shove (WIKI: Dragon spear, Zamorakian spear, Zamorakian hasta): 25%. "If it takes up more than one
+  // game tile, it cannot be shoved": the game says "That creature is too large to knock back!" and no energy is used
+  // (launch.js). On a one-tile target it stuns for 5 ticks and pushes it back, which this engine does not do yet.
   1249: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   1263: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   5716: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   5730: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   11824: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   11889: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   4151: {
     energyCost: 50,
@@ -649,8 +658,12 @@ var specialAttackDefinitionByWeaponId = {
   },
   // No entry for the Blade of Saeldor (23995) or its (c) versions: it has no special attack (WIKI: Blade of
   // Saeldor; one was polled and did not pass). An entry gave it a special button that did nothing.
+  // Vesta's longsword and spear, Statius's warhammer and Morrigan's javelin and throwing axe are Bounty Hunter
+  // weapons now (WIKI: each item's (bh) page): their specials "cannot be used for PvM or PvP combat activities" outside
+  // a few PvP areas, and using one elsewhere only interrupts the player. `pvpOnly`: the special bar is not armed.
   // Vesta's longsword, Feint: 25% (WIKI: Special attacks).
   22613: {
+    pvpOnly: true,
     energyCost: 25,
     defenceStyle: "melee_stab",
     animationId: 7515,
@@ -658,17 +671,21 @@ var specialAttackDefinitionByWeaponId = {
   // Statius's warhammer, Smash: 35%, crush (WIKI: Special attacks). The crush entry with animation 1378 was keyed
   // to 22616, Vesta's chainbody, and this one had the longsword's stab (inferred: the two were swapped).
   22622: {
+    pvpOnly: true,
     defenceStyle: "melee_crush",
     energyCost: 35,
     animationId: 1378,
   },
   22610: {
+    pvpOnly: true,
     animationId: 8184,
   },
   22634: {
+    pvpOnly: true,
     animationId: 929,
   },
   22636: {
+    pvpOnly: true,
     animationId: 929,
   },
   11920: {
@@ -709,4 +726,9 @@ function getEquippedSpecialAttackItemId(equipment) {
   }
   return equipment?.shield === RONDACHE_SPECIAL_ID ? RONDACHE_SPECIAL_ID : undefined;
 }
-export { getSpecialAttackDefinition, hasSpecialAttack, getEquippedSpecialAttackItemId };
+// Whether the special bar can be armed: there is a special, and it is not one of the Bounty Hunter weapons' (pvpOnly).
+function canArmSpecialAttack(equipment) {
+  const itemId = getEquippedSpecialAttackItemId(equipment);
+  return itemId !== undefined && getSpecialAttackDefinition(itemId)?.pvpOnly !== true;
+}
+export { getSpecialAttackDefinition, hasSpecialAttack, getEquippedSpecialAttackItemId, canArmSpecialAttack };
