@@ -15,9 +15,8 @@
 // breaking's second (12819), his second form's coming (14837: 12825), "This...
 // is enough..." (14878: 12814) and its graphic on the room's middle (4280: 12832),
 // his charge before he destroys a quadrant (12837, OBS (REC): every 2 ticks
-// of it), and four of his fourth phase's (12812, 12813, 12815, 12826). They are left out of his cache groups until
-// client/audio/soundEffects.js decodes Vorbis (realkadera/OpenScim#227), and
-// are not heard.
+// of it), and four of his fourth phase's (12812, 12813, 12815, 12826). They are
+// in his cache groups, and client/audio/vorbis.js decodes them.
 const toPlayer = (id, delayCycles = 0) => ({ id, delayCycles, channel: "sfx" });
 const onTile = (id, range, delayCycles = 0) => (position) => ({ id, delayCycles, range, position: [...position], channel: "area" });
 
