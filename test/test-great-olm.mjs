@@ -62,7 +62,7 @@ try {
     }
     return { risen, pools, flames };
   });
-  assert.deepEqual(drawn.risen, [29881, 29884, 29887], "the head, the left claw and the right claw");
+  assert.deepEqual(drawn.risen, [29881, 29882, 29884, 29885, 29887, 29888], "the head and claws in one wall, the other wall's three sockets");
   assert.ok(drawn.pools && drawn.pools.drawn === drawn.pools.pools, JSON.stringify(drawn.pools));
   assert.equal(drawn.flames, 20, "two walls of 10 flames");
 

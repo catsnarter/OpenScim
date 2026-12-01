@@ -20,23 +20,31 @@ const loc = (id, locId, [x, y], { rotation = 0, seqId = -1, start, decal = false
   data: { kind: "loc", locId, modelType: 10, rotation, localX: x, localY: y, level: 0, seqId, ...(start === undefined ? {} : { animationStartTick: start }) },
 });
 const partLocs = {
-  head: { rising: locIds.headRising, active: locIds.head },
-  leftClaw: { rising: locIds.leftRising, active: locIds.leftClaw },
-  rightClaw: { rising: locIds.rightRising, active: locIds.rightClaw },
+  head: { socket: locIds.headSocket, rising: locIds.headRising, active: locIds.head },
+  leftClaw: { socket: locIds.leftSocket, rising: locIds.leftRising, active: locIds.leftClaw },
+  rightClaw: { socket: locIds.rightSocket, rising: locIds.rightRising, active: locIds.rightClaw },
 };
+// The map's sockets are not drawn (renderConfig.locRender): each wall's are drawn here, a socket where no part of the
+// Olm is up, the part in its place where one is, as the game swaps them (OBS: 29885 gone and 29884 there as the left
+// claw rises). Both on one tile, they would flicker through each other.
+const socketLocIds = [locIds.headSocket, locIds.leftSocket, locIds.rightSocket];
 const olmObjects = () => ({
   consumeEvents() {},
   update({ state }) {
     const olm = state.encounter?.state;
-    if (!olm) return [];
-    const tick = state.tick ?? 0;
-    const side = sides[olm.side];
     const drawn = [];
-    for (const [name, look] of Object.entries(olm.looks ?? {})) {
-      if (!look || look.stage === "socket") continue;
-      const locId = partLocs[name][look.stage];
-      drawn.push(loc(`great-olm-${name}`, locId, side.sockets[name], { rotation: side.rotation, seqId: look.seqId, start: look.start }));
+    for (const [sideName, side] of Object.entries(sides)) {
+      for (const name of Object.keys(partLocs)) {
+        const look = olm?.side === sideName ? olm.looks?.[name] : null;
+        if (look && look.stage !== "socket") {
+          drawn.push(loc(`great-olm-${name}`, partLocs[name][look.stage], side.sockets[name], { rotation: side.rotation, seqId: look.seqId, start: look.start }));
+        } else {
+          drawn.push(loc(`great-olm-socket-${sideName}-${name}`, partLocs[name].socket, side.sockets[name], { rotation: side.rotation }));
+        }
+      }
     }
+    if (!olm) return drawn;
+    const tick = state.tick ?? 0;
     for (const [x, y] of olm.pools ?? []) drawn.push(loc(`great-olm-acid-${x}-${y}`, locIds.acidPool, [x, y], { rotation: (x * 7 + y) % 4, decal: true }));
     for (const { tile: [x, y] } of olm.bombs ?? []) drawn.push(loc(`great-olm-bomb-${x}-${y}`, locIds.crystalBomb, [x, y]));
     for (const { tile: [x, y], large } of olm.crystals ?? []) {
@@ -54,7 +62,7 @@ const renderConfig = {
   terrainMapSquare: greatOlmMapSquare,
   // The whole map square's scenery, not only what is near the walkable area: the walls, the sockets and the floor's
   // rubble all round (CACHE: 22652 to 22655 and 30036 to 30045, which the recordings show over the whole floor).
-  locRender: { bounds: null },
+  locRender: { bounds: null, excludedLocIds: socketLocIds },
   createSceneObjectController: olmObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims))],
   preloadNpcTypes: [
