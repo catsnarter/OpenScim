@@ -222,6 +222,7 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.ok(healed >= 3 * charges && healed <= 5 * charges, `${healed} for ${charges}`);
   assert.equal(state(engine).healingCharges, 0);
   player.vitals.hp = player.vitals.maxHp;
+  player.attackTarget = null; // he walks again
   // The next quadrant: he waits beside it.
   until(engine, (e) => state(e).phase === "gather");
   const here = boss(engine).position;
@@ -1116,6 +1117,61 @@ const toCurses = (seed = 3) => {
     tick(engine);
   }
   assert.equal(censers.empowered, null);
+}
+
+// --- his first quadrant, the Blade's stab, Untether's defences, and what his breaking and death leave to run ------
+{
+  // OBS (REC, 11 raids): the north-east in 5, the north-west in 4, the south-west and the south-east in 1 each.
+  const first = {};
+  for (let seed = 1; seed <= 80; seed++) {
+    const engine = fight({ seed });
+    until(engine, (e) => state(e).heading !== null, 10);
+    first[state(engine).heading] = (first[state(engine).heading] ?? 0) + 1;
+  }
+  assert.deepEqual(Object.keys(first).sort(), ["northEast", "northWest", "southEast", "southWest"], JSON.stringify(first));
+  assert.ok(first.northEast + first.northWest > 3 * (first.southEast + first.southWest), JSON.stringify(first));
+}
+{
+  // WIKI (Ocellus infobox, phase 2): the Blade's stab defence +150.
+  const engine = fight({ startAt: "blade" });
+  until(engine, (e) => e.worldState.actors.get("ocellus-blade") !== undefined, 20);
+  assert.deepEqual(engine.worldState.actors.get("ocellus-blade").formulaStats.defensive, { stab: 150, slash: 120, crush: 10, rangedLight: 100, rangedStandard: 110, rangedHeavy: 80, magic: 100 });
+}
+{
+  // WIKI: his ranged and magic defences lower through Untether (inferred: +100, his fourth phase's), as he floats.
+  const engine = fight({ seed: 4, startAt: "void" });
+  const defences = () => { const { rangedLight, rangedStandard, rangedHeavy, magic } = boss(engine).formulaStats.defensive; return [rangedLight, rangedStandard, rangedHeavy, magic].join(); };
+  const seen = { floating: new Set(), standing: new Set() };
+  for (let i = 0; i < 400 && !(seen.floating.size && state(engine).void.special !== "untether" && seen.after); i++) {
+    tick(engine);
+    const v = state(engine).void;
+    if (v.quadrant === null) continue;
+    (v.floating ? seen.floating : seen.standing).add(defences());
+    if (seen.floating.size && !v.floating) seen.after = true;
+  }
+  assert.deepEqual([...seen.floating], ["100,100,100,100"]);
+  assert.deepEqual([...seen.standing], ["250,250,250,200"]);
+}
+{
+  // His death takes his void bombs with him: gone from the world 3 ticks on.
+  const engine = fight({ startAt: "curses" });
+  until(engine, (e) => state(e).bombs.length > 0, 80);
+  const ids = state(engine).bombs.map(({ id }) => id);
+  engine.setBossHp(1);
+  until(engine, (e) => !boss(e).alive, 60, (e) => e.player().attackTarget !== BOSS && e.injectAction({ type: "attackTarget", targetId: BOSS }));
+  run(engine, 4);
+  assert.deepEqual(ids.filter((id) => engine.worldState.actors.get(id) !== undefined), []);
+}
+{
+  // A censer used as his shield breaks still gives its effect a tick later.
+  const engine = fight();
+  until(engine, (e) => state(e).phase === "travel");
+  const { censers } = engine.encounter;
+  censers.corners = { northEast: "saradomin", northWest: "ancient", southWest: "bandos", southEast: "armadyl" };
+  censers.use("southWest");
+  engine.encounter.breakShield(boss(engine), engine.encounter.context);
+  run(engine, 2);
+  assert.equal(censers.empowered?.kind, "melee");
 }
 
 // The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.
