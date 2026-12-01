@@ -1,5 +1,6 @@
 // The engine's rule playerRespawn (client/engine/SimulationEngine.js, respawnPlayer): an encounter that answers it
-// with { position } has a player who would die stand up there instead, as a raid respawns him, and the run goes on;
+// with { position } has a player who would die stand up there instead, as a raid respawns him (a new life: run
+// energy full, no potion's boost held, nothing coming at him), and the run goes on;
 // without the rule, or with an answer of nothing, he dies as before. Run on the fixture encounter (its sparring
 // partner's hard hits on a player of 1 hitpoint), the rule given to it by the test.
 import assert from "node:assert/strict";
@@ -15,10 +16,12 @@ const fight = (rule, onTick) =>
       script(tick, api) {
         if (tick === 1 && rule) api.engine.encounterRules = { ...api.engine.encounterRules, playerRespawn: rule };
         if (tick === 2) {
-          // What a respawn undoes: a drained Attack, a boosted Strength, poison and a prayer on.
+          // What a respawn undoes: a drained Attack, a boosted Strength held by a potion, poison, run energy spent and a prayer on.
           const player = api.engine.player();
           player.stats = { ...player.stats, attack: { ...player.stats.attack, current: 70 }, strength: { ...player.stats.strength, current: 118 } };
           player.poisonState = { ...player.poisonState, poisonVarp: 6 };
+          player.runEnergy = { ...player.runEnergy, energy: 1200 };
+          player.combatTimers = { ...player.combatTimers, statDecayLocks: { strength: { source: "test", ticksRemaining: 500 } } };
           player.prayerState = { ...player.prayerState, points: 30 };
           player.stats = { ...player.stats, prayer: { ...player.stats.prayer, current: 30 } };
           api.act({ type: "protectionPrayer", prayer: "ProtectMagic" });
@@ -53,9 +56,10 @@ const fight = (rule, onTick) =>
     respawn = {
       position: event.position, alive: player.alive, hp: player.vitals.hp, prayer: player.prayerState.points,
       attack: player.stats.attack.current, strength: player.stats.strength.current, poison: player.poisonState.poisonVarp, protection: player.activePrayer ?? null,
+      run: player.runEnergy.energy > 9900, locks: Object.keys(player.combatTimers.statDecayLocks ?? {}).length,
     };
   });
-  assert.deepEqual(respawn, { position: back, alive: true, hp: 99, prayer: 99, attack: 99, strength: 99, poison: 0, protection: null });
+  assert.deepEqual(respawn, { position: back, alive: true, hp: 99, prayer: 99, attack: 99, strength: 99, poison: 0, protection: null, run: true, locks: 0 }); // run: full, less the step he runs on
   assert.notEqual(result.outcome.phase ?? result.outcome, "dead", "the run goes on");
 }
 console.log("playerRespawn: without it, or answered with nothing, the player dies; answered with a tile, he stands up there whole and the run goes on");

@@ -326,8 +326,9 @@ members are optional: `onTickStart`, `playerInputLocked`,
 `monsterStatOverrides`, `combatXpBonusOverrides`, `onPlayerDamageTaken`,
 `isTombsOfAmascut`, `playerDamageOnNpc`, `playerRespawn`. `playerRespawn(rulesContext)`
 is asked when a hit would kill the player: an answer of `{ position }` has
-him stand up there instead, hitpoints and prayer full, combat stats at their
-levels, no poison and no prayer on, and the run goes on (a raid's death; a
+him stand up there instead, hitpoints, prayer and run energy full, combat
+stats at their levels with no potion's boost held, no poison, no prayer on and
+no hit still coming at him, and the run goes on (a raid's death; a
 `player_respawned` tick event says where); an answer of nothing, or no rule,
 and he dies. `combatXpBonusOverrides`,
 `{ [npcTypeId]: percent }`, gives the combat experience bonus of the
