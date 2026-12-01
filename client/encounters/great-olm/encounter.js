@@ -65,8 +65,6 @@ const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks
 const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
 const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
 const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
-const finalStandCrystalsPerTick = 1.1; // OBS: 51 shadows in 48 ticks (two every other tick, one between)
-const sinkingCrystalsPerTick = 0.85; // OBS: 29 and 20 shadows over 28 ticks
 const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
 const victoryTicks = 3;
 // OBS: a raid death is not the end: the player wakes on the floor above and walks back in (25 deaths in the Olm's
@@ -229,7 +227,7 @@ class GreatOlmEncounter {
       this.tickBolts(context);
       this.tickAcid(context);
       this.tickBurn(context);
-      if (this.finalStand) this.rainCrystals(context, finalStandCrystalsPerTick);
+      if (this.finalStand) this.rainCrystals(context, this.finalStandAt);
     }
     const damages = this.pending;
     this.pending = [];
@@ -375,7 +373,7 @@ class GreatOlmEncounter {
     } });
     this.tasks.push({ tick: deathTick + sinkAfterDeath + socketAfterSink, task: () => this.look("head", "socket", -1) });
     for (let tick = deathTick + crystalsWhileSinking[0]; tick <= deathTick + crystalsWhileSinking[1]; tick++) {
-      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, sinkingCrystalsPerTick) });
+      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, deathTick + crystalsWhileSinking[0]) });
     }
     this.phaseIndex = Math.min(this.phaseIndex + 1, phases.length - 1);
     this.riseAt = deathTick + riseAfterDeath;
@@ -383,6 +381,7 @@ class GreatOlmEncounter {
   startFinalStand(context) {
     if (this.finalStand || this.phase === "dead") return;
     this.finalStand = true;
+    this.finalStandAt = context.tick;
     this.message(context, "The Great Olm is giving its all. This is its final stand.");
     this.healHeadNow(context);
     const head = context.world.getNpc(headActorId);
@@ -724,6 +723,13 @@ class GreatOlmEncounter {
       },
       visuals: {},
     };
+  }
+  // The replay's auto markers (client/replay/markers.js): each phase as it is up, and the final stand.
+  getAutoMarkers() {
+    const markers = [];
+    if (this.phase === "active" && this.phaseIndex > this.startPhase) markers.push({ id: `${phases[this.phaseIndex].name}-phase`, label: `${phases[this.phaseIndex].name} phase` });
+    if (this.finalStand) markers.push({ id: "final-stand", label: "final stand" });
+    return markers;
   }
   getNpcDamageSourceLabel(npcId) {
     if (npcId === leftClawActorId) return "Great Olm (Left claw)";

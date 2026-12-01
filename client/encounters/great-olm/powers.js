@@ -374,7 +374,13 @@ export const powers = {
   },
   // A crystal falling from the roof: its shadow, then 4 ticks on the crystal. While the Olm sinks and in its final stand.
   dropCrystal(context, tile) {
-    this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)]);
+    // OBS (348 of 350): from 1,000 high over a tile beside its own, 120 cycles, as its shadow appears.
+    const [dx, dy] = [[0, -1], [1, 0], [1, 1], [0, 1], [1, -1], [-1, -1], [-1, 1], [-1, 0]][Math.floor(this.random() * 8)];
+    const falling = {
+      spotAnimId: spotAnims.bomb, sourcePosition: [tile[0] + dx + 0.5, tile[1] + dy + 0.5], target: { kind: "tile", position: [...tile] },
+      startDelayCycles: 0, endDelayCycles: 120, slope: 10, startOffset: 0, startHeight: 1000, endHeight: 0,
+    };
+    this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)], [falling]);
     this.floor.shadows.push({ tile, landsAt: context.tick + shadowTicks });
     this.later(shadowTicks, (ctx) => {
       this.floor.shadows = this.floor.shadows.filter((shadow) => shadow.tile !== tile);
@@ -386,9 +392,12 @@ export const powers = {
       else if (distance === 1) this.hurt("Falling crystal", fallingBeside);
     });
   },
-  // OBS: about two a tick in the final stand (51 in 48 ticks), one or two while it sinks; inferred: one of them at the player now and then (7 of 51 on his tile).
-  rainCrystals(context, perTick) {
-    const count = perTick >= 1 ? Math.floor(perTick) + (this.random() < perTick % 1 ? 1 : 0) : this.random() < perTick ? 1 : 0;
+  // OBS: every other tick, one and three by turns (51 in 48 ticks of the final stand, 29 in 28 as it sank); one of
+  // them now and then on the player's tile (7 of 51), inferred as a chance.
+  rainCrystals(context, since) {
+    const elapsed = context.tick - since;
+    if (elapsed % 2 !== 0) return;
+    const count = (elapsed / 2) % 2 === 0 ? 3 : 1;
     const player = context.world.getPlayer();
     for (let i = 0; i < count; i++) {
       const atPlayer = i === 0 && player.alive && onFloor(player.position) && this.random() < 0.15;
