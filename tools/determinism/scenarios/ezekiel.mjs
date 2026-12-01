@@ -71,8 +71,8 @@ const dodge = (api) => {
 export const scenarios = [
   {
     // The tank's first cycles: Protect from Melee, beside him, the Obligator, never moving: his cleaves through the
-    // prayer, the star on him twice, the swords through him and through his lanes; every sword that flies through
-    // Ezekiel stuns him. Infinite health.
+    // prayer, the star on him twice, the swords through his lanes; a sword stuns him only with all of him in its
+    // lane. Infinite health.
     name: "ezekiel/tank-stands",
     kind: KIND,
     seed: 3,

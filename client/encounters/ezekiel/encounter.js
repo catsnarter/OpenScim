@@ -118,8 +118,9 @@ const starRingCycles = (distance) => (distance - 3) * 2;
 const cleaveCycles = [5, 7]; // OBS (REC, 962 tiles in 74 cleaves): each tile's graphic 5, 6 or 7 cycles on, as many of each
 const swordFlightTicks = 14; // WIKI, OBS (REC, 64 swords): each flies 14 ticks after it comes (a row of three: the first)
 const swordGoneTicks = 2; // OBS (REC): gone 2 ticks after it flew
-const swordMax = 55; // WIKI (Strategies): "up to 55"; OBS (REC, 1 hit, on a player praying Protect from Melee): 29
-const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS (REC, 1 hit, praying as well): 46. Too few to say whether prayer cuts it
+// OBS (REC, REC2 and REC3, 19 hits on players, charged swords' among them): 28 to 55, none over the wiki's 55.
+const swordMax = 55; // WIKI (Strategies): "up to 55"
+const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap of 11 November 2026); OBS: none over 55 seen
 // WIKI: "a bleed of 2". OBS (REC, REC2 and REC3, 16 bleeds seen to their end): splats of 2 at 6, 11 and 16 ticks after
 // the hit in all 16; at 3 in 10 of them; at the other ticks from 2 to 15, 22 splats in 16 x 11 chances, an eighth each,
 // no two bleeds alike. inferred: each its own draw, at those rates (3 at five eighths, the rest at one eighth).
@@ -467,7 +468,8 @@ class EzekielEncounter {
   // --- the first phase -----------------------------------------------------------
   begin(boss, context) {
     this.phase = "fighting";
-    // Practice: his hitpoints a point under 35%, and the last phase begins on this tick (resolveHazards).
+    // Practice: his hitpoints a point under 35%, and the last phase begins as after any hit below it, up to 5 ticks on
+    // (resolveHazards).
     if (this.startAtLastPhase) boss.vitals = { ...boss.vitals, hp: Math.ceil(hitpoints * lastPhaseBelow) - 1 };
     this.nextAt = context.tick + firstCleaveTicks;
     this.later(greetingTicks, (ctx) => this.phase === "fighting" && this.say(ctx, bossActorId, this.pick(greetings)));
@@ -697,7 +699,8 @@ class EzekielEncounter {
     this.star = null;
     for (const sword of [...this.swords]) this.removeSword(sword, context);
     this.nextAt = Infinity;
-    // OBS (REC, 4 of 4): to the side of the middle he is nearest, at once.
+    // OBS (REC, REC2 and REC3, 13 of 13): to the side of the middle he is nearest, at once; of sides as near, the west
+    // (3 of 3: twice from the middle, once from 28,28), the first here.
     const place = Object.values(lastPhasePlaces).reduce((best, candidate) => {
       const distance = Math.max(Math.abs(candidate.position[0] - boss.position[0]), Math.abs(candidate.position[1] - boss.position[1]));
       return !best || distance < best.distance ? { ...candidate, distance } : best;

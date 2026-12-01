@@ -80,11 +80,12 @@ export const roomLow = 24;
 export const roomHigh = 36;
 export const platform = { low: 27, high: 35 };
 export const middle = { low: 30, high: 32 }; // OBS (REC): the 3 x 3 the players are held in at the last
-// OBS (REC, 4 of 4): his south-west tile in his last phase, by the side of the middle he went to; and his facing there.
+// OBS (REC, REC2 and REC3, 13 of 13): his south-west tile in his last phase, by the side of the middle he went to; and
+// his facing there: the west 7 times, the south and the east 3 each, the north never.
 export const lastPhasePlaces = {
   west: { position: [27, 30], facing: 1536 },
   south: { position: [30, 27], facing: 1024 },
-  east: { position: [33, 30], facing: 512 }, // inferred: as the west, turned
+  east: { position: [33, 30], facing: 512 },
   north: { position: [30, 33], facing: 0 }, // inferred: as the south, turned
 };
 
