@@ -25,7 +25,14 @@ const lightningDamage = [10, 15]; // OBS: 11, 11 and 15 (3 strikes); WIKI "moder
 const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
 const lightningPrayerTicks = 6; // inferred: as the bind; WIKI "can't use protection prayers"
 const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
-const teleportPerTile = 5; // OBS: hits of 5, 10, 10, 15 at 1 to 3 tiles; longer ones under 5 a tile (17 at 12): rolled up to it, inferred
+// OBS (9 portals): 5 a tile of the way it takes him, up to a roll: 5, 10, 10 and 15 at 1 to 3 tiles, exactly; 19, 28,
+// 17 and 4 at 8 to 12. inferred: the roll is up to 30 (28 the most seen).
+const teleportPerTile = 5;
+const teleportRoll = [0, 30];
+// OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16); the bombs', the floor's middle, x 29 to 35 and y 37 to
+// 50 (21 of 21). The acid spray's pools are anywhere on the floor (85).
+const portalArea = { x: [28, 37], y: [37, 51] };
+const bombArea = { x: [29, 35], y: [37, 50] };
 // --- the powers --------------------------------------------------------------------
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
 const fallingCrystalEvery = 2; // OBS: one every 2 ticks, from 2 ticks after the cry
@@ -51,8 +58,8 @@ const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the po
 const siphonDamage = [15, 25]; // OBS: 21 (1); inferred around it; WIKI "moderate damage"
 const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
 const shadowTicks = 4; // OBS: a crystal lands 4 ticks after its shadow
-const fallingDirect = [15, 25]; // WIKI: 16-25 on its tile (inferred: the floor of 15)
-const fallingBeside = [10, 15]; // WIKI: 10-16 beside it
+const fallingDirect = [16, 25]; // WIKI: 16-25 on its tile; OBS: 22
+const fallingBeside = [10, 16]; // WIKI: 10-16 beside it; OBS: 10 to 16 (9 hits)
 
 const water = /Water|Ice /; // WIKI: the flame wall is doused by water and ice spells
 
@@ -82,9 +89,9 @@ export const powers = {
       boundUntil: -1,
     };
   },
-  randomFloorTile() {
+  randomFloorTile(area = { x: floorX, y: floorY }) {
     for (let guard = 0; guard < 64; guard++) {
-      const tile = [this.randomInt(floorX), this.randomInt(floorY)];
+      const tile = [this.randomInt(area.x), this.randomInt(area.y)];
       if (isArenaFootprintWalkable(tile, 1)) return tile;
     }
     return [31, 43];
@@ -152,13 +159,15 @@ export const powers = {
   },
   // Solo there is nobody to swap with: a portal to a tile anywhere in the chamber (WIKI "If alone").
   teleport(context) {
-    const tile = this.randomFloorTile();
+    const tile = this.randomFloorTile(portalArea);
     const player = context.world.getPlayer();
     this.message(context, "The Great Olm had no one to pair you with! The magical power will enact soon...");
     this.animate(context, [], [onActor(spotAnims.teleport, player)]);
     this.floor.portal = { tile, at: context.tick + teleportTicks };
+    const life = this.deaths; // a portal is his: a death in between takes it away
     for (let step = 2; step <= teleportTicks; step += 2) {
       this.later(step, (ctx) => {
+        if (this.deaths !== life) return;
         const you = ctx.world.getPlayer();
         this.animate(ctx, [], [onTile(spotAnims.teleport, tile), ...(step < teleportTicks ? [onActor(spotAnims.teleport, you)] : [])]);
         if (step < teleportTicks) return;
@@ -173,7 +182,8 @@ export const powers = {
         ctx.teleportPlayer(tile, you.facing);
         this.sound(ctx, olmSoundIds.taken);
         this.animate(ctx, [], [onActor(spotAnims.teleport, you)]);
-        this.later(1, () => this.hurt("Teleport", [0, teleportPerTile * distance]));
+        const damage = Math.min(teleportPerTile * distance, this.randomInt(teleportRoll));
+        this.later(1, () => this.hurt("Teleport", damage));
       });
     }
   },
@@ -188,10 +198,11 @@ export const powers = {
     this.message(context, "The Great Olm sounds a cry...");
     this.sound(context, olmSoundIds.cry, 12);
     this.message(context, "The Great Olm has chosen you as its target - watch out!");
+    const life = this.deaths;
     for (let i = 1; i <= fallingCrystalCount; i++) {
       this.later(i * fallingCrystalEvery, (ctx) => {
         const you = ctx.world.getPlayer();
-        if (!you.alive || this.phase !== "active" || !this.inRoom) return;
+        if (!you.alive || this.phase !== "active" || !this.inRoom || this.deaths !== life) return;
         // OBS (112 of 112): aimed at the tile the player stood on, from straight above, landing 60 cycles on.
         const tile = [...you.position];
         this.animate(ctx, [], [], [{
@@ -211,7 +222,7 @@ export const powers = {
   crystalBombs(context) {
     const mouth = this.mouth("mid");
     for (let i = 0; i < bombCount; i++) {
-      const tile = this.randomFloorTile();
+      const tile = this.randomFloorTile(bombArea);
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
       this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, tile, end)]);
       const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30), explodesAt: context.tick + Math.ceil(end / 30) + bombFuseTicks };
@@ -335,7 +346,6 @@ export const powers = {
     this.later(landTicks, (ctx) => {
       if (!ctx.world.getPlayer().alive) return;
       this.message(ctx, "The Great Olm infects you with a burning overwhelming power.");
-      this.sound(ctx, olmSoundIds.burn);
       this.floor.burn = { next: ctx.tick, left: burnCount };
       this.tickBurn(ctx);
     });
@@ -358,7 +368,6 @@ export const powers = {
     if (burn.left <= 0) {
       this.floor.burn = null;
       this.message(context, "You feel the deep burning inside dissipate.");
-      this.sound(context, olmSoundIds.burn);
     }
   },
   lifeSiphon(context) {
@@ -371,7 +380,7 @@ export const powers = {
     this.later(siphonTicks, (ctx) => {
       this.floor.siphon = null;
       const you = ctx.world.getPlayer();
-      if (!you.alive || tiles.some((tile) => sameTile(tile, you.position))) return;
+      if (!you.alive || !this.inRoom || tiles.some((tile) => sameTile(tile, you.position))) return;
       this.message(ctx, "Your health is sapped!");
       const damage = this.randomInt(siphonDamage);
       this.hurt("Life Siphon", damage);

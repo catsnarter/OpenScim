@@ -35,7 +35,8 @@ export const olmSoundIds = {
   sink: 3405, // 3 of 3, as the head sinks
   cry: 324, // 11 of 11, 12 cycles after "The Great Olm sounds a cry..."
   taken: 200, // 9 of 9, as the player is taken to the portal
-  burn: 740, // 7 of 7, as Deep Burn takes hold, and as it ends
+  burn: 740, // 30 of 30 burns of Deep Burn (its graphic 1351 on the player), its first and last among them
+  rise: 3405, // 2 of 3 rises, 15 cycles on (as the head sinks too)
 };
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
@@ -59,6 +60,7 @@ export const greatOlmAudio = {
         };
         for (const { spotAnimId } of projectiles) add(thrown[spotAnimId]);
         for (const { spotAnimId, target } of graphics) if (target?.kind === "tile") add(landed[spotAnimId]);
+        if (graphics.some(({ spotAnimId, target }) => spotAnimId === spotAnims.burning && target?.kind === "actor")) add(everywhere(olmSoundIds.burn));
         for (const { id, delayCycles } of olmSounds) add(everywhere(id, delayCycles));
         return play(sounds);
       },

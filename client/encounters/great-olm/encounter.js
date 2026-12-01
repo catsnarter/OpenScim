@@ -301,6 +301,7 @@ class GreatOlmEncounter {
     // OBS: the rising locs at once, their sequences 2 ticks on, the fighting ones 7 ticks on.
     this.look("head", "rising", -1);
     this.later(2, () => this.look("head", "rising", this.headSeqs().rise));
+    this.sound(context, olmSoundIds.rise, 15);
     for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name);
     this.later(activeAfterRise, (ctx) => {
       this.phase = "active";
@@ -548,10 +549,11 @@ class GreatOlmEncounter {
       this.pendingPrayerDrain = Math.floor(player.prayerState.points / 2);
     }
     this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
-    this.later(2, (ctx) => this.animate(ctx, [], [], [this.shotVisual(sphere.trail, ctx.world.getPlayer(), sphereFlightCycles - 32, 0)]));
+    const life = this.deaths; // a sphere in flight is for this life of his
+    this.later(2, (ctx) => this.deaths === life && this.animate(ctx, [], [], [this.shotVisual(sphere.trail, ctx.world.getPlayer(), sphereFlightCycles - 32, 0)]));
     this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
       const you = ctx.world.getPlayer();
-      if (!you.alive) return;
+      if (!you.alive || this.deaths !== life) return;
       if (you.activePrayer === sphere.prayer) {
         this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
         return;
@@ -622,7 +624,9 @@ class GreatOlmEncounter {
     };
   }
   // The engine's rule playerRespawn: a death sends him back outside the barrier, the Olm fighting on. What was on him
-  // (Deep Burn, the acid drip, a bind) goes with the death.
+  // (Deep Burn, the acid drip, a bind) goes with the death, and what was coming at him (a sphere, a portal, the falling
+  // crystals of a cry) is for a life that has ended: each of those checks `deaths` as it lands. The engine drops his
+  // queued hits.
   respawn() {
     if (this.phase === "dead") return null;
     this.deaths++;
@@ -630,6 +634,7 @@ class GreatOlmEncounter {
     this.floor.burn = null;
     this.floor.dripUntil = -1;
     this.floor.boundUntil = -1;
+    this.floor.portal = null;
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     return { position: [...respawnTile] };

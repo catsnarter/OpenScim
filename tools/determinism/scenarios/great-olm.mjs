@@ -43,11 +43,12 @@ function fight(api, tick) {
   if (state(api).phase === "dead") return;
   if (!api.player().activePrayer && tick % 3 === 1) protect(api, "ProtectMagic");
   // Deep Burn drains 2 of each combat stat a burn: a dose of the potion when they are low, as a player would.
-  const drink = (potionId, stat) => {
-    const index = api.player().inventory.findIndex((entry) => entry?.id === potionId);
+  const drink = (doses, stat) => {
+    const index = api.player().inventory.findIndex((entry) => doses.includes(entry?.id));
     return api.player().stats[stat].current < 85 && index >= 0 && tick % 2 === 0 ? (use(api, index), true) : false;
   };
-  if (drink(item.divineSuperCombat, "attack") || drink(23733, "ranged")) return; // 23733 Divine ranging potion(4)
+  // Divine super combat and divine ranging potions, (4) to (1).
+  if (drink([23685, 23688, 23691, 23694], "attack") || drink([23733, 23736, 23739, 23742], "ranged")) return;
   // Life Siphon: on one of its pools until it lands.
   const siphon = state(api).siphon;
   if (siphon && !siphon.tiles.some(([x, y]) => x === api.player().position[0] && y === api.player().position[1])) {

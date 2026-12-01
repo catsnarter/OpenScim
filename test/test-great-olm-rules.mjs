@@ -178,5 +178,30 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.notEqual(result.outcome?.phase ?? result.outcome, "failed", "the run goes on");
 }
 
-console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, and a death sent back outside the barrier all hold");
+// --- what was coming at him dies with him: a portal called before his death does not take him after it ---
+{
+  let respawnedAt = null;
+  let taken = false;
+  let hitAfter = 0;
+  await run({
+    ticks: 70, mechanics: {},
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(31, 43);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "teleport" } });
+      // Two ticks into the portal, a blow that kills him (the encounter's own hazard list, as its powers use it).
+      if (tick === 28) api.engine.encounter.pending.push({ source: "Test", baseDamage: 99, attackType: "typeless", playerPosition: [...api.player().position] });
+      if (tick === 29) api.moveTo(32, 28); // and he waits outside
+    },
+  }, (tick, engine) => {
+    const events = engine.getLastTickEvents();
+    if (respawnedAt === null && events.some((event) => event.type === "player_respawned")) respawnedAt = tick;
+    if (events.some((event) => event.type === "game_message" && /taken to a random spot|no effect/.test(event.segments[0].text))) taken = true;
+    if (respawnedAt !== null && tick > respawnedAt) hitAfter += events.filter((event) => event.type === "hit_applied" && event.targetId === "player").length;
+  });
+  assert.ok(respawnedAt !== null, "he died and stood up outside");
+  assert.equal(taken, false, "the portal of his last life does not take him");
+  assert.equal(hitAfter, 0, "nothing of the Olm's reaches him outside");
+}
+
+console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, and nothing of his last life following him all hold");
 process.exit(0);
