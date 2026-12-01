@@ -317,7 +317,9 @@ class GreatOlmEncounter {
       if (!claw?.alive) return;
       claw.untargetable = false;
       this.claws[name] = "up";
-      this.look(name, "active", seqs.idle);
+      this.look(name, "active", left ? this.leftSeqs().idle : seqs.idle);
+      // The right claw back: the left takes its own stance again.
+      if (!left && this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", locSeqIds.leftClaw.idle);
     });
   }
   onNpcDefeated(defeat, context, completionOwnership) {
@@ -343,6 +345,17 @@ class GreatOlmEncounter {
     } });
     const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
     const otherAlive = this.claws[other] === "up" || this.claws[other] === "rising";
+    if (name === "rightClaw" && this.claws.leftClaw === "up") {
+      // OBS: the left claw changes over to its set alone 4 ticks after.
+      this.tasks.push({ tick: defeat.tick + 4, task: () => {
+        if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return;
+        const alone = locSeqIds.leftClaw.alone;
+        this.look("leftClaw", "active", alone.change);
+        this.later(3, () => {
+          if (this.claws.leftClaw === "up" && this.claws.rightClaw !== "up") this.look("leftClaw", "active", alone.idle);
+        });
+      } });
+    }
     if (this.phaseIndex === 2) {
       if (otherAlive) {
         // OBS: in the last phase a claw grows back while the other lives.
@@ -549,8 +562,8 @@ class GreatOlmEncounter {
     const special = rotation[this.clawIndex % rotation.length];
     this.clawIndex = (this.clawIndex + 1) % rotation.length;
     this.floor.healingHand = false;
-    const seqs = locSeqIds.leftClaw;
-    const seq = { crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport, healingHand: seqs.heal }[special];
+    const seqs = this.leftSeqs();
+    const seq = { crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport, healingHand: locSeqIds.leftClaw.heal }[special];
     this.look("leftClaw", "active", seq);
     this.sound(context, olmSoundIds.clawSpecial);
     if (phases[this.phaseIndex].name === "acid") this.acidPhaseSpecials++;
@@ -558,6 +571,10 @@ class GreatOlmEncounter {
       if (this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", seqs.idle);
     });
     this[special](context);
+  }
+  // The left claw's sequences: its own, or those it has with the right claw dead.
+  leftSeqs() {
+    return this.claws.rightClaw === "up" || this.claws.rightClaw === "rising" ? locSeqIds.leftClaw : { ...locSeqIds.leftClaw, ...locSeqIds.leftClaw.alone };
   }
   clench(context) {
     const seqs = locSeqIds.leftClaw;
@@ -573,7 +590,7 @@ class GreatOlmEncounter {
       if (!left?.alive || this.claws.leftClaw !== "up") return;
       left.untargetable = false;
       this.look("leftClaw", "active", seqs.unclench);
-      this.later(3, () => this.look("leftClaw", "active", seqs.idle));
+      this.later(3, () => this.look("leftClaw", "active", this.leftSeqs().idle));
     });
   }
 
