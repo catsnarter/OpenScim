@@ -230,6 +230,7 @@ function applyOnHitSpecialEffects(attacker, target, damage, specialEffects, tick
 function isDamageIndependentSpecialEffect(specialEffect) {
   return (
     specialEffect.effect === "drain_attack" ||
+    specialEffect.effect === "drain_highest_offensive" || // "on a successful hit" (WIKI: Dinh's bulwark)
     "freeze" === specialEffect.effect ||
     specialEffect.effect === "weaken" ||
     specialEffect.effect === "condemn"
@@ -316,6 +317,25 @@ function applySpecialAttackEffects(attacker, target, damage, specialEffects, tic
         }
         const extraMagicDrain = specialEffect.base + Math.floor((damage * specialEffect.percentOfDamage) / 100);
         target.debuffs.magicDrain = (target.debuffs.magicDrain ?? 0) + extraMagicDrain;
+        break;
+      }
+      case "drain_highest_offensive": {
+        // WIKI (Dinh's bulwark): the "highest offensive stats" lose `percent`; on a tie, Attack and Strength go
+        // first, then Ranged, then Magic. Attack and Strength are taken together, the higher of the two counting,
+        // and both are drained (inferred from the wiki's "both Attack and Strength").
+        const levels = target.formulaStats?.levels;
+        if (!levels) {
+          break;
+        }
+        const current = (stat, drain) => (levels[stat] ?? 0) - (target.debuffs[drain] ?? 0);
+        const melee = Math.max(current("attack", "attackDrain"), current("strength", "strengthDrain"));
+        const ranged = current("ranged", "rangedDrain");
+        const magic = current("magic", "magicDrain");
+        const drained = melee >= ranged && melee >= magic ? [["attack", "attackDrain"], ["strength", "strengthDrain"]]
+          : ranged >= magic ? [["ranged", "rangedDrain"]] : [["magic", "magicDrain"]];
+        for (const [stat, drain] of drained) {
+          target.debuffs[drain] = (target.debuffs[drain] ?? 0) + computePercentLevelDrain(levels[stat] ?? 0, target.debuffs[drain] ?? 0, specialEffect.percent);
+        }
         break;
       }
       case "drain_attack":

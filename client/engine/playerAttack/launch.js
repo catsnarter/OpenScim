@@ -612,7 +612,8 @@ function launchPlayerAttack(attack) {
           accuracySucceeded: !forcedMiss && followUpHit.accurate,
           usingSpecialAttack: attack.isSpecialAttack,
           onKillEffect: onKillEffect,
-          postHitEffects: rollPostHitEffects(),
+          // A special whose effect comes from its first hit only (Shield Bash's drain).
+          postHitEffects: attack.isSpecialAttack && attack.specialAttackDef?.postHitEffectsOnFirstHitOnly ? undefined : rollPostHitEffects(),
           equipmentHitEffects: equipmentHitEffects,
           ...(attack.deps.encounterRules?.playerDamageOnNpc ? { weaponId: attack.player.equipment.weapon, spellId: attack.spellId } : {}),
           ...(primaryHit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: primaryHit.protectedByNpcPrayer }),
@@ -787,6 +788,15 @@ function getHallowfellCleaveTiles(player, target) {
           [dx, -dy],
         ];
   return offsets.map(([offsetX, offsetY]) => [playerX + offsetX, playerY + offsetY]);
+}
+var SHIELD_BASH_TARGETS = 10;
+var SHIELD_BASH_RADIUS = 5;
+function collectShieldBashTargets(player, target, candidates) {
+  const distance = (npc) => getDistanceToFootprint(player.position[0], player.position[1], npc.position[0], npc.position[1], npc.size);
+  return candidates
+    .filter((npc) => npc.id !== target.id && distance(npc) <= SHIELD_BASH_RADIUS)
+    .sort((a, b) => distance(a) - distance(b) || String(a.id).localeCompare(String(b.id)))
+    .slice(0, SHIELD_BASH_TARGETS - 1);
 }
 function collectHallowfellCleaveTargets(player, target, candidates) {
   const cleaveTargets = [];
@@ -1004,6 +1014,10 @@ function performPlayerAutoAttack(player, deps) {
     ) {
       specialAttackDef = undefined;
     }
+    // Shield Bash only from the Pummel style (WIKI: Dinh's bulwark: it "must be set to the pummel option").
+    if (specialAttackDef?.shieldBash && getWeaponCategoryDefinition(player.equipment.weapon).styles[selectedAttackStyleIndex]?.name !== "Pummel") {
+      specialAttackDef = undefined;
+    }
     // A special that cannot be used on such a target (Shield Slam on a flying one).
     if (
       specialAttackDef?.excludedTargetAttribute !== undefined &&
@@ -1143,7 +1157,27 @@ function performPlayerAutoAttack(player, deps) {
     formulaStyle.startsWith("melee") &&
     deps.encounterRules?.multiCombat !== false &&
     isHallowfell(player.equipment.weapon);
-  const attackTargets = hallowfellCleave
+  // Shield Bash in multicombat: up to 10 enemies within five tiles of the player, the target among them (WIKI: Dinh's
+  // bulwark). The nearest are taken first (inferred).
+  const shieldBashArea = isSpecialAttack && specialAttackDef?.shieldBash === true && deps.encounterRules?.multiCombat !== false;
+  const attackTargets = shieldBashArea
+    ? [
+        target,
+        ...collectShieldBashTargets(
+          player,
+          target,
+          deps.world
+            .getNpcs()
+            .filter(
+              (npc) =>
+                npc.formulaStats !== undefined &&
+                isActorAlive(npc) &&
+                isNpcAttackableAtTick(npc, deps.world.tick) &&
+                deps.encounterRules?.validateAttack?.(attackKind, npc.id, encounterContext) !== false,
+            ),
+        ),
+      ]
+    : hallowfellCleave
     ? [
         target,
         ...collectHallowfellCleaveTargets(
@@ -1269,10 +1303,12 @@ function performPlayerAutoAttack(player, deps) {
         primaryHitAccuracy = summarizePrimaryHitAccuracy(attackPlan, attackOutcome);
       }
     }
+    // Shield Bash hits the target twice only in multicombat, and every other target once (WIKI: Dinh's bulwark).
+    const oneHitOnly = isSpecialAttack && specialAttackDef?.shieldBash === true && (!isPrimaryTarget || !shieldBashArea);
     targetOutcomes.push({
       target: targetNpc,
-      hits: attackOutcome.hits,
-      expectedHit: attackOutcome.expectedHit,
+      hits: oneHitOnly ? attackOutcome.hits.slice(0, 1) : attackOutcome.hits,
+      expectedHit: oneHitOnly ? attackOutcome.expectedHit / attackOutcome.hits.length : attackOutcome.expectedHit,
     });
   }
   const venatorRicochet =
