@@ -5019,7 +5019,7 @@ var SimulationEngine = class {
     }
   }
   // A death that is not the end of the run: an encounter whose rule playerRespawn answers with { position } (a raid
-  // that sends the player back to its entrance, the Great Olm's) has the player stand up there instead, with his
+  // room that sends the player back to its entrance) has the player stand up there instead, with his
   // hitpoints, prayer and run energy full, his combat stats at their levels with no potion's boost left, no poison
   // and no prayer on, as the game respawns him; anything coming at him is dropped. Without the rule, or when it
   // answers nothing, the player dies as before.
@@ -5034,7 +5034,7 @@ var SimulationEngine = class {
     for (const statName of combatStatNames) stats = withStatCurrentLevel(stats, statName, stats[statName].max);
     player.stats = stats;
     player.poisonState = createPoisonState();
-    // OBS (the Chambers of Xeric, 25 deaths): run energy full, a potion's boost gone with its timers; special attack
+    // OBS (the Chambers of Xeric, 24 deaths): run energy full, a potion's boost gone with its timers; special attack
     // energy as it was.
     player.runEnergy = createRunEnergy();
     player.activeEffects = [];
