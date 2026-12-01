@@ -41,6 +41,8 @@ const at = {
   release: 50, // 14856
   rifts: 59, // OBS (REC, 6 of 6): Void Rifts (bombs.js)
 };
+// OBS (REC, 2 raids, every cycle): Soul Split over him from 25 to 29 and from 53 to 58 (the scene has no icon for it,
+// nor Deflect's own: his Deflects show as the protection prayers).
 const deflectMelee = [0, 25]; // OBS (REC: his overhead, 15 of 15 cycles)
 const deflectRanged = [31, 53];
 const siphonHitTicks = 1;
