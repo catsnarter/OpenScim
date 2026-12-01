@@ -52,6 +52,9 @@ const olmObjects = () => ({
 
 const renderConfig = {
   terrainMapSquare: greatOlmMapSquare,
+  // The whole map square's scenery, not only what is near the walkable area: the walls, the sockets and the floor's
+  // rubble all round (CACHE: 22652 to 22655 and 30036 to 30045, which the recordings show over the whole floor).
+  locRender: { bounds: null },
   createSceneObjectController: olmObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims))],
   preloadNpcTypes: [
