@@ -40,7 +40,7 @@ const startFight = ({ equipment, inventory, supplies }) =>
 const step = (engine) => engine.advanceTick(engine.getState().playerPosition);
 for (const [key, loadout] of Object.entries(loadouts)) {
   const engine = startFight(loadout);
-  for (let tick = 0; tick < 10; tick++) step(engine); // it rises
+  for (let tick = 0; tick < 18; tick++) step(engine); // it rises as he is in the room, and is up 7 ticks later
   engine.injectAction({ type: "attackTarget", targetId: "great-olm-right-claw" });
   let attacks = 0;
   for (let tick = 0; tick < 14; tick++) {

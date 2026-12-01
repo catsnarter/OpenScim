@@ -20,7 +20,8 @@
 // Great Olm and Chambers of Xeric/Strategies (read 30 November 2026); TABLE
 // the stats of the parts; CACHE the ids. Numbers no source gives are inferred.
 //
-// A death does not end the run (OBS): the player stands up at the doorway, his
+// The player starts outside the barrier, and the Olm rises as he first comes in
+// (OBS). A death does not end the run (OBS): he stands up outside again, his
 // hitpoints and prayer full, and the Olm fights on (the engine's playerRespawn).
 //
 // Left out: teams (pairing, the zone a team crowds, the extra phases), and
@@ -33,7 +34,7 @@ import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, sides, headRow, partSize, chebyshev } from "./ids.js";
+import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev } from "./ids.js";
 import { powers } from "./powers.js";
 import { greatOlmLoadouts } from "./loadouts.js";
 import { olmSoundIds } from "./audio.js";
@@ -53,7 +54,8 @@ export const phases = [
   { name: "final", side: "west", powers: ["fallingCrystals", "crystalBombs", "acidSpray", "acidDrip", "flameWall", "deepBurn"], announce: null },
 ];
 
-const riseTick = 1; // inferred: it rises as the run starts
+// OBS: it first rises 7 ticks after the player first passes the barrier (part 1: 3659 to 3666).
+const riseAfterEntry = 7;
 const activeAfterRise = 7; // OBS (3 of 3): the rising parts are the fighting ones 7 ticks on
 const firstStepAfterActive = 4; // OBS: the head's first attack 4 ticks after it is up (part 1, 3673 to 3677)
 const stepTicks = 4; // OBS, WIKI: an action every 4 ticks
@@ -68,8 +70,8 @@ const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after 
 const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
 const victoryTicks = 3;
 // OBS: a raid death is not the end: the player wakes on the floor above and walks back in (25 deaths in the Olm's
-// room, the fight going on each time). inferred: here he stands up at the room's doorway at once.
-const respawnTile = [32, 34]; // OBS: the head's loc is its socket 3 ticks after its death
+// room, the fight going on each time). inferred: here he stands up in the antechamber, where the run starts.
+const respawnTile = [...playerStart]; // OBS: the head's loc is its socket 3 ticks after its death
 // WIKI: the standard attacks' max hits by phase, "27 / 28 / 29 (phase 4)". OBS: 28 the most seen (179 hits).
 const standardMaxHits = [27, 28, 29];
 const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
@@ -145,7 +147,8 @@ class GreatOlmEncounter {
     // What the scene draws: each part's loc and its sequence (presentation.js).
     this.looks = { head: null, leftClaw: null, rightClaw: null };
     this.claws = { leftClaw: "down", rightClaw: "down" }; // "rising" | "up" | "dead" | "down"
-    this.riseAt = riseTick;
+    this.riseAt = Infinity; // set as the player first comes into the room
+    this.inRoom = false;
     // For the combat achievements (combatAchievements.js): claws grown back, and the claw's specials in the acid phase.
     this.regrowths = 0;
     this.acidPhaseSpecials = 0;
@@ -218,8 +221,6 @@ class GreatOlmEncounter {
     if (this.respawned) {
       this.respawned = false;
       this.message(context, "Oh dear, you are dead!");
-      // OBS: as he comes back through the barrier.
-      this.message(context, "As you pass through the barrier, a sense of dread washes over you.");
     }
     if (this.phase !== "dead") this.tickPhase(context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
@@ -234,6 +235,8 @@ class GreatOlmEncounter {
     return damages;
   }
   processPostTick(context) {
+    // After the player's step: the game says he passed the barrier on the tick he steps onto row 34.
+    this.tickEntry(context);
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     return [];
   }
@@ -265,6 +268,19 @@ class GreatOlmEncounter {
   }
   headSeqs() {
     return this.phaseIndex === 2 ? locSeqIds.headFinal : locSeqIds.head;
+  }
+
+  // --- the barrier -----------------------------------------------------------------------
+  // OBS: each time the player passes the barrier into the room, the game says so; the first time, the Olm rises 7
+  // ticks on. While he is out of the room it does nothing (no attack, turn or special in 1,223 ticks outside).
+  tickEntry(context) {
+    const player = context.world.getPlayer();
+    const inside = player.alive && player.position[1] >= roomEntryY;
+    if (inside && !this.inRoom) {
+      this.message(context, "As you pass through the barrier, a sense of dread washes over you.");
+      if (this.riseAt === Infinity) this.riseAt = context.tick + riseAfterEntry;
+    }
+    this.inRoom = inside;
   }
 
   // --- rising and sinking ------------------------------------------------------------
@@ -443,6 +459,7 @@ class GreatOlmEncounter {
     this.nextStepAt = context.tick + stepTicks;
     const step = beat[this.stepIndex];
     this.stepIndex = (this.stepIndex + 1) % beat.length;
+    if (!this.inRoom) return none;
     const zone = player.alive && seen ? this.zoneOf(seen) : this.facing;
     if (zone !== this.facing) {
       this.turn(zone);
@@ -604,7 +621,7 @@ class GreatOlmEncounter {
       onTickStart: () => this.takeRuleOutcome(),
     };
   }
-  // The engine's rule playerRespawn: a death sends him back to the doorway, the Olm fighting on. What was on him
+  // The engine's rule playerRespawn: a death sends him back outside the barrier, the Olm fighting on. What was on him
   // (Deep Burn, the acid drip, a bind) goes with the death.
   respawn() {
     if (this.phase === "dead") return null;
@@ -790,7 +807,10 @@ export const greatOlmDefinition = {
     mapSquare: greatOlmMapSquare,
     playerStart,
     loadsMapLocs: true,
-    collision: { mode: "auto", seed: playerStart },
+    // CACHE: the barrier (29879, "Pass") is left out of the collision: the player walks in through it.
+    collision: { mode: "auto", seed: playerStart, excludedStaticLocIds: new Set([29879]) },
+    // It waits for the player to come in (encounter.js, tickEntry): nothing to count down to.
+    fightStartCountdown: false,
     victory: { title: "VICTORY", narrative: "THE GREAT OLM COLLAPSES", accent: "gold" },
     isWorkInProgress: true,
     loadouts: greatOlmLoadouts,

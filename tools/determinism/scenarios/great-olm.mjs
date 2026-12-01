@@ -117,19 +117,21 @@ export const scenarios = [
         { type: "power", power: "acidDrip" }, { type: "power", power: "flameWall" }, { type: "power", power: "deepBurn" },
         { type: "claw", special: "crystalBurst" }, { type: "claw", special: "lightning" }, { type: "claw", special: "teleport" },
       ];
-      if (tick >= 20 && tick % 25 === 20) {
-        const next = order[(tick - 20) / 25];
+      if (tick >= 30 && tick % 25 === 5) {
+        const next = order[(tick - 30) / 25];
         if (next) command(api, { encounter: KIND, ...next });
       }
-      if (tick % 25 === 5) api.moveTo(31, 43);
+      if (tick % 25 === 1) api.moveTo(31, 43);
     },
   },
-  // The snapshot of a fresh fight: it rises with the power of crystal.
+  // The snapshot of a fresh fight: the player walks in through the barrier, and it rises with the power of crystal.
   {
     name: "great-olm/start",
     kind: KIND,
     seed: 1,
-    ticks: 20,
-    script() {},
+    ticks: 24,
+    script(tick, api) {
+      if (tick === 1) api.moveTo(32, 37);
+    },
   },
 ];

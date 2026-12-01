@@ -5,5 +5,5 @@ export default {
   category: "Encounters",
   title: "The Great Olm",
   impact:
-    "The Chambers of Xeric's last room, solo, from a recorded raid: the head and both claws over three phases, its orbs and spheres, crystal bursts, lightning and portals, falling crystals, acid and the flame wall. A death sends you back to the doorway, as in the raid.",
+    "The Chambers of Xeric's last room, solo, from a recorded raid: the head and both claws over three phases, its orbs and spheres, crystal bursts, lightning and portals, falling crystals, acid and the flame wall. You walk in through the barrier, and a death sends you back outside it, as in the raid.",
 };

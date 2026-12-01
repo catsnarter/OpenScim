@@ -191,7 +191,7 @@ export const powers = {
     for (let i = 1; i <= fallingCrystalCount; i++) {
       this.later(i * fallingCrystalEvery, (ctx) => {
         const you = ctx.world.getPlayer();
-        if (!you.alive || this.phase !== "active") return;
+        if (!you.alive || this.phase !== "active" || !this.inRoom) return;
         // OBS (112 of 112): aimed at the tile the player stood on, from straight above, landing 60 cycles on.
         const tile = [...you.position];
         this.animate(ctx, [], [], [{

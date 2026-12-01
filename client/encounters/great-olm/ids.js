@@ -110,7 +110,10 @@ export const spotAnims = {
 };
 
 export const mapSquare = { x: 50, y: 89 }; // CACHE: region 12889
-export const playerStart = [32, 36]; // inferred: inside the barrier (31 to 34, 33), the room's south end
+// inferred: in the antechamber south of the barrier (31 to 34, 33), a few tiles from the rope down from the floor
+// above (32, 22), where the raid lets the player in and where he comes back to after a death.
+export const playerStart = [32, 28];
+export const roomEntryY = 34; // OBS: "As you pass through the barrier" as he steps onto row 34 (23 of 23 entries)
 
 // OBS: the NPC tiles (south-west) of the parts on each wall, and the socket
 // locs' tiles (the map's: 5 by 8 turned along the wall, so 8 wide and 5 deep).

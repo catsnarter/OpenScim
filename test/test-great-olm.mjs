@@ -46,7 +46,8 @@ try {
       return scene.sceneObjectController.update({ state: { encounter, tick: engine.worldState.tick }, interpolatedTick: engine.worldState.tick });
     };
     const locsOf = (objects) => [...new Set(objects.map((object) => object.data.locId))].sort((a, b) => a - b);
-    for (let tick = 0; tick < 12; tick++) engine.advanceTick([...engine.player().position]);
+    // The player walks in from outside the barrier; it rises 7 ticks after, its parts up 7 ticks later.
+    for (let tick = 0; tick < 24; tick++) engine.advanceTick([31, 43]);
     const risen = locsOf(draw());
     engine.injectAction({ type: "encounterCommand", command: { encounter: "great_olm", type: "power", power: "acidSpray" } });
     let pools = null;
@@ -65,7 +66,7 @@ try {
   assert.ok(drawn.pools && drawn.pools.drawn === drawn.pools.pools, JSON.stringify(drawn.pools));
   assert.equal(drawn.flames, 20, "two walls of 10 flames");
 
-  // A raid's death is not the end: the player stands up at the doorway and the application shows no death screen.
+  // A raid's death is not the end: the player stands up outside the barrier and the application shows no death screen.
   const death = await page.evaluate(() => {
     engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: false });
     engine.player().vitals.hp = 1;
@@ -76,7 +77,7 @@ try {
     }
     return null;
   });
-  assert.deepEqual(death, { at: [32, 34], alive: true, hp: 99 });
+  assert.deepEqual(death, { at: [32, 28], alive: true, hp: 99 });
   await page.waitForTimeout(2000);
   assert.ok(!(await page.evaluate(() => document.body.innerText.includes("YOU DIED"))), "no death screen");
 
