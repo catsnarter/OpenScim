@@ -12,8 +12,10 @@
 // Its beat (OBS): the head acts every 4 ticks, in turn an empty step, a
 // standard attack, the left claw's special and a standard attack (WIKI's
 // rotation, as Strategies begins it).
-// The head faces a third of the room, as its stance shows (left, middle or
-// right): a player in another turns it, and it attacks only where it faces. A
+// The head faces left, middle or right, as its stance shows, and sees a band
+// of rows from each (the bands overlap: views, below). It attacks a player it
+// sees; one it does not turns it, unless a claw was damaged just before, which
+// turns it to that claw (WIKI, "all damage, such as thralls and burns"). A
 // standard attack skipped for a turn is caught up on the next step (WIKI).
 // A standard attack is magic or ranged; now and then a sphere; or, a share of
 // them, the power of the phase (powers.js).
@@ -524,7 +526,8 @@ class GreatOlmEncounter {
     if (step === "X") this.clawSpecial(context);
     if (player.alive && seen && !this.sees(this.facing, seen)) {
       this.turn(this.turnTowards(seen));
-      if (step === "S") this.catchUp = true;
+      // WIKI: caught up "one step back only": a turn owes the attack of this step if it had one, and no older one.
+      this.catchUp = step === "S";
       return none;
     }
     if (step === "S" || this.catchUp) {
@@ -536,12 +539,12 @@ class GreatOlmEncounter {
     }
     return none;
   }
-  turn(zone) {
+  turn(facing) {
     const seqs = this.headSeqs();
-    this.look("head", "active", seqs.turn[`${this.facing}>${zone}`]);
-    this.facing = zone;
+    this.look("head", "active", seqs.turn[`${this.facing}>${facing}`]);
+    this.facing = facing;
     this.later(stanceAfterTicks, () => {
-      if (this.phase === "active" && this.facing === zone) this.look("head", "active", seqs.stance[zone]);
+      if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
     });
   }
   attackLook() {
@@ -880,9 +883,9 @@ export const greatOlmDefinition = {
     description: "The Chambers of Xeric, solo. The head and both claws over three phases: orbs and spheres, crystal bursts, lightning and portals, falling crystals, acid, the flame wall and its final stand.",
     seo: {
       title: "OSRS Great Olm Simulator",
-      description: "Practice the Great Olm of the Chambers of Xeric in your browser, solo: its head and claws over three phases, the zones and swerving, crystal bursts, lightning and portals, acid, the flame wall and its final stand.",
+      description: "Practice the Great Olm of the Chambers of Xeric in your browser, solo: its head and claws over three phases, its head turning, crystal bursts, lightning and portals, acid, the flame wall and its final stand.",
       h1: "Great Olm Simulator",
-      intro: "The Great Olm is the final boss of the Chambers of Xeric in OSRS. This sim covers a solo Olm from a recorded raid: its magic and ranged orbs and spheres, the head turning to the third of the room you stand in, its left claw's crystal bursts, lightning and portals, falling crystals, crystal bombs, acid, the flame wall and Deep Burn, the claws growing back in the last phase, and its final stand.",
+      intro: "The Great Olm is the final boss of the Chambers of Xeric in OSRS. This sim covers a solo Olm from a recorded raid: its magic and ranged orbs and spheres, the head turning to where you stand or to a claw just hit (thralls included), its left claw's crystal bursts, lightning and portals, falling crystals, crystal bombs, acid, the flame wall and Deep Burn, the claws growing back in the last phase, and its final stand.",
       keywords: ["OSRS Great Olm", "Great Olm simulator", "Olm practice", "Chambers of Xeric", "CoX solo"],
     },
     mapSquare: greatOlmMapSquare,
