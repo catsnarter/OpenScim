@@ -67,6 +67,9 @@ const groundDamage = [6, 7]; // WIKI: "up to 10" a tick; OBS (REC, 14 hits on pl
 // Magic stops them), each shown on the player 4 ticks before; then the ground erupts under every player off his
 // footprint (29 ticks in) and a tick later he slams his footprint, a player hit by both taking half the slam.
 const untetherFloat = [2, 29];
+// WIKI: "Ocellus has reduced ranged and magic defence during phase 3's Untether special and all of phase 4" (+100 in
+// his fourth phase); inferred: the same +100 as he floats.
+const untetheredDefence = 100;
 const untetherPoseTicks = 30;
 const untetherMagicHits = [10, 14, 18, 22];
 const untetherMagicDamage = [12, 28]; // WIKI: max hit 36 (Magic); OBS (REC, 10 unprayed hits): 12 to 28
@@ -251,6 +254,7 @@ export class VoidPhase {
   // --- every tick --------------------------------------------------------------------
   tick(context) {
     const player = context.world.getPlayer();
+    this.holdDefences(this.e.boss(context.world), context.tick);
     // The void takes a player standing where nothing is (a destroyed quadrant, a fallen rock).
     if (this.split && player.alive && !this.standable(player.position)) this.e.hurt("The void", voidHit(player));
     // Debris and cracks hurt a player standing on them, from the tick after they come.
@@ -488,6 +492,14 @@ export class VoidPhase {
         });
       });
     }
+  }
+  // His ranged and magic defences: lower as he floats (untetheredDefence), his third form's otherwise.
+  holdDefences(boss, tick) {
+    if (!boss?.formulaStats) return;
+    const { rangedLight, rangedStandard, rangedHeavy, magic } = voidStats().defensive;
+    const d = untetheredDefence;
+    const now = this.meleeImmune(tick) ? { rangedLight: d, rangedStandard: d, rangedHeavy: d, magic: d } : { rangedLight, rangedStandard, rangedHeavy, magic };
+    boss.formulaStats.defensive = { ...boss.formulaStats.defensive, ...now };
   }
   // WIKI: as he floats (Untether) melee does not reach him.
   meleeImmune(tick) {
