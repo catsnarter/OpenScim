@@ -2,8 +2,9 @@
 // two Monks, level 427, a fourth-room boss of The Fractured Archive raid ("TFA").
 // Solo: the raid's least scale (two players), a shield of 640 shared by the three.
 //
-// The three hold one shield, broken five times. The fight runs on a fixed beat of
-// 50 ticks, the same to the tick in every recording:
+// The three hold one shield, broken five times. The fight runs on a beat of 50
+// ticks, the monks' the same to the tick in every recording (the Elder's channels
+// come every 50 or 51):
 // - the Elder throws at the player every 5 ticks, a Water Surge or a rock, landing
 //   5 ticks later (up to 30 and 29; the right protection prayer at the landing
 //   takes it all);
@@ -32,10 +33,11 @@
 //   hitpoints each now, are there to be killed.
 //
 // Sources: WIKI Dagon'hai_Elder, Dagon'hai_Monk and The_Fractured_Archive/Strategies (read
-// 2026-11-29). OBS (REC): three recordings of the game, raids of The Fractured Archive on
-// 2026-11-27 by seven, six and four players (none solo), each with a kill of the Dagon'hai:
-// outside.wiki/sendtherapy/fight/EjrQqf4kX6DKr-twvD2a9w, ZpDI5RpfPGUVdqCxF8WUng and
-// nWRWLSQJjIUNmfMTl-R2CQ (ids.js), read tick by tick. Where they and the wiki differ, they win
+// 2026-11-29). OBS (REC): four recordings of the game, raids of The Fractured Archive on
+// 2026-11-27 by seven, six and four players and on 2026-12-01 by four (none solo), each with a
+// kill of the Dagon'hai: outside.wiki/sendtherapy/fight/EjrQqf4kX6DKr-twvD2a9w,
+// ZpDI5RpfPGUVdqCxF8WUng and nWRWLSQJjIUNmfMTl-R2CQ (ids.js), read tick by tick, and
+// AuxPIu6dckhkFoiftM_aFA (no channel run out, no tome unblocked), checked against them. Where they and the wiki differ, they win
 // and the line says so. The three are not in the monster table: their stats are the wiki's
 // infobox (and the cache's levels). Numbers no source gives are marked inferred.
 //
@@ -44,7 +46,8 @@
 // Left out: the damage of Saradomin's blue shadows struck by lightning and the heal of his
 // yellow ones (WIKI; OBS (REC): neither seen, only their graphics and the blue ones' heal,
 // both modelled), the damage of a blocked Bandos's shockwave on the blocker's teammates
-// (solo there are none), a rift's drain of prayer (its rate unrecorded), the wiki's "can also
+// (solo there are none; OBS (REC, 2 of 2, AuxPI): a ring hits a teammate on its tile as the
+// tick began, the eighth 8 ticks on, 23 and 25), a rift's drain of prayer (its rate unrecorded), the wiki's "can also
 // hit players facing it within 6-8 tiles", and the Tonalztics of Ralos's Defence drain to 0
 // (the engine's drain applies).
 import { createSeededRandom } from "../../engine/random.js";
@@ -93,9 +96,12 @@ const rangedMax = 29;
 // OBS (REC, 18 of 18 on the recorder, 89 of 92 on all): nothing through the right prayer at the landing.
 const empoweredMax = 60; // inferred: WIKI "empowered surge spells that deal significant damage through prayer"
 const empoweredPrayerLeaves = 0.5; // inferred
-// OBS (REC, 3 of 3): the Elder's channels, ticks after the start; then every 50 (inferred past the sixth). The
-// monks' tomes at 33 and every 50, their channels at 45 and every 50 (OBS (REC), 15 and 15 of 15).
+// OBS (REC, 4 recordings): the Elder's channels, ticks after the start, as most often recorded: 20, 71 and 122 (4
+// of 4), 172 (3 of 4; 173), 222 (2 of 4; 223, 224), 273 (1 of 2; 275); then every 51 (1 of 1: 275 to 326; 14 of the
+// 20 recorded gaps are 51, the rest 50, and no rule found for which). The monks' tomes at 33 and every 50, their
+// channels at 45 and every 50 (OBS (REC), 21 and 21 of 21).
 const elderChannelTicks = [20, 71, 122, 172, 222, 273];
+const elderChannelEvery = 51;
 const tomeTicks = 33;
 const monkChannelTicks = 45;
 const beat = 50;
@@ -429,7 +435,7 @@ class DagonhaiEncounter {
   }
   // One beat of 50 ticks, its k-th: the Elder's channel, a tome, the other monk's channel, a side of the cauldron's walk.
   scheduleBeat(start, k) {
-    const elderAt = (elderChannelTicks[k] ?? elderChannelTicks.at(-1) + beat * (k - elderChannelTicks.length + 1)) + start;
+    const elderAt = (elderChannelTicks[k] ?? elderChannelTicks.at(-1) + elderChannelEvery * (k - elderChannelTicks.length + 1)) + start;
     const tomeCaster = k % 2 === 0 ? staffMonkId : bookMonkId;
     const channeler = k % 2 === 0 ? bookMonkId : staffMonkId;
     const at = (tick, task) => this.tasks.push({ tick, task });
