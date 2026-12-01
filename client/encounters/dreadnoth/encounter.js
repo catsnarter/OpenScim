@@ -23,9 +23,10 @@
 //   they are dead too.
 //
 // Sources: WIKI Dreadnoth_the_Jellied, Jelly_(Dreadnoth) and The_Fractured_Archive/Strategies
-// (read 2026-11-29). OBS (REC): three recordings of the game, raids of The Fractured Archive
-// on 2026-11-27 by groups of 4, 6 and 7 (none solo), each with a kill of Dreadnoth (ids.js).
-// Every timing below ran the same in all three. Where they and the wiki differ, they win and
+// (read 2026-11-29). OBS (REC): four recordings of the game, raids of The Fractured Archive
+// on 2026-11-27 by groups of 4, 6 and 7 and on 2026-12-01 by a group of 4 (none solo), each
+// with a kill of Dreadnoth (ids.js). Every timing below ran the same in all of them, unless
+// its line gives a count. Where they and the wiki differ, they win and
 // the line says so. He and his Jellies are not in the monster table: their stats are the
 // wiki's infoboxes and the cache's levels. Numbers no source gives are marked inferred.
 //
@@ -59,10 +60,10 @@ const meleeMax = 45; // WIKI: his max hit
 // WIKI: "he can hit up to 30, even with Protect from Melee". OBS (REC, 18 of his slams on a player praying it): 2 to 29,
 // spread over the range: a roll up to 45 cut by a third.
 const meleePrayerLeaves = 2 / 3;
-// WIKI: below 85% he starts his special, again at 65% and 45%, with one, two and three slams. OBS (REC, 3 of 3 each).
+// WIKI: below 85% he starts his special, again at 65% and 45%, with one, two and three slams. OBS (REC, 4 of 4 each).
 const specials = [{ below: 0.85, slams: 1 }, { below: 0.65, slams: 2 }, { below: 0.45, slams: 3 }];
-const slamEvery = 6; // OBS (REC, 9 of 9): his slams 6 ticks apart
-const slamHitTicks = 1; // OBS (REC, 18 slams): every player's hit a tick after it
+const slamEvery = 6; // OBS (REC, 12 of 12): his slams 6 ticks apart
+const slamHitTicks = 1; // OBS (REC, 24 slams): every player's hit a tick after it
 const slamMax = 30; // WIKI: "up to 30"; OBS (REC): every hit through Protect from Melee 0 (126 of 126)
 const slamPools = 3; // OBS (REC, 18 slams): 3 (12) or 2 (6) new pools a tick after it, under him or beside him (25 and 23)
 // OBS (REC): three projectiles a player a tick after each slam, landing 3, 4 and 5 ticks after they are thrown (cycles
@@ -73,23 +74,23 @@ const gelMax = 30; // WIKI: "up to 30"
 // OBS (REC, 18 slams): the blobs fall as the projectiles land, from 4 ticks after it (graphic 4210 on their tiles, each
 // tick); a blob that hops off the first lands 30 cycles into its tick.
 const blobHopCycles = 30;
-const jelliesAfterLastSlam = 8; // OBS (REC, 9 of 9)
+const jelliesAfterLastSlam = 8; // OBS (REC, 11 of 12; the other 9)
 const walkAfterLastSlam = 10; // OBS (REC, 6 specials he was not held after)
 // OBS (REC): 12 Jellies a special (11 twice, a tile taken) for 4, 6 and 7 players; WIKI: three blobs land around each
 // player, more for bigger teams. inferred: three a player of the raid's scale, at most 12: six for its minimum of two.
 // Shared out among the slams (OBS (REC): the blobs fell 12, 6 and 6, and 4, 4 and 4).
 const jelliesPerSpecial = 6;
-const enrageBelow = 0.25; // WIKI; OBS (REC, 3 of 3): "*glub glub*" at a quarter of his bar
+const enrageBelow = 0.25; // WIKI; OBS (REC, 4 of 4): "*glub glub*" at a quarter of his bar
 const enrageLine = "*glub glub*"; // WIKI, OBS (REC)
-const firstJumpTicks = 5; // OBS (REC, 3 of 3): the first jump 5 ticks after his line
-const jumpEvery = 8; // OBS (REC, 14 of 14)
-const jumpReach = 5; // WIKI: up to 5 tiles; OBS (REC, 17 jumps): his south-west tile moves 5 at most
-const landingTicks = 3; // OBS (REC, 17 jumps): the hits on every player 3 ticks after the jump
+const firstJumpTicks = 5; // OBS (REC, 4 of 4): the first jump 5 ticks after his line
+const jumpEvery = 8; // OBS (REC, 21 of 21)
+const jumpReach = 5; // WIKI: up to 5 tiles; OBS (REC, 25 jumps): his south-west tile moves 5 at most
+const landingTicks = 3; // OBS (REC, 25 jumps): the hits on every player 3 ticks after the jump
 const landingMax = 30; // inferred: as the special's slam (OBS (REC): through Protect from Melee every hit 0)
 // OBS (REC, 1 player under him as he landed, praying Protect from Melee): 30, and a heal of 38. WIKI: he heals 30 to 40.
 const crushedDamage = 30;
 const crushedHeal = [30, 40];
-const landingPools = 4; // OBS (REC, 17 landings): 1 to 5 new pools under him or beside him, 4 most often
+const landingPools = 4; // OBS (REC, 25 landings): 1 to 5 new pools under him or beside him, 4 most often
 // OBS (REC): one projectile a player 3 ticks after the jump (cycles 10 to 90): the hit 3 ticks later. WIKI: up to 30;
 // OBS (REC): 33 and 20 on players not praying Protect from Missiles.
 const shotFlight = [10, 90];
@@ -99,11 +100,11 @@ const shotMax = 33;
 const poolShotFlight = [10, 180];
 const poolShotTicks = 6;
 const poolDamage = [6, 8]; // WIKI: 6 to 8 a tick; OBS (REC, 78 hits on players in a pool): 6 to 8
-const deathJellies = 7; // WIKI, OBS (REC, 3 of 3): always 7
-const deathJelliesTicks = 3; // OBS (REC, 3 of 3): 3 ticks after his death animation, on tiles under him
-const bossGoneTicks = 4; // OBS (REC, 3 of 3): gone 4 ticks after it
-const jellyHitpoints = 75; // CACHE; OBS (REC, 104 of 104): 75 dealt to each to its death (WIKI: 61)
-const deathJellyHitpoints = 37; // WIKI: half; OBS (REC, 21 of 21): 37
+const deathJellies = 7; // WIKI, OBS (REC, 4 of 4): always 7
+const deathJelliesTicks = 3; // OBS (REC, 4 of 4): 3 ticks after his death animation, on tiles under him
+const bossGoneTicks = 4; // OBS (REC, 4 of 4): gone 4 ticks after it
+const jellyHitpoints = 75; // CACHE; OBS (REC, 140 of 140): 75 dealt to each to its death (WIKI: 61)
+const deathJellyHitpoints = 37; // WIKI: half; OBS (REC, 24 of 24 with every hit on them seen): 37
 const jellyAttackSpeed = 3; // OBS (REC, 108 of 176 gaps between a Jelly's attacks 3, the rest longer) (WIKI: 5)
 const jellyFirstAttack = 5; // OBS (REC, 22 of 41 Jellies: 5 ticks after it rose, the rest 3 to 4 or later)
 // OBS (REC, 125 Jellies): its first step 2 ticks after it rose (67), 3 (29), later when it had no way. Those left at his
@@ -609,7 +610,7 @@ class DreadnothEncounter {
     return {
       // The Jelly's prayer drain through Protect from Melee (WIKI: like the Tz-Kih's).
       onPlayerDamageTaken: (hit) => (hit.sourceNpcTypeId === npcTypeIds.jelly && hit.prayedCorrectly ? { prayerPointsDelta: -jellyPrayerDrain } : undefined),
-      // His enrage on the tick of the hit that takes him below 25% (OBS (REC, 3 of 3): "*glub glub*" with the hitsplat
+      // His enrage on the tick of the hit that takes him below 25% (OBS (REC, 4 of 4): "*glub glub*" with the hitsplat
       // that took his bar from 24 to 23 of 90), not a tick later as the hazards would see it. His specials still come a
       // tick after theirs (OBS: the slam the tick after, 8 of 9).
       playerDamageOnNpc: (damage, { target }) => {

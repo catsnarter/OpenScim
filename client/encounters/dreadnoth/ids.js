@@ -1,11 +1,11 @@
 // Dreadnoth the Jellied's ids and his room's tiles. The ids are the game cache's
 // (CACHE: `node tools/cache-objects.mjs npc 16665 16666`) and the recordings'
-// (OBS (REC): three full raids of The Fractured Archive by sendtherapy, game
+// (OBS (REC): four full raids of The Fractured Archive by sendtherapy, game
 // revision 243: outside.wiki/sendtherapy/fight/EjrQqf4kX6DKr-twvD2a9w (7 players),
-// ZpDI5RpfPGUVdqCxF8WUng (6) and nWRWLSQJjIUNmfMTl-R2CQ (4), each with a kill of
-// Dreadnoth in its third room). The room is an instance of map square 65,88
-// (region 16728), level 0, copied unrotated: a tile here is the recording's world
-// tile minus (4160, 5632).
+// ZpDI5RpfPGUVdqCxF8WUng (6), nWRWLSQJjIUNmfMTl-R2CQ (4) and AuxPIu6dckhkFoiftM_aFA
+// (4), each with a kill of Dreadnoth in its third room). The room is an instance
+// of map square 65,88 (region 16728), level 0, copied unrotated: a tile here is
+// the recording's world tile minus (4160, 5632).
 export const npcTypeIds = {
   boss: 16665, // CACHE "Dreadnoth the Jellied", 5 x 5, stands 14776, walks 14778
   jelly: 16666, // CACHE "Jelly", 1 x 1, stands 1583, walks 1584
@@ -17,7 +17,7 @@ export const seqIds = {
   attack: 14779, // OBS (REC, 33 of his melee hits): his slam on those beside him
   slam: 14777, // OBS (REC, 18 of 18 special slams)
   jump: 14780, // OBS (REC, 17 of 17 enraged jumps)
-  death: 14782, // OBS (REC, 3 of 3)
+  death: 14782, // OBS (REC, 4 of 4)
   jellyIdle: 1583, // CACHE
   jellyWalk: 1584, // CACHE
   jellyAttack: 1586, // OBS (REC, 489 attacks)
@@ -38,7 +38,7 @@ export const poolLoc = 62609;
 
 export const mapSquare = { x: 65, y: 88 }; // OBS (REC): the scene's templates
 export const bossSize = 5; // CACHE
-// OBS (REC, 3 of 3): his south-west tile as the room is entered.
+// OBS (REC, 4 of 4): his south-west tile as the room is entered.
 export const bossStart = [29, 29];
 // inferred: the players came in from the west (OBS (REC): along y 31 from x 12); the solo
 // player starts in the room's western mouth, in front of him.
