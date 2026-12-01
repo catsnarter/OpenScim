@@ -14,11 +14,11 @@ const RIGHT = "great-olm-right-claw";
 const state = (api) => api.engine.getEncounterSnapshot().state;
 const npc = (api, id) => api.npcs().find((each) => each.id === id && !each.untargetable);
 // The part to hit: the right claw, then the left, then the head in its final stand. In the last phase a claw
-// grows back unless the other dies soon after it: the right claw down to 150 first, then the left, then the right.
+// grows back unless the other dies soon after it: the right claw down to 60 first, then the left, then the right.
 function target(api) {
   const right = npc(api, RIGHT);
   const left = npc(api, LEFT);
-  if (state(api).phaseName === "final" && right && left && right.vitals.hp <= 150) return left.id;
+  if (state(api).phaseName === "final" && right && left && right.vitals.hp <= 60) return left.id;
   return right?.id ?? left?.id ?? (state(api).finalStand ? npc(api, HEAD)?.id : null) ?? null;
 }
 // The flame wall's middle row is a trap: out of it, a row up or down past a wall, as soon as it is thrown.
@@ -77,7 +77,7 @@ export const scenarios = [
     name: "great-olm/kill",
     kind: KIND,
     seed: 3,
-    ticks: 2400,
+    ticks: 3200,
     mechanics: { infiniteHealth: true },
     ...switches,
     script(tick, api) {

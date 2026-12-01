@@ -265,10 +265,16 @@ export const powers = {
       if (floor.lastAcid && floor.lastAcid.pool === pool && floor.lastAcid.tick === context.tick - 1) floor.acidBackToBack = true;
       floor.lastAcid = { pool, tick: context.tick };
     }
-    // OBS: a pool on every tile the player was on, the one he left and the one he is on.
+    // OBS: a pool on every tile the player was on: those of his last step (both of a run) and the one he stands on.
     if (context.tick < floor.dripUntil) {
-      this.addPool(player.position, context.tick);
-      if (player.previousPosition && !sameTile(player.previousPosition, player.position)) this.addPool(player.previousPosition, context.tick);
+      let [x, y] = player.previousPosition ?? player.position;
+      const [toX, toY] = player.position;
+      this.addPool([x, y], context.tick);
+      for (let guard = 0; guard < 4 && (x !== toX || y !== toY); guard++) {
+        x += Math.sign(toX - x);
+        y += Math.sign(toY - y);
+        this.addPool([x, y], context.tick);
+      }
     }
   },
   flameWall(context) {
