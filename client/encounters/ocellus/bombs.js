@@ -11,9 +11,10 @@
 //
 // OBS (REC: 73 bombs in 6 raids, every one killed): each quadrant one type, all three once, in an order that differs by
 // raid; in his first quadrant a wave 84 ticks after he appears there (5 of 5), in the others 3 and 51 ticks after
-// (12 of 12) and again near 108 (99 to 131), then about every 48. Two a wave with four players or more, one with three
-// (inferred: one alone). In his fourth phase on the last tick of each 60-tick cycle, two, then three, then four, with
-// any team. Each on his island, 2 to 5 tiles from him.
+// (12 of 12) and again near 108 (99 to 131), then about every 48. Two a wave in one raid of four and those of five or
+// more; one with two or three, and in a second raid of four (inferred: one alone). In his fourth phase on the last tick
+// of each 60-tick cycle, two, then three, then four, then five, with any team. Each on his island, 2 to 5 tiles from
+// him. OBS (REC, five more raids on 2026-12-01, two of them duos: encounter.js): 60 more bombs, the same waves.
 //
 // Inferred: where on his island (any free tile 2 to 5 from him), the later waves' ticks, one a wave alone, the
 // explosion's damage (its hitpoints left, typeless, on the player), the Augmenter's boost as the potions' (5 + 15% of
@@ -41,7 +42,7 @@ const firstQuadrantWaves = [84]; // OBS (REC, 5 of 5)
 const laterQuadrantWaves = [3, 51, 108]; // OBS (REC: 12 of 12, 12 of 12, 99 to 131)
 const waveEvery = 48; // OBS (REC: 147, 160, 179, 213): about every 48 after
 const reach = [2, 5]; // OBS (REC): tiles from his footprint
-const riftWaves = { first: 2, most: 5 }; // OBS (REC, 6 of 6: 2, 3, 4); WIKI: up to five
+const riftWaves = { first: 2, most: 5 }; // OBS (REC, 6 of 6: 2, 3, 4; AuxPIu's: 2, 3, 4, 5, 5); WIKI: up to five
 const siphonHealOnKill = 22; // WIKI (Void Siphon)
 const maxHitKinds = { rift: ["melee", "ranged", "magic"], siphon: ["ranged"], augmenter: ["magic"] }; // WIKI
 
