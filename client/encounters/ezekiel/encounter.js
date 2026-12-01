@@ -77,10 +77,10 @@ const hitpoints = 3000;
 // WIKI: "At 35% health" (Strategies also says 33%). OBS (REC, 4 of 4, by the damage dealt to him, all of it): 35%; in 4s6ZkB it
 // began with 33.8% left.
 const lastPhaseBelow = 0.35;
-// OBS (REC and REC2, 7 kills): it begins 2, 4, 2, 3, 6, 6 and 2 ticks after the hit that took him below it, not on his
-// beat (the 6s both in raids of three: one through his special, one through a cleave). Here: seen a tick after that hit
-// (the hazards of a tick come before its hits), and 1 to 5 ticks more.
-const lastPhaseWait = [1, 5];
+// OBS (REC, REC2 and REC3, 13 kills): it begins 2, 4, 2, 3, 6, 6, 2, 1, 1, 2, 2, 4 and 4 ticks after the hit that took
+// him below it, not on his beat. Here: seen a tick after that hit (the hazards of a tick come before its hits), and 0 to
+// 5 ticks more: 1 to 6.
+const lastPhaseWait = [0, 5];
 const startTick = 1; // inferred: the fight starts as its countdown ends
 const greetingTicks = 2; // OBS (REC, 4 of 4): his line 2 ticks after the start
 const firstCleaveTicks = 6; // OBS (REC, 4 of 4): his first cleave 6 ticks after the start
