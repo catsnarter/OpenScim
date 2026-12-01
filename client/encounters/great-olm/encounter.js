@@ -846,6 +846,13 @@ export const greatOlmDefinition = {
     kind: greatOlmKind,
     displayName: "Great Olm",
     description: "The Chambers of Xeric, solo. The head and both claws over three phases: orbs and spheres, crystal bursts, lightning and portals, falling crystals, acid, the flame wall and its final stand.",
+    seo: {
+      title: "OSRS Great Olm Simulator",
+      description: "Practice the Great Olm of the Chambers of Xeric in your browser, solo: its head and claws over three phases, the zones and swerving, crystal bursts, lightning and portals, acid, the flame wall and its final stand.",
+      h1: "Great Olm Simulator",
+      intro: "The Great Olm is the final boss of the Chambers of Xeric in OSRS. This sim covers a solo Olm from a recorded raid: its magic and ranged orbs and spheres, the head turning to the third of the room you stand in, its left claw's crystal bursts, lightning and portals, falling crystals, crystal bombs, acid, the flame wall and Deep Burn, the claws growing back in the last phase, and its final stand.",
+      keywords: ["OSRS Great Olm", "Great Olm simulator", "Olm practice", "Chambers of Xeric", "CoX solo"],
+    },
     mapSquare: greatOlmMapSquare,
     playerStart,
     loadsMapLocs: true,
