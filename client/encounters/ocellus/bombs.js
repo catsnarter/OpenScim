@@ -133,7 +133,7 @@ export class VoidBombs {
     ));
     this.bombs.push({ id, kind, island, at: context.tick, explodesAt: context.tick + explodeTicks, dyingAt: null });
     this.e.visual(context, { animations: [[id, "spawn"]] });
-    this.e.later(spawnSoundTicks, (ctx) => ctx.world.getNpc(id) && ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "spawn", tile: [...tile] }));
+    this.e.later(spawnSoundTicks, (ctx) => ctx.world.getNpc(id) && ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "spawn", tile: [...tile] }), true);
   }
   // A free tile on his island, 2 to 5 from his footprint: not the player's, not another bomb's.
   tileFor(context, island) {
@@ -174,7 +174,7 @@ export class VoidBombs {
     if (!npc) return;
     npc.alive = false;
     this.e.visual(context, { animations: [[bomb.id, "death"]] });
-    this.e.later(goneTicks - deathAnimTicks, (ctx) => ctx.world.getNpc(bomb.id) && ctx.despawnNpc(bomb.id));
+    this.e.later(goneTicks - deathAnimTicks, (ctx) => ctx.world.getNpc(bomb.id) && ctx.despawnNpc(bomb.id), true);
   }
   // Killed by the player (encounter.onNpcDefeated): its death a tick later, gone 3 after, and its gift.
   defeated(context, npcId) {
@@ -186,11 +186,11 @@ export class VoidBombs {
     this.e.later(deathAnimTicks, (ctx) => {
       this.e.visual(ctx, { animations: [[npcId, "death"]] });
       if (tile) ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "death", tile });
-    });
+    }, true);
     this.e.later(goneTicks, (ctx) => {
       this.bombs = this.bombs.filter((each) => each !== bomb);
       if (ctx.world.getNpc(npcId)) ctx.despawnNpc(npcId);
-    });
+    }, true);
     const player = context.world.getPlayer();
     if (!player.alive) return;
     if (bomb.kind === "rift") this.riftReset = true;

@@ -240,8 +240,12 @@ class OcellusEncounter {
     let roll = this.random() * total;
     return crackShapes.find((shape) => (roll -= crackShapeWeights[shape]) < 0) ?? crackShapes[0];
   }
-  later(ticks, task) {
-    this.tasks.push({ tick: this.now + ticks, task });
+  // `keep`: a task his shield's breaking and his death leave to run (a censer's effect, a void bomb's going).
+  later(ticks, task, keep = false) {
+    this.tasks.push({ tick: this.now + ticks, task, keep });
+  }
+  dropTasks() {
+    this.tasks = this.tasks.filter(({ keep }) => keep);
   }
   boss(world) {
     return world.getNpc(bossActorId);
@@ -640,7 +644,7 @@ class OcellusEncounter {
     this.shieldBroken = true;
     boss.untargetable = true;
     this.prayingMelee = false;
-    this.tasks = [];
+    this.dropTasks();
     this.cracks = [];
     const wasPhase = this.phase;
     this.phase = "breaking";
@@ -739,6 +743,7 @@ class OcellusEncounter {
     this.dead = true;
     this.bombs.clear(context);
     this.tasks = [];
+    this.dropTasks();
     this.pending = [];
     this.later(1, (ctx) => {
       const boss = this.boss(ctx.world);

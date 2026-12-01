@@ -101,7 +101,7 @@ export class Censers {
       if (god.special) player.specialAttack.energy = Math.min(100, player.specialAttack.energy + god.special);
       if (god.hitpoints) player.vitals = { ...player.vitals, hp: Math.min(player.vitals.maxHp, player.vitals.hp + god.hitpoints) };
       if (god.prayer) player.prayerState.points = Math.min(player.prayerState.maxPoints, player.prayerState.points + god.prayer);
-    });
+    }, true);
   }
   // The empowered attack (getEngineRules): its kind the player's, within its ticks.
   empowering(player, tick) {
