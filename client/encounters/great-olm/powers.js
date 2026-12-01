@@ -130,7 +130,7 @@ export const powers = {
     return null;
   },
   // OBS: each bolt runs down a column of the floor from one end to the other, a tile a tick.
-  lightning() {
+  lightning(context) {
     const count = this.phaseIndex === 2 ? lightningBolts.final : lightningBolts.normal;
     const columns = [];
     for (let x = floorX[0]; x <= floorX[1]; x++) columns.push(x);
@@ -139,6 +139,10 @@ export const powers = {
       const north = this.random() < 0.5;
       this.floor.bolts.push({ x, y: north ? floorY[1] : floorY[0], dy: north ? -1 : 1, struck: false });
     }
+    // OBS: the bolts' first tiles on the claw's own tick (2789, its sequence and the bolts together); a tile a tick
+    // from there, each judged as it comes (tickBolts).
+    this.animate(context, [], this.floor.bolts.map((bolt) => onTile(spotAnims.lightning, [bolt.x, bolt.y])));
+    for (const bolt of this.floor.bolts) bolt.y += bolt.dy;
   },
   tickBolts(context) {
     if (this.floor.bolts.length === 0) return;
