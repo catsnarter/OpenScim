@@ -1,0 +1,399 @@
+// The Great Olm's specials: what its left claw does on its turn (crystal
+// burst, lightning, teleport, the healing hand) and the powers of its phases,
+// thrown by its head in place of a standard attack (falling crystals, crystal
+// bombs, acid spray, acid drip, the flame wall, Deep Burn, Life Siphon), with
+// the crystals that fall as it sinks and in its final stand.
+//
+// Each is a method installed on the encounter (encounter.js), which keeps the
+// tasks, the random generator and the hits; the state of the floor is
+// `this.floor`. Hazards are judged on the tile the player stood on as the
+// tick began (resolveHazards runs before the player steps), as the recording
+// shows for the bombs.
+//
+// Sources: OBS the recorder's solo raid (ids.js); WIKI Great Olm (read 30
+// November 2026). Counts are of that raid.
+import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
+import { buildActorVisualTarget } from "../shared/npcHelpers.js";
+import { olmSoundIds } from "./audio.js";
+import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor } from "./ids.js";
+
+// --- the claw's specials ---------------------------------------------------------
+const burstGrowTicks = 4; // OBS (6 of 6): the crystals grow 4 ticks after they are planted
+const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
+const lightningBolts = { normal: 4, final: 5 }; // OBS: 4 bolts in the first two phases (6 of 6), 5 in the last (4 of 5)
+const lightningDamage = [10, 15]; // OBS: 11, 11 and 15 (3 strikes); WIKI "moderate damage"
+const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
+const lightningPrayerTicks = 6; // inferred: as the bind; WIKI "can't use protection prayers"
+const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
+const teleportPerTile = 5; // OBS: hits of 5, 10, 10, 15 at 1 to 3 tiles; longer ones under 5 a tile (17 at 12): rolled up to it, inferred
+// --- the powers --------------------------------------------------------------------
+const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
+const fallingCrystalEvery = 2; // OBS: one every 2 ticks, from 2 ticks after the cry
+const fallingCrystalDamage = [10, 20]; // OBS: 10 to 20 on the tile (25 hits); WIKI "up to 15-20"
+const bombCount = 2; // OBS (7 of 7); WIKI two for small teams
+const bombFuseTicks = 8; // OBS (7 of 7): it explodes 8 ticks after it lands
+const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or more off. WIKI "+15 per tile closer"
+const bombReach = 4;
+const sprayPools = [7, 9]; // OBS: 7 to 9 pools (11 sprays)
+const poolTicks = 15; // OBS: 193 of 275 pools lasted 15 ticks (most of the rest went with the phase)
+const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6; WIKI 3-6
+const dripTicks = 22; // OBS: a pool under the player each tick for 22 ticks (10 drips)
+const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
+const wallFireTicks = 4; // and the fires that block and can be doused, 4
+const wallBurnTicks = 11; // OBS (4 of 4): gone 11 ticks after, burning a player still inside
+const wallDamage = [50, 65]; // OBS: 52; WIKI 50-65
+const wallLeapDamage = [8, 10]; // WIKI: a player on a wall's tile leaps out
+const burnCount = 6; // OBS (7 of 7) and WIKI: six burns
+const burnEvery = 8; // OBS: a burn every 8 ticks
+const burnDamage = 5; // OBS, WIKI
+const burnDrain = 2; // OBS: Attack, Strength, Defence, Ranged and Magic, 2 each burn; WIKI "by 2"
+const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the pools
+const siphonDamage = [15, 25]; // OBS: 21 (1); inferred around it; WIKI "moderate damage"
+const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
+const shadowTicks = 4; // OBS: a crystal lands 4 ticks after its shadow
+const fallingDirect = [15, 25]; // WIKI: 16-25 on its tile (inferred: the floor of 15)
+const fallingBeside = [10, 15]; // WIKI: 10-16 beside it
+
+const water = /Water|Ice /; // WIKI: the flame wall is doused by water and ice spells
+
+const key = (tile) => tile.join(",");
+const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
+const onActor = (spotAnimId, actor, delayCycles = 0, height = 92) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
+// OBS: what the head throws at a tile: from its mouth 355 high to the floor, 32 cycles on, slope 5, 10 cycles a tile.
+const thrown = (spotAnimId, from, to, end) => ({
+  spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: { kind: "tile", position: [...to] },
+  startDelayCycles: 32, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: 355, endHeight: 0,
+});
+
+export const powers = {
+  newFloor() {
+    return {
+      pools: [], // { tile, until }
+      dripUntil: -1,
+      bombs: [], // { tile, landsAt, explodesAt }
+      crystals: [], // the crystal burst's: { tile, large }
+      bolts: [], // lightning: { x, y, dy, until }
+      portal: null, // { tile, at }
+      wall: null, // { rows, flamesAt, firesAt, until }
+      fires: [], // the actor ids of the wall's fires
+      burn: null, // { next, left }
+      siphon: null, // { tiles, at }
+      shadows: [], // { tile, landsAt }
+      boundUntil: -1,
+    };
+  },
+  randomFloorTile() {
+    for (let guard = 0; guard < 64; guard++) {
+      const tile = [this.randomInt(floorX), this.randomInt(floorY)];
+      if (isArenaFootprintWalkable(tile, 1)) return tile;
+    }
+    return [31, 43];
+  },
+
+  // --- the left claw's specials ----------------------------------------------------
+  crystalBurst(context) {
+    const tile = [...context.world.getPlayer().position];
+    const crystal = { tile, large: false };
+    this.floor.crystals.push(crystal);
+    this.later(burstGrowTicks, (ctx) => {
+      crystal.large = true;
+      const player = ctx.world.getPlayer();
+      if (player.alive && sameTile(player.position, tile)) {
+        this.message(ctx, "The crystal beneath your feet grows rapidly and shunts you to the side.");
+        const to = this.shuntTile(tile);
+        if (to) ctx.teleportPlayer(to, player.facing);
+        this.hurt("Crystal burst", burstDamage);
+      }
+      this.later(1, (next) => {
+        this.animate(next, [], [onTile(spotAnims.burst, tile)]);
+        this.floor.crystals = this.floor.crystals.filter((entry) => entry !== crystal);
+      });
+    });
+  },
+  // OBS: shunted a tile off, diagonally (2 of 3) or straight; inferred: towards the room's middle where it can.
+  shuntTile([x, y]) {
+    const towards = [Math.sign(32.5 - x), Math.sign(43 - y)];
+    const tries = [[towards[0], towards[1]], [towards[0], 0], [0, towards[1]], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dy] of tries) {
+      const tile = [x + dx, y + dy];
+      if ((dx || dy) && onFloor(tile) && isArenaFootprintWalkable(tile, 1)) return tile;
+    }
+    return null;
+  },
+  // OBS: each bolt runs down a column of the floor from one end to the other, a tile a tick.
+  lightning() {
+    const count = this.phaseIndex === 2 ? lightningBolts.final : lightningBolts.normal;
+    const columns = [];
+    for (let x = floorX[0]; x <= floorX[1]; x++) columns.push(x);
+    for (let i = 0; i < count && columns.length; i++) {
+      const x = columns.splice(Math.floor(this.random() * columns.length), 1)[0];
+      const north = this.random() < 0.5;
+      this.floor.bolts.push({ x, y: north ? floorY[1] : floorY[0], dy: north ? -1 : 1, struck: false });
+    }
+  },
+  tickBolts(context) {
+    if (this.floor.bolts.length === 0) return;
+    const player = context.world.getPlayer();
+    const graphics = [];
+    let struck = false;
+    for (const bolt of this.floor.bolts) {
+      graphics.push(onTile(spotAnims.lightning, [bolt.x, bolt.y]));
+      if (player.alive && sameTile(player.position, [bolt.x, bolt.y])) struck = true;
+      bolt.y += bolt.dy;
+    }
+    this.animate(context, [], graphics);
+    this.floor.bolts = this.floor.bolts.filter((bolt) => bolt.y >= floorY[0] && bolt.y <= floorY[1]);
+    if (struck && this.floor.boundUntil < context.tick) {
+      this.message(context, "You've been electrocuted to the spot!");
+      this.message(context, "You've been injured and can't use protection prayers!", "ff0000");
+      this.floor.boundUntil = context.tick + lightningBindTicks;
+      this.hurt("Lightning", lightningDamage, { disablesProtectionPrayersForTicks: lightningPrayerTicks });
+    }
+  },
+  // Solo there is nobody to swap with: a portal to a tile anywhere in the chamber (WIKI "If alone").
+  teleport(context) {
+    const tile = this.randomFloorTile();
+    const player = context.world.getPlayer();
+    this.message(context, "The Great Olm had no one to pair you with! The magical power will enact soon...");
+    this.animate(context, [], [onActor(spotAnims.teleport, player)]);
+    this.floor.portal = { tile, at: context.tick + teleportTicks };
+    for (let step = 2; step <= teleportTicks; step += 2) {
+      this.later(step, (ctx) => {
+        const you = ctx.world.getPlayer();
+        this.animate(ctx, [], [onTile(spotAnims.teleport, tile), ...(step < teleportTicks ? [onActor(spotAnims.teleport, you)] : [])]);
+        if (step < teleportTicks) return;
+        this.floor.portal = null;
+        if (!you.alive) return;
+        if (sameTile(you.position, tile)) {
+          this.message(ctx, "The teleport attack has no effect!");
+          return;
+        }
+        const distance = chebyshev(you.position, tile);
+        this.message(ctx, "As you had no pairing... you are taken to a random spot.");
+        ctx.teleportPlayer(tile, you.facing);
+        this.sound(ctx, olmSoundIds.taken);
+        this.animate(ctx, [], [onActor(spotAnims.teleport, you)]);
+        this.later(1, () => this.hurt("Teleport", [0, teleportPerTile * distance]));
+      });
+    }
+  },
+  // The healing hand (last phase): the claw's damage heals it until its next special.
+  // OBS: 13 heals, each between a 7357 and the claw's next special.
+  healingHand() {
+    this.floor.healingHand = true;
+  },
+
+  // --- the powers ------------------------------------------------------------------------
+  fallingCrystals(context) {
+    this.message(context, "The Great Olm sounds a cry...");
+    this.sound(context, olmSoundIds.cry, 12);
+    this.message(context, "The Great Olm has chosen you as its target - watch out!");
+    for (let i = 1; i <= fallingCrystalCount; i++) {
+      this.later(i * fallingCrystalEvery, (ctx) => {
+        const you = ctx.world.getPlayer();
+        if (!you.alive || this.phase !== "active") return;
+        // OBS (112 of 112): aimed at the tile the player stood on, from straight above, landing 60 cycles on.
+        const tile = [...you.position];
+        this.animate(ctx, [], [], [{
+          spotAnimId: spotAnims.fallingCrystal, sourcePosition: [tile[0] + 0.5, tile[1] - 0.5], target: { kind: "tile", position: tile },
+          startDelayCycles: 0, endDelayCycles: 60, slope: 10, startOffset: 0, startHeight: 1000, endHeight: 0,
+        }]);
+        this.later(2, (landed) => {
+          this.animate(landed, [], [onTile(spotAnims.fallingCrystalImpact, tile)]);
+          if (sameTile(landed.world.getPlayer().position, tile)) {
+            this.message(landed, "The falling crystal shatters into you.");
+            this.hurt("Falling crystal", fallingCrystalDamage);
+          }
+        });
+      });
+    }
+  },
+  crystalBombs(context) {
+    const mouth = this.mouth("mid");
+    for (let i = 0; i < bombCount; i++) {
+      const tile = this.randomFloorTile();
+      const end = 32 + 14 + 10 * chebyshev(mouth, tile);
+      this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, tile, end)]);
+      const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30), explodesAt: context.tick + Math.ceil(end / 30) + bombFuseTicks };
+      this.floor.bombs.push(bomb);
+      this.later(bomb.explodesAt - context.tick, (ctx) => {
+        this.floor.bombs = this.floor.bombs.filter((entry) => entry !== bomb);
+        this.animate(ctx, [], [onTile(spotAnims.bombExplosion, tile)]);
+        const you = ctx.world.getPlayer();
+        const distance = chebyshev(you.position, tile);
+        if (distance < bombReach) this.hurt("Crystal bomb", bombDamagePerTile * (bombReach - distance));
+      });
+    }
+  },
+  acidSpray(context) {
+    const mouth = this.mouth("mid");
+    const count = this.randomInt(sprayPools);
+    const taken = new Set();
+    const projectiles = [];
+    for (let i = 0; i < count; i++) {
+      const tile = this.randomFloorTile();
+      if (taken.has(key(tile))) continue;
+      taken.add(key(tile));
+      // OBS: 10 cycles a tile from 46, as the bombs; the pool is down as it lands.
+      const end = 32 + 14 + 10 * chebyshev(mouth, tile);
+      projectiles.push(thrown(spotAnims.acid, mouth, tile, end));
+      this.later(Math.ceil(end / 30), (ctx) => this.addPool(tile, ctx.tick));
+    }
+    this.animate(context, [], [], projectiles);
+  },
+  acidDrip(context, landTicks) {
+    this.message(context, "The Great Olm has smothered you in acid. It starts to drip off slowly.");
+    this.later(landTicks, (ctx) => {
+      this.floor.dripUntil = ctx.tick + dripTicks;
+    });
+  },
+  addPool(tile, tick) {
+    const existing = this.floor.pools.find((pool) => sameTile(pool.tile, tile));
+    if (existing) existing.until = tick + poolTicks;
+    else this.floor.pools.push({ tile: [...tile], until: tick + poolTicks });
+  },
+  // The acid under the player, and the drip's pools where he stands.
+  tickAcid(context) {
+    const floor = this.floor;
+    floor.pools = floor.pools.filter((pool) => pool.until > context.tick);
+    const player = context.world.getPlayer();
+    if (!player.alive) return;
+    const pool = floor.pools.find((each) => sameTile(each.tile, player.position));
+    if (pool) {
+      this.hurt("Acid", poolDamage, { hitsplatType: "poison", noBlockAnimation: true });
+      // WIKI (Perfect Olm): damage "from the same acid pool back to back" is a failure.
+      if (floor.lastAcid && floor.lastAcid.pool === pool && floor.lastAcid.tick === context.tick - 1) floor.acidBackToBack = true;
+      floor.lastAcid = { pool, tick: context.tick };
+    }
+    // OBS: a pool on every tile the player was on, the one he left and the one he is on.
+    if (context.tick < floor.dripUntil) {
+      this.addPool(player.position, context.tick);
+      if (player.previousPosition && !sameTile(player.previousPosition, player.position)) this.addPool(player.previousPosition, context.tick);
+    }
+  },
+  flameWall(context) {
+    const player = context.world.getPlayer();
+    const y = Math.min(floorY[1] - 1, Math.max(floorY[0] + 1, player.position[1]));
+    const rows = [y - 1, y + 1];
+    const mouth = this.mouth("mid");
+    const far = this.side === "west" ? floorX[1] : floorX[0];
+    this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, [far, row], 60)));
+    const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
+    this.floor.wall = wall;
+    this.later(wallFireTicks, (ctx) => {
+      if (this.floor.wall !== wall) return;
+      const you = ctx.world.getPlayer();
+      // WIKI: a player on a wall's tile leaps out of it, burnt.
+      if (you.alive && rows.includes(you.position[1])) {
+        const out = [you.position[0], you.position[1] + (you.position[1] > y ? 1 : -1)];
+        if (isArenaFootprintWalkable(out, 1)) ctx.teleportPlayer(out, you.facing);
+        this.hurt("Flame wall", wallLeapDamage);
+      }
+      for (const row of rows) for (let x = floorX[0]; x <= floorX[1]; x++) this.spawnFire(ctx, [x, row]);
+      this.updateArena();
+    });
+    this.later(wallBurnTicks, (ctx) => {
+      if (this.floor.wall !== wall) return;
+      const you = ctx.world.getPlayer();
+      if (you.alive && you.position[1] === y && onFloor(you.position)) {
+        this.message(ctx, "You are scorched by the imbued flames.");
+        this.hurt("Flame wall", wallDamage);
+      }
+      this.clearWall(ctx);
+    });
+  },
+  clearWall(context) {
+    for (const id of this.floor.fires) if (context.world.getNpc(id)) context.despawnNpc(id);
+    this.floor.fires = [];
+    this.floor.wall = null;
+    this.updateArena();
+  },
+  // A fire put out: its tile opens. OBS: the fires are NPCs with "Douse".
+  douse(fire) {
+    this.floor.fires = this.floor.fires.filter((id) => id !== fire.id);
+    this.updateArena();
+  },
+  isDousing(attack) {
+    return water.test(attack?.spellId ?? "");
+  },
+  blockedTiles() {
+    const blocked = new Set();
+    const world = this.world;
+    for (const id of this.floor.fires) {
+      const fire = world?.getNpc(id);
+      if (fire?.alive) blocked.add(key(fire.position));
+    }
+    return blocked;
+  },
+  deepBurn(context, landTicks) {
+    this.later(landTicks, (ctx) => {
+      if (!ctx.world.getPlayer().alive) return;
+      this.message(ctx, "The Great Olm infects you with a burning overwhelming power.");
+      this.sound(ctx, olmSoundIds.burn);
+      this.floor.burn = { next: ctx.tick, left: burnCount };
+      this.tickBurn(ctx);
+    });
+  },
+  tickBurn(context) {
+    const burn = this.floor.burn;
+    if (!burn || context.tick < burn.next) return;
+    const player = context.world.getPlayer();
+    if (!player.alive) {
+      this.floor.burn = null;
+      return;
+    }
+    this.say(context, "Burn with me!");
+    this.animate(context, [], [onActor(spotAnims.burning, player)]);
+    // OBS: the hit a tick after the shout, an ordinary hitsplat.
+    this.later(1, () => this.hurt("Deep Burn", burnDamage, { noBlockAnimation: true }));
+    this.pendingDrain = burnDrain;
+    burn.left--;
+    burn.next = context.tick + burnEvery;
+    if (burn.left <= 0) {
+      this.floor.burn = null;
+      this.message(context, "You feel the deep burning inside dissipate.");
+      this.sound(context, olmSoundIds.burn);
+    }
+  },
+  lifeSiphon(context) {
+    const mouth = this.mouth("mid");
+    const tiles = [this.randomFloorTile(), this.randomFloorTile()];
+    this.message(context, "The Great Olm prepares to absorb energy from anyone unprotected...");
+    // OBS: two thrown 54 cycles, a pool on each as they land (86 cycles on).
+    this.animate(context, [], tiles.map((tile) => onTile(spotAnims.siphonPool, tile, 86)), tiles.map((tile) => thrown(spotAnims.siphon, mouth, tile, 86)));
+    this.floor.siphon = { tiles, at: context.tick + siphonTicks };
+    this.later(siphonTicks, (ctx) => {
+      this.floor.siphon = null;
+      const you = ctx.world.getPlayer();
+      if (!you.alive || tiles.some((tile) => sameTile(tile, you.position))) return;
+      this.message(ctx, "Your health is sapped!");
+      const damage = this.randomInt(siphonDamage);
+      this.hurt("Life Siphon", damage);
+      this.healHead(ctx, damage * siphonHealMultiplier);
+    });
+  },
+  // A crystal falling from the roof: its shadow, then 4 ticks on the crystal. While the Olm sinks and in its final stand.
+  dropCrystal(context, tile) {
+    this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)]);
+    this.floor.shadows.push({ tile, landsAt: context.tick + shadowTicks });
+    this.later(shadowTicks, (ctx) => {
+      this.floor.shadows = this.floor.shadows.filter((shadow) => shadow.tile !== tile);
+      this.animate(ctx, [], [onTile(spotAnims.crystalImpact, tile)]);
+      const you = ctx.world.getPlayer();
+      if (!you.alive) return;
+      const distance = chebyshev(you.position, tile);
+      if (distance === 0) this.hurt("Falling crystal", fallingDirect);
+      else if (distance === 1) this.hurt("Falling crystal", fallingBeside);
+    });
+  },
+  // OBS: about two a tick in the final stand (51 in 48 ticks), one or two while it sinks; inferred: one of them at the player now and then (7 of 51 on his tile).
+  rainCrystals(context, perTick) {
+    const count = perTick >= 1 ? Math.floor(perTick) + (this.random() < perTick % 1 ? 1 : 0) : this.random() < perTick ? 1 : 0;
+    const player = context.world.getPlayer();
+    for (let i = 0; i < count; i++) {
+      const atPlayer = i === 0 && player.alive && onFloor(player.position) && this.random() < 0.15;
+      this.dropCrystal(context, atPlayer ? [...player.position] : this.randomFloorTile());
+    }
+  },
+};
+

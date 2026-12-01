@@ -1,0 +1,796 @@
+// The Great Olm (https://oldschool.runescape.wiki/w/Great_Olm), the last room
+// of the Chambers of Xeric, for one player at normal difficulty.
+//
+// A head and two claws in the wall. Solo it fights three phases (OBS): the
+// crystal phase on the west wall, the acid phase on the east, then the last
+// phase on the west with every power. When both claws of a phase are dead it
+// sinks: crystals fall, and 38 ticks after the last claw it rises on the other
+// side. In the last phase a claw killed while the other lives grows back; with
+// both down, "its final stand", crystals fall until the head dies.
+//
+// Its beat (OBS): the head acts every 4 ticks, in turn a standard attack, an
+// empty step, a standard attack and the left claw's special (WIKI's rotation).
+// The head faces a third of the room, as its stance shows (left, middle or
+// right): a player in another turns it, and it attacks only where it faces. A
+// standard attack skipped for a turn is caught up on the next step (WIKI).
+// A standard attack is magic or ranged; now and then a sphere; or, a share of
+// them, the power of the phase (powers.js).
+//
+// Sources: OBS the recorder's solo raid of 30 November 2026 (ids.js); WIKI
+// Great Olm and Chambers of Xeric/Strategies (read 30 November 2026); TABLE
+// the stats of the parts; CACHE the ids. Numbers no source gives are inferred.
+//
+// A death does not end the run (OBS): the player stands up at the doorway, his
+// hitpoints and prayer full, and the Olm fights on (the engine's playerRespawn).
+//
+// Left out: teams (pairing, the zone a team crowds, the extra phases), and
+// Challenge Mode.
+import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
+import { createSeededRandom } from "../../engine/random.js";
+import { CollisionFlag } from "../../engine/collision.js";
+import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
+import { emitInfernoVisual } from "../inferno/events.js";
+import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, sides, headRow, partSize, chebyshev } from "./ids.js";
+import { powers } from "./powers.js";
+import { greatOlmLoadouts } from "./loadouts.js";
+import { olmSoundIds } from "./audio.js";
+import { greatOlmCombatAchievements } from "./combatAchievements.js";
+
+export const greatOlmKind = "great_olm";
+export const greatOlmMapSquare = mapSquare;
+export const headActorId = "great-olm-head";
+export const leftClawActorId = "great-olm-left-claw";
+export const rightClawActorId = "great-olm-right-claw";
+const startPhaseKey = "greatOlmStartPhase";
+
+export const phases = [
+  { name: "crystal", side: "west", powers: ["fallingCrystals", "crystalBombs"], announce: "The Great Olm rises with the power of crystal." },
+  { name: "acid", side: "east", powers: ["acidSpray", "acidDrip"], announce: "The Great Olm rises with the power of acid." },
+  // OBS: no message as the last phase rises; every power then.
+  { name: "final", side: "west", powers: ["fallingCrystals", "crystalBombs", "acidSpray", "acidDrip", "flameWall", "deepBurn"], announce: null },
+];
+
+const riseTick = 1; // inferred: it rises as the run starts
+const activeAfterRise = 7; // OBS (3 of 3): the rising parts are the fighting ones 7 ticks on
+const firstStepAfterActive = 4; // OBS: the head's first attack 4 ticks after it is up (part 1, 3673 to 3677)
+const stepTicks = 4; // OBS, WIKI: an action every 4 ticks
+const stanceAfterTicks = 2; // OBS: the stance's sequence 2 ticks after a turn or an attack
+const sinkAfterDeath = 4; // OBS (3 of 3): the head sinks 4 ticks after the last claw
+const socketAfterSink = 2; // OBS: and is gone into its socket 2 ticks after
+const riseAfterDeath = 38; // OBS (2 of 2): it rises 38 ticks after the last claw of a phase
+const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks after it
+const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
+const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
+const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
+const finalStandCrystalsPerTick = 1.1; // OBS: 51 shadows in 48 ticks (two every other tick, one between)
+const sinkingCrystalsPerTick = 0.85; // OBS: 29 and 20 shadows over 28 ticks
+const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
+const victoryTicks = 3;
+// OBS: a raid death is not the end: the player wakes on the floor above and walks back in (25 deaths in the Olm's
+// room, the fight going on each time). inferred: here he stands up at the room's doorway at once.
+const respawnTile = [32, 34]; // OBS: the head's loc is its socket 3 ticks after its death
+// WIKI: the standard attacks' max hits by phase, "27 / 28 / 29 (phase 4)". OBS: 28 the most seen (179 hits).
+const standardMaxHits = [27, 28, 29];
+const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
+const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
+const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
+const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
+const powerCooldown = 2; // inferred: standard attacks after a power before another; OBS shares 18, 21 and 24% of the attack steps
+const clenchChance = 1 / 50; // inferred: one clench in about 60 hits of 30 or more on the left claw; WIKI "a hit of at least 1/20" (hedged)
+const clenchThreshold = 30; // WIKI: 1/20 of its 600
+const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
+const zoneHalfWidth = 3; // OBS: the middle is within 3 rows of the head's (369 of 433 turns)
+// OBS: the rotation of the left claw's specials, a fourth in the last phase (crystal burst, lightning, teleport, the healing hand).
+const clawRotation = ["crystalBurst", "lightning", "teleport"];
+const finalClawRotation = ["crystalBurst", "lightning", "teleport", "healingHand"];
+// The steps of the head's beat (WIKI): S standard, E empty, X the claw's special.
+const beat = ["S", "E", "S", "X"];
+const spheres = {
+  magic: { projectile: spotAnims.sphereMagic, trail: spotAnims.sphereMagicTrail, blocked: spotAnims.sphereMagicBlocked, prayer: "ProtectMagic",
+    text: "The Great Olm fires a sphere of magical power your way.", colour: "0000ff" },
+  ranged: { projectile: spotAnims.sphereRanged, trail: spotAnims.sphereRangedTrail, blocked: spotAnims.sphereRangedBlocked, prayer: "ProtectRange",
+    text: "The Great Olm fires a sphere of accuracy and dexterity your way.", colour: "00ff00" },
+  melee: { projectile: spotAnims.sphereMelee, trail: spotAnims.sphereMeleeTrail, blocked: spotAnims.sphereMeleeBlocked, prayer: "ProtectMelee",
+    text: "The Great Olm fires a sphere of aggression your way.", colour: "ff0000" },
+};
+const sphereFlightCycles = 180; // OBS: 32 to 180 cycles; the trail 2 ticks on, 0 to 148
+const protectionPrayers = new Set(["ProtectMagic", "ProtectRange", "ProtectMelee"]);
+
+const part = (id) => defineNpc({ id, move: false });
+const headDefinition = defineNpc({ id: "great-olm-head", move: false, tick: ({ actor, context, config }) => config.headTurn(actor, context) });
+const leftDefinition = part("great-olm-left-claw");
+const rightDefinition = part("great-olm-right-claw");
+const fireDefinition = part("great-olm-fire");
+
+class GreatOlmEncounter {
+  kind = greatOlmKind;
+  runStartMechanicsKeys = [startPhaseKey];
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([headDefinition, leftDefinition, rightDefinition, fireDefinition].map((definition) => definition.register(this)));
+    this.startPhase = 0;
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.pendingDrain = 0;
+    this.pendingPrayerDrain = 0;
+    this.phaseIndex = this.startPhase;
+    this.side = phases[this.phaseIndex].side;
+    this.phase = "rising"; // "rising" | "active" | "sinking" | "dead"
+    this.finalStand = false;
+    this.floor = this.newFloor();
+    this.floor.healingHand = false;
+    this.fireCount = 0;
+    this.headDamage = [];
+    // The head's beat.
+    this.nextStepAt = Infinity;
+    this.stepIndex = 0;
+    this.facing = "mid";
+    this.catchUp = false;
+    this.lastTile = null; // where the player stood a tick ago: the head turns by it (OBS, 2 ticks behind the record)
+    this.style = "magic";
+    this.powerCooldown = 0;
+    this.lastPower = null;
+    this.clawIndex = 0;
+    this.clenchedUntil = -1;
+    // What the scene draws: each part's loc and its sequence (presentation.js).
+    this.looks = { head: null, leftClaw: null, rightClaw: null };
+    this.claws = { leftClaw: "down", rightClaw: "down" }; // "rising" | "up" | "dead" | "down"
+    this.riseAt = riseTick;
+    // For the combat achievements (combatAchievements.js): claws grown back, and the claw's specials in the acid phase.
+    this.regrowths = 0;
+    this.acidPhaseSpecials = 0;
+    this.deaths = 0;
+    this.respawned = false;
+  }
+  randomInt([low, high]) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  get world() {
+    return this.context?.world;
+  }
+
+  // --- what the engine always calls ----------------------------------------------
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return { [startPhaseKey]: "crystal" };
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+  configureRunStart(mechanics, context) {
+    const index = phases.findIndex((phase) => phase.name === mechanics?.[startPhaseKey]);
+    this.startPhase = Math.max(0, index);
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+    const head = context?.world.actors.get(headActorId);
+    if (head) this.placeHead(head);
+  }
+  createNpcs() {
+    const hp = getMonsterHitpoints(statTypeIds.head); // TABLE 800; OBS the head died at 804 damage
+    const head = headDefinition.createActor(this.baseActor(headActorId, "boss", npcTypeIds.head, statTypeIds.head, hp, sides[this.side].head), {});
+    head.untargetable = true;
+    return [head];
+  }
+  baseActor(id, role, npcTypeId, statTypeId, hp, position) {
+    return {
+      id, kind: "npc", role, npcTypeId, archetypeId: id, size: partSize, alive: true,
+      position: [...position], previousPosition: [...position], facing: this.side === "west" ? 1536 : 512, history: new Map(),
+      vitals: { hp, maxHp: hp },
+      formulaStats: structuredClone(getMonsterFormulaStats(statTypeId)),
+      combat: {
+        attackSpeed: stepTicks, attackRange: 30, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
+        animations: { idle: null, walk: null, run: null, attack: null, death: null },
+      },
+    };
+  }
+  placeHead(head) {
+    const at = sides[this.side].head;
+    head.position = [...at];
+    head.previousPosition = [...at];
+    head.facing = this.side === "west" ? 1536 : 512;
+  }
+
+  // --- every tick -------------------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.context = context;
+    if (this.respawned) {
+      this.respawned = false;
+      this.message(context, "Oh dear, you are dead!");
+      // OBS: as he comes back through the barrier.
+      this.message(context, "As you pass through the barrier, a sense of dread washes over you.");
+    }
+    if (this.phase !== "dead") this.tickPhase(context);
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    if (this.phase !== "dead") {
+      this.tickBolts(context);
+      this.tickAcid(context);
+      this.tickBurn(context);
+      if (this.finalStand) this.rainCrystals(context, finalStandCrystalsPerTick);
+    }
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    return [];
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+  hurt(source, baseDamage, extra = {}) {
+    const player = this.context.world.getPlayer();
+    if (!player.alive) return;
+    this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position], ...extra });
+  }
+  // Visual events, marked as the Olm's for its audio layer (audio.js).
+  animate(context, animations = [], graphics = [], projectiles = []) {
+    if (animations.length || graphics.length || projectiles.length) emitInfernoVisual(context.tickEvents, { olm: true, animations, projectiles, graphics });
+  }
+  sound(context, id, delayCycles = 0) {
+    emitInfernoVisual(context.tickEvents, { olm: true, animations: [], projectiles: [], graphics: [], olmSounds: [{ id, delayCycles }] });
+  }
+  message(context, text, colour) {
+    context.tickEvents.emit({ type: "game_message", kind: "game", segments: [colour ? { text, color: colour } : { text }] });
+  }
+  say(context, text) {
+    context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId: "player" }, overheadText: text, overheadCycle: 3 });
+  }
+  // A part's loc and sequence, as the scene draws it.
+  look(name, stage, seqId, start = this.now) {
+    this.looks[name] = { stage, seqId, start };
+  }
+  headSeqs() {
+    return this.phaseIndex === 2 ? locSeqIds.headFinal : locSeqIds.head;
+  }
+
+  // --- rising and sinking ------------------------------------------------------------
+  tickPhase(context) {
+    if (this.now === this.riseAt) this.rise(context);
+  }
+  rise(context) {
+    const phase = phases[this.phaseIndex];
+    this.side = phase.side;
+    this.phase = "rising";
+    this.floor.healingHand = false;
+    if (phase.announce) this.message(context, phase.announce);
+    const head = context.world.getNpc(headActorId);
+    if (head) {
+      this.placeHead(head);
+      head.untargetable = true;
+    }
+    // OBS: the rising locs at once, their sequences 2 ticks on, the fighting ones 7 ticks on.
+    this.look("head", "rising", -1);
+    this.later(2, () => this.look("head", "rising", this.headSeqs().rise));
+    for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name);
+    this.later(activeAfterRise, (ctx) => {
+      this.phase = "active";
+      this.facing = "mid";
+      this.catchUp = false;
+      this.stepIndex = 0;
+      this.clawIndex = 0;
+      this.look("head", "active", this.headSeqs().stance.mid);
+      const olm = ctx.world.getNpc(headActorId);
+      if (olm) olm.untargetable = !this.headAttackable();
+      this.nextStepAt = ctx.tick + firstStepAfterActive;
+    });
+  }
+  // A claw up out of its socket: an NPC the player can hit 7 ticks on.
+  raiseClaw(context, name) {
+    const left = name === "leftClaw";
+    const id = left ? leftClawActorId : rightClawActorId;
+    if (context.world.getNpc(id)) context.despawnNpc(id);
+    const hp = getMonsterHitpoints(left ? statTypeIds.leftClaw : statTypeIds.rightClaw); // TABLE 600; OBS each died at 602 to 605
+    const definition = left ? leftDefinition : rightDefinition;
+    const actor = definition.createActor(this.baseActor(id, "minion", left ? npcTypeIds.leftClaw : npcTypeIds.rightClaw, left ? statTypeIds.leftClaw : statTypeIds.rightClaw, hp, sides[this.side][name]), {});
+    actor.untargetable = true;
+    context.spawnNpc(actor);
+    this.claws[name] = "rising";
+    const seqs = left ? locSeqIds.leftClaw : locSeqIds.rightClaw;
+    this.look(name, "rising", -1);
+    this.later(2, () => this.look(name, "rising", seqs.rise));
+    this.later(activeAfterRise, (ctx) => {
+      const claw = ctx.world.getNpc(id);
+      if (!claw?.alive) return;
+      claw.untargetable = false;
+      this.claws[name] = "up";
+      this.look(name, "active", seqs.idle);
+    });
+  }
+  onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId === headActorId) return this.headDefeated(defeat, context, completionOwnership);
+    const name = defeat.npcId === leftClawActorId ? "leftClaw" : defeat.npcId === rightClawActorId ? "rightClaw" : null;
+    if (!name) {
+      if (this.floor.fires.includes(defeat.npcId)) this.douse({ id: defeat.npcId });
+      return;
+    }
+    this.claws[name] = "dead";
+    if (name === "leftClaw") {
+      this.floor.healingHand = false;
+      this.clenchedUntil = -1;
+    }
+    const seqs = name === "leftClaw" ? locSeqIds.leftClaw : locSeqIds.rightClaw;
+    const id = defeat.npcId;
+    this.tasks.push({ tick: defeat.tick + 1, task: () => this.look(name, "active", seqs.death) });
+    this.tasks.push({ tick: defeat.tick + clawGoneAfterDeath, task: (ctx) => {
+      if (this.claws[name] !== "dead") return;
+      this.claws[name] = "down";
+      this.look(name, "socket", -1);
+      if (ctx.world.getNpc(id)) ctx.despawnNpc(id);
+    } });
+    const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
+    const otherAlive = this.claws[other] === "up" || this.claws[other] === "rising";
+    if (this.phaseIndex === 2) {
+      if (otherAlive) {
+        // OBS: in the last phase a claw grows back while the other lives.
+        const regrowAt = defeat.tick + regrowAfterDeath;
+        this.tasks.push({ tick: regrowAt, task: (ctx) => {
+          if (this.finalStand || this.phase === "dead" || this.claws[name] !== "down") return;
+          this.message(ctx, `The Great Olm regains control of its ${name === "leftClaw" ? "left" : "right"} claw!`);
+          this.regrowths++;
+          this.raiseClaw(ctx, name);
+        } });
+      } else if (!this.finalStand) {
+        this.tasks.push({ tick: defeat.tick + finalStandAfterDeath, task: (ctx) => this.startFinalStand(ctx) });
+      }
+      return;
+    }
+    if (!otherAlive) this.sink(defeat.tick);
+  }
+  // Both claws of a phase dead: it sinks, crystals fall, and it rises on the other wall.
+  sink(deathTick) {
+    this.phase = "sinking";
+    this.nextStepAt = Infinity;
+    const head = this.context.world.getNpc(headActorId);
+    if (head) head.untargetable = true;
+    this.healHeadNow(this.context);
+    this.tasks.push({ tick: deathTick + sinkAfterDeath, task: (ctx) => {
+      this.look("head", "active", this.headSeqs().sink);
+      this.sound(ctx, olmSoundIds.sink);
+    } });
+    this.tasks.push({ tick: deathTick + sinkAfterDeath + socketAfterSink, task: () => this.look("head", "socket", -1) });
+    for (let tick = deathTick + crystalsWhileSinking[0]; tick <= deathTick + crystalsWhileSinking[1]; tick++) {
+      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, sinkingCrystalsPerTick) });
+    }
+    this.phaseIndex = Math.min(this.phaseIndex + 1, phases.length - 1);
+    this.riseAt = deathTick + riseAfterDeath;
+  }
+  startFinalStand(context) {
+    if (this.finalStand || this.phase === "dead") return;
+    this.finalStand = true;
+    this.message(context, "The Great Olm is giving its all. This is its final stand.");
+    this.healHeadNow(context);
+    const head = context.world.getNpc(headActorId);
+    if (head) head.untargetable = false;
+  }
+  headAttackable() {
+    // WIKI: the head can be hit in any phase; it heals what it took shortly after, but in its final stand.
+    return this.phase === "active";
+  }
+  headDefeated(defeat, context, completionOwnership) {
+    this.phase = "dead";
+    this.nextStepAt = Infinity;
+    this.tasks = [];
+    this.pending = [];
+    this.clearWall(context);
+    this.floor = { ...this.newFloor(), healingHand: false };
+    this.look("head", "active", this.headSeqs().sink, defeat.tick + 1);
+    this.tasks.push({ tick: defeat.tick + victoryTicks, task: (ctx) => {
+      this.look("head", "socket", -1);
+      this.message(ctx, "As the Great Olm collapses, the crystal blocking your exit has been shattered.");
+    } });
+    for (const id of [leftClawActorId, rightClawActorId]) if (context.world.getNpc(id)) context.despawnNpc(id);
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + victoryTicks, primaryActorId: headActorId, completionActorIds: [headActorId, leftClawActorId, rightClawActorId] };
+  }
+
+  // --- the head ------------------------------------------------------------------------
+  // Its mouth as it faces: OBS its shots leave x 27 (west) or 38 (east), row 44, or 2 rows to the side it faces.
+  mouth(facing) {
+    const side = sides[this.side];
+    const offset = facing === "left" ? 2 * side.leftward : facing === "right" ? -2 * side.leftward : 0;
+    return [side.mouthX, headRow + offset];
+  }
+  // The third of the room a tile is in, from the head's side (OBS).
+  zoneOf(tile) {
+    const along = (tile[1] - headRow) * sides[this.side].leftward;
+    return along > zoneHalfWidth ? "left" : along < -zoneHalfWidth ? "right" : "mid";
+  }
+  headTurn(head, context) {
+    this.now = context.tick;
+    const none = { environmentalDamages: [] };
+    const player = context.world.getPlayer();
+    const seen = this.lastTile;
+    this.lastTile = [...player.position];
+    if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
+    this.nextStepAt = context.tick + stepTicks;
+    const step = beat[this.stepIndex];
+    this.stepIndex = (this.stepIndex + 1) % beat.length;
+    const zone = player.alive && seen ? this.zoneOf(seen) : this.facing;
+    if (zone !== this.facing) {
+      this.turn(zone);
+      if (step === "S") this.catchUp = true;
+      if (step === "X") this.clawSpecial(context);
+      return none;
+    }
+    if (step === "S" || this.catchUp) {
+      // WIKI: a skipped standard attack is caught up on the next step, a special lost to it (never caught up).
+      this.catchUp = false;
+      // OBS: a special lost so leaves the rotation where it was (2 of 3 cases); inferred.
+      if (!player.alive) return none;
+      return this.attack(head, player, context);
+    }
+    if (step === "X") this.clawSpecial(context);
+    return none;
+  }
+  turn(zone) {
+    const seqs = this.headSeqs();
+    this.look("head", "active", seqs.turn[`${this.facing}>${zone}`]);
+    this.facing = zone;
+    this.later(stanceAfterTicks, () => {
+      if (this.phase === "active" && this.facing === zone) this.look("head", "active", seqs.stance[zone]);
+    });
+  }
+  attackLook() {
+    const seqs = this.headSeqs();
+    const facing = this.facing;
+    this.look("head", "active", seqs.attack[facing]);
+    this.later(stanceAfterTicks, () => {
+      if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
+    });
+  }
+  // OBS: its orbs fly 14 cycles and 5 a tile from 32; the hit on the last tick that starts before they land.
+  shotTiming(player) {
+    const end = 32 + 14 + 5 * chebyshev(this.mouth(this.facing), player.position);
+    return { end, ticks: Math.max(1, Math.floor(end / 30)) };
+  }
+  shotVisual(spotAnimId, player, end, startDelayCycles = 32) {
+    const from = this.mouth(this.facing);
+    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player), startDelayCycles, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: 355, endHeight: 160 };
+  }
+  attack(head, player, context) {
+    const none = { environmentalDamages: [] };
+    this.attackLook();
+    const phase = phases[this.phaseIndex];
+    const pool = phase.powers.filter((name) => name !== this.lastPower);
+    if (this.finalStand) pool.push("lifeSiphon"); // OBS: once, in its final stand
+    if (this.powerCooldown <= 0 && this.random() < powerChance[this.phaseIndex] && pool.length) {
+      const power = pool[Math.floor(this.random() * pool.length)];
+      this.lastPower = power;
+      this.powerCooldown = powerCooldown;
+      this.usePower(power, player, context);
+      return none;
+    }
+    this.powerCooldown--;
+    if (this.random() < sphereChance) {
+      this.sphere(player, context);
+      return none;
+    }
+    if (this.random() < styleSwitchChance) this.style = this.style === "magic" ? "ranged" : "magic";
+    return { environmentalDamages: [], npcAttacks: [this.standard(head, player, context)] };
+  }
+  standard(head, player, context) {
+    const magic = this.style === "magic";
+    const { end, ticks } = this.shotTiming(player);
+    const attack = rollNpcAttack({
+      attacker: head, target: player,
+      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic_fire" : "range_arrow", maxHit: standardMaxHits[this.phaseIndex], impactDelayTicks: ticks, sourceDeathPolicy: "persist" },
+      random: this.random,
+    });
+    if (!attack) throw new TypeError("Missing formula stats for the Great Olm");
+    this.animate(context, [], [], [this.shotVisual(magic ? spotAnims.magic : spotAnims.ranged, player, end)]);
+    context.tickEvents.emit({ type: "zuk_attack", attack: magic ? "great_olm_magic" : "great_olm_ranged", sourceId: head.id, targetId: player.id, sourcePosition: head.position, targetPosition: player.position, launchTick: context.tick, impactTick: context.tick + ticks, projectileArrivalCycles: end });
+    return { ...attack, prayerReduction: { type: "reduce", value: prayerLeaves } };
+  }
+  // WIKI: a sphere of one of three colours, half the player's hitpoints unless he prays against it as it lands; a
+  // protection prayer up as it is fired is switched off and his prayer points halved ("Your prayers have been sapped").
+  sphere(player, context) {
+    const colour = ["magic", "ranged", "melee"][Math.floor(this.random() * 3)];
+    const sphere = spheres[colour];
+    const praying = protectionPrayers.has(player.activePrayer);
+    this.message(context, sphere.text + (praying ? " Your prayers have been sapped." : ""), sphere.colour);
+    if (praying) {
+      context.setProtectionPrayer?.(null);
+      this.pendingPrayerDrain = Math.floor(player.prayerState.points / 2);
+    }
+    this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
+    this.later(2, (ctx) => this.animate(ctx, [], [], [this.shotVisual(sphere.trail, ctx.world.getPlayer(), sphereFlightCycles - 32, 0)]));
+    this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
+      const you = ctx.world.getPlayer();
+      if (!you.alive) return;
+      if (you.activePrayer === sphere.prayer) {
+        this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
+        return;
+      }
+      this.hurt(`Sphere of ${colour}`, Math.floor(you.vitals.hp / 2));
+    });
+  }
+  usePower(power, player, context) {
+    const { end, ticks } = this.shotTiming(player);
+    if (power === "acidDrip") {
+      this.animate(context, [], [], [this.shotVisual(spotAnims.acid, player, end)]);
+      return this.acidDrip(context, ticks);
+    }
+    if (power === "deepBurn") {
+      this.animate(context, [], [], [this.shotVisual(spotAnims.deepBurn, player, end + 30)]);
+      return this.deepBurn(context, ticks + 1);
+    }
+    return this[power](context);
+  }
+
+  // --- the left claw ----------------------------------------------------------------------
+  clawSpecial(context) {
+    if (this.claws.leftClaw !== "up" || context.tick < this.clenchedUntil) return;
+    const rotation = this.phaseIndex === 2 ? finalClawRotation : clawRotation;
+    const special = rotation[this.clawIndex % rotation.length];
+    this.clawIndex = (this.clawIndex + 1) % rotation.length;
+    this.floor.healingHand = false;
+    const seqs = locSeqIds.leftClaw;
+    const seq = { crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport, healingHand: seqs.heal }[special];
+    this.look("leftClaw", "active", seq);
+    this.sound(context, olmSoundIds.clawSpecial);
+    if (phases[this.phaseIndex].name === "acid") this.acidPhaseSpecials++;
+    this.later(3, () => {
+      if (this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", seqs.idle);
+    });
+    this[special](context);
+  }
+  clench(context) {
+    const seqs = locSeqIds.leftClaw;
+    const claw = context.world.getNpc(leftClawActorId);
+    if (!claw) return;
+    this.clenchedUntil = context.tick + clenchTicks;
+    claw.untargetable = true;
+    this.message(context, "The Great Olm's left claw clenches to protect itself temporarily.");
+    this.look("leftClaw", "active", seqs.clench);
+    this.later(3, () => this.look("leftClaw", "active", seqs.clenched));
+    this.later(clenchTicks, (ctx) => {
+      const left = ctx.world.getNpc(leftClawActorId);
+      if (!left?.alive || this.claws.leftClaw !== "up") return;
+      left.untargetable = false;
+      this.look("leftClaw", "active", seqs.unclench);
+      this.later(3, () => this.look("leftClaw", "active", seqs.idle));
+    });
+  }
+
+  // --- the player's hits -------------------------------------------------------------------
+  getEngineRules() {
+    return {
+      playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
+      playerAlwaysAccurate: (context, attack) => this.floor.fires.includes(attack.target?.id),
+      playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil,
+      playerRespawn: () => this.respawn(),
+      onTickStart: () => this.takeRuleOutcome(),
+    };
+  }
+  // The engine's rule playerRespawn: a death sends him back to the doorway, the Olm fighting on. What was on him
+  // (Deep Burn, the acid drip, a bind) goes with the death.
+  respawn() {
+    if (this.phase === "dead") return null;
+    this.deaths++;
+    this.respawned = true;
+    this.floor.burn = null;
+    this.floor.dripUntil = -1;
+    this.floor.boundUntil = -1;
+    this.pendingDrain = 0;
+    this.pendingPrayerDrain = 0;
+    return { position: [...respawnTile] };
+  }
+  takeRuleOutcome() {
+    const outcome = {};
+    if (this.pendingPrayerDrain) outcome.prayerPointsDelta = -this.pendingPrayerDrain;
+    if (this.pendingDrain) outcome.playerStatDrains = { attack: this.pendingDrain, strength: this.pendingDrain, defence: this.pendingDrain, ranged: this.pendingDrain, magic: this.pendingDrain };
+    this.pendingPrayerDrain = 0;
+    this.pendingDrain = 0;
+    return Object.keys(outcome).length ? outcome : null;
+  }
+  playerDamage(damage, target, attack) {
+    if (this.floor.fires.includes(target.id)) return this.isDousing(attack) ? target.vitals.hp : 0;
+    if (target.id === leftClawActorId) {
+      if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return 0;
+      if (this.floor.healingHand && damage > 0) {
+        // OBS: the healing hand's hits are heals on the claw.
+        healNpc(target, damage, this.context.tickEvents);
+        return 0;
+      }
+      if (damage >= clenchThreshold && damage < target.vitals.hp && this.random() < clenchChance) this.later(0, (ctx) => this.clench(ctx));
+      return damage;
+    }
+    if (target.id === rightClawActorId) return this.claws.rightClaw === "up" ? damage : 0;
+    if (target.id === headActorId) {
+      if (this.phase !== "active") return 0;
+      if (!this.finalStand && damage > 0) {
+        const hurt = Math.min(damage, target.vitals.hp - 1);
+        this.headDamage.push({ amount: hurt, at: this.now + headHealBackTicks });
+        this.later(headHealBackTicks, (ctx) => this.healHeadDue(ctx));
+        return hurt;
+      }
+      return damage;
+    }
+    return damage;
+  }
+  healHeadDue(context) {
+    const due = this.headDamage.filter((entry) => entry.at <= context.tick);
+    this.headDamage = this.headDamage.filter((entry) => entry.at > context.tick);
+    const amount = due.reduce((sum, entry) => sum + entry.amount, 0);
+    if (amount > 0 && !this.finalStand) this.healHead(context, amount);
+  }
+  healHeadNow(context) {
+    const amount = this.headDamage.reduce((sum, entry) => sum + entry.amount, 0);
+    this.headDamage = [];
+    if (amount > 0) this.healHead(context, amount);
+  }
+  healHead(context, amount) {
+    const head = context.world.getNpc(headActorId);
+    if (head?.alive) healNpc(head, amount, context.tickEvents);
+  }
+
+  // --- the flame wall's fires ---------------------------------------------------------------
+  spawnFire(context, tile) {
+    const id = `great-olm-fire-${this.fireCount++}`;
+    const actor = fireDefinition.createActor({
+      id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.fire, archetypeId: "great-olm-fire", size: 1, alive: true,
+      position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), passThruNpcs: true,
+      vitals: { hp: 1, maxHp: 1 }, // inferred: one douse puts a fire out
+      formulaStats: structuredClone(getMonsterFormulaStats(statTypeIds.head)), // inferred: never rolled (a douse always lands)
+      menuColor: "#00ffff", // CACHE: its name is cyan
+      combat: { attackSpeed: 4, attackRange: 0, attackStyle: "magic", nextActionTick: Infinity, targetId: null, lastAttackTick: null,
+        animations: { idle: null, walk: null, run: null, attack: null, death: null } },
+    }, {});
+    context.spawnNpc(actor);
+    this.floor.fires.push(id);
+  }
+  refineArenaConfig(arena) {
+    this.arenaBase = arena;
+    return this.arenaWithBlockers();
+  }
+  arenaWithBlockers() {
+    const base = this.arenaBase;
+    if (!base?.collisionMap) return base;
+    const blocked = this.blockedTiles();
+    if (blocked.size === 0) return base;
+    const map = base.collisionMap;
+    const getFlag = (x, y) => (blocked.has(x + "," + y) && map.getFlag(x, y) !== -1 ? map.getFlag(x, y) | CollisionFlag.OBJECT : map.getFlag(x, y));
+    return {
+      bounds: base.bounds,
+      walkableTiles: base.walkableTiles ? new Set([...base.walkableTiles].filter((tile) => !blocked.has(tile))) : null,
+      collisionMap: { sizeX: map.sizeX, sizeY: map.sizeY, getFlag, hasFlag: (x, y, mask) => { const flag = getFlag(x, y); return flag !== -1 && (flag & mask) !== 0; } },
+    };
+  }
+  updateArena() {
+    if (this.arenaBase) setArenaConfig(this.arenaWithBlockers(), getArenaDefaultWalkable());
+  }
+
+  // --- what is read off it ---------------------------------------------------------------------
+  getOutcome() {
+    return this.outcome;
+  }
+  // The scene draws the parts and the floor from this (presentation.js); a script reads what is coming.
+  getSnapshot() {
+    const floor = this.floor;
+    return {
+      kind: this.kind,
+      state: {
+        phase: this.phase,
+        phaseName: phases[this.phaseIndex].name,
+        side: this.side,
+        facing: this.facing,
+        finalStand: this.finalStand,
+        claws: { ...this.claws },
+        clenched: this.now < this.clenchedUntil,
+        healingHand: floor.healingHand === true,
+        nextStepAt: this.nextStepAt,
+        looks: structuredClone(this.looks),
+        pools: floor.pools.map(({ tile }) => [...tile]),
+        bombs: floor.bombs.filter((bomb) => bomb.landsAt <= this.now).map(({ tile, explodesAt }) => ({ tile: [...tile], explodesAt })),
+        crystals: floor.crystals.map(({ tile, large }) => ({ tile: [...tile], large })),
+        bolts: floor.bolts.map(({ x, y, dy }) => ({ x, y, dy })),
+        portal: floor.portal && { tile: [...floor.portal.tile], at: floor.portal.at },
+        wall: floor.wall && { rows: [...floor.wall.rows], flamesAt: floor.wall.flamesAt, until: floor.wall.until },
+        siphon: floor.siphon && { tiles: floor.siphon.tiles.map((tile) => [...tile]), at: floor.siphon.at },
+        shadows: floor.shadows.map(({ tile, landsAt }) => ({ tile: [...tile], landsAt })),
+        dripping: this.now < floor.dripUntil,
+        burning: floor.burn !== null,
+        bound: this.now < floor.boundUntil,
+        regrowths: this.regrowths,
+        acidPhaseSpecials: this.acidPhaseSpecials,
+        acidBackToBack: floor.acidBackToBack === true,
+        deaths: this.deaths,
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel(npcId) {
+    if (npcId === leftClawActorId) return "Great Olm (Left claw)";
+    if (npcId === rightClawActorId) return "Great Olm (Right claw)";
+    if (npcId === headActorId) return "Great Olm";
+    return "Fire";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+  executeCommand(command, context) {
+    if (command?.encounter !== greatOlmKind) return null;
+    // The command's context has no events: what it starts runs with the tick's hazards.
+    this.now = context.tick;
+    if (command.type === "power" && this.phase === "active") {
+      this.later(0, (ctx) => this.usePower(command.power, ctx.world.getPlayer(), ctx));
+      return { gameEvents: [] };
+    }
+    if (command.type === "claw" && this.phase === "active" && this.claws.leftClaw === "up") {
+      this.later(0, (ctx) => this[command.special](ctx));
+      return { gameEvents: [] };
+    }
+    return null;
+  }
+}
+Object.assign(GreatOlmEncounter.prototype, powers);
+
+const powerAction = (power, label) => ({ command: { encounter: greatOlmKind, type: "power", power }, label });
+const clawAction = (special, label) => ({ command: { encounter: greatOlmKind, type: "claw", special }, label });
+
+export const greatOlmDefinition = {
+  kind: greatOlmKind,
+  factory: () => new GreatOlmEncounter(),
+  descriptor: {
+    kind: greatOlmKind,
+    displayName: "Great Olm",
+    description: "The Chambers of Xeric, solo. The head and both claws over three phases: orbs and spheres, crystal bursts, lightning and portals, falling crystals, acid, the flame wall and its final stand.",
+    mapSquare: greatOlmMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    collision: { mode: "auto", seed: playerStart },
+    victory: { title: "VICTORY", narrative: "THE GREAT OLM COLLAPSES", accent: "gold" },
+    isWorkInProgress: true,
+    loadouts: greatOlmLoadouts,
+    combatAchievements: greatOlmCombatAchievements,
+  },
+  controls: {
+    defaultMechanicsConfig: { [startPhaseKey]: "crystal" },
+    mechanicsToggles: [{
+      key: startPhaseKey, label: "Start at", setup: true,
+      choices: [{ value: "crystal", label: "Crystal phase" }, { value: "acid", label: "Acid phase" }, { value: "final", label: "Last phase" }],
+    }],
+    debugActions: [
+      powerAction("fallingCrystals", "Falling crystals now"),
+      powerAction("crystalBombs", "Crystal bombs now"),
+      powerAction("acidSpray", "Acid spray now"),
+      powerAction("acidDrip", "Acid drip now"),
+      powerAction("flameWall", "Flame wall now"),
+      powerAction("deepBurn", "Deep Burn now"),
+      clawAction("crystalBurst", "Crystal burst now"),
+      clawAction("lightning", "Lightning now"),
+      clawAction("teleport", "Teleport now"),
+    ],
+  },
+};
+export { greatOlmDefinition as definition };
+export const order = 87;
