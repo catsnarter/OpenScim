@@ -340,6 +340,6 @@ function bladeStats() {
     attributes: [],
     levels: { attack: 1, strength: 1, defence: 250, ranged: 1, magic: 220 },
     offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
-    defensive: { stab: 0, slash: 120, crush: 10, rangedLight: 100, rangedStandard: 110, rangedHeavy: 80, magic: 100 },
+    defensive: { stab: 150, slash: 120, crush: 10, rangedLight: 100, rangedStandard: 110, rangedHeavy: 80, magic: 100 },
   };
 }
