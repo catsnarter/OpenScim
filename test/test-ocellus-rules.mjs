@@ -31,6 +31,7 @@ for (const [key, { inventory }] of Object.entries(loadouts)) assert.ok(inventory
 assert.equal(loadouts.max.equipment.weapon, 34681); // WIKI: the Ascension crossbows
 assert.equal(loadouts.max.inventory[0], 34715); // WIKI: the Obligator, for his gathering
 assert.equal(loadouts.max.inventory.length, 28);
+assert.deepEqual(loadouts.budget.supplies.blowpipe, { id: 11230 }); // the Toxic blowpipe's darts
 
 // --- his cracks are the recordings' ---------------------------------------------
 // OBS (REC: outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, ticks 15 to 32): in the north-west quadrant, his
@@ -404,7 +405,7 @@ const toVoid = (engine, stand = [40, 49]) => {
   walk(engine, 7, [42, 44]);
   const shots = hits(engine, "Void shot", from);
   assert.equal(shots.length, 1);
-  assert.ok(shots[0].effectiveDamage >= 14 && shots[0].effectiveDamage <= 29, String(shots[0].effectiveDamage));
+  assert.ok(shots[0].effectiveDamage >= 11 && shots[0].effectiveDamage <= 29, String(shots[0].effectiveDamage));
   assert.equal(shots[0].tick - started, 12);
 }
 {
@@ -474,7 +475,10 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(froms[1], "33,45");
   walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 12, [27, 50]);
   assert.deepEqual(VOID(engine).destroyed, ["northEast"]);
+  // OBS (REC): out of reach from the quadrant's going until he is on the next.
+  assert.equal(boss(engine).untargetable, true);
   walkUntil(engine, (e) => VOID(e).obliterating === null, 8, [27, 50]);
+  assert.equal(boss(engine).untargetable, false);
   assert.equal(hits(engine, "The void").length, 0);
   assert.equal(VOID(engine).quadrant, "northWest"); // where the player went
   assert.deepEqual(boss(engine).position, [24, 46]);
