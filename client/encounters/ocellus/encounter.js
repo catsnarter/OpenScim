@@ -32,13 +32,14 @@
 // a sixth raid of vaerric's (the timings, counted across all six). Where they and
 // the wiki differ, they win and the line says so. He is not in the monster table:
 // his stats are the wiki's infobox. Numbers no source gives are marked inferred.
+// OBS (REC, five more raids on 2026-12-01, two of them duos: outside.wiki/vaerric/
+// fight/WUMKrx8FIkr9F32bTFm04A and V-MGWgKUgkx1wl4eBFz4MQ, SwUF-qROjEIRdFDG-Hvsjg and
+// _0zWUZEWxAsWhzxqBU9Obg, outside.wiki/sendtherapy/fight/AuxPIu6dckhkFoiftM_aFA):
+// the healing charges (below), and his hitpoints on his second form (5,250 with two,
+// 7,610 with three, 9,820 with four: the wiki's table).
 //
-// Left out: the "healing charges" that blocking a crack gives (WIKI: they heal the
-// player as he attacks; OBS (REC, the recorder's 4s6ZkB blocks): heal splats come
-// only on the tick of a block, never above the hitpoints he is missing, but about
-// 2 blocks in 5 give none, and no rule was found for which), and his 20% demonbane
-// resistance (the engine has no resistance to give a monster). The censers are
-// censers.js; the void bombs, bombs.js.
+// Left out: his 20% demonbane resistance (the engine has no resistance to give a
+// monster). The censers are censers.js; the void bombs, bombs.js.
 import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
@@ -87,7 +88,16 @@ const slamHitTicks = 1; // OBS (REC): the ring drawn, and its hit, a tick after 
 const slamRange = 2; // WIKI: "within two tiles"; OBS (REC, 5 hits): each on a player within 2 tiles of his edge on the slam's tick
 const slamDamage = [25, 35]; // WIKI: up to 35; OBS (REC, 5 hits): 27 to 34; inferred: from 25
 const blockDamage = [3, 5]; // OBS (REC, every block): 3 to 5
-const unblockedHeal = 2; // OBS (REC): a crack some of the team missed healed him 1 to 4; inferred: 2 solo
+// OBS (REC): a crack some of the team missed healed him 1 to 7 (2 most often); in the duos (2 cracks) 4 both times;
+// inferred: 2 solo
+const unblockedHeal = 2;
+// WIKI: a block gives a "healing charge"; "when attacking, these charges will be expended and the player will be
+// healed proportional to charges consumed". OBS (REC, the first phases of the duos and trios, 142 blocks): the heals
+// on the recorder on ticks he attacked (89 of 90); in WUMKrx's the charges since the last heal spent together, 3 to
+// 5 each (1 charge 3 to 5, 2 7 to 9, 3 12 or 13, 4 18), never above his hitpoints, in the centre on the attack after
+// the slam. inferred: every
+// attack spends them, on any target, and a block on the attack's tick counts (the recordings have it both ways).
+const healingChargeHeal = [3, 5];
 const chargeToTeleportTicks = 4; // OBS (REC, 12 of 12)
 const teleportToRoundTicks = 4; // OBS (REC, 12 of 12)
 const centreRounds = 4; // WIKI, OBS (REC)
@@ -205,6 +215,8 @@ class OcellusEncounter {
     this.centreUnblocked = 0;
     this.blocked = 0;
     this.unblocked = 0;
+    this.healingCharges = 0;
+    this.chargeRandom = createSeededRandom((this.seed ^ 0x6865616c) >>> 0); // its own draws, as the censers'
     this.lastRelease = null;
     this.shieldBroken = false;
     this.blade?.reset();
@@ -506,6 +518,7 @@ class OcellusEncounter {
     const player = context.world.getPlayer();
     if (player.alive && crack.tiles.some((tile) => sameTile(tile, player.position))) {
       this.blocked++;
+      this.healingCharges++;
       this.hurt("Crack", blockDamage);
       return;
     }
@@ -705,6 +718,19 @@ class OcellusEncounter {
       modifyPlayerCombatParams: (params, context) => this.censers.attackSpeed(params, context),
     };
   }
+  // The healing charges (healingChargeHeal): all of them spent as the player attacks.
+  onPlayerAttackStarted(attack, context) {
+    if (this.healingCharges === 0) return;
+    const player = context.world.getPlayer();
+    if (!player?.alive || attack.sourceId !== player.id) return;
+    const [low, high] = healingChargeHeal;
+    let heal = 0;
+    for (; this.healingCharges > 0; this.healingCharges--) heal += low + Math.floor(this.chargeRandom() * (high - low + 1));
+    heal = Math.min(heal, player.vitals.maxHp - player.vitals.hp);
+    if (heal <= 0) return;
+    player.vitals = { ...player.vitals, hp: player.vitals.hp + heal };
+    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: heal, hitsplatType: "heal" });
+  }
   // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later, for 7 ticks.
   onNpcDefeated(defeat, context, completionOwnership) {
     if (isBombId(defeat.npcId)) return this.bombs.defeated(context, defeat.npcId);
@@ -760,6 +786,7 @@ class OcellusEncounter {
         cracks: this.cracks.map(({ tiles, strikeAt, withSlam }) => ({ tiles: tiles.map((tile) => [...tile]), inTicks: strikeAt - this.now, withSlam })),
         blocked: this.blocked,
         unblocked: this.unblocked,
+        healingCharges: this.healingCharges,
         release: this.lastRelease?.say ?? null,
         blade: this.blade.snapshot(),
         void: voidState,
