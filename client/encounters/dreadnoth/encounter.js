@@ -250,6 +250,9 @@ class DreadnothEncounter {
         {
           id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.boss, archetypeId: "dreadnoth", size: bossSize, alive: true,
           position: [...bossStart], previousPosition: [...bossStart], facing: 512, history: new Map(),
+          // He walks over the Jellies (OBS (REC, 4 kills): 11 of his steps onto a tile a Jelly stood on, and a Jelly
+          // under him on 37 ticks).
+          passThruNpcs: true,
           vitals: { hp: hitpoints, maxHp: hitpoints },
           formulaStats: bossStats(),
           combat: { attackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
