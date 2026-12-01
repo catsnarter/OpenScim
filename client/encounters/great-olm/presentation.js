@@ -68,7 +68,7 @@ export const presentation = (BaseScene) => ({
   sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
   audio: greatOlmAudio,
   // The player comes in from the south: the camera looks north, up the chamber, both walls in sight.
-  defaultCamera: { yaw: 0, pitch: -45, zoom: 520 },
+  defaultCamera: { yaw: 0, pitch: -58, zoom: 300 },
   presentation: {
     title: "Great Olm",
     tagline: "Chambers of Xeric",
