@@ -29862,6 +29862,8 @@ var KL = {
     defend: -1,
     mainAttack: 426,
   },
+  // Ham joint: its attack and block are the entry's own 401 and 403 (CACHE: HUMAN_BLUNT_POUND, HUMAN_BLUNT_BLOCK);
+  // without a mainAttack it punched.
   23360: {
     idle: 808,
     walk: 819,
@@ -29876,8 +29878,8 @@ var KL = {
     attackStyle2: 401,
     attackStyle3: 1060,
     attackStyle4: 403,
-    defend: -1,
-    mainAttack: -1,
+    defend: 403,
+    mainAttack: 401,
   },
   23363: {
     idle: 813,
@@ -30916,16 +30918,18 @@ var KL = {
     defend: -1,
     mainAttack: 12397,
   },
-  // The Fractured Archive's weapons (CACHE: the TFA_HUMAN_* sequence names; the turns are the usual ones, inferred).
+  // The Fractured Archive's weapons (CACHE: the TFA_HUMAN_* sequence names; the movement sets as recorded, below).
   // The crossbows fire from the left and the right in turn (TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT/RIGHT_PVN);
-  // only the left is drawn. The Obligator's styles have their own attack animations (weaponCategories.js).
+  // the hand is chosen in launch.js. The Obligator's styles have their own attack animations (weaponCategories.js).
+  // OBS (the crossbows'): their movement set as the Fractured Archive raids on outside.wiki record it (154 of 154):
+  // idle 15110, walk 15111, back 4227, run 15112, and the usual turns.
   // OBS (the Obligator's): its movement set as the Fractured Archive raids on outside.wiki record it (80 of 80):
   // idle 15118, turns on the spot 15119, walk 15119, back 15120, sideways 15119 and run 15121.
   34681: { // Ascension crossbows
     idle: 15110,
     walk: 15111,
     run: 15112,
-    walkBack: 15111,
+    walkBack: 4227,
     turnLeft: 821,
     turnRight: 822,
     turn180: 823,
@@ -30988,6 +30992,63 @@ var KL = {
     attackStyle4: 15141,
     defend: 15141,
     mainAttack: 15139,
+  },
+  // The Blood Moon Rises' and Wyrmscraig's weapons (CACHE: sequence names; the turns are the usual ones and walking
+  // back is the walk, inferred). The crimson kisten: HUMAN_WEAPONS_CRIMSON_KISTEN_READY01, _WALK_F, _RUN_F, _DEF; its
+  // attack is _ATTACK_ALT, the crush swing it got on 8 July 2026, and its first one, _ATTACK, stayed for its stab
+  // (WIKI: Crimson kisten); rD below.
+  33631: { // Crimson kisten
+    idle: 14251,
+    walk: 14252,
+    run: 14254,
+    walkBack: 14252,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14257,
+    defend: 14257,
+    mainAttack: 566,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_IDLE, _WALK, _RUN, _DEFEND, and _CHOP; rD below.
+  34027: { // Hallowfell
+    idle: 14465,
+    walk: 14466,
+    run: 14468,
+    walkBack: 14466,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14472,
+    defend: 14472,
+    mainAttack: 14467,
+  },
+  // Blisterwood stakes: stand and throw as the knives do (inferred; 7617 is the knives' throw).
+  33716: { // Blisterwood stake
+    idle: 808,
+    walk: 819,
+    run: 824,
+    walkBack: 820,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 424,
+    defend: -1,
+    mainAttack: 7617,
   },
 };
 var qL = {
@@ -32077,6 +32138,20 @@ var qL = {
     hitSpotanim: 4429,
     hitSpotanimHeight: 124,
   },
+  // Blisterwood stakes: BLISTERWOOD_STAKE_LAUNCH and BLISTERWOOD_STAKE_TRAVEL (CACHE: spot animation names); the
+  // throw, heights and timing as the knives' (inferred).
+  33716: {
+    attackAnimation: 7617,
+    castSpotanim: 3989,
+    castSpotanimHeight: 96,
+    projectileId: 3987,
+    projectileStartHeight: 172,
+    projectileEndHeight: 144,
+    projectileSlope: 15,
+    projectileStartDelay: 32,
+    hitSpotanim: -1,
+    hitSpotanimHeight: 144,
+  },
 };
 var ZL = {
   idle: 808,
@@ -32319,6 +32394,18 @@ var rD = {
     melee_stab: 428,
     melee_slash: 440,
   },
+  // Crimson kisten: the crush swing of 8 July 2026 and the stab, its first attack (CACHE:
+  // HUMAN_WEAPONS_CRIMSON_KISTEN_ATTACK_ALT 566, _ATTACK 14253; WIKI: Crimson kisten).
+  33631: {
+    melee_crush: 566,
+    melee_stab: 14253,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_CHOP and _SMASH (CACHE). Its Slash style, slash too, shows the Chop: this table is by
+  // attack type; _SLASH (14470) is not drawn.
+  34027: {
+    melee_slash: 14467,
+    melee_crush: 14469,
+  },
 };
 function iD(e, a) {
   if (e !== undefined && a !== undefined) {
@@ -32480,7 +32567,7 @@ var DD = {
 for (const e of [
   732, 800, 801, 802, 803, 804, 805, 20849, 806, 807, 808, 809, 810, 811, 3093,
   11230, 25849, 825, 826, 827, 828, 829, 830, 19484, 21318, 863, 864, 865, 866,
-  867, 868, 869, 22804, 22808, 6522,
+  867, 868, 869, 22804, 22808, 6522, 33716,
 ]) {
   AD[e] = {
     ...DD,
@@ -40353,6 +40440,24 @@ function l_(e) {
   }
 }
 var o_ = new Set();
+// How high an object's model stands over its placement, in tiles: the top of its highest vertex in any frame (model
+// units, 128 to a tile, up negative), with its animation's height offset; kept on the drawn object, whose geometry it
+// is. Undefined for one with no vertices, which Grid.js picks in its box of old.
+function menuObjectHeight(entry) {
+  if (entry.menuHeight === undefined) {
+    let top = -Infinity;
+    for (const frame of entry.frameCommands ?? []) {
+      for (const command of frame) {
+        const positions = command.positions ?? [];
+        for (let i = 1; i < positions.length; i += 3) {
+          top = Math.max(top, -positions[i]);
+        }
+      }
+    }
+    entry.menuHeight = Number.isFinite(top) ? Math.max(0, top + (entry.seqType?.heightOffset ?? 0)) / 128 : null;
+  }
+  return entry.menuHeight ?? undefined;
+}
 var SceneObjectRenderer = class {
   constructor(e) {
     ce(this, "locModelLoader", undefined);
@@ -40545,12 +40650,13 @@ var SceneObjectRenderer = class {
   }
   // The objects drawn now whose encounter gives them a menu: `data.menu` of a scene object spec, true for the
   // name and options of the object in the cache, or { name?, actions? } of the encounter's own (either falling back
-  // to the cache's). Each with its footprint, as it is turned, and the height of the ground under it, so that the
-  // menus of Grid.js pick it as they pick a map object, on whatever level it is drawn. Opt-in: a spec without
-  // `menu` is not picked, as before.
+  // to the cache's). Each with its footprint, as it is turned, the height of the ground under it and the height of
+  // its model above that, so that the menus of Grid.js pick it as they pick a map object, on whatever level it is
+  // drawn, and only as high as it stands. Opt-in: a spec without `menu` is not picked, as before.
   menuObjects() {
     const a = [];
-    this.objects.forEach(({ spec: spec }) => {
+    this.objects.forEach((entry) => {
+      const spec = entry.spec;
       const data = spec.data;
       if (!data?.menu) {
         return;
@@ -40580,6 +40686,7 @@ var SceneObjectRenderer = class {
         sizeX: sceneFootprint.sizeX,
         sizeY: sceneFootprint.sizeY,
         baseZ: Gb(this.terrainHeights, data.localX, data.localY, sceneFootprint.sizeX, sceneFootprint.sizeY),
+        height: menuObjectHeight(entry),
       });
     });
     return a;

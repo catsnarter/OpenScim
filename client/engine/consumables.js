@@ -224,6 +224,18 @@ function withPlayerGraphic(consumableEntries, playerGraphic) {
 }
 var consumableDefinitionByItemId = {
   ...extraPotionConsumables,
+  23874: { // WIKI: Paddlefish heals 20 Hitpoints.
+    track: "food",
+    delayTicks: 3,
+    consume: { type: "remove" },
+    effects: [{ op: "heal", amount: 20 }],
+  },
+  25958: { // WIKI: Corrupted paddlefish heals 16 Hitpoints and can be combo eaten.
+    track: "combo_food",
+    delayTicks: 3,
+    consume: { type: "remove" },
+    effects: [{ op: "heal", amount: 16 }],
+  },
   13441: { // Anglerfish
     track: "food",
     delayTicks: 3,
@@ -294,7 +306,7 @@ var consumableDefinitionByItemId = {
     },
     {
       op: "cure_poison",
-      immunityTicks: 600,
+      immunityTicks: 360, // WIKI (Sanfew serum): "6 minutes of immunity to poison"
     },
   ]),
   ...createSteppedDoseConsumableEntries(3024, 2, 229, "potion", 3, () => [ // Super restore(4)
@@ -510,7 +522,7 @@ var consumableDefinitionByItemId = {
   ...createSteppedDoseConsumableEntries(31614, 3, 229, "potion", 3, () => [ // Extreme energy potion(4)
     {
       op: "restore_run",
-      amount: 3900,
+      amount: 4000, // WIKI (Extreme energy potion): "40% of the player's run energy per dose"
     },
   ]),
   ...withPlayerGraphic(
