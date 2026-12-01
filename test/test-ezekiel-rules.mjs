@@ -579,7 +579,7 @@ const watch = (engine, ticks) => {
   engine.injectAction({ type: "attackTarget", targetId: null });
   engine.injectAction({ type: "protectionPrayer", prayer: "ProtectMagic" });
   // A bolt finds the player where the tick before ended. On the first bolt's tiles, and the second's: struck by the
-  // first (13 to 30 rolled; praying Protect from Magic, four fifths of it: 10 to 24, OBS); a safe tile clicked as the
+  // first (15 to 24 rolled; praying Protect from Magic, three fifths of it: 9 to 14, OBS); a safe tile clicked as the
   // second strikes, the dodge: there, not hit, 5% special energy.
   const middleTiles = [];
   for (let x = 30; x <= 32; x++) for (let y = 30; y <= 32; y++) middleTiles.push([x, y]);
@@ -588,8 +588,9 @@ const watch = (engine, ticks) => {
   while (engine.worldState.tick < strikes[0].at) tick(engine, struckTile);
   const first = hitsFrom(engine, "Lightning").filter((entry) => entry.tick === strikes[0].at);
   assert.equal(first.length, 1);
-  assert.ok(first[0].baseDamage >= 13 && first[0].baseDamage <= 30, String(first[0].baseDamage));
-  assert.equal(first[0].effectiveDamage, Math.floor(first[0].baseDamage * 0.8));
+  assert.ok(first[0].baseDamage >= 15 && first[0].baseDamage <= 24, String(first[0].baseDamage));
+  assert.equal(first[0].effectiveDamage, Math.floor(first[0].baseDamage * 0.6));
+  assert.ok(first[0].effectiveDamage >= 9 && first[0].effectiveDamage <= 14);
   const safeTile = middleTiles.find((tile) => !strikesOn(strikes[1], tile));
   engine.player().specialAttack = { ...engine.player().specialAttack, energy: 50 };
   tick(engine, safeTile);

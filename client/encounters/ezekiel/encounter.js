@@ -30,7 +30,10 @@
 // outside.wiki/vaerric/fight/6V1pT3z-dWB-HjUrDE8knA and a third of vaerric's of 2026-11-27 (kept
 // as fight.jsonl, its id not kept), kills by three; vaerric/fight/SzJnqGtvPOfu5ngsx48nZQ, a raid
 // of four that fell to him (20 specials in those three); and sendtherapy/fight/
-// ajJJnsqeCxpOj-7OS8o8zQ of 2026-11-25, a kill by four. Where they and the wiki differ, they win and the line says so. He is
+// ajJJnsqeCxpOj-7OS8o8zQ of 2026-11-25, a kill by four. OBS (REC3): six more kills of 2026-12-01: vaerric/fight/
+// V-MGWgKUgkx1wl4eBFz4MQ, 0_pia19dWs-B_H2VtTAigQ and WUMKrx8FIkr9F32bTFm04A by two (his hitpoints 3,000 in each, the
+// table's one and two), SwUF-qROjEIRdFDG-Hvsjg and _0zWUZEWxAsWhzxqBU9Obg by three, and sendtherapy/fight/
+// AuxPIu6dckhkFoiftM_aFA by four. Where they and the wiki differ, they win and the line says so. He is
 // not in the monster table: his stats are the wiki's infobox (and the cache's levels).
 // Numbers no source gives are marked inferred.
 //
@@ -167,12 +170,12 @@ const veeTicks = 8; // OBS (REC, 4 of 4): the V under him 8 ticks after
 const firstBurstTicks = 12; // OBS (REC, 4 of 4): the first lightning 12 ticks after
 const burstEvery = 11; // OBS (REC, 32 bursts): every 11 ticks
 const strikeTicks = 4; // OBS (REC): the first bolt 4 ticks after its swords are lit, the others a tick apart each
-// A bolt's damage, by the bolt, first to last. OBS (REC, 33 bolts on a player, most of them through Protect from
-// Magic): 10 to 24, 6 to 17 and 2 to 9; one burst without it (EjrQqf, the recorder out of prayer): 21, 11 and 5,
-// against 21, 9 and 3 with it. WIKI: Protect from Magic "slightly reduces the damage". inferred: it leaves four
-// fifths (as the Star Explosion's Protect from Melee), of rolls whose four fifths are the recorded ranges.
-const strikeDamage = [[13, 30], [8, 22], [3, 12]];
-const lightningPrayerLeaves = 0.8;
+// A bolt's damage, by the bolt, first to last. OBS (REC, REC2 and REC3, 125 bolts on a player in 13 kills): through
+// Protect from Magic 9 to 14, 6 to 14 and 2 to 12 (97; one 24 besides, a player not praying it as it landed); without
+// it 16 to 23, 10 to 23 and 5 to 19 (38). WIKI: the prayer "slightly reduces the damage". Rolls of 15 to 24, 10 to 24
+// and 4 to 20, of which the prayer leaves three fifths (rounded down), give both: 9 to 14, 6 to 14 and 2 to 12.
+const strikeDamage = [[15, 24], [10, 24], [4, 20]];
+const lightningPrayerLeaves = 0.6;
 const deathTicks = 10; // OBS (REC, 4 of 4): the room is done 10 ticks after his death
 const swordsGoneAfterDeath = 1; // OBS (REC, 4 of 4)
 
