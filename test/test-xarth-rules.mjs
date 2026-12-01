@@ -197,8 +197,8 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
     shots += clips(engine).filter((clip) => clip === "ranged").length;
     bleeds.push(...splats(engine, "bleed"));
   }
-  // OBS (REC): beside him in his second phase, his shot too; a swipe about one turn in three (inferred).
-  assert.ok(swipes >= 3 && shots > swipes, JSON.stringify({ swipes, shots }));
+  // OBS (REC): beside him in his second phase, his shot too; a swipe one turn in two (4 of 8 recorded).
+  assert.ok(swipes >= 3 && shots >= 3, JSON.stringify({ swipes, shots }));
   assert.ok(bleeds.length > 0 && bleeds.every((amount) => amount === 2)); // OBS (REC): a bleed of 2
 }
 
@@ -210,6 +210,7 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
   let risen = null;
   let healed = 0;
   let blast = false;
+  let bombs = false;
   const walked = new Map();
   let absorbs = 0;
   while (engine.worldState.tick < 130) {
@@ -230,7 +231,8 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
       walked.set(actor.id, path);
     }
     healed += engine.getLastTickEvents().filter((e) => e.type === "hitsplat_spawned" && e.targetId === BOSS && e.hitsplatType === "heal").map((e) => e.amount).reduce((a, b) => a + b, 0);
-    if (clips(engine).includes("bomb")) blast = true;
+    if (clips(engine).includes("charge")) blast = true;
+    if (clips(engine).includes("bomb")) bombs = true;
     absorbs += engine.getLastTickEvents().filter((e) => e.type === "inferno_visual").flatMap((e) => e.animations).filter((a) => a.actorId.startsWith("xarth-corpse") && a.clipId === "absorb").length;
   }
   assert.equal(risen.tick - spitAt, 3); // OBS (REC, 12 of 12)
@@ -244,6 +246,7 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
   assert.ok([23, 39].includes(risen.position[0]) || [23, 39].includes(risen.position[1]), JSON.stringify(risen)); // the room's edge
   assert.ok(healed >= 2 * 124 && healed % 124 === 0, String(healed)); // WIKI: twice what each has left (62), each that reached him
   assert.ok(blast, "two heals bring the blast on (WIKI)");
+  assert.ok(!bombs, "his charge, no bombs before it (OBS)");
   assert.equal(absorbs * 124, healed); // OBS (REC): each heal with its animation (15005)
 }
 {
@@ -275,7 +278,8 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
   record(engine, 12, { tile: [24, 31] });
   engine.injectAction({ type: "encounterCommand", command: blastNowCommand });
   const log = record(engine, 20, { tile: [24, 31] });
-  assert.ok(log.some(([, clip]) => clip === "bomb"));
+  // As two heals bring it on: his charge, no bombs.
+  assert.ok(log.some(([, clip]) => clip === "charge") && !log.some(([, clip]) => clip === "bomb"));
   engine.setBossHp(0);
   for (let i = 0; i < 12; i++) tick(engine, [24, 31]);
   assert.equal(engine.getEncounterOutcome().phase, "victory");

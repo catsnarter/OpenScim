@@ -27,13 +27,17 @@
 // tick from "Challenge started: Xarth.", its tick 916, to his death 216 ticks later: his script,
 // the ids, tiles, projectiles, blasts and corpses) and outside.wiki/vaerric/fight/
 // 4s6ZkBsFJJ86HEwjhtL6lw (four), bp4f8KmYqjsRgGBgkwxa3Q (three) and JifG6Bs1xiWcVmrCQTT9JA (three)
-// (their timings, bombs, burns, corpses and the one heal, counted across all four). Where they and
-// the wiki differ they win and the line says so; what they do not show is the wiki's, or marked
-// inferred. He is not in the monster table: his stats are the wiki's infobox (and the cache's
-// levels, the same).
+// (their timings, bombs, burns, corpses and the one heal, counted across all four). Five more of
+// Vaerric's on 2026-12-01, of two and three players: V-MGWgKUgkx1wl4eBFz4MQ, WUMKrx8FIkr9F32bTFm04A
+// and 0_pia19dWs-B_H2VtTAigQ (two; the last ends at the charge two heals bring on, the recorder
+// gone), SwUF-qROjEIRdFDG-Hvsjg and _0zWUZEWxAsWhzxqBU9Obg (three): the heals and that charge, and
+// the counts again. Where they and the wiki differ they win and the line says so; what they do not
+// show is the wiki's, or marked inferred. He is not in the monster table: his stats are the wiki's
+// infobox (and the cache's levels, the same).
 //
 // Not seen in the recordings, and modelled from the wiki alone: his melee in the first phase, the
-// damage of the blast (every team hid, 12 blasts), and the second blast that two heals bring on.
+// damage of the blast (every team hid, 27 blasts), and that of the blast two heals bring on (its
+// charge seen once, the recorder gone before it).
 // Left out: the wiki's "fire shield" of the first phase (its text is a garble of "immune to melee,
 // except when a player is adjacent"; no player meleed him in it), the doused corpses' maximum hits
 // from crush and light ranged (the encounter does not see a hit's roll), the bombs' bind (WIKI
@@ -61,7 +65,7 @@ export const xarthMapSquare = mapSquare;
 export const bossActorId = "xarth";
 // A setup option for practice: the fight starts at his second phase (the three blasts done, the pillars broken).
 export const startAtSecondPhaseKey = "xarthStartAtSecondPhase";
-// Debug action for practice: his blast now (bombs, charge and blast), as two heals bring it on.
+// Debug action for practice: his blast now (his charge and the blast), as two heals bring it on.
 export const blastNowCommand = { encounter: xarthKind, type: "xarth-blast-now" };
 
 const hitpoints = 2450; // WIKI: team sizes 1 and 2 (the raid's minimum scale is 2); CACHE: 2450
@@ -127,10 +131,12 @@ const secondCorpseTicks = 2; // OBS (REC, 6 of 6): the second spit 2 ticks after
 const corpseRiseTicks = 3; // OBS (REC, 4 kills, every corpse): it rises 3 ticks after the flame is spat at its tile
 const corpseHitpoints = 62; // WIKI
 const healShare = 2; // WIKI (Corpse_(Xarth)): it heals him "for twice their remaining health"
-// inferred: it heals him a tick after it is beside him unbound. OBS (REC, 1 heal): bound by Undead Grasp (10 ticks) on the
-// tick it came beside him, it healed him 12 ticks after, a tick or two after its bind; 47 others, bound, never did.
-const absorbAfterTicks = 1;
+// OBS (REC, 2 of 2: outside.wiki/vaerric/fight/0_pia19dWs-B_H2VtTAigQ): an unbound corpse heals him 2 ticks after it first
+// stands beside him. Bound, it waits (1 heal: bound by Undead Grasp, 10 ticks, as it came beside him, it healed him 12
+// ticks after; 47 others, bound, never did).
+const absorbAfterTicks = 2;
 const absorbGoneTicks = 2; // OBS (REC, 1 of 1)
+// OBS (REC, 3 kills of Vaerric's, 5 heals): each twice what the corpse had left (WIKI), with 4387 on him.
 const healsForBlast = 2; // WIKI: "two heals within about a minute"
 const healBlastWindow = 100; // WIKI: about a minute
 const dousedBindTicks = 8; // WIKI: water spells bind a corpse 8 ticks (from 2, 11 November 2026)
@@ -202,7 +208,7 @@ class XarthEncounter {
     this.spat = false; // the first spit comes after 2 attacks, the rest after 4
     this.blasts = 0;
     this.blastDue = false;
-    this.blast = null; // { bombsAt, landsAt, quadrant, tiles }
+    this.blast = null; // { landsAt, quadrant, tiles }
     this.intact = new Set(pillars.map(({ id }) => id));
     this.breaking = new Map(); // pillar id -> tick it broke
     this.fires = [];
@@ -326,8 +332,16 @@ class XarthEncounter {
     const none = { environmentalDamages: [] };
     const player = context.world.getPlayer();
     if (!boss.alive || !player.alive || this.phase === "dead" || this.phase === "waiting" || context.tick < this.nextAt) return none;
-    if (this.blastDue || (this.phase === "one" && this.attacks >= attacksBeforeBombs)) {
+    // OBS (REC, 1 of 1: outside.wiki/vaerric/fight/0_pia19dWs-B_H2VtTAigQ): the blast two heals bring on starts with his
+    // charge, on his next turn, no bombs before it.
+    if (this.blastDue) {
       this.blastDue = false;
+      this.attacks = 0;
+      this.prepareBlast(context, { quadrant: this.blastQuadrant(player.position), tiles: [] });
+      this.charge(context);
+      return none;
+    }
+    if (this.phase === "one" && this.attacks >= attacksBeforeBombs) {
       this.attacks = 0;
       this.throwBombs(boss, player, context);
       return none;
@@ -428,10 +442,7 @@ class XarthEncounter {
       graphics: [onActor(spotAnims.bombTarget, player), ...tiles.flatMap((tile) => [onTile(spotAnims.bombWarning, tile, 30), onTile(spotAnims.bombFire, tile, 120)])],
     });
     context.tickEvents.emit({ type: "xarth_bombs", tile: from }); // its sounds (audio.js)
-    // The first two blasts fill the quadrant the player is in; the third, and one that heals bring on, the whole room.
-    const quadrant = this.phase === "one" && this.blasts < blastsBeforeSecondPhase - 1 ? quadrantOf(target) : null;
-    this.blast = { bombsAt: context.tick, landsAt: context.tick + bombsToCharge + chargeToBlast, quadrant, tiles };
-    this.nextAt = Infinity;
+    this.prepareBlast(context, { quadrant: this.blastQuadrant(target), tiles, chargeIn: bombsToCharge });
     this.later(bombTicks, (ctx) => {
       if (this.phase === "dead") return;
       for (const tile of tiles) ctx.tickEvents.emit({ type: "xarth_bomb_lands", tile: [...tile] });
@@ -439,14 +450,24 @@ class XarthEncounter {
       const you = ctx.world.getPlayer();
       if (tiles.some((tile) => sameTile(tile, you.position))) this.hurt("Fire bomb", bombDamage);
     });
-    this.later(bombsToCharge, (ctx) => {
-      const xarth = this.boss(ctx.world);
-      if (!xarth?.alive || this.phase === "dead") return;
-      faceActorToward(xarth, ctx.world.getPlayer());
-      this.visual(ctx, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, xarth)] });
-      ctx.tickEvents.emit({ type: "xarth_charge", tile: centreOf(xarth.position) });
-    });
-    this.later(bombsToCharge + chargeToBlast, (ctx) => this.explode(ctx));
+    this.later(bombsToCharge, (ctx) => this.charge(ctx));
+  }
+  // The first two blasts fill the quadrant the player is in; the third, and one that heals bring on, the whole room.
+  blastQuadrant(tile) {
+    return this.phase === "one" && this.blasts < blastsBeforeSecondPhase - 1 ? quadrantOf(tile) : null;
+  }
+  // The blast to come, `chargeIn` ticks to his charge (0: this turn's) and chargeToBlast more to the blast.
+  prepareBlast(context, { quadrant, tiles, chargeIn = 0 }) {
+    this.blast = { landsAt: context.tick + chargeIn + chargeToBlast, quadrant, tiles };
+    this.nextAt = Infinity;
+  }
+  charge(context) {
+    const xarth = this.boss(context.world);
+    if (!xarth?.alive || this.phase === "dead") return;
+    faceActorToward(xarth, context.world.getPlayer());
+    this.visual(context, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, xarth)] });
+    context.tickEvents.emit({ type: "xarth_charge", tile: centreOf(xarth.position) });
+    this.later(chargeToBlast, (ctx) => this.explode(ctx));
   }
   blastTiles(quadrant) {
     const tiles = [];
@@ -664,7 +685,7 @@ class XarthEncounter {
     if (heal > 0) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount: heal, hitsplatType: "heal" });
     this.corpses = this.corpses.filter((other) => other !== entry);
     corpse.untargetable = true;
-    this.visual(context, { animations: [[entry.id, "absorb"]], graphics: [onActor(spotAnims.corpseAbsorb, corpse)] });
+    this.visual(context, { animations: [[entry.id, "absorb"]], graphics: [onActor(spotAnims.corpseAbsorb, corpse), onActor(spotAnims.healed, boss)] });
     this.later(absorbGoneTicks, (ctx) => ctx.world.getNpc(entry.id) && ctx.despawnNpc(entry.id));
     this.heals = [...this.heals.filter((tick) => context.tick - tick < healBlastWindow), context.tick];
     if (this.heals.length >= healsForBlast) {
