@@ -523,6 +523,8 @@ export class VoidPhase {
       e.say(ctx, ocellus, e.pick(destructionLines));
       e.visual(ctx, { animations: [["ocellus", "destroy"]], graphics: voidSpots.destroy.map((id) => e.onActor(id, ocellus)) });
       this.destroyed.push(quadrant);
+      // OBS (REC, 12 quadrants in 2 raids): no hit on him in the 6 ticks from here until he is on the next.
+      ocellus.untargetable = true;
       e.bombs.islandGone(ctx, quadrant);
       this.destroyedAt[quadrant] = ctx.tick + obliteration.objects - obliteration.destroy;
       this.updateArena();
