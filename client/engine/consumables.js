@@ -160,6 +160,80 @@ function createSuperCombatBoostEffects() {
     flat: 5,
   }));
 }
+// The Chambers of Xeric's potions (the overload, the prayer enhance, Xeric's aid and the revitalisation potion). Item
+// ids: CACHE (doses 4 to 1). Their gourd vial is gone with the last dose (OBS, a solo raid of 30 November 2026: "You
+// have finished your potion. The gourd vial disintegrates."): an empty container of null.
+//
+// WIKI (Overload (Chambers of Xeric), (-), (+)): Attack, Strength, Defence, Ranged and Magic boosted by 10% + 4, 13% + 5
+// and 16% + 6; "This boost is repeated every 15 seconds for five minutes until the effects wear off, and the player is
+// then healed 50 hitpoints"; 50 hitpoints of damage, "in hits of 10 over a few ticks". OBS (the same raid, three
+// overload (+) doses):
+// - the boost on the tick of the drink (99 to 120), the hits 3, 5, 7, 9 and 11 ticks after it;
+// - the boost again every 25 ticks from the drink, from the level the stat is at (a stat drained to 78 goes to 99, one
+//   at 119 to 120): a boost as any potion's;
+// - between them the boost decays as any (120 to 119);
+// - "You need more than 50 hitpoints to survive the power of overload.";
+// - a death ends it: no hit and no boost after the player stands up.
+// None of the three ran its five minutes, so the end (the stats back to their levels and the 50 healed) is the wiki's.
+// The hits leave 1 hitpoint at least, as a divine potion's (inferred).
+function createOverloadEffects(percent, flat) {
+  const boosts = combatStatNames.map((stat) => ({ op: "boost_formula", stat: stat, scaleStat: stat, percent: percent, flat: flat }));
+  return [
+    ...boosts,
+    {
+      op: "pulsed_effect",
+      effectType: "overload_damage",
+      pulses: [{ firstTick: 3, everyTicks: 2, count: 5, effects: [{ op: "self_damage", amount: 10 }] }],
+    },
+    {
+      op: "pulsed_effect",
+      effectType: "overload",
+      prepot: true,
+      durationTicks: 500,
+      pulses: [{ firstTick: 25, everyTicks: 25, count: 19, effects: boosts }],
+      endEffects: [
+        { op: "remove_boost", stats: combatStatNames },
+        { op: "heal", amount: 50 },
+      ],
+    },
+  ];
+}
+// WIKI (Xeric's aid, (-), (+)): hitpoints raised by 7% + 1, 12% + 2 and 15% + 5 of the hitpoints level, above it; Defence
+// by 14% + 1, 18% + 2 and 20% + 5; Attack, Strength, Ranged and Magic lowered by 7% + 1, 9% + 2 and 10% + 4 of their
+// current level. OBS (the raid, the (+)): 19 hitpoints at a level of 99, to 118 at most; Defence 120 to 123; 120 to 104,
+// 104 to 90.
+function createXericsAidEffects(heal, defence, drain) {
+  return [
+    { op: "overheal_formula", scaleStat: "hitpoints", percent: heal[0], flat: heal[1] },
+    { op: "boost_formula", stat: "defence", scaleStat: "defence", percent: defence[0], flat: defence[1] },
+    ...["attack", "strength", "ranged", "magic"].map((stat) => ({ op: "drain_formula", stat: stat, percent: drain[0], flat: drain[1] })),
+  ];
+}
+var raidPotionConsumables = {
+  ...withMinHpToUse(createDosedConsumableEntries([20988, 20987, 20986, 20985], null, "potion", 3, () => createOverloadEffects(0.1, 4)), 51), // Overload (-)(4)
+  ...withMinHpToUse(createDosedConsumableEntries([20992, 20991, 20990, 20989], null, "potion", 3, () => createOverloadEffects(0.13, 5)), 51), // Overload (4)
+  ...withMinHpToUse(createDosedConsumableEntries([20996, 20995, 20994, 20993], null, "potion", 3, () => createOverloadEffects(0.16, 6)), 51), // Overload (+)(4)
+  ...createDosedConsumableEntries([20976, 20975, 20974, 20973], null, "potion", 3, () => createXericsAidEffects([0.07, 1], [0.14, 1], [0.07, 1])), // Xeric's aid (-)(4)
+  ...createDosedConsumableEntries([20980, 20979, 20978, 20977], null, "potion", 3, () => createXericsAidEffects([0.12, 2], [0.18, 2], [0.09, 2])), // Xeric's aid (4)
+  ...createDosedConsumableEntries([20984, 20983, 20982, 20981], null, "potion", 3, () => createXericsAidEffects([0.15, 5], [0.2, 5], [0.1, 4])), // Xeric's aid (+)(4)
+  // WIKI (Revitalisation (+)): drained stats and prayer restored by 11 + 30% of their level. OBS (the raid): 67 to 99;
+  // prayer 56 to its level of 86. The (-) and the standard strength have no numbers on the wiki: not here.
+  ...createDosedConsumableEntries([20960, 20959, 20958, 20957], null, "potion", 3, () => [ // Revitalisation (+)(4)
+    { op: "restore_all_stats", formula: "revitalisation_plus" },
+    { op: "restore_prayer_formula", formula: "revitalisation_plus" },
+  ]),
+  // WIKI (Prayer enhance (+)): ⌊Prayer level / 2 + 31⌋ activations of one Prayer point each, ⌊500 / activations⌋ ticks
+  // apart (Mod Ash, quoted there); "one Prayer point every 6 game ticks" at 82 and above. OBS (the raid, a level of 86):
+  // a point every 6 ticks. The (-) and the standard strength have no numbers on the wiki: not here.
+  ...createDosedConsumableEntries([20972, 20971, 20970, 20969], null, "potion", 3, () => [ // Prayer enhance (+)(4)
+    {
+      op: "pulsed_effect",
+      effectType: "prayer_enhance",
+      prepot: true,
+      pulses: [{ count: { scaleStat: "prayer", percent: 0.5, flat: 31 }, spreadOverTicks: 500, effects: [{ op: "restore_prayer", amount: 1 }] }],
+    },
+  ]),
+};
 function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, delayTicks, createEffects) {
   const [fourDoseItemId, threeDoseItemId, twoDoseItemId, oneDoseItemId] = doseItemIds;
   return {
@@ -193,10 +267,14 @@ function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, 
     [oneDoseItemId]: {
       track: track,
       delayTicks: delayTicks,
-      consume: {
-        type: "replace",
-        withId: emptyContainerItemId,
-      },
+      // No container (null): the last dose leaves nothing.
+      consume:
+        emptyContainerItemId === null
+          ? { type: "remove" }
+          : {
+              type: "replace",
+              withId: emptyContainerItemId,
+            },
       effects: createEffects(),
     },
   };
@@ -228,6 +306,7 @@ function withPlayerGraphic(consumableEntries, playerGraphic) {
 }
 var consumableDefinitionByItemId = {
   ...extraPotionConsumables,
+  ...raidPotionConsumables,
   23874: { // WIKI: Paddlefish heals 20 Hitpoints.
     track: "food",
     delayTicks: 3,
