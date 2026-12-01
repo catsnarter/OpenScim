@@ -170,14 +170,21 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
 
 // --- a quadrant: seven cracks, a crack blocked hurts 3 to 5, one missed heals him; the slam ----------------------
 {
-  // He stands far off: every crack missed, each heals him 2; the slam out of reach.
+  // He stands far off: every crack missed, each heals him 4 (OBS (REC): a duo's, a player missing); the slam out of
+  // reach.
   const engine = fight();
   until(engine, (e) => state(e).phase === "gather");
   const start = engine.worldState.tick;
+  boss(engine).vitals.hp = 2400;
   let telegraphs = 0;
-  until(engine, (e) => state(e).phase === "travel", 30, (e) => (telegraphs += e.getLastTickEvents().filter((event) => event.type === "ocellus_crack_telegraph").length));
+  const heals = [];
+  until(engine, (e) => state(e).phase === "travel", 30, (e) => {
+    telegraphs += e.getLastTickEvents().filter((event) => event.type === "ocellus_crack_telegraph").length;
+    for (const event of e.getLastTickEvents()) if (event.type === "hitsplat_spawned" && event.targetId === BOSS && event.hitsplatType === "heal") heals.push(event.amount);
+  });
   assert.equal(state(engine).unblocked, 7);
-  assert.equal(boss(engine).vitals.hp, 2500); // heals stop at his maximum
+  assert.ok(heals.length >= 6 && heals.every((amount) => amount === 4), JSON.stringify(heals));
+  assert.equal(boss(engine).vitals.hp, 2428);
   assert.equal(hits(engine, "Slam", start).length, 0);
   assert.ok(telegraphs >= 6);
 }
