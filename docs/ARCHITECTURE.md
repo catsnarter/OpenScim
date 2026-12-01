@@ -324,7 +324,12 @@ members are optional: `onTickStart`, `playerInputLocked`,
 `playerMinimumHit`, `playerAlwaysAccurate`, `consumePlayerGuaranteedMaxHit`, `playerMaxHpReduction`,
 `prayerDrain`, `prayerRestrictions`, `itemRestrictions`,
 `monsterStatOverrides`, `combatXpBonusOverrides`, `onPlayerDamageTaken`,
-`isTombsOfAmascut`, `playerDamageOnNpc`. `combatXpBonusOverrides`,
+`isTombsOfAmascut`, `playerDamageOnNpc`, `playerRespawn`. `playerRespawn(rulesContext)`
+is asked when a hit would kill the player: an answer of `{ position }` has
+him stand up there instead, hitpoints and prayer full, combat stats at their
+levels, no poison and no prayer on, and the run goes on (a raid's death; a
+`player_respawned` tick event says where); an answer of nothing, or no rule,
+and he dies. `combatXpBonusOverrides`,
 `{ [npcTypeId]: percent }`, gives the combat experience bonus of the
 encounter's version of a monster (the awakened Vardorvis) where it is not
 the one `client/data/combatXpBonus.js` keeps for the NPC id; a player's
