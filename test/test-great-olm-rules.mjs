@@ -1,13 +1,13 @@
 // The Great Olm's rules, run in the engine without a browser (the harness's
-// runScenario): the head attacks only the third of the room it faces and turns
-// to a player in another, every 8 ticks while he stays; a player who changes
-// thirds every 4 ticks is never shot; a sphere not prayed against takes half
-// his hitpoints; both claws of a phase dead, it rises on the other wall 38
-// ticks after; in the last phase a claw grows back while the other lives; the
-// flame wall's fires block their tiles until a water spell douses one; a death
-// sends the player back outside the barrier, whole, and the fight goes on; the
-// barrier is passed only by clicking it; the
-// Olm rises only as he first comes in.
+// runScenario): what each facing of the head sees and where it turns, on its
+// 4-tick beat; a sphere not prayed against takes half his hitpoints; both
+// claws of a phase dead, it rises on the other wall 38 ticks after; in the
+// last phase a claw grows back while the other lives; the flame wall's fires
+// block their tiles until a water spell douses one; a death sends the player
+// back outside the barrier, whole, and the fight goes on, after the kill too;
+// the barrier is passed only by clicking it, and from outside it no part can
+// be attacked; lightning strikes the first tile of its column; the Olm rises
+// only as he first comes in.
 // (client/encounters/great-olm/; the recorded numbers are named there.)
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
@@ -371,6 +371,81 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   });
   assert.ok(thrallHits > 0, "the thrall hits the claw on its own");
   assert.equal(missed, 0, "each of its hits is damage the head can be forced by");
+}
+
+// --- from outside the barrier no part can be attacked; back in the room they can ---
+{
+  const open = (engine) => engine.getState().npcs.filter((npc) => [HEAD, LEFT, RIGHT].includes(npc.id) && !npc.untargetable).length;
+  let inside = null;
+  let outside = null;
+  let back = null;
+  await runScenario({ kind: KIND, seed: 3, ticks: 110, mechanics: { infiniteHealth: true },
+    script(tick, api) {
+      const y = api.player().position[1];
+      if (tick < 40) api.moveTo(33, y < 34 ? 33 : 36);
+      else if (tick < 80) api.moveTo(34, y >= 34 ? 33 : 32); // "Pass" again, back out
+      else api.moveTo(33, y < 34 ? 33 : 36);
+    } }, { onTick(tick, engine) {
+    if (tick === 38) inside = open(engine);
+    if (tick === 78) outside = [engine.player().position[1], open(engine)];
+    if (tick === 108) back = [engine.player().position[1], open(engine)];
+  } });
+  assert.equal(inside, 3, "in the room, the head and both claws can be attacked");
+  assert.ok(outside[0] < 34, "he is back outside the barrier");
+  assert.equal(outside[1], 0, "from outside, none of them can");
+  assert.ok(back[0] >= 34 && back[1] === 3, "and all three again once he is back in");
+}
+
+// --- lightning: a bolt strikes the first tile of its column, on the claw's own tick ---
+{
+  let firstTiles = 0;
+  let struck = 0;
+  await runScenario({ kind: KIND, seed: 9, ticks: 700, mechanics: { infiniteHealth: true },
+    script(tick, api) {
+      const y = api.player().position[1];
+      if (y < 34) api.moveTo(32, 33);
+      else if (tick % 3 === 0) api.moveTo(32, 52);
+      if (tick > 60 && tick % 12 === 0) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "lightning" } });
+    } }, { onTick(tick, engine) {
+    const [x, y] = engine.player().position;
+    // A bolt thrown this tick down his column from the floor's last row has stepped on to row 51.
+    const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.y === 51);
+    if (!born || x !== 32 || y !== 52 || state(engine).bound && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
+    firstTiles++;
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) struck++;
+  } });
+  assert.ok(firstTiles >= 3, `bolts began on his tile: ${firstTiles}`);
+  assert.equal(struck, firstTiles, "each struck him there");
+}
+
+// --- an orb in flight as the head dies: it may kill him, but he comes back down and the kill stands ---
+{
+  let step = 0;
+  let respawned = false;
+  let outcome = null;
+  await runScenario({ kind: KIND, seed: 1, ticks: 120, mechanics: { greatOlmStartPhase: "final" },
+    script: (tick, api) => (api.player().position[1] < 34 && tick < 5 ? api.moveTo(32, 33) : tick === 12 && api.moveTo(33, 44)) }, { onTick(tick, engine) {
+    const olm = engine.encounter;
+    const player = engine.player();
+    const world = olm.context?.world;
+    if (step < 3 && player.alive) player.vitals.hp = player.vitals.maxHp;
+    if (step === 0 && state(engine).phase === "active" && tick > 40) {
+      for (const id of [LEFT, RIGHT]) olm.onNpcDefeated({ npcId: id, tick }, olm.context, "encounter-owned");
+      step = 1;
+    }
+    if (step === 1 && state(engine).finalStand) step = 2;
+    if (step === 2 && shotsOf(engine).some((shot) => shot.impactTick > tick + 1)) {
+      player.vitals.hp = 1;
+      world.getNpc(HEAD).alive = false;
+      olm.onNpcDefeated({ npcId: HEAD, tick }, olm.context, "encounter-owned");
+      step = 3;
+    }
+    if (engine.getLastTickEvents().some((event) => event.type === "player_respawned")) respawned = true;
+    outcome = olm.getOutcome().phase;
+  } });
+  assert.equal(step, 3, "the head died with an orb in flight");
+  assert.ok(respawned, "the orb killed him, and he came back down the rope");
+  assert.equal(outcome, "victory", "the kill stands");
 }
 
 console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall and its escape, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
