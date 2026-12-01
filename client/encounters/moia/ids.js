@@ -36,6 +36,10 @@ export const spotAnims = {
   death: 4221, // OBS (REC)
   strength: 4224, // OBS (REC, 3 of 3): on every binder a tick after "Give me your strength" and "Again!"
   strengthDrawn: 4223, // OBS (REC): on them 3 ticks after that
+  // OBS (REC, 2 explosions with binders standing, recordings 4s6ZkBsFJJ86HEwjhtL6lw and 6V1pT3z-dWB-HjUrDE8knA): as
+  // her countdown runs out, on each binder standing, and on each player 60 cycles on.
+  explosionBinder: 4222,
+  explosionPlayer: 4225,
   binderRises: 2421, // OBS (REC, 21 of 21): on the tile of each binder she raises
 };
 

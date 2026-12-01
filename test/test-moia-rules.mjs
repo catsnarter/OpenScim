@@ -9,8 +9,9 @@
 // ticks she raises more; a binder beside him catches the cough and coughs with him, and with all nine tiles taken she slams instead and
 // heals; below 34% she goes, her binders whole and on the ring, and comes back
 // in the middle, healed 80 and the middle binder's hitpoints, melee reaching her
-// now; her countdown of 41 ends in her explosion, 25 a binder, or in six new
-// binders; dead, her binders die 2 ticks later and the fight is won 5 after her;
+// now; her countdown runs out 5 ticks before "Again!" (41 ticks on) in her explosion, 25 a binder; with none
+// standing by "Again!", six new on the ring (none on a tile a binder still lies on)
+// dead, her binders die 2 ticks later and the fight is won 5 after her;
 // her setups are the wiki's (loadouts.js); "Start enraged" enrages her at her first turn. Plain Node with the harness's module
 // hooks and the trimmed cache.
 import assert from "node:assert/strict";
@@ -245,33 +246,72 @@ const corner = [34, 34];
   // WIKI: the middle binder's hitpoints and 80; OBS: nothing with none there.
   assert.equal(boss(engine).vitals.hp, middle ? Math.min(1900, hpBefore + 80 + middleHp) : hpBefore);
   assert.equal(engine.getEncounterRules().validateAttack("melee_slash", BOSS, {}), null);
-  // "Give me your strength" 2 ticks later: the countdown, 41 ticks (OBS).
+  // "Give me your strength" 2 ticks later: the countdown, 41 ticks to "Again!", her explosion 5 before (OBS).
   run(engine, 2);
   assert.ok(said(engine, "Useless corpses... Give me your strength!"));
-  assert.equal(state(engine).countdownEndsAt, now(engine) + 41);
-  // It ends with binders standing: 25 each.
-  const standing = binders(engine).length;
+  assert.equal(state(engine).againAt, now(engine) + 41);
+  assert.equal(state(engine).countdownEndsAt, now(engine) + 36);
+  // It ends with binders standing: her throw's animation and no throw, a graphic on each binder and on the player, the
+  // hit the tick after, 25 each.
   {
     const end = state(engine).countdownEndsAt;
-    until(engine, () => now(engine) >= end, 60);
+    until(engine, () => now(engine) >= end - 1, 60);
   }
+  const standing = binders(engine).length;
+  assert.ok(standing > 0);
+  tick(engine);
+  const graphics = engine.getLastTickEvents().flatMap((event) => event.graphics ?? []).map((graphic) => graphic.spotAnimId);
+  assert.equal(graphics.filter((id) => id === 4222).length, standing);
+  assert.equal(graphics.filter((id) => id === 4225).length, 1);
+  assert.ok(!engine.getLastTickEvents().some((event) => event.type === "moia_throw"));
+  assert.equal(hits(engine, "Moia's explosion").length, 0);
+  tick(engine);
   const explosion = hits(engine, "Moia's explosion");
   assert.equal(explosion.length, 1);
-  assert.equal(explosion[0].baseDamage, 25 * binders(engine).length);
-  assert.ok(standing > 0);
-  // The next is 2 shorter.
-  assert.equal(state(engine).countdownEndsAt, now(engine) + 39);
-  // None standing: six new on the ring.
+  assert.equal(explosion[0].baseDamage, 25 * standing);
+  assert.ok(engine.getLastTickEvents().some((event) => event.type === "moia_explosion" && event.tiles.length === standing));
+  // No throw of hers until 5 ticks after "Again!"; with binders still standing at "Again!", none raised; the next
+  // countdown 2 shorter.
+  const binderCount = binders(engine).length;
+  {
+    const again = state(engine).againAt;
+    for (let i = 0; i < 10 && now(engine) < again + 4; i++) {
+      tick(engine);
+      assert.ok(!engine.getLastTickEvents().some((event) => event.type === "moia_throw"), "a throw at " + now(engine));
+    }
+  }
+  assert.equal(binders(engine).length, binderCount);
+  assert.equal(state(engine).againAt, now(engine) - 4 + 39);
+  assert.equal(state(engine).countdownEndsAt, now(engine) - 4 + 34);
+  tick(engine);
+  assert.ok(engine.getLastTickEvents().some((event) => event.type === "moia_throw"));
+  // None standing: six new on the ring at "Again!", and her explosion hits nothing.
   for (const binder of binders(engine)) binder.vitals = { ...binder.vitals, hp: 0 };
   run(engine, 12);
   {
-    const end = state(engine).countdownEndsAt;
-    until(engine, () => now(engine) >= end, 60);
+    const again = state(engine).againAt;
+    until(engine, () => now(engine) >= again, 60);
   }
   assert.ok(said(engine, "Again!"));
   assert.equal(hits(engine, "Moia's explosion").length, 1);
   assert.equal(binders(engine).length, 6);
   assert.ok(binders(engine).every((binder) => ringTiles.has(binder.position.join())));
+  // A binder killed 2 ticks before "Again!" still lies on its ring tile: none raised on it (OBS, 2 of 2).
+  {
+    const again = state(engine).againAt;
+    until(engine, () => now(engine) >= again - 3, 60);
+    const last = binders(engine);
+    for (const binder of last) engine.encounter.killBinder(binder, { tick: now(engine), tickEvents: { emit: () => {} } });
+    const lying = last.map((actor) => actor.position.join());
+    tick(engine);
+    assert.equal(binders(engine).length, 0);
+    assert.ok(lying.some((tile) => ringTiles.has(tile)));
+    until(engine, () => now(engine) >= again, 10);
+    assert.ok(said(engine, "Again!"));
+    const raised = binders(engine);
+    assert.ok(raised.length >= 6 - lying.length && raised.length <= 6, String(raised.length));
+    assert.ok(raised.every((binder) => !lying.includes(binder.position.join())));
+  }
 
   // --- her death: "Hmph!", her binders die 2 ticks later, the fight won 5 after her ----------------------
   engine.setBossHp(1);

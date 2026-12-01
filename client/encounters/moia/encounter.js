@@ -18,9 +18,10 @@
 // - Below 34% of her hitpoints: "Cease this futile resistance!". She is gone for
 //   10 ticks, her binders healed and walked to a ring round the middle; she comes
 //   back in the middle, healing what the binder under her had and 80 more, and
-//   from then on can be hit with melee. A countdown (41 ticks, 2 fewer each time):
-//   at its end she explodes for 25 for each binder left, or, with none left,
-//   raises six more. Her blades no longer need her to vanish.
+//   from then on can be hit with melee. A countdown (41 ticks to "Again!", 2 fewer
+//   each time): 5 ticks before its "Again!" she explodes for 25 for each binder
+//   left; with none left by "Again!", she raises six more. Her blades no longer
+//   need her to vanish.
 //
 // Sources: WIKI Moia, Undead_binder and The_Fractured_Archive/Strategies (read
 // 2026-11-29). OBS (REC): the one recording of the game with Moia,
@@ -114,12 +115,22 @@ const enragedFirstAttackTicks = 18;
 // WIKI: the middle binder's hitpoints "plus 80 HP" for a small team. OBS (REC, 1 of 1): with no binder in the middle she
 // came back healed nothing (her bar 1,193 as she went, 1,172 after a hit of 21 when back).
 const comebackHeal = 80;
-// OBS (REC): "Again!" 41 and 39 ticks after each start (WIKI: the countdown 35 ticks, each 2 shorter).
+// OBS (REC, 11 recordings): "Again!" 41, 39 and 37 ticks after each start (WIKI: the countdown 35 ticks, each 2
+// shorter). The countdown itself runs out 5 ticks before "Again!" (OBS (REC): her explosion then, before 5 of the 14
+// "Again!"s; before the other nine her throw of the tick before was still playing), the new set and her line 5 ticks
+// later, and no throw of hers in between (14 of 14).
 const countdownFirst = 41;
 const countdownShortens = 2;
 const countdownLeast = 11; // inferred: the wiki gives no floor
-const explosionPerBinder = 25; // WIKI: "roughly 25 damage per binder present"
-const binderSet = 6; // OBS (REC, 2 of 2): six binders raised on the ring, with four players (inferred: the same solo)
+const explosionLead = 5;
+// WIKI: "roughly 25 damage per binder present". OBS (REC): one standing, 25 to each of two players; two standing, 37,
+// 46 and 50 to three. The hit lands the tick after her animation.
+const explosionPerBinder = 25;
+const explosionHitTicks = 1;
+// OBS (REC, 11 recordings): six binders raised on the ring with 2, 3 and 4 players, on six of its eight tiles (12 of 14
+// sets). The other two: a binder killed just before "Again!" still lay on a ring tile, and five were raised, none on its
+// tile. inferred: six tiles drawn, a tile with a binder on it (living or dying) left empty.
+const binderSet = 6;
 // OBS (REC): the ring's binders step to the next tile of it every 11 or 12 ticks, the first time 2 ticks after a set is
 // raised and 14 after "Give me your strength"; each set turns the other way, the first counter-clockwise.
 const ringStepEvery = 11;
@@ -268,7 +279,8 @@ class MoiaEncounter {
       if (context.tick >= this.nextRaiseAt && this.phase === "fighting") this.raise(context);
       if (context.tick >= this.nextBinderMoveAt && this.phase === "fighting") this.moveBinders(context);
       if (context.tick >= this.nextRingStepAt && this.phase === "enraged") this.stepRing(context);
-      if (this.countdown && context.tick >= this.countdown.endsAt && this.phase === "enraged") this.endCountdown(boss, context);
+      if (this.countdown && !this.countdown.exploded && context.tick >= this.countdown.endsAt && this.phase === "enraged") this.explode(boss, context);
+      if (this.countdown && context.tick >= this.countdown.againAt && this.phase === "enraged") this.again(context);
       this.tickInfections(context);
       this.holdDefenceFloor(boss);
     }
@@ -665,33 +677,53 @@ class MoiaEncounter {
   }
   startCountdown(context, length, { say }) {
     const moia = this.boss(context.world);
-    this.countdown = { startedAt: context.tick, endsAt: context.tick + length, length };
+    this.countdown = { startedAt: context.tick, endsAt: context.tick + length - explosionLead, againAt: context.tick + length, length, exploded: false };
     this.say(context, bossActorId, say);
     this.visual(context, { animations: [[bossActorId, "strength"]] });
     // The countdown under her health bar (WIKI): drawn as the renderer's charge bar, from now to its end.
-    if (moia) moia.chargeBar = { fromTick: context.tick, toTick: context.tick + length };
+    if (moia) moia.chargeBar = { fromTick: context.tick, toTick: this.countdown.endsAt };
     this.later(1, (ctx) => this.visual(ctx, { graphics: this.livingBinders(ctx.world).map((binder) => onActor(spotAnims.strength, binder)) }));
     this.later(4, (ctx) => this.visual(ctx, { graphics: this.livingBinders(ctx.world).map((binder) => onActor(spotAnims.strengthDrawn, binder)) }));
   }
-  // WIKI: at its end, 25 for each binder standing; with none, a new set. OBS (REC, 2 of 2, none standing): "Again!",
-  // six binders on the ring at once, her next throw 5 ticks later.
-  endCountdown(boss, context) {
+  // At its end (OBS (REC, 5 of 5 seen)): her throw's animation without a throw, with none standing too; with binders
+  // standing a graphic on each and on the player, and the tick after 25 for each (WIKI). Her next throw is 5 ticks after
+  // "Again!" (OBS (REC), every time).
+  explode(boss, context) {
+    this.countdown.exploded = true;
+    delete boss.chargeBar;
+    this.nextAt = this.countdown.againAt + attackSpeed;
     const standing = this.livingBinders(context.world);
+    const player = context.world.getPlayer();
+    this.visual(context, {
+      animations: [[bossActorId, "attack"]],
+      graphics: standing.length > 0 ? [...standing.map((binder) => onActor(spotAnims.explosionBinder, binder)), onActor(spotAnims.explosionPlayer, player, 60)] : [],
+    });
+    if (standing.length === 0) return;
+    const damage = explosionPerBinder * standing.length;
+    const tiles = standing.map((binder) => [...binder.position]);
+    this.later(explosionHitTicks, (ctx) => {
+      if (this.phase !== "enraged") return;
+      this.hurt("Moia's explosion", damage);
+      ctx.tickEvents.emit({ type: "moia_explosion", tiles });
+    });
+  }
+  // "Again!" (OBS (REC, 14 of 14, none standing)): binders on the ring at once (binderSet), and the next countdown 2
+  // shorter. WIKI: a new set only once none stand (inferred: with some still standing, none raised; never recorded).
+  again(context) {
     const length = Math.max(countdownLeast, this.countdown.length - countdownShortens);
-    if (standing.length > 0) {
-      this.hurt("Moia's explosion", explosionPerBinder * standing.length);
-    } else {
+    if (this.livingBinders(context.world).length === 0) {
+      // A binder killed lies on its tile until it is taken out (removeDeadBinders).
+      const lying = new Set([...this.binders].filter(([, record]) => record.diedAt !== undefined).map(([id]) => context.world.getNpc(id)?.position?.join()).filter(Boolean));
       const tiles = ring.map((tile, index) => ({ tile, index }));
       for (let i = tiles.length - 1; i > 0; i--) {
         const j = Math.floor(this.random() * (i + 1));
         [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
       }
-      for (const { tile, index } of tiles.slice(0, binderSet)) this.raiseBinder(context, tile, { ringIndex: index });
+      for (const { tile, index } of tiles.slice(0, binderSet)) if (!lying.has(tile.join())) this.raiseBinder(context, tile, { ringIndex: index });
       this.ringTurn = -this.ringTurn;
       this.nextRingStepAt = context.tick + ringFirstStepRaised;
     }
     this.startCountdown(context, length, { say: "Again!" });
-    this.nextAt = context.tick + attackSpeed;
   }
   stepRing(context) {
     this.nextRingStepAt = context.tick + ringStepEvery;
@@ -760,7 +792,8 @@ class MoiaEncounter {
         binders: [...this.binders.entries()].map(([id, { slot, ring: ringIndex, path, infection }]) => ({ id, slot, ring: ringIndex, walking: path.length > 0, infected: Boolean(infection && infection.coughs < coughs) })),
         infected: Boolean(this.infection && this.infection.nextCoughAt !== Infinity),
         coughs: this.infection?.coughs ?? 0,
-        countdownEndsAt: this.countdown?.endsAt ?? null,
+        countdownEndsAt: this.countdown?.endsAt ?? null, // her explosion
+        againAt: this.countdown?.againAt ?? null,
         bladeLandsAt: this.bladeLandsAt !== null && this.bladeLandsAt >= this.now ? this.bladeLandsAt : null,
       },
       visuals: {},

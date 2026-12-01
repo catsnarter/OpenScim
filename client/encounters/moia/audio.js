@@ -47,6 +47,11 @@ export const moiaAudio = {
       preloadIds: [12479],
       resolve: (event) => play(event.targetId === "moia" ? [toPlayer(12479)] : []),
     },
+    // OBS (REC, 3 binders in 2 explosions): 12481 on the tile of each binder standing, range 5, as her explosion hits.
+    moia_explosion: {
+      preloadIds: [12481],
+      resolve: (event) => play(event.tiles.map((tile) => onTile(12481, 5)(tile))),
+    },
     // OBS (REC, 21 binders): 9140 on its tile, range 10, as it rises.
     moia_binder_rises: {
       preloadIds: [9140],
