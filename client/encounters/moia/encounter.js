@@ -112,7 +112,7 @@ const binderMoveEvery = 15; // OBS (REC, 18 moves): every 15 ticks (WIKI: 10)
 const firstBinderMoveTicks = 13; // OBS (REC): their first steps 13 ticks after the start, 7 after they rise
 const raiseFirstTicks = 23; // OBS (REC): her first binder raised 23 ticks after the start
 const raiseEvery = 30; // WIKI, OBS (RECS, 57 of 57)
-// OBS (RECS, 66 of 68 raises, the enrage's among them): she raises up to six standing, one at the least, on the
+// OBS (RECS, 68 of 68 raises, the enrage's among them): she raises up to six standing, one at the least, on the
 // route's empty tiles in its order from the first (OBS (REC, 7 of 7)).
 const raiseUpTo = 6;
 const slamDamage = [30, 40]; // WIKI: with nine standing, she slams instead "for 30-40" and heals what it dealt
@@ -562,7 +562,9 @@ class MoiaEncounter {
       return;
     }
     const taken = new Set([...this.binders.entries()].filter(([id]) => context.world.getNpc(id)?.alive).map(([, record]) => record.slot));
-    let count = Math.max(1, raiseUpTo - standing.length);
+    // OBS (RECS, 68 of 68): a binder killed on the tick before still counts as standing.
+    const justKilled = [...this.binders.entries()].filter(([id, record]) => record.diedAt !== undefined && record.diedAt >= context.tick - 1 && context.world.getNpc(id)).length;
+    let count = Math.max(1, raiseUpTo - standing.length - justKilled);
     for (let slot = 0; slot < binderRoute.length && count > 0; slot++) {
       if (taken.has(slot)) continue;
       this.raiseBinder(context, binderRoute[slot], { slot });

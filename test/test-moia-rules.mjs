@@ -214,6 +214,25 @@ const corner = [34, 34];
   assert.equal(binders(engine).length, 9);
 }
 
+// --- a binder killed on the tick before her raise still counts as standing (OBS, 68 of 68 raises) -------------------
+{
+  // Four of her eight killed (as the engine kills: no longer alive, its body lying until taken out), on the tick
+  // before her raise or two ticks before it.
+  const raisedAfterKilling = (ticksBefore) => {
+    const engine = fight();
+    run(engine, 24 - ticksBefore);
+    for (const binder of binders(engine).slice(0, 4)) {
+      engine.encounter.killBinder(binder, { tick: now(engine), tickEvents: { emit: () => {} } });
+      binder.alive = false;
+    }
+    run(engine, ticksBefore);
+    assert.equal(now(engine), 24);
+    return binders(engine).length - 4;
+  };
+  assert.equal(raisedAfterKilling(2), 2); // up to six standing
+  assert.equal(raisedAfterKilling(1), 1); // the four just killed count: one at the least
+}
+
 // --- the enrage: she goes, her binders whole on the ring, back in the middle healed; melee reaches her now -----
 {
   const engine = fight({ equipment: { weapon: 22325 }, ammo: null });
