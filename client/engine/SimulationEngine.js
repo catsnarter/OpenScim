@@ -3190,6 +3190,9 @@ var SimulationEngine = class {
                 specialAttackActive = false;
               }
               loadout = updatedLoadout;
+            } else if (this.isRefusedForInventorySpace(loadout, inputOp)) {
+              // The game's line, as remembered (inferred); before this nothing was said.
+              this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You don't have enough free inventory space to do that." }] });
             }
             break;
           }
@@ -3450,6 +3453,27 @@ var SimulationEngine = class {
     } catch {
       return false;
     }
+  }
+  // Whether an equipment op computeEquipmentOpResult refused was refused for want of a free inventory slot: taking
+  // off an item into a full inventory, or a swap that puts two items back (a two-handed weapon over a weapon and a
+  // shield, a shield over a two-handed weapon). The level checks of computeEquipmentOpResult are other refusals.
+  isRefusedForInventorySpace(loadout, inputOp) {
+    if (inputOp.type === "unequip") {
+      return loadout.equipment[inputOp.slot] !== undefined && !loadout.inventory.includes(null);
+    }
+    if (inputOp.type !== "equip" || inputOp.itemId === 27291 || inputOp.itemId === 27665) {
+      return false;
+    }
+    const inventoryIndex = this.findInventoryIndexForItem(loadout.inventory, inputOp.inventoryIndex, inputOp.itemId);
+    const itemRef = loadout.inventory[inventoryIndex];
+    if (!itemRef) {
+      return false;
+    }
+    const { weapon, shield } = loadout.equipment;
+    return (
+      (inputOp.slot === "weapon" && shield !== undefined && this.isTwoHanded(itemRef.id)) ||
+      (inputOp.slot === "shield" && weapon !== undefined && this.isTwoHanded(weapon))
+    );
   }
   countFreeSlotsAfterRemoving(inventory, vacatedIndex) {
     let freeSlots = 0;
@@ -4021,6 +4045,14 @@ var SimulationEngine = class {
     }
     const playerState = this.buildConsumableState(this.worldState.tick);
     if (isSurgeEffectBlocked(consumable.effects, playerState)) {
+      return untrackedItemUsed;
+    }
+    // The Saturated heart while it recharges (auto prepot uses it as a fight starts): the game says so and how long
+    // is left, in whole minutes (its line as remembered; inferred). Before this nothing happened and nothing was said.
+    const heartCooldownTicks = player.combatTimers.saturatedHeartCooldownTicks;
+    if (heartCooldownTicks > 0 && consumable.effects.some((effect) => effect.op === "saturated_heart")) {
+      const minutes = Math.max(1, Math.ceil((heartCooldownTicks * 0.6) / 60));
+      this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "The heart is still drained of its power. Judging by how it feels, it will be ready in around " + minutes + (minutes === 1 ? " minute." : " minutes.") }] });
       return untrackedItemUsed;
     }
     const { filteredEffects: filteredEffects, newState: newState } = this.applyItemEffectsWithRestrictions(
