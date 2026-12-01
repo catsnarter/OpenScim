@@ -614,25 +614,30 @@ class GreatOlmEncounter {
     this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
     const life = this.deaths; // a sphere in flight is for this life of his
     this.later(2, (ctx) => this.deaths === life && this.animate(ctx, [], [], [this.shotVisual(sphere.trail, ctx.world.getPlayer(), sphereFlightCycles - 32, 0)]));
+    // OBS (17 spheres): its graphic on the player 6 ticks on, prayed against or not; half his hitpoints the tick after
+    // (28 to 14, 56 to 28, 72 to 36), unless he prays against it then.
     this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
       const you = ctx.world.getPlayer();
       if (!you.alive || this.deaths !== life) return;
-      if (you.activePrayer === sphere.prayer) {
-        this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
-        return;
-      }
+      this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
+    });
+    this.later(Math.floor(sphereFlightCycles / 30) + 1, (ctx) => {
+      const you = ctx.world.getPlayer();
+      if (!you.alive || this.deaths !== life || you.activePrayer === sphere.prayer) return;
       this.hurt(`Sphere of ${colour}`, Math.floor(you.vitals.hp / 2));
     });
   }
   usePower(power, player, context) {
-    const { end, ticks } = this.shotTiming(player);
+    const { end } = this.shotTiming(player);
     if (power === "acidDrip") {
       this.animate(context, [], [], [this.shotVisual(spotAnims.acid, player, end)]);
-      return this.acidDrip(context, ticks);
+      return this.acidDrip(context, 1); // OBS (10 of 10): the first pool the tick after it is thrown
     }
     if (power === "deepBurn") {
-      this.animate(context, [], [], [this.shotVisual(spotAnims.deepBurn, player, end + 30)]);
-      return this.deepBurn(context, ticks + 1);
+      // OBS (7 of 7): 10 cycles a tile from 46 (76 at 3 tiles, 106 at 6), taking hold as it lands.
+      const burnEnd = 32 + 14 + 10 * chebyshev(this.mouth(this.facing), player.position);
+      this.animate(context, [], [], [this.shotVisual(spotAnims.deepBurn, player, burnEnd)]);
+      return this.deepBurn(context, Math.floor(burnEnd / 30));
     }
     return this[power](context);
   }

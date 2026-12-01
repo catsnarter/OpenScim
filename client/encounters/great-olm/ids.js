@@ -89,7 +89,7 @@ export const spotAnims = {
   sphereMagicTrail: 2489, // OBS: each sphere is two projectiles, the second 2 ticks on
   sphereRangedTrail: 2487,
   sphereMeleeTrail: 2488,
-  sphereMagicBlocked: 1342, // OBS: on the player as a sphere is prayed against
+  sphereMagicBlocked: 1342, // OBS: on the player as a sphere lands, prayed against or not (17 of 17 at 6 ticks)
   sphereRangedBlocked: 1344,
   sphereMeleeBlocked: 1346,
   flameWall: 1347, // to the far ends of the two walls

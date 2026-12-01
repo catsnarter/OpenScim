@@ -92,7 +92,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
       sphereAt = tick;
       hpBefore = engine.player().vitals.hp;
     }
-    if (sphereAt !== null && tick === sphereAt + 6) hpAfter = engine.player().vitals.hp;
+    if (sphereAt !== null && tick === sphereAt + 7) hpAfter = engine.player().vitals.hp; // OBS: the tick after it lands
   });
   assert.ok(sphereAt !== null, "a sphere within 600 ticks");
   assert.ok(hpAfter <= Math.ceil(hpBefore / 2) + 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
