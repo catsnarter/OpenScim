@@ -67,6 +67,7 @@ const remainderHitpointsSolo = 5250; // WIKI: phases 2 to 4, team size 1 (bladeP
 const thresholds = [2 / 3, 1 / 4]; // WIKI: "At 66%", "At 25%"; OBS (REC, 6 raids): a third, then three quarters, of the shield gone
 const wakeTick = 1; // inferred: the fight starts as the countdown ends
 const middleTile = [centre[0] + 1, centre[1] + 1]; // the room's middle tile, 31,41
+const firstQuadrants = [["northEast", 5], ["northWest", 4], ["southWest", 1], ["southEast", 1]]; // OBS (REC): see start()
 const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
 const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
 const attackMax = 36; // WIKI: max hit 36
@@ -364,9 +365,10 @@ class OcellusEncounter {
     boss.npcTypeId = npcTypeIds.phase1;
     boss.untargetable = false;
     this.say(context, boss, "Now... ascension...");
-    // OBS (REC): his first quadrant the north-west in 3 raids, the north-east in 2 (the south-west in 1); inferred:
-    // one of the northern two.
-    this.heading = this.random() < 0.5 ? "northWest" : "northEast";
+    // OBS (REC, 11 raids): his first quadrant the north-east in 5, the north-west in 4, the south-west in 1 and the
+    // south-east in 1; inferred: drawn as often as recorded.
+    let roll = this.random() * firstQuadrants.reduce((sum, [, weight]) => sum + weight, 0);
+    this.heading = (firstQuadrants.find(([, weight]) => (roll -= weight) < 0) ?? firstQuadrants[0])[0];
     this.later(firstTravelTicks, (ctx) => this.setOff(ctx));
   }
   // A practice start in a later phase: his shield already broken, he is in the centre, and the phase starts at once.
