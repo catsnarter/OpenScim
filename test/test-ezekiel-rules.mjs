@@ -143,7 +143,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
 }
 
 // --- the special: the star and the swords -----------------------------------------------
-// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 20 to 32, through Protect from Melee too (OBS).
+// The star: on its tiles, a hit 3 ticks on and another 5 on (OBS), each 20 to 35, through Protect from Melee too (OBS: 20 to 34; WIKI: 35 at most).
 {
   const engine = fight({ seed: 9 });
   while (!state(engine).star) tick(engine);
@@ -157,7 +157,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const stars = hitsFrom(engine, "Star Explosion");
   if (onStar) {
     assert.deepEqual(stars.map((entry) => entry.tick), hitsAt);
-    for (const { baseDamage } of stars) assert.ok(baseDamage >= 20 && baseDamage <= 32);
+    for (const { baseDamage } of stars) assert.ok(baseDamage >= 20 && baseDamage <= 35);
   } else assert.equal(stars.length, 0);
 }
 {
@@ -172,7 +172,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   assert.ok(same(engine.player().position, tile), String(engine.player().position));
   const stars = hitsFrom(engine, "Star Explosion");
   assert.equal(stars.length, 2);
-  for (const { baseDamage, effectiveDamage } of stars) assert.ok(effectiveDamage === baseDamage && effectiveDamage >= 20 && effectiveDamage <= 32, String(effectiveDamage));
+  for (const { baseDamage, effectiveDamage } of stars) assert.ok(effectiveDamage === baseDamage && effectiveDamage >= 20 && effectiveDamage <= 35, String(effectiveDamage));
 }
 // Where the player was as the tick before ended: off it as it strikes, still hit; onto it as it strikes, not
 // (OBS: 20 of 20 on it so hit, 15 of 15 who walked onto it not).
