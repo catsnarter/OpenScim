@@ -32,6 +32,7 @@ const teleportRoll = [0, 30];
 // OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16); the bombs', the floor's middle, x 29 to 35 and y 37 to
 // 50 (21 of 21). The acid spray's pools are anywhere on the floor (85).
 const portalArea = { x: [28, 37], y: [37, 51] };
+const portalReach = 10; // WIKI (Strategies): a random tile up to ten tiles from the player; OBS 15 of 16
 const bombArea = { x: [29, 35], y: [37, 50] };
 // --- the powers --------------------------------------------------------------------
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
@@ -160,8 +161,13 @@ export const powers = {
   },
   // Solo there is nobody to swap with: a portal to a tile anywhere in the chamber (WIKI "If alone").
   teleport(context) {
-    const tile = this.randomFloorTile(portalArea);
     const player = context.world.getPlayer();
+    const [px, py] = player.position;
+    const near = {
+      x: [Math.max(portalArea.x[0], px - portalReach), Math.min(portalArea.x[1], px + portalReach)],
+      y: [Math.max(portalArea.y[0], py - portalReach), Math.min(portalArea.y[1], py + portalReach)],
+    };
+    const tile = this.randomFloorTile(near.x[0] <= near.x[1] && near.y[0] <= near.y[1] ? near : portalArea);
     this.message(context, "The Great Olm had no one to pair you with! The magical power will enact soon...");
     this.animate(context, [], [onActor(spotAnims.teleport, player)]);
     this.floor.portal = { tile, at: context.tick + teleportTicks };

@@ -203,5 +203,38 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(hitAfter, 0, "nothing of the Olm's reaches him outside");
 }
 
-console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, and nothing of his last life following him all hold");
+// --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
+// --- and a style other than a part's own does a third: the bow on the left claw ---
+{
+  const melee = { weapon: 22978, shield: 22322, head: 26382, body: 26384, legs: 26386, hands: 22981, boots: 13239, amulet: 29801, cape: 21295, ring: 28307 };
+  let clenched = null;
+  let biggest = 0;
+  await run({
+    ticks: 160, equipment: melee,
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(28, 48);
+      if (tick >= 22 && clenched === null && api.player().attackTarget !== LEFT) api.act({ type: "attackTarget", targetId: LEFT });
+    },
+  }, (tick, engine) => {
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type === "hit_applied" && event.targetId === LEFT) biggest = Math.max(biggest, event.damage ?? 0);
+      if (clenched === null && event.type === "game_message" && /clenches to protect itself/.test(event.segments[0].text)) clenched = { tick, untargetable: engine.worldState.getNpc(LEFT).untargetable, biggest };
+    }
+  });
+  assert.ok(clenched, "the lance clenches it");
+  assert.ok(clenched.untargetable && clenched.biggest >= 30, JSON.stringify(clenched));
+  let most = 0;
+  await run({
+    ticks: 160, ...{ equipment: { weapon: 20997, head: 27235, body: 27238, legs: 27241, hands: 26235, amulet: 19547, cape: 28951, ring: 28310 }, supplies: { equippedAmmo: { id: 11212 } } },
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(31, 44);
+      if (tick >= 22 && api.player().attackTarget !== LEFT) api.act({ type: "attackTarget", targetId: LEFT });
+    },
+  }, (tick, engine) => {
+    for (const event of engine.getLastTickEvents()) if (event.type === "hit_applied" && event.targetId === LEFT) most = Math.max(most, event.damage ?? 0);
+  });
+  assert.ok(most > 0 && most <= 30, `the bow does a third on the left claw: at most ${most}`);
+}
+
+console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, a death sent back outside the barrier, nothing of his last life following him, the clench and the third of an off-style hit all hold");
 process.exit(0);

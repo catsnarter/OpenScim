@@ -14,11 +14,15 @@ const RIGHT = "great-olm-right-claw";
 const state = (api) => api.engine.getEncounterSnapshot().state;
 const npc = (api, id) => api.npcs().find((each) => each.id === id && !each.untargetable);
 // The part to hit: the right claw, then the left, then the head in its final stand. In the last phase a claw
-// grows back unless the other dies soon after it: the right claw down to 60 first, then the left, then the right.
+// grows back unless the other dies soon after it: both down to 60 first (WIKI: "ideally" both low together), then
+// the left, then the right.
 function target(api) {
   const right = npc(api, RIGHT);
   const left = npc(api, LEFT);
-  if (state(api).phaseName === "final" && right && left && right.vitals.hp <= 60) return left.id;
+  if (state(api).phaseName === "final" && right && left) {
+    if (right.vitals.hp > 60) return right.id;
+    return left.id;
+  }
   return right?.id ?? left?.id ?? (state(api).finalStand ? npc(api, HEAD)?.id : null) ?? null;
 }
 // The flame wall's middle row is a trap: out of it, a row up or down past a wall, as soon as it is thrown.
@@ -48,7 +52,8 @@ function fight(api, tick) {
     return api.player().stats[stat].current < 85 && index >= 0 && tick % 2 === 0 ? (use(api, index), true) : false;
   };
   // Divine super combat and divine ranging potions, (4) to (1).
-  if (drink([23685, 23688, 23691, 23694], "attack") || drink([23733, 23736, 23739, 23742], "ranged")) return;
+  // A super restore for the Magic it drains too (the shadow's damage follows Magic), (4) to (1).
+  if (drink([23685, 23688, 23691, 23694], "attack") || drink([23733, 23736, 23739, 23742], "ranged") || drink([3024, 3026, 3028, 3030], "magic")) return;
   // Life Siphon: on one of its pools until it lands.
   const siphon = state(api).siphon;
   if (siphon && !siphon.tiles.some(([x, y]) => x === api.player().position[0] && y === api.player().position[1])) {
@@ -68,7 +73,7 @@ function fight(api, tick) {
 }
 
 // The magic gear with the lance, its defender and the bow to switch to.
-const switches = { ...magicGear, inventory: [22978, item.avernicDefender, item.twistedBow, item.divineSuperCombat, item.divineSuperCombat, 23733, 23733], supplies: { equippedAmmo: { id: item.dragonArrow } } };
+const switches = { ...magicGear, inventory: [22978, item.avernicDefender, item.twistedBow, item.divineSuperCombat, item.divineSuperCombat, 23733, 23733, item.superRestore, item.superRestore], supplies: { equippedAmmo: { id: item.dragonArrow } } };
 
 export const scenarios = [
   {

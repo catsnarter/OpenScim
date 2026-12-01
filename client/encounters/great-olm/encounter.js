@@ -1,15 +1,17 @@
 // The Great Olm (https://oldschool.runescape.wiki/w/Great_Olm), the last room
 // of the Chambers of Xeric, for one player at normal difficulty.
 //
-// A head and two claws in the wall. Solo it fights three phases (OBS): the
-// crystal phase on the west wall, the acid phase on the east, then the last
-// phase on the west with every power. When both claws of a phase are dead it
+// A head and two claws in the wall. Solo it fights three phases (OBS): one
+// with a power on the west wall, one with another power on the east (crystal,
+// acid or flame, drawn: WIKI "a new power"; OBS crystal then acid), then the
+// last phase on the west with every power. When both claws of a phase are dead it
 // sinks: crystals fall, and 38 ticks after the last claw it rises on the other
 // side. In the last phase a claw killed while the other lives grows back; with
 // both down, "its final stand", crystals fall until the head dies.
 //
-// Its beat (OBS): the head acts every 4 ticks, in turn a standard attack, an
-// empty step, a standard attack and the left claw's special (WIKI's rotation).
+// Its beat (OBS): the head acts every 4 ticks, in turn an empty step, a
+// standard attack, the left claw's special and a standard attack (WIKI's
+// rotation, as Strategies begins it).
 // The head faces a third of the room, as its stance shows (left, middle or
 // right): a player in another turns it, and it attacks only where it faces. A
 // standard attack skipped for a turn is caught up on the next step (WIKI).
@@ -47,12 +49,18 @@ export const leftClawActorId = "great-olm-left-claw";
 export const rightClawActorId = "great-olm-right-claw";
 const startPhaseKey = "greatOlmStartPhase";
 
-export const phases = [
-  { name: "crystal", side: "west", powers: ["fallingCrystals", "crystalBombs"], announce: "The Great Olm rises with the power of crystal." },
-  { name: "acid", side: "east", powers: ["acidSpray", "acidDrip"], announce: "The Great Olm rises with the power of acid." },
-  // OBS: no message as the last phase rises; every power then.
-  { name: "final", side: "west", powers: ["fallingCrystals", "crystalBombs", "acidSpray", "acidDrip", "flameWall", "deepBurn"], announce: null },
-];
+// The three powers, each a pair of the head's specials (WIKI; OBS crystal and acid).
+export const powersOf = {
+  crystal: ["fallingCrystals", "crystalBombs"],
+  acid: ["acidSpray", "acidDrip"],
+  flame: ["flameWall", "deepBurn"],
+};
+// The phases solo: two with a power each, on the west wall then the east, and the last on the west with every power
+// (OBS). WIKI: each phase rises "with a new power", not one already had; inferred: which, at random (OBS: crystal,
+// then acid). WIKI counts four phases solo, the last of them "the head phase": here that is the last phase's final
+// stand.
+const phaseSides = ["west", "east", "west"];
+export const startPhases = ["first", "second", "final"];
 
 // OBS: it first rises 7 ticks after the player first passes the barrier (part 1: 3659 to 3666).
 const riseAfterEntry = 7;
@@ -79,15 +87,21 @@ const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedge
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 const powerCooldown = 2; // inferred: standard attacks after a power before another; OBS shares 18, 21 and 24% of the attack steps
-const clenchChance = 1 / 50; // inferred: one clench in about 60 hits of 30 or more on the left claw; WIKI "a hit of at least 1/20" (hedged)
-const clenchThreshold = 30; // WIKI: 1/20 of its 600
+// WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
+// hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
+// two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
+const clenchThreshold = 30; // 5% of 600
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
 const zoneHalfWidth = 3; // OBS: the middle is within 3 rows of the head's (369 of 433 turns)
 // OBS: the rotation of the left claw's specials, a fourth in the last phase (crystal burst, lightning, teleport, the healing hand).
 const clawRotation = ["crystalBurst", "lightning", "teleport"];
 const finalClawRotation = ["crystalBurst", "lightning", "teleport", "healingHand"];
 // The steps of the head's beat (WIKI): S standard, E empty, X the claw's special.
-const beat = ["S", "E", "S", "X"];
+// WIKI (Strategies) begins it empty, standard, special, standard: OBS the first special 12 ticks after it is up.
+const beat = ["E", "S", "X", "S"];
+// WIKI: each part takes a third of a hit from a style other than its own ("66% damage mitigation"): ranged on the
+// head, melee on the left claw, magic on the right. Not in the recording: its three casts on the left claw splashed.
+const offStyleLeaves = 0.34;
 const spheres = {
   magic: { projectile: spotAnims.sphereMagic, trail: spotAnims.sphereMagicTrail, blocked: spotAnims.sphereMagicBlocked, prayer: "ProtectMagic",
     text: "The Great Olm fires a sphere of magical power your way.", colour: "0000ff" },
@@ -126,7 +140,11 @@ class GreatOlmEncounter {
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     this.phaseIndex = this.startPhase;
-    this.side = phases[this.phaseIndex].side;
+    this.side = phaseSides[this.phaseIndex];
+    // The powers of the first two phases, drawn as the run starts.
+    const names = Object.keys(powersOf);
+    const first = names.splice(Math.floor(this.random() * names.length), 1)[0];
+    this.phasePowers = [first, names[Math.floor(this.random() * names.length)]];
     this.phase = "rising"; // "rising" | "active" | "sinking" | "dead"
     this.finalStand = false;
     this.floor = this.newFloor();
@@ -149,9 +167,9 @@ class GreatOlmEncounter {
     this.claws = { leftClaw: "down", rightClaw: "down" }; // "rising" | "up" | "dead" | "down"
     this.riseAt = Infinity; // set as the player first comes into the room
     this.inRoom = false;
-    // For the combat achievements (combatAchievements.js): claws grown back, and the claw's specials in the acid phase.
+    // For the combat achievements (combatAchievements.js): claws grown back, and the claw's specials in the last phase.
     this.regrowths = 0;
-    this.acidPhaseSpecials = 0;
+    this.lastPhaseSpecials = 0;
     this.deaths = 0;
     this.respawned = false;
   }
@@ -170,7 +188,7 @@ class GreatOlmEncounter {
     return { encounterSeed: this.seed };
   }
   getDefaultMechanicsConfig() {
-    return { [startPhaseKey]: "crystal" };
+    return { [startPhaseKey]: "first" };
   }
   getDefaultPlayerStart() {
     return [...playerStart];
@@ -182,7 +200,7 @@ class GreatOlmEncounter {
     return { bounds: null, collisionMap: null, walkableTiles: null };
   }
   configureRunStart(mechanics, context) {
-    const index = phases.findIndex((phase) => phase.name === mechanics?.[startPhaseKey]);
+    const index = startPhases.indexOf(mechanics?.[startPhaseKey]);
     this.startPhase = Math.max(0, index);
     this.random = createSeededRandom(this.seed);
     this.startRun();
@@ -269,6 +287,13 @@ class GreatOlmEncounter {
   headSeqs() {
     return this.phaseIndex === 2 ? locSeqIds.headFinal : locSeqIds.head;
   }
+  // A phase: its wall, its powers, and what is said as it rises (OBS: "The Great Olm rises with the power of acid.";
+  // nothing as the last rises).
+  phaseAt(index) {
+    if (index === 2) return { name: "final", side: phaseSides[2], powers: Object.values(powersOf).flat(), announce: null };
+    const power = this.phasePowers[index];
+    return { name: power, side: phaseSides[index], powers: powersOf[power], announce: `The Great Olm rises with the power of ${power}.` };
+  }
 
   // --- the barrier -----------------------------------------------------------------------
   // OBS: each time the player passes the barrier into the room, the game says so; the first time, the Olm rises 7
@@ -288,7 +313,7 @@ class GreatOlmEncounter {
     if (this.now === this.riseAt) this.rise(context);
   }
   rise(context) {
-    const phase = phases[this.phaseIndex];
+    const phase = this.phaseAt(this.phaseIndex);
     this.side = phase.side;
     this.phase = "rising";
     this.floor.healingHand = false;
@@ -405,7 +430,7 @@ class GreatOlmEncounter {
     for (let tick = deathTick + crystalsWhileSinking[0]; tick <= deathTick + crystalsWhileSinking[1]; tick++) {
       this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, deathTick + crystalsWhileSinking[0]) });
     }
-    this.phaseIndex = Math.min(this.phaseIndex + 1, phases.length - 1);
+    this.phaseIndex = Math.min(this.phaseIndex + 1, phaseSides.length - 1);
     this.riseAt = deathTick + riseAfterDeath;
   }
   startFinalStand(context) {
@@ -462,20 +487,20 @@ class GreatOlmEncounter {
     this.stepIndex = (this.stepIndex + 1) % beat.length;
     if (!this.inRoom) return none;
     const zone = player.alive && seen ? this.zoneOf(seen) : this.facing;
+    // The claw's special comes on its step whatever the head does (WIKI: specials are never caught up, nor skipped).
+    if (step === "X") this.clawSpecial(context);
     if (zone !== this.facing) {
       this.turn(zone);
       if (step === "S") this.catchUp = true;
-      if (step === "X") this.clawSpecial(context);
       return none;
     }
     if (step === "S" || this.catchUp) {
-      // WIKI: a skipped standard attack is caught up on the next step, a special lost to it (never caught up).
+      // WIKI: a standard attack skipped for a turn is caught up on the next step, one step back only. OBS: on a
+      // special's step as well (3681 a turn, 3685 an attack and a crystal burst).
       this.catchUp = false;
-      // OBS: a special lost so leaves the rotation where it was (2 of 3 cases); inferred.
       if (!player.alive) return none;
       return this.attack(head, player, context);
     }
-    if (step === "X") this.clawSpecial(context);
     return none;
   }
   turn(zone) {
@@ -506,7 +531,7 @@ class GreatOlmEncounter {
   attack(head, player, context) {
     const none = { environmentalDamages: [] };
     this.attackLook();
-    const phase = phases[this.phaseIndex];
+    const phase = this.phaseAt(this.phaseIndex);
     const pool = phase.powers.filter((name) => name !== this.lastPower);
     if (this.finalStand) pool.push("lifeSiphon"); // OBS: once, in its final stand
     if (this.powerCooldown <= 0 && this.random() < powerChance[this.phaseIndex] && pool.length) {
@@ -585,7 +610,7 @@ class GreatOlmEncounter {
     const seq = { crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport, healingHand: locSeqIds.leftClaw.heal }[special];
     this.look("leftClaw", "active", seq);
     this.sound(context, olmSoundIds.clawSpecial);
-    if (phases[this.phaseIndex].name === "acid") this.acidPhaseSpecials++;
+    if (this.phaseIndex === 2) this.lastPhaseSpecials++;
     this.later(3, () => {
       if (this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", seqs.idle);
     });
@@ -649,6 +674,8 @@ class GreatOlmEncounter {
   }
   playerDamage(damage, target, attack) {
     if (this.floor.fires.includes(target.id)) return this.isDousing(attack) ? target.vitals.hp : 0;
+    const own = { [headActorId]: "range", [leftClawActorId]: "melee", [rightClawActorId]: "magic" }[target.id];
+    if (own && attack?.style && attack.style !== own) damage = Math.floor(damage * offStyleLeaves);
     if (target.id === leftClawActorId) {
       if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return 0;
       if (this.floor.healingHand && damage > 0) {
@@ -656,7 +683,7 @@ class GreatOlmEncounter {
         healNpc(target, damage, this.context.tickEvents);
         return 0;
       }
-      if (damage >= clenchThreshold && damage < target.vitals.hp && this.random() < clenchChance) this.later(0, (ctx) => this.clench(ctx));
+      if (damage >= clenchThreshold && damage < target.vitals.hp && this.claws.rightClaw === "up" && this.phaseIndex < 2) this.later(0, (ctx) => this.clench(ctx));
       return damage;
     }
     if (target.id === rightClawActorId) return this.claws.rightClaw === "up" ? damage : 0;
@@ -735,7 +762,8 @@ class GreatOlmEncounter {
       kind: this.kind,
       state: {
         phase: this.phase,
-        phaseName: phases[this.phaseIndex].name,
+        phaseName: this.phaseAt(this.phaseIndex).name,
+        phasePowers: [...this.phasePowers],
         side: this.side,
         facing: this.facing,
         finalStand: this.finalStand,
@@ -756,7 +784,7 @@ class GreatOlmEncounter {
         burning: floor.burn !== null,
         bound: this.now < floor.boundUntil,
         regrowths: this.regrowths,
-        acidPhaseSpecials: this.acidPhaseSpecials,
+        lastPhaseSpecials: this.lastPhaseSpecials,
         acidBackToBack: floor.acidBackToBack === true,
         deaths: this.deaths,
       },
@@ -766,7 +794,7 @@ class GreatOlmEncounter {
   // The replay's auto markers (client/replay/markers.js): each phase as it is up, and the final stand.
   getAutoMarkers() {
     const markers = [];
-    if (this.phase === "active" && this.phaseIndex > this.startPhase) markers.push({ id: `${phases[this.phaseIndex].name}-phase`, label: `${phases[this.phaseIndex].name} phase` });
+    if (this.phase === "active" && this.phaseIndex > this.startPhase) markers.push({ id: `${startPhases[this.phaseIndex]}-phase`, label: this.phaseIndex === 2 ? "last phase" : "second phase" });
     if (this.finalStand) markers.push({ id: "final-stand", label: "final stand" });
     return markers;
   }
@@ -822,10 +850,10 @@ export const greatOlmDefinition = {
     combatAchievements: greatOlmCombatAchievements,
   },
   controls: {
-    defaultMechanicsConfig: { [startPhaseKey]: "crystal" },
+    defaultMechanicsConfig: { [startPhaseKey]: "first" },
     mechanicsToggles: [{
       key: startPhaseKey, label: "Start at", setup: true,
-      choices: [{ value: "crystal", label: "Crystal phase" }, { value: "acid", label: "Acid phase" }, { value: "final", label: "Last phase" }],
+      choices: [{ value: "first", label: "First phase" }, { value: "second", label: "Second phase" }, { value: "final", label: "Last phase" }],
     }],
     debugActions: [
       powerAction("fallingCrystals", "Falling crystals now"),

@@ -8,8 +8,9 @@
 //   the prayer orbs are the spheres), no claw grown back, and no acid hit on two ticks running from one pool (the
 //   encounter's snapshot). There are no healing pools solo.
 // - A Not So Special Lizard (WIKI: "without letting him use any of the following special attacks in his second to
-//   last phase: Crystal Burst, Lightning Walls, Teleportation Portals or left-hand autohealing"): solo the second to
-//   last phase is the acid phase (encounter.js), and no special of the left claw in it (the snapshot's count).
+//   last phase: Crystal Burst, Lightning Walls, Teleportation Portals or left-hand autohealing"): WIKI counts four
+//   phases solo, the head phase last, so the second to last is the one with every power and the left claw's healing:
+//   here the last phase before its final stand (encounter.js). No special of the left claw in it (the snapshot's count).
 import { unless } from "../../combatAchievements/judges.js";
 
 const perfectSources = ["Teleport", "Flame wall", "Crystal bomb", "Crystal burst", "Sphere of magic", "Sphere of ranged", "Sphere of melee"];
@@ -18,13 +19,13 @@ export const greatOlmCombatAchievements = {
   observe(state, facts) {
     if (state.regrowths > 0) facts.regrown = true;
     if (state.acidBackToBack) facts.acidBackToBack = true;
-    if (state.acidPhaseSpecials > 0) facts.acidPhaseSpecial = true;
+    if (state.lastPhaseSpecials > 0) facts.lastPhaseSpecial = true;
   },
   judges: {
     "Perfect Olm (Solo)": unless(
       (run) => perfectSources.some((source) => (run.hits[source]?.count ?? 0) > 0) || Boolean(run.facts.regrown) || Boolean(run.facts.acidBackToBack),
       "You were hit by a portal, fire wall, crystal bomb, crystal burst or sphere, let a claw regrow, or stood in one acid pool twice.",
     ),
-    "A Not So Special Lizard": unless((run) => Boolean(run.facts.acidPhaseSpecial), "The Olm used a special of its left claw in the acid phase."),
+    "A Not So Special Lizard": unless((run) => Boolean(run.facts.lastPhaseSpecial), "The Olm used a special of its left claw in its last phase."),
   },
 };
