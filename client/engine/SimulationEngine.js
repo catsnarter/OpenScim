@@ -2691,7 +2691,7 @@ var SimulationEngine = class {
       prayedCorrectly: hit.prayedCorrectly,
       hpAfter: hit.hpAfter,
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(hit.tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -4926,7 +4926,7 @@ var SimulationEngine = class {
       amount: effectiveDamage,
       hitsplatType: damageOverTime ?? (effectiveDamage > 0 ? "damage" : "block"),
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -5011,6 +5011,27 @@ var SimulationEngine = class {
         npc.combat.targetId = living[0].id;
       }
     }
+  }
+  // A death that is not the end of the run: an encounter whose rule playerRespawn answers with { position } (a raid
+  // that sends the player back to its entrance, the Great Olm's) has the player stand up there instead, with his
+  // hitpoints and prayer full, his combat stats at their levels, no poison and no prayer on, as the game respawns
+  // him. Without the rule, or when it answers nothing, the player dies as before.
+  respawnPlayer(tick) {
+    const respawn = this.getEncounterRules()?.playerRespawn?.(this.buildRulesContext());
+    if (!respawn?.position) return false;
+    const player = this.player();
+    player.alive = true; // the combat system marks a player killed by an NPC's hit before this
+    player.vitals = { ...player.vitals, hp: player.vitals.maxHp };
+    player.prayerState = { ...player.prayerState, points: player.prayerState.maxPoints };
+    let stats = player.stats;
+    for (const statName of combatStatNames) stats = withStatCurrentLevel(stats, statName, stats[statName].max);
+    player.stats = stats;
+    player.poisonState = createPoisonState();
+    this.deactivateAllPrayers(tick);
+    this.teleportPlayer(respawn.position, player.facing);
+    this.syncVitalsToStats();
+    this.tickEvents.emit({ type: "player_respawned", playerId: player.id, position: [...respawn.position] });
+    return true;
   }
   syncVitalsToStats() {
     const player = this.player();
