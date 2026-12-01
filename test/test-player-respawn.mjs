@@ -15,6 +15,7 @@ const fight = (rule, onTick) =>
       equipment: { weapon: 26219 }, // Osmumten's fang
       script(tick, api) {
         if (tick === 1 && rule) api.engine.encounterRules = { ...api.engine.encounterRules, playerRespawn: rule };
+        if (tick === 1) api.moveTo(31, 36); // a tile clicked before the death: he does not walk back to it after
         if (tick === 2) {
           // What a respawn undoes: a drained Attack, a boosted Strength held by a potion, poison, run energy spent and a prayer on.
           const player = api.engine.player();
@@ -49,7 +50,9 @@ const fight = (rule, onTick) =>
 // An answer with a tile: he stands up there, whole, and the fight goes on.
 {
   let respawn = null;
+  let after = null;
   const result = await fight(() => ({ position: [...back] }), (tick, engine) => {
+    if (respawn && after === null) after = [...engine.player().position];
     const event = engine.getLastTickEvents().find((each) => each.type === "player_respawned");
     if (respawn || !event) return;
     const player = engine.player();
@@ -61,6 +64,7 @@ const fight = (rule, onTick) =>
   });
   assert.deepEqual(respawn, { position: back, alive: true, hp: 99, prayer: 99, attack: 99, strength: 99, poison: 0, protection: null, run: true, locks: 0 }); // run: full, less the step he runs on
   assert.notEqual(result.outcome.phase ?? result.outcome, "dead", "the run goes on");
+  assert.deepEqual(after, back, "he stays where he stood up: the tile clicked before his death is dropped");
 }
 console.log("playerRespawn: without it, or answered with nothing, the player dies; answered with a tile, he stands up there whole and the run goes on");
 process.exit(0);

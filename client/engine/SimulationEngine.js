@@ -1933,7 +1933,8 @@ var SimulationEngine = class {
     }
     this.forEachPlayer(order, (each) => {
       const turn = turns.get(each.id);
-      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true;
+      // A player who stood up from a death does not walk on to the tile he clicked before it (respawnPlayer).
+      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true || (each.respawnedAt === tick - 1 && each.respawnHeldAt !== tick - 1);
       turn.inputLocked = inputLocked;
       this.lastTickInputLocked = inputLocked;
       if (inputLocked) {
@@ -1978,7 +1979,12 @@ var SimulationEngine = class {
     this.forEachPlayer(order, (each) => this.runPlayerUpkeep(tick, previousTick, turns.get(each.id).specialAttackEnergyAtTickStart));
     this.forEachPlayer(order, (each) => {
       const walkTarget = each.id === PLAYER_ACTOR_ID ? targetTile : (this.playerSlots.get(each.id).walkTarget ?? each.position);
-      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked);
+      const respawnLocked = each.respawnedAt === tick;
+      if (respawnLocked) {
+        each.respawnHeldAt = tick;
+        this.lastTickInputLocked = true; // the application drops the clicked tile
+      }
+      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked || respawnLocked);
     });
     const postTickContext = this.buildTickContext(tick, player.position, inputs, npcMovements, setProtectionPrayer);
     for (const postTickDamage of this.encounter.processPostTick(postTickContext, mechanics)) {
@@ -5037,6 +5043,8 @@ var SimulationEngine = class {
     this.worldState.pendingHits = this.worldState.pendingHits.filter((pendingHit) => pendingHit.targetId !== player.id);
     this.deactivateAllPrayers(tick);
     this.teleportPlayer(respawn.position, player.facing);
+    // His step is held, and the clicked tile dropped, on this tick, or on the next when the death came after his step.
+    player.respawnedAt = tick;
     this.syncVitalsToStats();
     this.tickEvents.emit({ type: "player_respawned", playerId: player.id, position: [...respawn.position] });
     return true;
