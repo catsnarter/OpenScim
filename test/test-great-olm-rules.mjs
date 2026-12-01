@@ -1,0 +1,159 @@
+// The Great Olm's rules, run in the engine without a browser (the harness's
+// runScenario): the head attacks only the third of the room it faces and turns
+// to a player in another, every 8 ticks while he stays; a player who changes
+// thirds every 4 ticks is never shot; a sphere not prayed against takes half
+// his hitpoints; both claws of a phase dead, it rises on the other wall 38
+// ticks after; in the last phase a claw grows back while the other lives; the
+// flame wall's fires block their tiles until a water spell douses one; a death
+// sends the player back to the doorway, whole, and the fight goes on.
+// (client/encounters/great-olm/; the recorded numbers are named there.)
+import assert from "node:assert/strict";
+import { runScenario } from "../tools/determinism/harness.mjs";
+
+const KIND = "great_olm";
+const LEFT = "great-olm-left-claw";
+const RIGHT = "great-olm-right-claw";
+const HEAD = "great-olm-head";
+const state = (engine) => engine.getEncounterSnapshot().state;
+const run = (scenario, onTick) => runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ...scenario }, { onTick });
+// The head's standard attacks and spheres on the player, by tick.
+const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.type === "zuk_attack" && String(event.attack).startsWith("great_olm_"));
+
+// --- the zones: north of the head's row it faces its left (the west wall's north), and shoots only there ---
+{
+  const facings = new Map();
+  const shots = [];
+  await run({ ticks: 80, script: (tick, api) => tick === 1 && api.moveTo(31, 50) }, (tick, engine) => {
+    facings.set(tick, state(engine).facing);
+    if (shotsOf(engine).length) shots.push(tick);
+  });
+  assert.equal(facings.get(79), "left", "a player at row 50 has the head face its left (north on the west wall)");
+  assert.ok(shots.length >= 4, `the head shoots a player who stays in its third: ${shots}`);
+  for (let i = 1; i < shots.length; i++) assert.equal((shots[i] - shots[i - 1]) % 4, 0, `on its 4-tick beat: ${shots}`);
+}
+
+// --- the swerve: a third changed every 4 ticks, it only turns ---
+{
+  const shots = [];
+  // As the recorder did it (OBS, 1610 to 1663): a step to the next third just after the head's step, there before
+  // the next; to and fro between the south, middle and north thirds.
+  const rows = [38, 44, 50, 44];
+  let moves = 0;
+  let boundAt = -Infinity;
+  await run({
+    ticks: 160,
+    script: (tick, api) => {
+      if (tick < 12 || api.engine.getEncounterSnapshot().state.nextStepAt - tick !== 3) return;
+      api.moveTo(30, rows[moves++ % rows.length]);
+    },
+  }, (tick, engine) => {
+    // Lightning binds him where he stands: those shots are fair.
+    if (state(engine).bound) boundAt = tick;
+    if (tick > 24 && tick > boundAt + 4 && shotsOf(engine).length) shots.push(tick);
+  });
+  assert.deepEqual(shots, [], "a player who changes thirds between its steps is never shot");
+}
+
+// --- a sphere not prayed against takes half the player's hitpoints ---
+{
+  let sphereAt = null;
+  let hpBefore = null;
+  let hpAfter = null;
+  await run({ ticks: 400, mechanics: {}, script: () => {} }, (tick, engine) => {
+    const text = engine.getLastTickEvents().filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")).join("|");
+    if (sphereAt === null && /fires a sphere/.test(text)) {
+      sphereAt = tick;
+      hpBefore = engine.player().vitals.hp;
+    }
+    if (sphereAt !== null && tick === sphereAt + 6) hpAfter = engine.player().vitals.hp;
+  });
+  assert.ok(sphereAt !== null, "a sphere within 400 ticks");
+  assert.ok(hpAfter <= Math.ceil(hpBefore / 2) + 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
+}
+
+// --- both claws dead: it sinks, and rises on the east wall 38 ticks after the last ---
+{
+  let lastDeath = null;
+  let rose = null;
+  await run({
+    ticks: 140,
+    script: (tick, api) => {
+      if (tick === 12) for (const id of [LEFT, RIGHT]) api.engine.worldState.getNpc(id).vitals.hp = 1;
+      if (tick >= 12 && tick < 60) {
+        const target = [RIGHT, LEFT].find((id) => api.npcs().some((npc) => npc.id === id && !npc.untargetable));
+        if (target && api.player().attackTarget !== target) api.act({ type: "attackTarget", targetId: target });
+      }
+    },
+    equipment: { weapon: 20997 }, supplies: { equippedAmmo: { id: 11212 } },
+  }, (tick, engine) => {
+    for (const event of engine.getLastTickEvents()) if (event.type === "actor_died" && [LEFT, RIGHT].includes(event.actorId)) lastDeath = tick;
+    if (rose === null && lastDeath !== null && state(engine).side === "east") rose = tick;
+  });
+  assert.ok(lastDeath !== null, "both claws died");
+  assert.equal(rose - lastDeath, 38, "it rises 38 ticks after the last claw");
+}
+
+// --- the last phase: a claw killed while the other lives grows back ---
+{
+  let regrown = null;
+  let died = null;
+  await run({
+    ticks: 90,
+    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    equipment: { weapon: 20997 }, supplies: { equippedAmmo: { id: 11212 } },
+    script: (tick, api) => {
+      if (tick === 12) api.engine.worldState.getNpc(RIGHT).vitals.hp = 1;
+      if (tick >= 12 && died === null && api.player().attackTarget !== RIGHT) api.act({ type: "attackTarget", targetId: RIGHT });
+    },
+  }, (tick, engine) => {
+    if (died === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId === RIGHT)) died = tick;
+    if (regrown === null && state(engine).regrowths > 0) regrown = tick;
+  });
+  assert.ok(died !== null, "the right claw died");
+  assert.equal(regrown - died, 34, "it regains control 34 ticks after");
+}
+
+// --- the flame wall: its fires block their tiles; a water spell puts one out ---
+{
+  let blocked = null;
+  let doused = null;
+  await run({
+    ticks: 60,
+    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    equipment: { weapon: 1381 }, // Staff of air
+    supplies: { runePouch: { kind: "standard", slots: [{ id: 555 }, { id: 556 }, { id: 565 }] }, spellbook: "standard" }, // water, air, blood
+    script: (tick, api) => {
+      if (tick === 10) api.moveTo(31, 43);
+      if (tick === 14) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
+      const fire = api.npcs().find((npc) => npc.id.startsWith("great-olm-fire") && npc.position[0] === 31 && npc.position[1] === 44);
+      if (fire && doused === null && tick >= 20 && api.player().attackTarget !== fire.id) api.act({ type: "manualCast", targetId: fire.id, spellName: "Water Wave" });
+    },
+  }, (tick, engine) => {
+    const fires = engine.worldState.getNpcs().filter((npc) => npc.id.startsWith("great-olm-fire") && npc.alive);
+    if (blocked === null && fires.length) blocked = fires.length;
+    if (blocked && doused === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId.startsWith("great-olm-fire"))) doused = tick;
+  });
+  assert.equal(blocked, 20, "two walls of 10 fires across the floor");
+  assert.ok(doused !== null, "a Water Wave puts a fire out");
+}
+
+// --- a death is not the end: he stands up at the doorway, whole, and the Olm fights on ---
+{
+  let respawned = null;
+  let after = null;
+  const result = await run({ ticks: 60, mechanics: {}, startHp: 1, script: (tick, api) => tick === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+    const event = engine.getLastTickEvents().find((each) => each.type === "player_respawned");
+    if (respawned === null && event) {
+      respawned = tick;
+      const player = engine.player();
+      // (the harness walks him on toward the clicked tile: the event tells where he stood up)
+      after = { alive: player.alive, hp: player.vitals.hp, position: event.position, deaths: state(engine).deaths };
+    }
+  });
+  assert.ok(respawned !== null, "the first hit on 1 hitpoint kills him");
+  assert.deepEqual(after, { alive: true, hp: 99, position: [32, 34], deaths: 1 });
+  assert.notEqual(result.outcome?.phase ?? result.outcome, "failed", "the run goes on");
+}
+
+console.log("Great Olm: zones and the swerve, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall, and a death sent back to the doorway all hold");
+process.exit(0);
