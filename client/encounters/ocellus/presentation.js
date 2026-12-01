@@ -145,8 +145,12 @@ const borderPortals = () => ({
 // A sequence of the encounter's on the player (a jump from rock to rock), once for the tick it names (as Yama's
 // presentation plays his: the compositor's player animation system and controller).
 let playedOnPlayer = null;
-// Once, as its tick is drawn; a frame that comes more than 2 ticks late leaves it (the jump is over).
+let playedAt = null;
+// Once, as its tick is drawn; a frame that comes more than 2 ticks late leaves it (the jump is over). A fight begun
+// again, or a replay rewound, plays its jumps again: the tick has gone back.
 function playOnPlayer(compositor, animation, now) {
+  if (now !== undefined && playedAt !== null && now < playedAt) playedOnPlayer = null;
+  if (now !== undefined) playedAt = now;
   if (!animation || playedOnPlayer === animation.tick + ":" + animation.seqId) return;
   if (now !== undefined && now - animation.tick > 2) return void (playedOnPlayer = animation.tick + ":" + animation.seqId);
   const system = compositor?.playerAnimationSystem;
