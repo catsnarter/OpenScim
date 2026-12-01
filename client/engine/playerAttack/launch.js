@@ -967,6 +967,11 @@ function performPlayerAutoAttack(player, deps) {
   if (isTileInsideFootprint(player.position, target.position, target.size)) {
     return;
   }
+  // A style that makes no attack (Dinh's bulwark's Block): WIKI (Dinh's bulwark), "While the 'Block' attack style is
+  // chosen, players lose the ability to attack". Nothing is said and the target is kept (inferred).
+  if (!manualCastSpell && getWeaponCategoryDefinition(player.equipment.weapon).styles[selectedAttackStyleIndex]?.attackType === "None") {
+    return;
+  }
   // WIKI (Bone mace, Bone shortbow, Bone staff): "You can only use this weapon against rats", manual casts included;
   // the attack is given up. inferred: said when the attack would be made, as an ammunition refusal is.
   if (isRatBoneWeapon(player.equipment.weapon) && !target.formulaStats?.attributes?.includes("rat")) {
