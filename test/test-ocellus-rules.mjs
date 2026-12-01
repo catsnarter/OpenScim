@@ -201,6 +201,20 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.ok(state(engine).blocked >= 6, JSON.stringify(state(engine)));
   assert.ok(blocks.every(({ effectiveDamage }) => effectiveDamage >= 3 && effectiveDamage <= 5));
   assert.equal(hits(engine, "Slam", start).length, 0);
+  // A healing charge for each block, all spent on his next attack: 3 to 5 each (OBS (REC), the duos and trios of
+  // 2026-12-01), not past his hitpoints.
+  const charges = state(engine).healingCharges;
+  assert.equal(charges, state(engine).blocked);
+  const player = engine.player();
+  player.vitals.hp = 10;
+  let healed = null;
+  until(engine, () => healed !== null, 20, (e) => {
+    if (e.player().attackTarget !== BOSS) e.injectAction({ type: "attackTarget", targetId: BOSS });
+    healed ??= e.getLastTickEvents().find((event) => event.type === "hitsplat_spawned" && event.targetId === player.id && event.hitsplatType === "heal")?.amount ?? null;
+  });
+  assert.ok(healed >= 3 * charges && healed <= 5 * charges, `${healed} for ${charges}`);
+  assert.equal(state(engine).healingCharges, 0);
+  player.vitals.hp = player.vitals.maxHp;
   // The next quadrant: he waits beside it.
   until(engine, (e) => state(e).phase === "gather");
   const here = boss(engine).position;
