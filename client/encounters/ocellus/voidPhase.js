@@ -482,7 +482,7 @@ export class VoidPhase {
         const rings = insolenceTiles(ocellus.position, player.position, this.quadrant);
         ocellus.facing = orientation([player.position[0] - ocellus.position[0] - 1, player.position[1] - ocellus.position[1] - 1]);
         this.e.later(insolenceHitTicks, (c) => {
-          if (!this.active) return;
+          if (!this.active || this.obliterating) return; // dropped as he charges, as his other specials
           this.e.visual(c, { graphics: rings.flatMap((ring, r) => ring.map((tile) => this.e.onTile(voidSpots.insolence, tile, 2 * (r + 2)))) });
           const target = c.world.getPlayer();
           if (target.alive && rings.flat().some((tile) => sameTile(tile, target.position))) this.e.hurt("Insolence", insolenceDamage);
