@@ -362,6 +362,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   }
   assert.ok(aghAt !== null, "no sword struck him");
   assert.equal(aghAt, encounter(engine).swords[0]?.flewAt ?? aghAt);
+  const through = encounter(engine).swords.filter((sword) => sword.flewAt === aghAt && boss(engine).position[sword.lane.axis] === sword.lane.low).length;
   assert.equal(state(engine).stunnedUntil, aghAt + 8);
   let nextCleave = null;
   for (let i = 0; i < 20 && nextCleave === null; i++) {
@@ -369,7 +370,10 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
     if (engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === BOSS)) nextCleave = engine.worldState.tick;
   }
   assert.equal(nextCleave, aghAt + 12);
-  assert.ok(engine.damageHistory.some((entry) => entry.source === "Animated Sword" && entry.targetId === BOSS && entry.tick === aghAt + 1));
+  // One hit of all that flew through him (OBS: one splat; 12 to 16 a sword, uncharged).
+  const strikes = engine.damageHistory.filter((entry) => entry.source === "Animated Sword" && entry.targetId === BOSS && entry.tick === aghAt + 1);
+  assert.equal(strikes.length, 1);
+  assert.ok(through >= 1 && strikes[0].baseDamage >= 12 * through && strikes[0].baseDamage <= 16 * through, strikes[0].baseDamage + " of " + through);
 }
 // A lane over a part of him only (a row or two of his 3): it flies by him, no "Agh!" (OBS: 5 such).
 {

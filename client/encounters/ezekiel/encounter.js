@@ -145,10 +145,11 @@ const dodgeSeqs = { step: 14706, leap: 14705 };
 // 29 for a roll. Faster than that a choice: half a tick, as snappy as the game's videos look.
 const dodgeCycles = 15;
 const swordHitpoints = 120; // CACHE, WIKI (raised by half, 11 November 2026)
-// OBS (REC, 16 strikes): the splat on him a tick after a sword flew: 14 to 32 from an uncharged sword (4 strikes),
-// 75 to 89 from one the players hit once with a wind spell (62), 132 to 152 from one hit twice (120). inferred: its
-// own 14 to 32, and what it took.
-const swordStrike = [14, 32];
+// OBS (REC, REC2 and REC3, 53 strikes): one splat on him a tick after the swords flew, whatever their number: 12 to 15
+// from one uncharged sword through him (15 strikes), 24 to 32 from a pair in his lane (18), 51 from four; with what
+// the players charged them by added (77 = one and a wind spell's 62, 89 = a pair and 62, 132 = one and 120, 150 = a
+// pair and 120). Each sword through him 12 to 16, and what it took; all of a tick's in one hit.
+const swordStrike = [12, 16];
 const windMultiplier = 2.25; // WIKI: wind spells "125% more" on the swords, and always their max hit
 const healShare = 0.1; // WIKI "heals a significant amount"; OBS (REC2, 3 of 3): 561 of a raid of four's 5,610
 // OBS (REC2, 3 of 3): after the last sword of a set of four flew by him, his line and 14688 2 ticks on, held 3; the
@@ -283,6 +284,7 @@ class EzekielEncounter {
     this.enragedAt = null;
     this.swordSoundAt = null;
     this.swordHitAt = null; // the tick a sword last hit the player: one a tick
+    this.struckAt = null; // the tick swords last struck him: one hit of them all
     this.updateArena();
   }
   randomInt([low, high]) {
@@ -634,9 +636,18 @@ class EzekielEncounter {
     this.cleavesLeft = cleavesBeforeSpecial;
     this.nextAt = Math.max(context.tick + 1, (this.lastAttackAt ?? context.tick) + attackSpeed);
   }
-  // A sword strikes him: its damage, and he is stunned (OBS (REC): "Agh!" the tick it flies, its hit a tick on).
+  // A sword strikes him: he is stunned (OBS (REC): "Agh!" the tick it flies), and a tick on one hit of all that flew
+  // through him that tick: each its 12 to 16 and its charge (swordStrike).
   strike(boss, actor, charge, context) {
-    context.queueNpcHit({ attackerId: actor.id, targetId: bossActorId, style: "typeless", attackKind: "typeless", rolledDamage: this.randomInt(swordStrike) + charge, accuracySucceeded: true, impactDelayTicks: 1, sourceDeathPolicy: "persist" });
+    if (this.struckAt !== context.tick) {
+      this.struckAt = context.tick;
+      const through = this.swords.filter((sword) => sword.fliesAt === context.tick && footprintInLane(sword.lane, boss.position));
+      const damage = through.reduce((sum, sword) => {
+        const other = context.world.getNpc(sword.id);
+        return sum + this.randomInt(swordStrike) + (sword.id === actor.id ? charge : other ? swordHitpoints - other.vitals.hp : 0);
+      }, 0);
+      context.queueNpcHit({ attackerId: actor.id, targetId: bossActorId, style: "typeless", attackKind: "typeless", rolledDamage: damage, accuracySucceeded: true, impactDelayTicks: 1, sourceDeathPolicy: "persist" });
+    }
     if (this.swordSet.struck) return;
     this.swordSet.struck = true;
     this.say(context, bossActorId, "Agh!");
