@@ -79,6 +79,23 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   // The east wall mirrors it: its left is south.
   olm.side = "east";
   assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42]);
+
+  // The wiki's spots 1 to 8 (the preset's tiles, read off its picture) turn it as the wiki says, with it on the far
+  // wall: 1 and 8 "force the head to turn left when it is facing the middle or right", 4 and 5 right "when it is
+  // facing the middle or left", 2 and 7 middle "if it is facing the right", 3 and 6 middle "if it is facing the left".
+  const spots = Object.fromEntries(registry.descriptors.get(KIND).tileMarkerPresets[0].markers.map(([x, y, , label]) => [label, [x, y]]));
+  const turnsFrom = (side, spot) => {
+    olm.side = side;
+    olm.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
+    return Object.fromEntries(["left", "mid", "right"].map((facing) => {
+      olm.facing = facing;
+      return [facing, olm.sees(facing, spots[spot]) ? "stays" : olm.turnTowards(spots[spot])];
+    }));
+  };
+  for (const [spot, side] of [["1", "east"], ["8", "west"]]) assert.deepEqual(turnsFrom(side, spot), { left: "stays", mid: "left", right: "left" }, `spot ${spot}`);
+  for (const [spot, side] of [["4", "east"], ["5", "west"]]) assert.deepEqual(turnsFrom(side, spot), { left: "right", mid: "right", right: "stays" }, `spot ${spot}`);
+  for (const [spot, side] of [["2", "east"], ["7", "west"]]) assert.equal(turnsFrom(side, spot).right, "mid", `spot ${spot}`);
+  for (const [spot, side] of [["3", "east"], ["6", "west"]]) assert.equal(turnsFrom(side, spot).left, "mid", `spot ${spot}`);
 }
 
 // --- a sphere not prayed against takes half the player's hitpoints ---
