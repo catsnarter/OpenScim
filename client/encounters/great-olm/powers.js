@@ -102,6 +102,8 @@ export const powers = {
   // --- the left claw's specials ----------------------------------------------------
   crystalBurst(context) {
     const tile = [...context.world.getPlayer().position];
+    // inferred: planted in the floor only, not in the barrier's row (34) a player may stand in.
+    if (!onFloor(tile)) return;
     const crystal = { tile, large: false };
     this.floor.crystals.push(crystal);
     this.later(burstGrowTicks, (ctx) => {
@@ -194,7 +196,7 @@ export const powers = {
         this.sound(ctx, olmSoundIds.taken);
         this.animate(ctx, [], [onActor(spotAnims.teleport, you)]);
         const damage = Math.min(teleportPerTile * distance, teleportMax);
-        this.later(1, () => this.hurt("Teleport", damage));
+        this.later(1, () => this.deaths === life && this.hurt("Teleport", damage));
       });
     }
   },
@@ -265,11 +267,15 @@ export const powers = {
   },
   acidDrip(context, landTicks) {
     this.message(context, "The Great Olm has smothered you in acid. It starts to drip off slowly.");
+    const life = this.deaths; // thrown at this life of his: nothing if he has died since
     this.later(landTicks, (ctx) => {
+      if (this.deaths !== life) return;
       this.floor.dripUntil = ctx.tick + dripTicks;
     });
   },
   addPool(tile, tick) {
+    // OBS: the 307 pools recorded are all on the floor (rows 35 to 52); inferred: none in the barrier's row or past it.
+    if (!onFloor(tile)) return;
     const existing = this.floor.pools.find((pool) => sameTile(pool.tile, tile));
     if (existing) existing.until = tick + poolTicks;
     else this.floor.pools.push({ tile: [...tile], until: tick + poolTicks });
@@ -354,8 +360,9 @@ export const powers = {
     return blocked;
   },
   deepBurn(context, landTicks) {
+    const life = this.deaths; // thrown at this life of his: nothing if he has died since
     this.later(landTicks, (ctx) => {
-      if (!ctx.world.getPlayer().alive) return;
+      if (!ctx.world.getPlayer().alive || this.deaths !== life) return;
       this.message(ctx, "The Great Olm infects you with a burning overwhelming power.");
       this.floor.burn = { next: ctx.tick, left: burnCount };
       this.tickBurn(ctx);
@@ -372,7 +379,8 @@ export const powers = {
     this.say(context, "Burn with me!");
     this.animate(context, [], [onActor(spotAnims.burning, player)]);
     // OBS: the hit a tick after the shout, an ordinary hitsplat.
-    this.later(1, () => this.hurt("Deep Burn", burnDamage, { noBlockAnimation: true }));
+    const life = this.deaths; // a death in between ends the burn with its hit
+    this.later(1, () => this.deaths === life && this.hurt("Deep Burn", burnDamage, { noBlockAnimation: true }));
     this.pendingDrain = burnDrain;
     burn.left--;
     burn.next = context.tick + burnEvery;
