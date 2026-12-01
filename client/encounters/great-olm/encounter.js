@@ -79,9 +79,11 @@ const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after t
 const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
 const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
 const victoryTicks = 3;
-// OBS: a raid death is not the end: the player wakes on the floor above and walks back in (25 deaths in the Olm's
-// room, the fight going on each time). inferred: here he stands up in the antechamber, where the run starts.
-const respawnTile = [...playerStart]; // OBS: the head's loc is its socket 3 ticks after its death
+// OBS: a raid death is not the end: the player wakes on the floor above and walks back in (24 deaths in the Olm's
+// room, the fight going on each time). He lies dead 8 ticks (836 from the third), wakes above, and is back down the
+// rope, where the run starts, 12 ticks after the death (24 of 24); the first step he takes is the tick after.
+const respawnTile = [...playerStart];
+const respawnHeldTicks = 12;
 // WIKI: the standard attacks' max hits by phase, "27 / 28 / 29 (phase 4)". OBS: 28 the most seen (179 hits).
 const standardMaxHits = [27, 28, 29];
 const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
@@ -183,6 +185,7 @@ class GreatOlmEncounter {
     this.deaths = 0;
     this.respawned = false;
     this.forcedMoveAt = -2;
+    this.heldUntil = -1; // after a death: the ticks he is gone, up the rope and back down
     this.clawHp = { leftClaw: null, rightClaw: null };
     this.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
   }
@@ -688,9 +691,10 @@ class GreatOlmEncounter {
       playerAlwaysAccurate: (context, attack) => this.floor.fires.includes(attack.target?.id),
       // A bind holds his step; so does the Olm moving him (a shunt, a portal, the flame wall), and the tick after it the
       // clicked tile is dropped (the input lock): he does not walk back to it, as in the game.
+      // After a death he is held where he comes back down until he would be there (respawn).
       playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil || rules.tick === this.forcedMoveAt,
-      playerInputLocked: (rules) => rules.tick === this.forcedMoveAt + 1,
-      playerRespawn: () => this.respawn(),
+      playerInputLocked: (rules) => rules.tick === this.forcedMoveAt + 1 || rules.tick <= this.heldUntil,
+      playerRespawn: (rules) => this.respawn(rules.tick),
       onTickStart: () => this.takeRuleOutcome(),
     };
   }
@@ -698,10 +702,15 @@ class GreatOlmEncounter {
   // (Deep Burn, the acid drip, a bind) goes with the death, and what was coming at him (a sphere, a portal, the falling
   // crystals of a cry) is for a life that has ended: each of those checks `deaths` as it lands. The engine drops his
   // queued hits.
-  respawn() {
+  respawn(tick) {
     if (this.phase === "dead") return null;
     this.deaths++;
     this.respawned = true;
+    this.heldUntil = tick + respawnHeldTicks;
+    // Out of the room from the tick he dies: a blow of the hazards lands before the head acts in the same tick, and it
+    // must find no one to attack.
+    this.inRoom = false;
+    this.lastTile = null;
     this.floor.burn = null;
     this.floor.dripUntil = -1;
     this.floor.boundUntil = -1;
@@ -898,8 +907,9 @@ export const greatOlmDefinition = {
     mapSquare: greatOlmMapSquare,
     playerStart,
     loadsMapLocs: true,
-    // CACHE: the barrier (29879, "Pass") is left out of the collision: the player walks in through it.
-    collision: { mode: "auto", seed: playerStart, excludedStaticLocIds: new Set([29879]) },
+    // CACHE: the barrier (29879, "Pass") is left out of the collision: the player walks in through it. The walkable area
+    // is found from a tile of the antechamber: the rope's foot, where he stands, is not one (he steps off it).
+    collision: { mode: "auto", seed: [32, 28], excludedStaticLocIds: new Set([29879]) },
     // It waits for the player to come in (encounter.js, tickEntry): nothing to count down to.
     fightStartCountdown: false,
     victory: { title: "VICTORY", narrative: "THE GREAT OLM COLLAPSES", accent: "gold" },

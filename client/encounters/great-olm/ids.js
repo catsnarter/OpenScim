@@ -111,9 +111,9 @@ export const spotAnims = {
 };
 
 export const mapSquare = { x: 50, y: 89 }; // CACHE: region 12889
-// inferred: in the antechamber south of the barrier (31 to 34, 33), a few tiles from the rope down from the floor
-// above (32, 22), where the raid lets the player in and where he comes back to after a death.
-export const playerStart = [32, 28];
+// OBS: at the foot of the rope down from the floor above (32, 22), in the antechamber south of the barrier: where he
+// first comes into the room (part 1) and where he comes back down after each death (24 of 24).
+export const playerStart = [32, 23];
 export const roomEntryY = 34; // OBS: "As you pass through the barrier" as he steps onto row 34 (23 of 23 entries)
 
 // OBS: the NPC tiles (south-west) of the parts on each wall, and the socket

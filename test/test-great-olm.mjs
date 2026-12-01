@@ -77,7 +77,7 @@ try {
     }
     return null;
   });
-  assert.deepEqual(death, { at: [32, 28], alive: true, hp: 99 });
+  assert.deepEqual(death, { at: [32, 23], alive: true, hp: 99 });
   await page.waitForTimeout(2000);
   assert.ok(!(await page.evaluate(() => document.body.innerText.includes("YOU DIED"))), "no death screen");
 

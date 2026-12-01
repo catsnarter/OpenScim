@@ -184,11 +184,15 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.ok(doused !== null, "a Water Wave puts a fire out");
 }
 
-// --- a death is not the end: he stands up outside the barrier, whole, and the Olm fights on ---
+// --- a death is not the end: he comes back down the rope outside the barrier, whole, and the Olm fights on ---
+// --- he is gone the 12 ticks of the death and the climb (OBS 24 of 24), and steps the tick after ---
 {
   let respawned = null;
   let after = null;
-  const result = await run({ ticks: 80, mechanics: {}, startHp: 1, script: (tick, api) => tick === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+  let movedAt = null;
+  const result = await run({ ticks: 110, mechanics: {}, startHp: 1, script: (tick, api) => (tick === 1 || (respawned !== null && tick > respawned)) && api.moveTo(31, 43) }, (tick, engine) => {
+    const at = engine.player().position;
+    if (respawned !== null && movedAt === null && (at[0] !== 32 || at[1] !== 23)) movedAt = tick;
     const event = engine.getLastTickEvents().find((each) => each.type === "player_respawned");
     if (respawned === null && event) {
       respawned = tick;
@@ -198,7 +202,8 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
     }
   });
   assert.ok(respawned !== null, "the first hit on 1 hitpoint kills him");
-  assert.deepEqual(after, { alive: true, hp: 99, position: [32, 28], deaths: 1 });
+  assert.deepEqual(after, { alive: true, hp: 99, position: [32, 23], deaths: 1 });
+  assert.equal(movedAt - respawned, 13, "held through the 12 ticks after the death, clicking all along");
   assert.notEqual(result.outcome?.phase ?? result.outcome, "failed", "the run goes on");
 }
 
@@ -214,7 +219,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
       if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "teleport" } });
       // Two ticks into the portal, a blow that kills him (the encounter's own hazard list, as its powers use it).
       if (tick === 28) api.engine.encounter.pending.push({ source: "Test", baseDamage: 99, attackType: "typeless", playerPosition: [...api.player().position] });
-      if (tick === 29) api.moveTo(32, 28); // and he waits outside
+      if (tick === 29) api.moveTo(32, 23); // and he waits outside
     },
   }, (tick, engine) => {
     const events = engine.getLastTickEvents();
