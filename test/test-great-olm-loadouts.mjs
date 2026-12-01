@@ -22,6 +22,14 @@ for (const [key, { equipment, inventory, supplies }] of Object.entries(loadouts)
 // The guide's first column: the Twisted bow and Masori worn, the lance and the shadow to switch to.
 assert.deepEqual([loadouts.max.equipment.weapon, loadouts.max.supplies.equippedAmmo.id], [20997, 11212]);
 assert.ok(loadouts.max.inventory.includes(22978) && loadouts.max.inventory.includes(27275), "the lance and Tumeken's shadow");
+// The raid's own potions: an overload, a prayer enhance, revitalisations and Xeric's aids in each, all drinkable.
+const { getConsumableDefinition } = await import("../client/engine/consumables.js");
+for (const [key, potions] of Object.entries({ max: [20996, 20972, 20960, 20984], recorded: [20996, 20972, 20960, 20984], budget: [20992, 20972, 20960, 20980] })) {
+  for (const id of potions) {
+    assert.ok(loadouts[key].inventory.includes(id), `${key}: no ${getItemName(id) ?? id}`);
+    assert.ok(getConsumableDefinition(id), `${key}: ${id} is no consumable of the engine's`);
+  }
+}
 // OBS: what the recorder wore into the room.
 assert.equal(loadouts.recorded.equipment.weapon, 12899); // Trident of the Swamp
 
