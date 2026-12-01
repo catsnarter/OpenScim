@@ -3191,7 +3191,7 @@ var SimulationEngine = class {
               }
               loadout = updatedLoadout;
             } else if (this.isRefusedForInventorySpace(loadout, inputOp)) {
-              // The game's line, as remembered (inferred); before this nothing was said.
+              // OBS: the game's line, word for word in the TFA recordings. Before this nothing was said.
               this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You don't have enough free inventory space to do that." }] });
             }
             break;
@@ -3461,7 +3461,7 @@ var SimulationEngine = class {
     if (inputOp.type === "unequip") {
       return loadout.equipment[inputOp.slot] !== undefined && !loadout.inventory.includes(null);
     }
-    if (inputOp.type !== "equip" || inputOp.itemId === 27291 || inputOp.itemId === 27665) {
+    if (inputOp.type !== "equip" || this.isBelowEquipLevel(inputOp.itemId)) {
       return false;
     }
     const inventoryIndex = this.findInventoryIndexForItem(loadout.inventory, inputOp.inventoryIndex, inputOp.itemId);
@@ -3814,6 +3814,12 @@ var SimulationEngine = class {
     }
     return failureReportedAfter;
   }
+  // An item the player is refused for want of a level (computeEquipmentOpResult's level checks), not of a slot.
+  isBelowEquipLevel(itemId) {
+    if (itemId === 27291) return this.player().stats.attack.max < 80; // Keris partisan of the sun
+    if (itemId === 27665) return this.player().stats.magic.max < 70; // Accursed sceptre
+    return false;
+  }
   computeEquipmentOpResult(loadout, inputOp) {
     switch (inputOp.type) {
       case "unequip": {
@@ -3828,8 +3834,7 @@ var SimulationEngine = class {
         }
       }
       case "equip": {
-        if (inputOp.itemId === 27291 && this.player().stats.attack.max < 80) return null; // Keris partisan of the sun
-        if (inputOp.itemId === 27665 && this.player().stats.magic.max < 70) return null; // Accursed sceptre
+        if (this.isBelowEquipLevel(inputOp.itemId)) return null;
         const inventoryIndex = this.findInventoryIndexForItem(loadout.inventory, inputOp.inventoryIndex, inputOp.itemId);
         const equipped = this.computeEquipResult(loadout.inventory, loadout.equipment, inventoryIndex, inputOp.slot);
         if (equipped) {

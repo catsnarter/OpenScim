@@ -1,5 +1,5 @@
 // What the game says when it refuses something the player asked for, where before this the player was told nothing:
-// a bow with no ammunition, a staff's autocast without its runes, a two-handed weapon over a shield with a full
+// a bow with no ammunition or the wrong kind, a staff's autocast without its runes, a two-handed weapon over a shield with a full
 // inventory, and the Saturated heart while it recharges.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -9,11 +9,11 @@ import { cacheZip, runScenario } from "../tools/determinism/harness.mjs";
 const skip = !existsSync(cacheZip) && `${cacheZip} is missing (npm run assets)`;
 const quiet = { yamaMageRange: false, yamaMelee: false, waves: false, fireballs: false, voidFlares: false, infiniteHealth: true };
 
-async function run({ equipment, inventory, mechanics = quiet, script }) {
+async function run({ equipment, inventory, supplies, mechanics = quiet, script }) {
   const messages = [];
   let attacks = 0;
   let target;
-  await runScenario({ name: "refusal", kind: "yama_p3", seed: 5, ticks: 8, mechanics, equipment, inventory, script }, {
+  await runScenario({ name: "refusal", kind: "yama_p3", seed: 5, ticks: 8, mechanics, equipment, inventory, supplies, script }, {
     onTick(tick, engine) {
       for (const event of engine.getLastTickEvents()) {
         if (event.type === "game_message") messages.push(event.segments.map((segment) => segment.text).join(""));
@@ -33,6 +33,16 @@ test("a bow with no ammunition says so once and gives the attack up", { skip }, 
   assert.deepEqual(messages, ["There is no ammo left in your quiver."]);
   assert.equal(attacks, 0);
   assert.equal(target, null);
+});
+
+test("ammunition the weapon can't fire names the weapon, as in the recordings", { skip }, async () => {
+  // Rune bolts in a Twisted bow, Rune arrows in an Armadyl crossbow.
+  const bow = await run({ equipment: { weapon: 20997 }, supplies: { equippedAmmo: { id: 9144, quantity: 100 } }, script: attackYama });
+  assert.deepEqual(bow.messages, ["You can't use that ammo with your bow."]);
+  assert.equal(bow.attacks, 0);
+  const crossbow = await run({ equipment: { weapon: 11785 }, supplies: { equippedAmmo: { id: 892, quantity: 100 } }, script: attackYama });
+  assert.deepEqual(crossbow.messages, ["You can't use that ammo with your crossbow."]);
+  assert.equal(crossbow.attacks, 0);
 });
 
 test("an autocast without its runes says so once and gives the attack up", { skip }, async () => {

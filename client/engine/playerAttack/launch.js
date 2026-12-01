@@ -14,7 +14,7 @@ import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
-import { getActiveSpell, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
+import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
 import { scheduleNpcRetaliation } from "../npcRetaliation.js";
 import { isTileInsideFootprint, getDistanceToFootprint, hasLineOfSight, isTileInAttackRange } from "../attackRange.js";
 import { isActorAlive, isNpcAttackableAtTick, isActorAliveOrDeathPending } from "../npcState.js";
@@ -36,15 +36,19 @@ import { planPlayerAttack, summarizePrimaryHitAccuracy, rollAttackPlanOutcome } 
 import { isRatBoneWeapon } from "./profiles.js";
 // WIKI (Crumble Undead), its chatbox line on a target that is not undead.
 const CRUMBLE_UNDEAD_REFUSAL = "This spell only affects skeletons, zombies, ghosts and shades.";
-// What the game says when an attack has nothing to fire or cast with (resolveAttackResources' reason). The texts are
-// the game's as remembered, not recorded (inferred), as getAmmoRefusalMessage's are; the level is the spell's
+// What the game says when an attack has nothing to fire or cast with (resolveAttackResources' reason). The wrong
+// ammunition line is OBS (TFA recordings: "with your bow", "with your crossbow"; "weapon" for anything else is
+// inferred). The others are the game's as remembered, not recorded (inferred), and the level is the spell's
 // (spells.js). A reason not listed here (a spell of another book) stays as silent as it was.
-function getResourceRefusalMessage(resources) {
+function getResourceRefusalMessage(resources, weaponId) {
   switch (resources.reason) {
     case "no-ammo":
       return "There is no ammo left in your quiver.";
-    case "wrong-ammo":
-      return "You can't use that ammo with your weapon.";
+    case "wrong-ammo": {
+      const category = getWeaponCategory(weaponId);
+      const weaponName = category === "bow" || category === "crossbow" ? category : "weapon";
+      return "You can't use that ammo with your " + weaponName + ".";
+    }
     case "missing-runes":
       return "You do not have enough runes to cast this spell.";
     case "missing-level": {
@@ -1080,7 +1084,7 @@ function performPlayerAutoAttack(player, deps) {
     // Ammunition the weapon cannot fire, none at all, or a spell without its runes or level: the game says so and
     // the attack is given up, as there. Before this the player stood still and was told nothing.
     const ammoRefusal = manualCastSpell ? null : getAmmoRefusalMessage(player.equipment.weapon, (deps.combatSupplies.equippedAmmo ?? deps.combatSupplies.quiverAmmo)?.id);
-    const refusal = ammoRefusal ?? getResourceRefusalMessage(resources);
+    const refusal = ammoRefusal ?? getResourceRefusalMessage(resources, player.equipment.weapon);
     if (refusal) {
       deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: refusal }] });
     }
