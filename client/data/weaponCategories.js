@@ -570,6 +570,37 @@ var weaponCategoryDefinitions = {
       },
     ],
   },
+  // WIKI (Salamander): Scorch (slash), Flare (ranged) and Blaze (magic), at 5, 4 and 5 ticks, each with its own
+  // attack bonus; every style needs the salamander's tar (attackResources.js) and Blaze's max hit is the salamander's
+  // (weapons.js). Flare "does not provide any invisible ranged level boost" although it is labelled Accurate, so it
+  // fights in no stance. The icons are other categories' (inferred).
+  salamander: {
+    name: "Salamander",
+    styles: [
+      {
+        name: "Scorch",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        attackSpeed: 5,
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Flare",
+        attackType: "Ranged",
+        combatStyle: "Accurate",
+        stance: "Other",
+        attackSpeed: 4,
+        icon: "bow_accurate.png",
+      },
+      {
+        name: "Blaze",
+        attackType: "Magic",
+        combatStyle: "Defensive",
+        attackSpeed: 5,
+        icon: "staff_spell_defensive.png",
+      },
+    ],
+  },
   bow: {
     name: "Bow",
     styles: [
@@ -951,9 +982,8 @@ function getActiveSpell({
 // A weapon the table above does not name takes the category the equipment
 // list gives it (equipment.js, generated from the wiki: "Stab Sword",
 // "Crossbow", ...), as the key of weaponCategoryDefinitions it names. A
-// category with no definition here (Flail, Gun, Multi-Melee, Multi-Style,
-// Polestaff, Salamander) and "Unarmed" give none: such a weapon stays
-// unarmed, as before. The table wins where it names a weapon. Bladed staves
+// category with no definition here (Gun, Multi-Style) and "Unarmed" give
+// none: such a weapon stays unarmed. The table wins where it names a weapon. Bladed staves
 // (Toxic staff of the dead, Staff of light, ...) are staves, as the table
 // already has the Staff of the dead (11791).
 var weaponCategoryKeyBySyncedName = { Chinchompas: "chinchompa", "Bladed Staff": "staff", "Multi-Melee": "multi_melee" };

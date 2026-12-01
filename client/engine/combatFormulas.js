@@ -462,7 +462,8 @@ function getPlayerStance(player) {
   if (selectedStyle === undefined) {
     return "Other";
   } else {
-    return getStanceForCombatStyle(selectedStyle.combatStyle);
+    // A style may fight in another stance than it is labelled with (the salamander's Flare: weaponCategories.js).
+    return selectedStyle.stance ?? getStanceForCombatStyle(selectedStyle.combatStyle);
   }
 }
 function getDrainedNpcFormulaStats(npc) {
