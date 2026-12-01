@@ -88,9 +88,10 @@ const slamHitTicks = 1; // OBS (REC): the ring drawn, and its hit, a tick after 
 const slamRange = 2; // WIKI: "within two tiles"; OBS (REC, 5 hits): each on a player within 2 tiles of his edge on the slam's tick
 const slamDamage = [25, 35]; // WIKI: up to 35; OBS (REC, 5 hits): 27 to 34; inferred: from 25
 const blockDamage = [3, 5]; // OBS (REC, every block): 3 to 5
-// OBS (REC): a crack some of the team missed healed him 1 to 7 (2 most often); in the duos (2 cracks) 4 both times;
-// inferred: 2 solo
-const unblockedHeal = 2;
+// OBS (REC): a crack heals him for each player who missed it, on its strike: 4 each in a duo (2 of 2, one player
+// missing), 2 each with three (9 of 9: 2, 4 and 6 for one, two and three missing) and four, 1 in the biggest raids.
+// inferred: 4 solo, as a duo (WIKI: his hitpoints are the same for one player and two).
+const unblockedHeal = 4;
 // WIKI: a block gives a "healing charge"; "when attacking, these charges will be expended and the player will be
 // healed proportional to charges consumed". OBS (REC, the first phases of the duos and trios, 142 blocks): the heals
 // on the recorder on ticks he attacked (89 of 90); in WUMKrx's the charges since the last heal spent together, 3 to
