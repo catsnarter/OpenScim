@@ -36,7 +36,7 @@ import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev } from "./ids.js";
+import { npcTypeIds, statTypeIds, locSeqIds, spotAnims, mapSquare, playerStart, roomEntryY, sides, headRow, partSize, chebyshev, floorX } from "./ids.js";
 import { powers } from "./powers.js";
 import { greatOlmLoadouts } from "./loadouts.js";
 import { olmSoundIds } from "./audio.js";
@@ -864,6 +864,13 @@ export const greatOlmDefinition = {
     isWorkInProgress: true,
     loadouts: greatOlmLoadouts,
     combatAchievements: greatOlmCombatAchievements,
+    // The edges of the third of the room the head counts as its middle (OBS: 3 rows either side of its own, 44): a
+    // player stepping across them every 4 ticks turns the head instead of being shot.
+    tileMarkerPresets: [{
+      id: "great_olm_zones", name: "Head zones", description: "The two rows where the head's middle third ends: cross one between its steps and it turns instead of attacking",
+      link: "https://oldschool.runescape.wiki/w/Great_Olm",
+      markers: [headRow - zoneHalfWidth, headRow + zoneHalfWidth].flatMap((y) => Array.from({ length: floorX[1] - floorX[0] + 1 }, (_, i) => [floorX[0] + i, y, "#88FFD700"])),
+    }],
   },
   controls: {
     defaultMechanicsConfig: { [startPhaseKey]: "first" },
