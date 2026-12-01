@@ -360,6 +360,13 @@ const corner = [34, 34];
   assert.equal(boss(engine).vitals.hp, 645);
   until(engine, () => state(engine).phase === "enraged", 15);
   assert.deepEqual(boss(engine).position, centre);
+  // Enraged, four throws before her first blade (OBS, 11 of 11).
+  const kinds = [];
+  for (let i = 0; i < 40 && !kinds.includes("blade"); i++) {
+    tick(engine);
+    for (const event of engine.getLastTickEvents()) if (event.type === "moia_throw") kinds.push(event.blade ? "blade" : "throw");
+  }
+  assert.deepEqual(kinds, ["throw", "throw", "throw", "throw", "blade"]);
 }
 
 console.log("moia rules: ok");

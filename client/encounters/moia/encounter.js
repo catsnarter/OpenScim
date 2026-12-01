@@ -122,6 +122,9 @@ const goneTicks = 1;
 const backTicks = 11;
 const strengthTicks = 13;
 const enragedFirstAttackTicks = 18;
+// OBS (RECS, 11 of 11): enraged, four throws before her first blade, whatever her run was as she went. WIKI: no count
+// once enraged ("magic attacks as before"); her later runs there stay the wiki's 3-4.
+const enragedFirstRun = 4;
 // WIKI: the middle binder's hitpoints "plus 80 HP" for a small team. OBS (REC, 1 of 1): with no binder in the middle she
 // came back healed nothing (her bar 1,193 as she went, 1,172 after a hit of 21 when back). OBS (RECS): the four teams with
 // a binder in the middle killed it before she came back, so its heal is unrecorded.
@@ -663,6 +666,7 @@ class MoiaEncounter {
       }
     });
     this.later(backTicks, (ctx) => this.comeBack(ctx));
+    this.runLeft = enragedFirstRun;
     this.later(strengthTicks, (ctx) => {
       if (this.phase !== "enraged") return;
       this.startCountdown(ctx, countdownFirst, { say: "Useless corpses... Give me your strength!" });
