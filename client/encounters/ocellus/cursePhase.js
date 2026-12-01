@@ -50,7 +50,7 @@ const chainEveryTicks = 2;
 const chainDamage = [14, 16]; // WIKI: "~15"; OBS (REC: 2 hits): 15 and 16
 const blastHitTicks = 5;
 const fragmentTicks = 19; // OBS (REC, 30 fragments): taken 6 to 19 ticks after the siphon's hit; WIKI: after the sixth chain it heals him
-const blastPrayed = [5, 10]; // WIKI; OBS (REC, 7 hits): 5 to 6
+const blastPrayed = [5, 10]; // WIKI; OBS (REC, 7 hits): 5 to 6; the raids of 2026-12-01 (encounter.js), 23 more: 5 to 10
 const blastDamage = [40, 60]; // WIKI; OBS (REC: 4 unprayed hits): 42 to 47
 // OBS (REC): the blast's style by his spot animation as he charges it, each of the three about as often (12, 9, 13 of 34).
 const blastStyles = [
