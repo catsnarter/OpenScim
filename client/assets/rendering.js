@@ -41281,15 +41281,14 @@ var NpcAnimationController = class e {
         currentFrameIndex: t,
       };
     }
-    const t = this.Nw(clip2, e.elapsedTicks, e.mode);
-    if (t === null) {
+    const n = this.frameIndexAt(clip2, e.elapsedTicks, e.mode);
+    if (n === null) {
       return null;
     }
-    const n = clip2.frameIds.indexOf(t);
     return {
       seqId: clip2.seqId,
       seqType: clip2.seqType,
-      currentFrameIndex: n >= 0 ? n : 0,
+      currentFrameIndex: n,
     };
   }
   consumeSignalQueue() {
@@ -41548,6 +41547,12 @@ var NpcAnimationController = class e {
     }
   }
   Nw(e, a, t) {
+    const n = this.frameIndexAt(e, a, t);
+    return n === null ? null : e.frameIds[n];
+  }
+  // The index of the frame a clip shows `a` ticks in. A sequence may show one frame at several indices (the Mad Angel's
+  // enraged smite plays frames 19 to 40 again for each strike), so the frame sounds are keyed by this, not by the frame.
+  frameIndexAt(e, a, t) {
     if (e.frameIds.length === 0) {
       return null;
     }
@@ -41562,10 +41567,10 @@ var NpcAnimationController = class e {
     for (let a = 0; a < e.frameIds.length; a++) {
       r += this.Yw(e, a);
       if (s < r) {
-        return e.frameIds[a];
+        return a;
       }
     }
-    return e.frameIds[e.frameIds.length - 1];
+    return e.frameIds.length - 1;
   }
   baseModeFor(e) {
     if (e === "idle") {
