@@ -25,8 +25,10 @@ import { replayMarkerStore, listenForReplayKeys } from "/replay/markers.js";
 import { attackTimerMetronomeStore, setAttackTimerHdHealthBars } from "/plugins/attackTimerMetronome.js";
 if (typeof window !== "undefined") listenForBlindfold(window);
 import { wasdCameraStore, listenForWasdCamera } from "/plugins/wasdCamera.js";
-// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as its arrow.
-if (typeof window !== "undefined") listenForWasdCamera(window);
+// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as the key the camera
+// turns by: its arrow, or the key the Settings' keybinds give that turn (bw: the keybinds as kept). It stands aside
+// while a keybind waits for its new key (aO), so the key set is the key pressed.
+if (typeof window !== "undefined") listenForWasdCamera(window, () => bw().camera, aO);
 import { showPluginsPausedHint } from "/plugins/pluginsPausedHint.js";
 import { setLobbyPresenceActive, setSiteSessionActive, stopLobbyFollow } from "/net/lobbyLink.js";
 import { thrallSpells, THRALL_END_SOUND_ID } from "/engine/thralls.js";
@@ -17512,7 +17514,7 @@ function Spe({
     hasTutorial: Eue,
     variantIcons: ype,
     // What draws a boss from the game cache (client/ui/portraits.js).
-    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem } : null,
+    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem, pictures: portraitPictures } : null,
     issuesLink: (0, jsxRuntime.jsx)(mpe, {}),
     lobbyKind: vpe,
     // The nexus is a room to walk through, not a fight to set up.
@@ -21115,6 +21117,10 @@ var Yme = [
         "2x",
         "0.5x",
       ],
+    }),
+    Fme("setting", ["Simulation", "Tick Length"], {
+      description: "Sets how long a game tick lasts, from 300 to 2400 ms (600 ms is the game's).",
+      keywords: ["tick length", "tick duration", "tick rate", "milliseconds", "ms", "slow motion", "slow down", "speed up", "game speed"],
     }),
     Fme("setting", ["Simulation", "Input Lag"], {
       description:
@@ -30282,6 +30288,51 @@ var SimulationControls = ({
                 hk,
               ),
             ),
+          }),
+          // Tick Length: the same setting as the buttons, by the length of a game tick (600 ms at 1x). The speed kept
+          // is 600 over it, so a tick of 1200 ms is 0.5x; the slider goes from 300 ms (2x) to 2400 ms (0.25x).
+          (0, jsxRuntime.jsx)(SettingRow, {
+            isModified: speedMultiplier !== 1,
+            onReset: () => onSpeedChange(1),
+            hideReset: true,
+            searchId: eR("Simulation", "Tick Length"),
+            children: (0, jsxRuntime.jsxs)("div", {
+              className: "slider-control",
+              children: [
+                (0, jsxRuntime.jsxs)("div", {
+                  className: "slider-label",
+                  children: [
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-text",
+                      children: [
+                        "Tick Length",
+                        speedMultiplier !== 1 &&
+                          (0, jsxRuntime.jsx)(fY, {
+                            className: "setting-row__reset-inline",
+                            onClick: () => onSpeedChange(1),
+                            "aria-label": "Reset tick length to 600 milliseconds",
+                          }),
+                      ],
+                    }),
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-value",
+                      children: [Math.round(600 / speedMultiplier), " ms"],
+                    }),
+                  ],
+                }),
+                (0, jsxRuntime.jsx)("input", {
+                  type: "range",
+                  min: "300",
+                  max: "2400",
+                  step: "60",
+                  "aria-label": "Length of a game tick in milliseconds",
+                  "aria-valuetext": Math.round(600 / speedMultiplier) + " milliseconds",
+                  value: Math.round(600 / speedMultiplier),
+                  onChange: (hk) => onSpeedChange(600 / Number(hk.target.value)),
+                  className: "slider-input" + (speedMultiplier !== 1 ? " slider-input--modified" : ""),
+                }),
+              ],
+            }),
           }),
         ],
       }),
@@ -47945,6 +47996,17 @@ function useTutorialDirector(h2) {
   };
 }
 var JSe = new CacheManager();
+// The encounter picker's boss pictures, kept with the cache in the browser's
+// storage (client/ui/portraits.js, #312). A picture is filed under the
+// disk.zip it was drawn from, so a new disk.zip gets new pictures, and one is
+// stored only once the whole cache is in: a boot pack may lack the model.
+var portraitPictures = {
+  get: (key) => JSe.nC("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key),
+  put: (key, url) =>
+    JSe.hydration
+      ? Promise.resolve()
+      : JSe.setParsed("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key, url),
+};
 var ZSe =
   typeof window != "undefined" &&
   new URLSearchParams(window.location.search).get("popout") === "1";

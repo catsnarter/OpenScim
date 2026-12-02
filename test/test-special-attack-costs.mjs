@@ -21,6 +21,7 @@ for (const [itemId, energy] of [
   [12809, 65], // Saradomin's blessed sword
   [22613, 25], // Vesta's longsword, Feint
   [22622, 35], // Statius's warhammer, Smash
+  [22516, 35], // Dawnbringer, Pulsate
 ]) {
   assert.equal(cost(itemId), energy, String(itemId));
 }

@@ -11,6 +11,8 @@ function getPoweredStaffBaseMaxHit(weaponId, magicLevel) {
     case 12899: // Trident of the Swamp
     case 22292: // Trident of the Swamp (e)
       return Math.max(1, Math.floor(magicLevel / 3) - 2);
+    case 22516: // Dawnbringer: the Trident of the swamp's, halved, at least 2 (WIKI: Dawnbringer)
+      return Math.max(2, Math.floor((Math.floor(magicLevel / 3) - 2) / 2));
     case 22323: // Sanguinesti staff
       return Math.max(6, Math.floor(magicLevel / 3));
     case 27275: // Tumeken's shadow
@@ -37,11 +39,34 @@ function getPoweredStaffBaseMaxHit(weaponId, magicLevel) {
       return Math.max(1, Math.floor(magicLevel / 3) - 6);
     case 34725: // Zorya's tome: floor(Magic / 3) - 10 (WIKI: Zorya's tome)
       return Math.max(1, Math.floor(magicLevel / 3) - 10);
+    case 24424: // Volatile nightmare staff: its special attack, Immolate (WIKI: Volatile nightmare staff)
+      return Math.min(58, Math.floor((58 * magicLevel) / 99 + 1));
     case 24425: // Eldritch nightmare staff: its special attack, Invocate, and nothing else of it
       return Math.min(44, Math.floor((44 * magicLevel) / 99 + 1));
     default:
       return;
   }
+}
+// The salamanders: the tar each is fuelled with (WIKI: Salamander, "Salamanders and fuel") and the hidden magic damage
+// bonus of its Blaze. WIKI (Black salamander, Tecu salamander): 92 and 104. The Orange's 59 and the Red's 77 are the
+// wiki's DPS calculator's (weirdgloop/osrs-dps-calc, PlayerVsNPCCalc.ts); the Swamp lizard's 56 is inferred, from the
+// same calculator as summarised, not read.
+var salamanders = {
+  10149: { tarId: 10142, blazeBonus: 56 }, // Swamp lizard: Guam tar
+  10146: { tarId: 10143, blazeBonus: 59 }, // Orange salamander: Marrentill tar
+  10147: { tarId: 10144, blazeBonus: 77 }, // Red salamander: Tarromin tar
+  10148: { tarId: 10145, blazeBonus: 92 }, // Black salamander: Harralander tar
+  28834: { tarId: 28837, blazeBonus: 104 }, // Tecu salamander: Irit tar
+};
+function getSalamander(weaponId) {
+  return weaponId === undefined ? undefined : salamanders[getBaseItemId(weaponId)];
+}
+// Blaze's max hit (WIKI: Black salamander, Tecu salamander, which agree with the calculator's
+// trunc((Magic * (bonus + 64) + 320) / 640)): 17 for a Black salamander at 70 Magic, 33 for a Tecu at 125. The Magic
+// level is the current one, boosted, as for the powered staves (inferred).
+function getSalamanderBlazeMaxHit(weaponId, magicLevel) {
+  const salamander = getSalamander(weaponId);
+  return salamander === undefined ? undefined : Math.floor((magicLevel * (salamander.blazeBonus + 64) + 320) / 640);
 }
 var hitDelayKindByWeaponCategory = {
   bow: "bow",
@@ -49,6 +74,7 @@ var hitDelayKindByWeaponCategory = {
   thrown: "thrown",
   chinchompa: "thrown",
   powered_staff: "magic",
+  salamander: "melee", // every style at melee distance (WIKI: Salamander); the delay is inferred
   staff: "melee",
   "2h_sword": "melee",
   axe: "melee",
@@ -160,6 +186,7 @@ function computeStyleCombatParams(baseAttackSpeed, baseAttackRange, weaponId, se
   };
 }
 var HARMONISED_NIGHTMARE_STAFF_ITEM_ID = 24423;
+var TWINFLAME_STAFF_ITEM_ID = 30634;
 function computePlayerCombatParams(player) {
   const combatParams = computeStyleCombatParams(
     player.equipmentStats.attackSpeed,
@@ -179,6 +206,10 @@ function computePlayerCombatParams(player) {
     // keeps its 5 (launch.js, resolvePlayerCombatParams).
     if (activeSpell.spellbook === "standard" && getBaseItemId(player.equipment.weapon) === HARMONISED_NIGHTMARE_STAFF_ITEM_ID) {
       combatParams.attackSpeed = 4;
+    }
+    // WIKI (Twinflame staff): "an attack and cast speed of 6".
+    if (getBaseItemId(player.equipment.weapon) === TWINFLAME_STAFF_ITEM_ID) {
+      combatParams.attackSpeed = 6;
     }
   }
   // A special attack with a reach of its own is made from that far while
@@ -289,6 +320,8 @@ function getWeaponProjectileTiming(weaponId, isSpecialAttack = false) {
 }
 export {
   getPoweredStaffBaseMaxHit,
+  getSalamander,
+  getSalamanderBlazeMaxHit,
   getHitDelayWeaponKind,
   getRangedDefenceType,
   getWeaponFormulaStyle,
