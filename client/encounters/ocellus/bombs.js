@@ -42,6 +42,10 @@ const firstQuadrantWaves = [84]; // OBS (REC, 5 of 5)
 const laterQuadrantWaves = [3, 51, 108]; // OBS (REC: 12 of 12, 12 of 12, 99 to 131)
 const waveEvery = 48; // OBS (REC: 147, 160, 179, 213): about every 48 after
 const reach = [2, 5]; // OBS (REC): tiles from his footprint
+// OBS (REC, 166 bombs in 11 raids): 2 tiles from his footprint 19 times, 3 72, 4 37, 5 36 (6 twice); and 3 tiles or
+// more from every player (164 of 166, 3 the commonest).
+const reachWeights = { 2: 19, 3: 72, 4: 37, 5: 36 };
+const clearOfPlayer = 3;
 const riftWaves = { first: 2, most: 5 }; // OBS (REC, 6 of 6: 2, 3, 4; AuxPIu's: 2, 3, 4, 5, 5); WIKI: up to five
 const siphonHealOnKill = 22; // WIKI (Void Siphon)
 const maxHitKinds = { rift: ["melee", "ranged", "magic"], siphon: ["ranged"], augmenter: ["magic"] }; // WIKI
@@ -135,14 +139,16 @@ export class VoidBombs {
     this.e.visual(context, { animations: [[id, "spawn"]] });
     this.e.later(spawnSoundTicks, (ctx) => ctx.world.getNpc(id) && ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "spawn", tile: [...tile] }), true);
   }
-  // A free tile on his island, 2 to 5 from his footprint: not the player's, not another bomb's.
+  // A free tile on his island, 2 to 5 from his footprint (as often as recorded at each), 3 or more from the player
+  // (nearer only when none is that far), not another bomb's.
   tileFor(context, island) {
     const boss = this.e.boss(context.world);
     if (!boss) return null;
     const [bx, by] = boss.position;
     const player = context.world.getPlayer().position;
     const taken = new Set(this.bombs.map(({ id }) => context.world.getNpc(id)?.position.join()).filter(Boolean));
-    const tiles = [];
+    const near = {};
+    const far = {};
     for (let x = bx - reach[1]; x < bx + bossSize + reach[1]; x++) {
       for (let y = by - reach[1]; y < by + bossSize + reach[1]; y++) {
         const away = Math.max(Math.max(bx - x, 0, x - (bx + bossSize - 1)), Math.max(by - y, 0, y - (by + bossSize - 1)));
@@ -150,10 +156,16 @@ export class VoidBombs {
         const tile = [x, y];
         if (!isFloor(tile) || islandOf(tile) !== island || !this.e.void.standable(tile) || (this.e.curse.active && !this.e.curse.standable(tile))) continue;
         if (taken.has(tile.join()) || (tile[0] === player[0] && tile[1] === player[1])) continue;
-        tiles.push(tile);
+        const clear = Math.max(Math.abs(tile[0] - player[0]), Math.abs(tile[1] - player[1])) >= clearOfPlayer;
+        ((clear ? far : near)[away] ??= []).push(tile);
       }
     }
-    return tiles.length ? tiles[Math.floor(this.random() * tiles.length)] : null;
+    const byReach = Object.keys(far).length > 0 ? far : near;
+    const open = Object.keys(byReach);
+    if (open.length === 0) return null;
+    let roll = this.random() * open.reduce((sum, away) => sum + reachWeights[away], 0);
+    const tiles = byReach[open.find((away) => (roll -= reachWeights[away]) < 0) ?? open[0]];
+    return tiles[Math.floor(this.random() * tiles.length)];
   }
   siphon(context, npc) {
     const boss = this.e.boss(context.world);
