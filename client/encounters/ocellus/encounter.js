@@ -125,7 +125,9 @@ const breakInCentreTicks = 3; // OBS (REC): in the centre, he breaks 3 ticks aft
 const breakChargeTicks = 2; // OBS (REC, 2 of 2): elsewhere, he charges 2 ticks after it, teleports, and breaks
 const breakAfterTeleportTicks = 2; // OBS (REC, 2 of 2)
 const phaseTwoTicks = 7; // OBS (REC, 6 of 6): his next form 7 ticks after he breaks
-const deathTicks = 8; // OBS (REC, 6 of 6): his death's sequence a tick after, for 7 ticks
+// OBS (REC, 3 raids read for it): his death's sequence (14872) on the tick of his death or the one after, its sounds 4
+// or 5, 7 and 11 ticks into it (12826, 12815, 12812 with 12813), and he is gone 14 ticks into it.
+const deathTicks = 15;
 const baseDefence = 215; // WIKI
 // WIKI (The Fractured Archive/Strategies): "Like Xarth, he possesses 20% demonbane resistance": demonbane does four
 // fifths of its usual effect on his first form and his third (the Blade is no demon).
@@ -799,7 +801,7 @@ class OcellusEncounter {
     player.vitals = { ...player.vitals, hp: player.vitals.hp + heal };
     context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: heal, hitsplatType: "heal" });
   }
-  // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later, for 7 ticks.
+  // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later; he stands 14 ticks more (deathTicks).
   onNpcDefeated(defeat, context, completionOwnership) {
     if (isBombId(defeat.npcId)) return this.bombs.defeated(context, defeat.npcId);
     if (defeat.npcId !== bossActorId || this.dead) return;
@@ -809,7 +811,9 @@ class OcellusEncounter {
     this.pending = [];
     this.later(1, (ctx) => {
       const boss = this.boss(ctx.world);
-      if (boss) this.visual(ctx, { animations: [[bossActorId, "death"]], graphics: curseSpots.death.map((id) => onActor(id, boss)) });
+      if (!boss) return;
+      this.visual(ctx, { animations: [[bossActorId, "death"]], graphics: curseSpots.death.map((id) => onActor(id, boss)) });
+      ctx.tickEvents.emit({ type: "ocellus_death", tile: [boss.position[0] + 1, boss.position[1] + 1], tick: ctx.tick }); // its graphic's sounds (audio.js)
     });
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };

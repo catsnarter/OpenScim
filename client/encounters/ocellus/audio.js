@@ -36,6 +36,11 @@ const censerSounds = { bandos: 2538, armadyl: 2401, ancient: 9315, saradomin: 16
 // OBS (REC, 73 void bombs): on a bomb's tile a tick after it comes, and with its death (range 7; bombs.js).
 const bombSounds = { spawn: 12643, death: 12640 };
 
+// His death's graphic 4274 (CACHE: its sequence 14939, a skeletal one, which the scene does not play, so its frames'
+// sounds are sent here): each sound's frame, a cycle a frame. OBS (REC, 3 raids): heard 7, 8, 10 and 11 ticks into
+// his death (range 31, by him).
+const deathSounds = [[201, 12815], [213, 12492], [225, 12491], [233, 12495], [283, 12494], [297, 12493], [315, 12812], [325, 12813]];
+
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 
 export const ocellusAudio = {
@@ -70,6 +75,10 @@ export const ocellusAudio = {
     ocellus_bomb: {
       preloadIds: Object.values(bombSounds),
       resolve: (event) => play(bombSounds[event.sound] === undefined ? [] : [onTile(bombSounds[event.sound], 7)(event.tile)]),
+    },
+    ocellus_death: {
+      preloadIds: deathSounds.map(([, id]) => id),
+      resolve: (event) => play(deathSounds.map(([frame, id]) => onTile(id, 31, frame)(event.tile))),
     },
     ocellus_censer: {
       preloadIds: Object.values(censerSounds),
