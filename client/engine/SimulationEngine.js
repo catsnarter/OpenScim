@@ -3205,9 +3205,6 @@ var SimulationEngine = class {
                 specialAttackActive = false;
               }
               loadout = updatedLoadout;
-            } else if (this.isRefusedForInventorySpace(loadout, inputOp)) {
-              // OBS: the game's line, word for word in the TFA recordings. Before this nothing was said.
-              this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You don't have enough free inventory space to do that." }] });
             }
             break;
           }
@@ -3914,6 +3911,15 @@ var SimulationEngine = class {
       },
       inputOp,
     );
+    if (!updatedLoadout) {
+      // Said here, where the op is done, once: the projection of the ops (projectSpecialAttackActive) is asked on
+      // every getState() and by the interface as it draws, and says nothing.
+      if (this.isRefusedForInventorySpace({ inventory: player.inventory, equipment: player.equipment, combatSupplies: player.combatSupplies }, inputOp)) {
+        // OBS: the game's line, word for word in the TFA recordings. Before this nothing was said.
+        this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "You don't have enough free inventory space to do that." }] });
+      }
+      return;
+    }
     if (updatedLoadout) {
       player.inventory = updatedLoadout.inventory;
       player.equipment = updatedLoadout.equipment;

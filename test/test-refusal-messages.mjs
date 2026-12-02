@@ -70,6 +70,36 @@ test("a two-handed weapon over a weapon and a shield with a full inventory is re
   assert.deepEqual(messages, ["You don't have enough free inventory space to do that."]);
 });
 
+test("the refused swap is said once, by the op done: asking what the ops would do says nothing", { skip }, async () => {
+  // The projection of the ops (projectSpecialAttackActive) is asked by getState() and by the interface as it draws.
+  const messages = [];
+  const swap = { type: "equip", inventoryIndex: 0, itemId: 22325, slot: "weapon" };
+  await runScenario(
+    {
+      name: "refusal-projection", kind: "yama_p3", seed: 5, ticks: 8, mechanics: quiet,
+      equipment: { weapon: 26219, shield: 22322 },
+      inventory: [22325, ...Array(27).fill(385)],
+      script(tick, api) {
+        if (tick === 4) api.act({ type: "equipFromInventory", inventoryIndex: 0, itemId: 22325, slot: "weapon" });
+      },
+    },
+    {
+      onTick(tick, engine) {
+        // Each tick: the state three times, and the projection of a swap never submitted three times.
+        for (let asked = 0; asked < 3; asked++) {
+          engine.getState();
+          engine.projectSpecialAttackActive([swap]);
+        }
+        for (const event of engine.getLastTickEvents()) {
+          if (event.type === "game_message") messages.push({ tick, text: event.segments.map((segment) => segment.text).join("") });
+        }
+      },
+    },
+  );
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.equal(messages[0].text, "You don't have enough free inventory space to do that.");
+});
+
 test("the Saturated heart while it recharges says how long is left", { skip }, async () => {
   // Auto prepot uses the heart as the fight starts, so it is recharging from tick 0.
   const { messages } = await run({
