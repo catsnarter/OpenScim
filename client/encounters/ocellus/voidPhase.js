@@ -450,6 +450,8 @@ export class VoidPhase {
         if (isFloor(tile) && !tiles.some((t) => sameTile(t, tile))) tiles.push(tile);
       }
       this.e.visual(ctx, { graphics: tiles.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
+      const special = this.special;
+      this.e.poolsCome(tiles, () => this.active && !this.obliterating && this.special === special);
     };
     for (const at of untetherPoolTicks) {
       this.during(at, (ctx) => {

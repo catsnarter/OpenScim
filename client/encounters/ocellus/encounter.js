@@ -102,6 +102,8 @@ const unblockedHeal = 4;
 const healingChargeHeal = [3, 5];
 const chargeToTeleportTicks = 4; // OBS (REC, 12 of 12)
 const teleportToRoundTicks = 4; // OBS (REC, 12 of 12)
+const poolCatchTicks = 3; // OBS (REC): see poolsCome()
+const poolDamage = [24, 25];
 const firstRoundLeft = 14 / 22; // OBS (REC): see firstFacing()
 const centreRounds = 4; // WIKI, OBS (REC)
 const roundTicks = 8; // OBS (REC): a round every 8 ticks
@@ -386,6 +388,16 @@ class OcellusEncounter {
     const player = this.context.world.getPlayer();
     if (!player.alive) return;
     this.pending.push({ source, baseDamage, attackType: "typeless", playerPosition: [...player.position], ...extra });
+  }
+  // The purple pools (the Blade's phase; Untether): WIKI "damaging". OBS (REC, 122 bursts in 11 raids): a player on
+  // one 3 ticks after it shows is hit a tick later, 24 and 25 through Protect from Magic (2 of 2); of the 9 on one
+  // only sooner or later, none. inferred: the Blade's pools as Untether's (no player stood on one of them then).
+  poolsCome(tiles, live = () => true) {
+    this.later(poolCatchTicks, (ctx) => {
+      const player = ctx.world.getPlayer();
+      if (!live() || !player.alive || !tiles.some((tile) => sameTile(tile, player.position))) return;
+      this.later(1, () => live() && this.hurt("Void pool", poolDamage));
+    });
   }
   visual(context, { animations: clips = [], graphics = [], projectiles = [] }) {
     emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });

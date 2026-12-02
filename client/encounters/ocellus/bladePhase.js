@@ -16,8 +16,9 @@
 // Archive/Strategies, Ocellus: Phase 2). Numbers no source gives are marked
 // inferred.
 //
-// Left out: the purple pools' damage (WIKI: "damaging pools"; OBS (REC): no hit on
-// a player could be put down to one), and the borders as walls (the game's players
+// The purple pools hurt a player still on one 3 ticks on (encounter.js, poolsCome).
+//
+// Left out: the borders as walls (the game's players
 // cross by the orange portal; here the lanes fire on whichever quadrant the player
 // is in, so walking across gains nothing).
 import { defineNpc } from "../shared/npcDefinitions.js";
@@ -242,6 +243,7 @@ export class BladePhase {
     if (under >= 0) chosen.push(tiles.splice(under, 1)[0]);
     for (let i = chosen.length; i < poolsPerTurn && tiles.length; i++) chosen.push(tiles.splice(Math.floor(this.e.random() * tiles.length), 1)[0]);
     this.e.visual(context, { graphics: chosen.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
+    this.e.poolsCome(chosen);
   }
   // OBS (REC): an orange portal in the quadrant, 5 to 9 tiles across from the middle and 4 to 6 along.
   openPortal(context) {
