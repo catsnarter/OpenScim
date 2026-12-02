@@ -8046,8 +8046,75 @@ var xm = class e {
     return e.$h(t);
   }
 };
+// Two faces of a model in one plane, one over the other: the game paints a model's faces in its own order, those of a
+// higher priority last and, of one priority, each after the faces before it, so the later one shows. Here both pass the
+// depth test, tie, and flicker through each other as the camera moves (the Great Olm's sockets, head and claws: 29882,
+// 29888 and 29884 have such faces at one priority). The face painted later is drawn a little nearer, through its face
+// bias (the shader's depth offset, a_faceBias / 128 on z), a step for each face it lies over: the order the game shows.
+var COPLANAR_FACE_BIAS_STEP = -0.25;
+var coplanarFaceBiasByIndices = new WeakMap();
+function coplanarFaceBias(model) {
+  const key = model.indices1;
+  if (!key) return null;
+  if (coplanarFaceBiasByIndices.has(key)) return coplanarFaceBiasByIndices.get(key);
+  let bias = null;
+  const faces = model.faceCount;
+  const X = model.verticesX;
+  const Y = model.verticesY;
+  const Z = model.verticesZ;
+  const corners = (f) => [model.indices1[f], model.indices2[f], model.indices3[f]];
+  const priority = (f) => (model.faceRenderPriorities ? model.faceRenderPriorities[f] : (model.priority ?? 0));
+  // Each face's plane, grouped: a unit normal and its distance from the origin, rounded.
+  const groups = new Map();
+  const planes = new Array(faces);
+  for (let f = 0; f < faces; f++) {
+    const [a, b, c] = corners(f);
+    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a];
+    const vx = X[c] - X[a], vy = Y[c] - Y[a], vz = Z[c] - Z[a];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (!length) continue;
+    nx /= length; ny /= length; nz /= length;
+    const plane = [nx, ny, nz];
+    planes[f] = plane;
+    const groupKey = Math.round(nx * 200) + ":" + Math.round(ny * 200) + ":" + Math.round(nz * 200) + ":" + Math.round(nx * X[a] + ny * Y[a] + nz * Z[a]);
+    let group = groups.get(groupKey);
+    if (!group) groups.set(groupKey, (group = []));
+    group.push(f);
+  }
+  // Whether a point of the plane lies in face f, on the plane's two axes the normal leaves.
+  const inside = (f, px, py, pz) => {
+    const [nx, ny, nz] = planes[f];
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const [U, V, pu, pv] = ay >= ax && ay >= az ? [X, Z, px, pz] : ax >= az ? [Y, Z, py, pz] : [X, Y, px, py];
+    const [a, b, c] = corners(f);
+    const cross = (i, j) => (U[j] - U[i]) * (pv - V[i]) - (pu - U[i]) * (V[j] - V[i]);
+    const d1 = cross(a, b), d2 = cross(b, c), d3 = cross(c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+  const centre = (f) => {
+    const [a, b, c] = corners(f);
+    return [(X[a] + X[b] + X[c]) / 3, (Y[a] + Y[b] + Y[c]) / 3, (Z[a] + Z[b] + Z[c]) / 3];
+  };
+  for (const group of groups.values()) {
+    if (group.length < 2 || group.length > 512) continue;
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const f = group[i];
+        const g = group[j];
+        if (!inside(g, ...centre(f)) && !inside(f, ...centre(g))) continue;
+        const later = priority(f) > priority(g) || (priority(f) === priority(g) && f > g) ? f : g;
+        bias ??= new Float32Array(faces);
+        bias[later] += COPLANAR_FACE_BIAS_STEP;
+      }
+    }
+  }
+  coplanarFaceBiasByIndices.set(key, bias);
+  return bias;
+}
 function Bm(e, a, t, n) {
   const faceCount2 = e.faceCount;
+  const coplanarBias = coplanarFaceBias(e);
   const r = n?.normals !== false;
   if (r) {
     e.calculateVertexNormals();
@@ -8064,7 +8131,7 @@ function Bm(e, a, t, n) {
   const d = r ? new Float32Array(l * 3) : undefined;
   const g = new Float32Array(l);
   const c = new Float32Array(l);
-  const m = e.faceBias ? new Float32Array(l) : undefined;
+  const m = e.faceBias || coplanarBias ? new Float32Array(l) : undefined;
   const h = e.contourVerticesY ?? e.verticesY;
   let f = false;
   const u = t !== undefined && Lm(e.faceTextures, faceCount2);
@@ -8102,7 +8169,7 @@ function Bm(e, a, t, n) {
     if (i === -1) {
       i = r = s;
     }
-    const l = e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0;
+    const l = (e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0) + (coplanarBias ? coplanarBias[n] : 0);
     let u = 1;
     if (e.faceAlphas) {
       u = (255 - (e.faceAlphas[n] & 255)) / 255;
