@@ -15147,6 +15147,20 @@ function iy(e) {
   e.atlas = null;
   e.built = false;
 }
+// A spot animation's rebuild and retirement check, outside ly: closures made
+// in ly would share its scope, and so keep its baked `animation.frames` (every
+// frame's geometry) alive for as long as the mesh source lives.
+function spotAnimRebuild(e, a) {
+  return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
+}
+function spotAnimRetirement(e) {
+  const { loader: loader, generation: generation } = e;
+  return {
+    scope: "loader",
+    owner: loader,
+    isRetired: () => e.released || loader.cacheGeneration !== generation,
+  };
+}
 function ly(e, a) {
   const t = {
     loader: e,
@@ -15176,17 +15190,8 @@ function ly(e, a) {
       ? new fe(
           `spotanim-${a}`,
           i,
-          (function (e, a) {
-            return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
-          })(e, a),
-          (function (e) {
-            const { loader: loader, generation: generation } = e;
-            return {
-              scope: "loader",
-              owner: loader,
-              isRetired: () => e.released || loader.cacheGeneration !== generation,
-            };
-          })(t),
+          spotAnimRebuild(e, a),
+          spotAnimRetirement(t),
         )
       : undefined;
   const o = l
