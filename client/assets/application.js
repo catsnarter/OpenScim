@@ -17445,7 +17445,7 @@ function Spe({
     hasTutorial: Eue,
     variantIcons: ype,
     // What draws a boss from the game cache (client/ui/portraits.js).
-    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem } : null,
+    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem, pictures: portraitPictures } : null,
     issuesLink: (0, jsxRuntime.jsx)(mpe, {}),
     lobbyKind: vpe,
     // The nexus is a room to walk through, not a fight to set up.
@@ -47878,6 +47878,17 @@ function useTutorialDirector(h2) {
   };
 }
 var JSe = new CacheManager();
+// The encounter picker's boss pictures, kept with the cache in the browser's
+// storage (client/ui/portraits.js, #312). A picture is filed under the
+// disk.zip it was drawn from, so a new disk.zip gets new pictures, and one is
+// stored only once the whole cache is in: a boot pack may lack the model.
+var portraitPictures = {
+  get: (key) => JSe.nC("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key),
+  put: (key, url) =>
+    JSe.hydration
+      ? Promise.resolve()
+      : JSe.setParsed("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key, url),
+};
 var ZSe =
   typeof window != "undefined" &&
   new URLSearchParams(window.location.search).get("popout") === "1";
