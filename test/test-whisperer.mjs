@@ -34,6 +34,7 @@ async function ticksOf(name) {
         sounds: visuals.flatMap((event) => event.whispererSounds ?? []).map((sound) => [sound.id, sound.delayCycles]),
         souls: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive).length,
         wave: visuals.flatMap((event) => event.graphics).filter((graphic) => graphic.spotAnimId === spots.screechWater).map((graphic) => graphic.target.position),
+        columnSplats: events.filter((event) => event.type === "hitsplat_spawned" && event.targetId.startsWith("whisperer-column-")).length,
         columnBars: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-column-")).map((actor) => actor.noHealthBar !== true),
         // The souls that can be attacked, and whether a cast of this spell on her is sure to hit (her rule).
         soulsOpen: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive && !actor.untargetable).length,
@@ -78,6 +79,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok([-20, -19].includes(ticks[risen[0] + 3].state.sanity - ticks[risen[0] + 2].state.sanity));
   // The sounds of no animation (RSPSApp, 3281): as she is disturbed; a shot's impact, as it lands (90 cycles); one
   // for a wave of tentacles as it rises, four as it lashes, and one on each tentacle's tile a tick later.
+  // WIKI: with no sanity left the player is not long for the world: none comes back by itself, though the normal
+  // realm gives it back until then, and the hits come every 2 ticks, twice as hard each time.
+  const mad = when(ticks, (tick) => tick.messages.includes("The darkness of the Shadow Realm begins to consume your mind!"));
+  assert.equal(mad.length, 1);
+  assert.ok(ticks.slice(mad[0]).every((tick) => tick.state.sanity === 0 && !tick.state.shadow));
+  [5, 10, 20, 40, 80, 160, 160].forEach((damage, index) => assert.ok(ticks[mad[0] + 1 + 2 * index].hits.some((hit) => hit.damage === damage), `${damage} on ${mad[0] + 1 + 2 * index}`));
   assert.deepEqual(ticks[disturbed].sounds, sounds.disturb);
   const impacts = new Set([sounds.rangedImpact[0][0], sounds.magicImpact[0][0]]);
   for (const n of shots.slice(0, 3)) assert.deepEqual(ticks[n].sounds.filter(([id]) => impacts.has(id)).map(([, delay]) => delay), [90]);
@@ -130,6 +137,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     const standing = ticks[m - 1].state.special.columns;
     assert.ok(ticks[m].wave.length > 300, "a wave of " + ticks[m].wave.length + " tiles");
     assert.ok(ticks[m].wave.every(([x, y]) => !standing.some(({ at }) => x >= at[0] && x < at[0] + 2 && y >= at[1] && y < at[1] + 4)));
+    // The blast's 20 on each standing column, 2 ticks later: shown in the Shadow Realm, where the player is.
+    assert.ok(ticks[m + 2].state.shadow);
+    assert.equal(ticks[m + 2].columnSplats, standing.length);
   }
   // WIKI: a column's hitpoints bar shows in the Shadow Realm alone.
   for (let m = screech + 5; m < screechEnd; m++) assert.ok(ticks[m].columnBars.every((shown) => shown === ticks[m].state.shadow), "the columns' bars on " + m);
@@ -279,6 +289,23 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     // WIKI: awakened she is immune to stat drains: her Defence has the engine's floor of a drain at its own level.
     assert.equal(boss.defenceDrainFloor, name === "standing" ? undefined : boss.formulaStats.levels.defence, name);
   }
+  // And the drains of her other stats are gone a tick later; post-quest they stay.
+  for (const name of ["standing", "awakened-volleys"]) {
+    let left = null;
+    await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/" + name), {
+      onTick(tick, engine) {
+        const boss = engine.worldState.getNpc(BOSS);
+        if (tick === 20) boss.debuffs = { ...boss.debuffs, attackDrain: 5, strengthDrain: 3, magicDrain: 7 };
+        if (tick === 22) left = ["attackDrain", "strengthDrain", "magicDrain"].map((drain) => boss.debuffs[drain]);
+      },
+    });
+    assert.deepEqual(left, name === "standing" ? [5, 3, 7] : [undefined, undefined, undefined], name);
+  }
+  // WIKI: awakened and enraged, "two or three tentacles every two attacks"; post-quest one a shot.
+  const { versions } = await import("../client/encounters/whisperer/encounter.js");
+  assert.deepEqual([0, 1, 2, 3].map((attack) => versions.postQuest.enrageTentacles(attack, () => 0)), [1, 1, 1, 1]);
+  assert.deepEqual([0, 1, 2, 3].map((attack) => versions.awakened.enrageTentacles(attack, () => 0.2)), [2, 0, 2, 0]);
+  assert.deepEqual([0, 1, 2, 3].map((attack) => versions.awakened.enrageTentacles(attack, () => 0.7)), [3, 0, 3, 0]);
 }
 
 console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five, tentacles of seven, sixteen souls and the run of her chase; her bar, her sounds and her weakness to earth.");

@@ -141,7 +141,7 @@ export const versions = {
     soulsFailHeal: 100,
     enrageHp: 140, // WIKI
     enrageStyle: (attacks) => (Math.floor(attacks / 2) % 2 ? 1 : 0), // WIKI: from ranged, the style every two attacks
-    enrageTentacles: () => 1, // WIKI: one a shot
+    enrageTentacles: () => 1, // WIKI: one a shot; inferred: on any of the eight tiles, each as likely
     sanityRegained: true,
     shadowDrain: 3, // WIKI
     bind: true,
@@ -155,7 +155,9 @@ export const versions = {
   awakened: {
     tableVersion: "Awakened", // TABLE: 2,700 hitpoints
     maxHp: 2700,
-    thresholds: [2400, 2120, 1820, 1600, 1310, 1050, 800, 500], // WIKI: "roughly"
+    // WIKI: "roughly". It lists eight thresholds, and of its two orders eight specials for the one that starts
+    // with the screech and seven for the other: here both go round to the eighth.
+    thresholds: [2400, 2120, 1820, 1600, 1310, 1050, 800, 500],
     rangedMaxHit: 53, // WIKI
     magicMaxHit: 45, // WIKI
     meleeHit: [50, 72], // WIKI: 50 to 72; 37 to 52 through prayer
@@ -168,7 +170,9 @@ export const versions = {
     tentacleDamage: 30, // WIKI: and 30% sanity
     seedsTicks: 26, // WIKI
     darkSeedHit: [60, 75], // WIKI (the seed's page has 55 to 65)
-    seedsFailHit: 75, // inferred: the post-quest one
+    // inferred: the post-quest one. WIKI has "damage/sanity drain is increased from 15 to 20 if not stopped", which
+    // fits no number of the post-quest seeds.
+    seedsFailHit: 75,
     screeches: 5, // WIKI
     screechHit: 70, // WIKI: and 70% sanity
     columnHp: [100, 80, 60, 40], // WIKI: one of 80 and one of 100 among the eight; beside each other, inferred
@@ -178,7 +182,8 @@ export const versions = {
     soulsFailHeal: 100,
     enrageHp: 250, // WIKI
     enrageStyle: (attacks) => (attacks % 2 ? 0 : 1), // WIKI: from magic, the style every attack
-    enrageTentacles: (attacks) => (attacks % 2 ? 0 : 2), // WIKI: "two or three tentacles every two attacks"
+    // WIKI: "two or three tentacles every two attacks". inferred: two as often as three.
+    enrageTentacles: (attacks, random) => (attacks % 2 ? 0 : random() < 0.5 ? 2 : 3),
     sanityRegained: false, // WIKI: sanity does not come back outside the Shadow Realm
     shadowDrain: 4, // WIKI
     bind: true,
@@ -333,7 +338,7 @@ class WhispererEncounter {
       id: bossActorId, kind: "npc", role: "boss", npcTypeId: ids.boss, archetypeId: "whisperer", size: bossSize, alive: true,
       position: [...bossSite], previousPosition: [...bossSite], facing: 0, history: new Map(),
       vitals: { hp: maxHp, maxHp }, formulaStats,
-      // Awakened, her Defence is not drained (the engine's floor of a drain; her other stats decide nothing here).
+      // Awakened, her Defence is not drained (the engine's floor of a drain; processNpcTick sees to the others).
       ...(this.version.drainImmune ? { defenceDrainFloor: formulaStats.levels.defence } : {}),
       combat: { attackSpeed: volleyTicks, attackRange: 1, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
         animations: { idle: seqs.idle, walk: seqs.walk, run: seqs.walk, attack: seqs.magic, death: seqs.death } },
@@ -396,6 +401,8 @@ class WhispererEncounter {
       return idle;
     }
     if (this.phase === "dead" || !player?.alive) return idle;
+    // WIKI: awakened she is "immune to stat drains". Her Defence has the engine's floor; the others are taken off.
+    if (this.version.drainImmune) for (const drain of drains) if (drain !== "defenceDrain") delete npc.debuffs?.[drain];
     const turn = { environmentalDamages: [], npcAttacks: [] };
     const due = this.events.filter((event) => event.due <= context.tick);
     this.events = this.events.filter((event) => event.due > context.tick);
@@ -458,7 +465,7 @@ class WhispererEncounter {
           return;
         }
         this.shoot(boss, player, context, turn, event.style, event.hand);
-        if (this.phase === "enraged") this.spawnTentacles(boss, player, context, this.version.enrageTentacles(event.attack));
+        if (this.phase === "enraged") this.spawnTentacles(boss, player, context, this.version.enrageTentacles(event.attack, this.random));
         return;
       case "tentacles":
         this.spawnTentacles(boss, player, context);
@@ -556,9 +563,12 @@ class WhispererEncounter {
     const directions = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
     let chosen;
     if (count !== null) {
+      // Each on a tile of its own.
+      const left = [...directions];
       chosen = [];
-      for (let n = 0; n < count; n++) chosen.push(directions[Math.floor(this.random() * directions.length)]);
+      for (let n = 0; n < count; n++) chosen.push(...left.splice(Math.floor(this.random() * left.length), 1));
     } else {
+      // WIKI: the "+" comes "alongside" the X from then on. inferred: one as often as the other.
       const plus = this.completed >= this.version.plusFromSpecials && this.random() < 0.5;
       chosen = plus ? [[0, -1], [1, 0], [0, 1], [-1, 0]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       if (!plus && this.version.xTentacles === 7) {
@@ -655,19 +665,21 @@ class WhispererEncounter {
       item && (item.id === ids.fragment || item.id === ids.fragmentActive) ? { ...item, id: glowing ? ids.fragmentActive : ids.fragment } : item);
   }
   stepSanity(player, hits) {
-    if (this.sanity <= 0) {
+    const insane = this.sanity <= 0;
+    if (insane) {
       if (!this.insanity) this.messages.push(messages.insanity);
       this.insanity++;
       if (this.insanity % insanityEvery === 0)
         hits.push({ source: "Insanity", attackType: "typeless", baseDamage: Math.min(insanityMost, insanityFirst * 2 ** (this.insanity / insanityEvery - 1)), playerPosition: [...player.position] });
-      return;
-    }
-    this.insanity = 0;
+    } else this.insanity = 0;
     if (++this.sanityClock % sanityEvery !== 0) return;
     if (this.shadow) {
+      // The Shadow Realm takes prayer with or without sanity left to take.
       this.changeSanity(-this.version.shadowDrain);
       this.prayerDrain += this.version.shadowDrain;
-    } else if (this.version.sanityRegained) this.changeSanity(1);
+    } else if (this.version.sanityRegained && !insane) this.changeSanity(1);
+    // WIKI: with none left the player "will go insane and will quickly die within 10 ticks": none comes back by
+    // itself, in either realm. inferred: what a special gives (a set of souls, the seeds) does lift it.
   }
   changeSanity(amount) {
     this.sanity = Math.max(0, Math.min(100, this.sanity + amount));
@@ -726,6 +738,8 @@ class WhispererEncounter {
     } else if (special.kind === "screech") {
       special.blasts = this.version.screeches;
       special.left = screechFirstTicks;
+      // A column rises where it rises: a player on its tiles is left inside it, as under any NPC (inferred), where
+      // it is no cover.
       special.columns = this.columnHitpoints().map((hp, index) => {
         const id = "whisperer-column-" + index;
         context.spawnNpc(plainActor(id, this.shadow ? ids.columnShadow : ids.column, 2, columnTiles[index], seqs.columnIdle,
@@ -839,7 +853,9 @@ class WhispererEncounter {
         const npc = context.world.getNpc(column.id);
         if (npc) {
           npc.vitals = { ...npc.vitals, hp: Math.max(0, column.hp) };
-          context.tickEvents.emit({ type: "hitsplat_spawned", targetId: column.id, amount: 20, hitsplatType: "damage" });
+          // inferred: the hit shows where the column's hitpoints do, in the Shadow Realm (WIKI: outside it "the
+          // health and true appearance are not visible").
+          if (this.shadow) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: column.id, amount: 20, hitsplatType: "damage" });
         }
         if (column.id === pending.cover || column.hp <= 0) column.standing = false;
       }
