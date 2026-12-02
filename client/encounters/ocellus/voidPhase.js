@@ -117,6 +117,7 @@ export class VoidPhase {
     this.fallingArms = []; // { arm, at }
     this.fallenArms = [];
     this.thresholdsPassed = 0;
+    this.obliterationsSaid = [];
     this.obliterating = null; // { startedAt, quadrant }
     this.step = 0;
     this.nextAt = Infinity;
@@ -511,6 +512,15 @@ export class VoidPhase {
     return this.active && tick < this.floatUntil && tick >= this.floatUntil - untetherFloat[1] + untetherFloat[0];
   }
 
+  // OBS (REC, 11 raids, 33 charges): one of his two lines, and never one line all three times (0 of 11, where
+  // chance would have it in 3). inferred: the third the other, when the first two were one.
+  obliterationLine() {
+    const said = this.obliterationsSaid;
+    const line = said.length === 2 && said[0] === said[1] ? obliterationLines.find((each) => each !== said[0]) : this.e.pick(obliterationLines);
+    said.push(line);
+    return line;
+  }
+
   // --- a quadrant destroyed ----------------------------------------------------------------
   obliterate(context, boss) {
     const e = this.e;
@@ -520,7 +530,7 @@ export class VoidPhase {
     this.special = null;
     this.sweep = null;
     this.nextAt = Infinity;
-    e.say(context, boss, e.pick(obliterationLines));
+    e.say(context, boss, this.obliterationLine());
     e.visual(context, { animations: [["ocellus", "obliterate"]], graphics: [e.onActor(voidSpots.charge, boss)] });
     e.later(obliteration.second, (ctx) => e.visual(ctx, { animations: [["ocellus", "obliterateHold"]], graphics: [e.onActor(voidSpots.chargeHold, e.boss(ctx.world))] }));
     e.later(obliteration.destroy, (ctx) => {
