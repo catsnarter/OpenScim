@@ -137,7 +137,7 @@ const bossStats = () => ({
 const jellyStats = () => ({
   burnImmunity: null,
   freezeResistance: 20,
-  poisonResistance: 100,
+  poisonResistance: 100, // inferred: as his (the wiki's field is empty)
   attributes: ["demon"],
   levels: { attack: 200, strength: 160, defence: 100, ranged: 1, magic: 100 },
   offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
@@ -560,6 +560,7 @@ class DreadnothEncounter {
       .find((tile) => isArenaFootprintWalkable(tile, bossSize)) ?? from;
     faceActorToward(boss, player);
     this.visual(context, { animations: [[bossActorId, "jump"]] });
+    // inferred (not recorded): bound or frozen, he jumps all the same.
     // OBS (REC, nWRWLS tick 871): the game has his tile at the landing from the jump's tick, and the client glides him
     // there over 3 ticks, an even third a tick, to land on the slam's tick. Here he is moved a third of the way a tick
     // (the scene draws each step over its tick), the last on the tick before the slam.
@@ -590,7 +591,7 @@ class DreadnothEncounter {
     } else {
       this.hurt("Slam", [0, landingMax], "melee");
     }
-    // WIKI: a Jelly he lands on is absorbed, healing him its hitpoints.
+    // WIKI: a Jelly he lands on is absorbed, healing him its hitpoints. inferred: it leaves no pool.
     for (const jelly of this.jellies(context.world)) {
       if (!jelly.alive || !within(boss.position, bossSize, jelly.position)) continue;
       healNpc(boss, jelly.vitals.hp, context.tickEvents);
@@ -625,7 +626,8 @@ class DreadnothEncounter {
   // --- deaths ----------------------------------------------------------------------------------
   getEngineRules() {
     return {
-      // The Jelly's prayer drain through Protect from Melee (WIKI: like the Tz-Kih's).
+      // The Jelly's prayer drain through Protect from Melee (WIKI: like the Tz-Kih's). inferred: none from a hit that
+      // is not blocked (the Tz-Kih's drains then too; OBS (REC): one such hit on the recorder, which does not show).
       onPlayerDamageTaken: (hit) => (hit.sourceNpcTypeId === npcTypeIds.jelly && hit.prayedCorrectly ? { prayerPointsDelta: -jellyPrayerDrain } : undefined),
       // His enrage on the tick of the hit that takes him below 25% (OBS (REC, 4 of 4): "*glub glub*" with the hitsplat
       // that took his bar from 24 to 23 of 90), not a tick later as the hazards would see it. His specials still come a
@@ -642,6 +644,8 @@ class DreadnothEncounter {
     if (defeat.npcId === bossActorId) {
       this.bossDead = true;
       this.phase = "dead";
+      // inferred (no recording has him die in a special, or with a projectile in the air): the blobs that have
+      // fallen are gone with him, and what he had thrown does nothing.
       this.tasks = [];
       this.pending = [];
       this.blobs = [];
