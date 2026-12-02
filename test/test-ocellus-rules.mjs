@@ -255,8 +255,24 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   until(engine, (e) => state(e).release !== null, 80, (e) => {
     if (state(e).phase === "centre" && facings.at(-1) !== boss(e).facing) facings.push(boss(e).facing);
   });
-  // OBS (REC): first his front-left toward the south-west, then clockwise: west, north, east, south.
-  assert.deepEqual(facings, [512, 1024, 1536, 0]);
+  // OBS (REC, 22 centres): one of his first two cracks toward the quarter he charged in (here the south-west, he
+  // charging on the room's middle column before any quadrant): he faces west (his front-left there) or south (his
+  // front-right), then turns clockwise.
+  assert.ok([512, 0].includes(facings[0]), String(facings));
+  assert.deepEqual(facings, [0, 1, 2, 3].map((k) => (facings[0] + 512 * k) % 2048));
+  // Either, over the fights: his front-left oftener (OBS (REC): 14 of 22).
+  const firsts = [];
+  for (let seed = 1; seed <= 30; seed++) {
+    const other = fight({ seed });
+    run(other, 2);
+    other.setBossHp(1600);
+    until(other, (e) => state(e).phase === "centre", 60);
+    firsts.push(boss(other).facing);
+  }
+  // (A fight where he has left the middle column for the south-east by then faces south or east.)
+  const west = firsts.filter((facing) => facing === 512).length;
+  const south = firsts.filter((facing) => facing === 0).length;
+  assert.ok(west + south >= 25 && west > south && south > 3, String(firsts));
   // Every crack missed: "Embrace... annihilation...", eight blows of 17 to 19.
   assert.equal(state(engine).release, "Embrace... annihilation...");
   const released = engine.worldState.tick;
@@ -1141,24 +1157,26 @@ const toCurses = (seed = 3) => {
     assert.ok(far.length >= 6, JSON.stringify(far));
     assert.ok(far.every((tile, i) => tile !== far[i - 1] && tile !== far[i - 2]), JSON.stringify(far));
   }
-  // The first, fourth and seventh the row, the column or the diagonal's neighbours; none ending where the one before
-  // ended; the row and the column the commonest, as recorded (62 and 55 of 273).
+  // The first, fourth and seventh the row or the outer diagonal, and no other (in the north-east and south-west the
+  // column and the inner diagonal: the room turned a quarter); none ending where the one before ended; the second
+  // three the first three again now and then (OBS (REC): 8 quadrants of 39).
   const { encounter } = fight();
-  const lead = ["row", "column", "diagonalInner", "diagonalOuter"];
   const sharesEnd = (a, b) => [a, b].sort().join() === "diagonalOuter,rowInner" || [a, b].sort().join() === "columnInner,diagonalInner";
-  const count = {};
-  let again = 0;
-  for (let n = 0; n < 400; n++) {
-    const shapes = encounter.pickCracks();
-    assert.equal(shapes.length, 7);
-    assert.ok([0, 3, 6].every((i) => lead.includes(shapes[i])), shapes.join());
-    assert.ok(shapes.every((shape, i) => shape !== shapes[i - 1] && shape !== shapes[i - 2] && !sharesEnd(shape, shapes[i - 1] ?? "")), shapes.join());
-    for (const shape of shapes) count[shape] = (count[shape] ?? 0) + 1;
-    if (shapes.slice(0, 3).join() === shapes.slice(3, 6).join()) again++;
+  for (const [quadrant, leads] of [["northWest", ["row", "diagonalOuter"]], ["southEast", ["row", "diagonalOuter"]], ["northEast", ["column", "diagonalInner"]], ["southWest", ["column", "diagonalInner"]]]) {
+    const count = {};
+    let again = 0;
+    for (let n = 0; n < 400; n++) {
+      const shapes = encounter.pickCracks(quadrant);
+      assert.equal(shapes.length, 7);
+      assert.ok(shapes.every((shape, i) => leads.includes(shape) === (i % 3 === 0)), quadrant + " " + shapes.join());
+      assert.ok(shapes.every((shape, i) => shape !== shapes[i - 1] && shape !== shapes[i - 2] && !sharesEnd(shape, shapes[i - 1] ?? "")), shapes.join());
+      for (const shape of shapes) count[shape] = (count[shape] ?? 0) + 1;
+      if (shapes.slice(0, 3).join() === shapes.slice(3, 6).join()) again++;
+    }
+    assert.equal(Object.keys(count).length, 7);
+    assert.ok(count[leads[0]] > count[leads[1]] && count[leads[1]] > count.diagonal, JSON.stringify(count));
+    assert.ok(again > 40 && again < 140, String(again));
   }
-  assert.equal(Object.keys(count).length, 7);
-  assert.ok(count.row > count.diagonal && count.column > count.diagonal && count.columnInner < count.rowInner, JSON.stringify(count));
-  assert.ok(again > 40 && again < 140, String(again)); // OBS (REC): 8 quadrants of 39
 }
 // --- his first quadrant, the Blade's stab, Untether's defences, and what his breaking and death leave to run ------
 {
@@ -1213,6 +1231,36 @@ const toCurses = (seed = 3) => {
   engine.encounter.breakShield(boss(engine), engine.encounter.context);
   run(engine, 2);
   assert.equal(censers.empowered?.kind, "melee");
+}
+
+{
+  // OBS (REC, 166 bombs): a void bomb comes 2 to 5 tiles from his footprint and 3 or more from the player.
+  for (let seed = 1; seed <= 6; seed++) {
+    const engine = fight({ seed, startAt: "curses" });
+    until(engine, (e) => state(e).bombs.length > 0, 80);
+    const [px, py] = engine.player().position;
+    const [bx, by] = boss(engine).position;
+    for (const { id } of state(engine).bombs) {
+      const [x, y] = engine.worldState.actors.get(id).position;
+      const away = Math.max(Math.max(bx - x, 0, x - bx - 2), Math.max(by - y, 0, y - by - 2));
+      assert.ok(away >= 2 && away <= 5, seed + ": " + away);
+      assert.ok(Math.max(Math.abs(x - px), Math.abs(y - py)) >= 3, seed + ": " + [x, y] + " by " + [px, py]);
+    }
+  }
+}
+{
+  // OBS (REC, 100 bursts): one of Untether's pools (4270) where the player stands, each time they come.
+  const engine = fight({ seed: 4, startAt: "void" });
+  let bursts = 0;
+  for (let i = 0; i < 400 && bursts < 4; i++) {
+    const before = engine.player().position.join();
+    tick(engine);
+    const pools = playedGraphics(engine).filter(({ id }) => id === 4270).map(({ on }) => on);
+    if (state(engine).void.special !== "untether" || pools.length === 0) continue;
+    bursts++;
+    assert.ok(pools.includes(before), before + " not in " + pools.join(" "));
+  }
+  assert.equal(bursts, 4);
 }
 
 // The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.
