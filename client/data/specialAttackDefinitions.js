@@ -575,9 +575,22 @@ var specialAttackDefinitionByWeaponId = {
   },
   21003: elderMaulSpecial,
   27100: elderMaulSpecial,
+  // Dinh's bulwark, Shield Bash (WIKI: Dinh's bulwark, Special attacks): 50%, "20% increased accuracy" rolled against
+  // crush, no damage modifier (profiles.js). In the Pummel style only. In multicombat it "hits up to 10 enemies" within
+  // five tiles of the player, the target twice and the others once (launch.js); each one hit has "their highest
+  // offensive stats reduced by 5%", not again by the target's second hit.
   21015: {
+    energyCost: 50,
     defenceStyle: "melee_crush",
     animationId: 7511,
+    shieldBash: true,
+    postHitEffectsOnFirstHitOnly: true,
+    postHitEffects: [
+      {
+        effect: "drain_highest_offensive",
+        percent: 5,
+      },
+    ],
   },
   // Dark bow and its painted versions, Descent of Darkness / Dragons: 55% (WIKI: Dark bow)
   11235: {
