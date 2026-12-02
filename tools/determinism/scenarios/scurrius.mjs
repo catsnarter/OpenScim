@@ -133,4 +133,20 @@ export const scenarios = [
     ticks: 6,
     script() {},
   },
+  // The public lair (the set-up's "Lair"): 1,500 hitpoints, his bolts, fur balls and bricks harder. The twisted bow
+  // kill above, with three times his hitpoints to get through.
+  {
+    name: "scurrius/public-twisted-bow-kill",
+    kind: KIND,
+    seed: 4,
+    ticks: 1500,
+    mechanics: { scurriusLair: "public", infiniteHealth: true, infinitePrayer: true },
+    ...rangedGear,
+    script(tick, api) {
+      pray(api);
+      if (dodge(api)) return;
+      const target = rats(api)[0]?.id ?? BOSS;
+      if (api.player().attackTarget !== target) attack(api, target);
+    },
+  },
 ];

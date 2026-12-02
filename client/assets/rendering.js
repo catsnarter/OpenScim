@@ -8046,8 +8046,75 @@ var xm = class e {
     return e.$h(t);
   }
 };
+// Two faces of a model in one plane, one over the other: the game paints a model's faces in its own order, those of a
+// higher priority last and, of one priority, each after the faces before it, so the later one shows. Here both pass the
+// depth test, tie, and flicker through each other as the camera moves (the Great Olm's sockets, head and claws: 29882,
+// 29888 and 29884 have such faces at one priority). The face painted later is drawn a little nearer, through its face
+// bias (the shader's depth offset, a_faceBias / 128 on z), a step for each face it lies over: the order the game shows.
+var COPLANAR_FACE_BIAS_STEP = -0.25;
+var coplanarFaceBiasByIndices = new WeakMap();
+function coplanarFaceBias(model) {
+  const key = model.indices1;
+  if (!key) return null;
+  if (coplanarFaceBiasByIndices.has(key)) return coplanarFaceBiasByIndices.get(key);
+  let bias = null;
+  const faces = model.faceCount;
+  const X = model.verticesX;
+  const Y = model.verticesY;
+  const Z = model.verticesZ;
+  const corners = (f) => [model.indices1[f], model.indices2[f], model.indices3[f]];
+  const priority = (f) => (model.faceRenderPriorities ? model.faceRenderPriorities[f] : (model.priority ?? 0));
+  // Each face's plane, grouped: a unit normal and its distance from the origin, rounded.
+  const groups = new Map();
+  const planes = new Array(faces);
+  for (let f = 0; f < faces; f++) {
+    const [a, b, c] = corners(f);
+    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a];
+    const vx = X[c] - X[a], vy = Y[c] - Y[a], vz = Z[c] - Z[a];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (!length) continue;
+    nx /= length; ny /= length; nz /= length;
+    const plane = [nx, ny, nz];
+    planes[f] = plane;
+    const groupKey = Math.round(nx * 200) + ":" + Math.round(ny * 200) + ":" + Math.round(nz * 200) + ":" + Math.round(nx * X[a] + ny * Y[a] + nz * Z[a]);
+    let group = groups.get(groupKey);
+    if (!group) groups.set(groupKey, (group = []));
+    group.push(f);
+  }
+  // Whether a point of the plane lies in face f, on the plane's two axes the normal leaves.
+  const inside = (f, px, py, pz) => {
+    const [nx, ny, nz] = planes[f];
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const [U, V, pu, pv] = ay >= ax && ay >= az ? [X, Z, px, pz] : ax >= az ? [Y, Z, py, pz] : [X, Y, px, py];
+    const [a, b, c] = corners(f);
+    const cross = (i, j) => (U[j] - U[i]) * (pv - V[i]) - (pu - U[i]) * (V[j] - V[i]);
+    const d1 = cross(a, b), d2 = cross(b, c), d3 = cross(c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+  const centre = (f) => {
+    const [a, b, c] = corners(f);
+    return [(X[a] + X[b] + X[c]) / 3, (Y[a] + Y[b] + Y[c]) / 3, (Z[a] + Z[b] + Z[c]) / 3];
+  };
+  for (const group of groups.values()) {
+    if (group.length < 2 || group.length > 512) continue;
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const f = group[i];
+        const g = group[j];
+        if (!inside(g, ...centre(f)) && !inside(f, ...centre(g))) continue;
+        const later = priority(f) > priority(g) || (priority(f) === priority(g) && f > g) ? f : g;
+        bias ??= new Float32Array(faces);
+        bias[later] += COPLANAR_FACE_BIAS_STEP;
+      }
+    }
+  }
+  coplanarFaceBiasByIndices.set(key, bias);
+  return bias;
+}
 function Bm(e, a, t, n) {
   const faceCount2 = e.faceCount;
+  const coplanarBias = coplanarFaceBias(e);
   const r = n?.normals !== false;
   if (r) {
     e.calculateVertexNormals();
@@ -8064,7 +8131,7 @@ function Bm(e, a, t, n) {
   const d = r ? new Float32Array(l * 3) : undefined;
   const g = new Float32Array(l);
   const c = new Float32Array(l);
-  const m = e.faceBias ? new Float32Array(l) : undefined;
+  const m = e.faceBias || coplanarBias ? new Float32Array(l) : undefined;
   const h = e.contourVerticesY ?? e.verticesY;
   let f = false;
   const u = t !== undefined && Lm(e.faceTextures, faceCount2);
@@ -8102,7 +8169,7 @@ function Bm(e, a, t, n) {
     if (i === -1) {
       i = r = s;
     }
-    const l = e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0;
+    const l = (e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0) + (coplanarBias ? coplanarBias[n] : 0);
     let u = 1;
     if (e.faceAlphas) {
       u = (255 - (e.faceAlphas[n] & 255)) / 255;
@@ -15147,6 +15214,20 @@ function iy(e) {
   e.atlas = null;
   e.built = false;
 }
+// A spot animation's rebuild and retirement check, outside ly: closures made
+// in ly would share its scope, and so keep its baked `animation.frames` (every
+// frame's geometry) alive for as long as the mesh source lives.
+function spotAnimRebuild(e, a) {
+  return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
+}
+function spotAnimRetirement(e) {
+  const { loader: loader, generation: generation } = e;
+  return {
+    scope: "loader",
+    owner: loader,
+    isRetired: () => e.released || loader.cacheGeneration !== generation,
+  };
+}
 function ly(e, a) {
   const t = {
     loader: e,
@@ -15176,17 +15257,8 @@ function ly(e, a) {
       ? new fe(
           `spotanim-${a}`,
           i,
-          (function (e, a) {
-            return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
-          })(e, a),
-          (function (e) {
-            const { loader: loader, generation: generation } = e;
-            return {
-              scope: "loader",
-              owner: loader,
-              isRetired: () => e.released || loader.cacheGeneration !== generation,
-            };
-          })(t),
+          spotAnimRebuild(e, a),
+          spotAnimRetirement(t),
         )
       : undefined;
   const o = l
@@ -17185,7 +17257,7 @@ function scaleOverlayLayers(roots, k = 1) {
 function shownHealthRatio(state, hp, maxHp, hasHit = true) {
   if (state.shownRatioUntilTick !== state.healthBarVisibleUntilTick) {
     state.shownRatioUntilTick = hasHit ? state.healthBarVisibleUntilTick : undefined;
-    state.shownRatio = !(maxHp > 0) ? 1 : hp <= 0 ? 0 : Math.min(30, 1 + Math.floor((29 * hp) / maxHp)) / 30;
+    state.shownRatio = healthBarRatio(hp, maxHp);
   }
   return state.shownRatio;
 }
@@ -20689,6 +20761,8 @@ var Projection3D = class {
     if (!a) {
       return null;
     }
+    const maxX = this.terrainHeights ? this.terrainHeights.length - 2 : 63;
+    const maxY = this.terrainHeights ? (this.terrainHeights[0]?.length ?? 65) - 2 : 63;
     if (!this.terrainHeights) {
       if (a.direction.z >= 0) {
         return null;
@@ -20701,7 +20775,7 @@ var Projection3D = class {
       const n = a.origin.y + a.direction.y * e;
       const s = Math.floor(t);
       const r = Math.floor(n);
-      if (s < 0 || s > 63 || r < 0 || r > 63) {
+      if (s < 0 || s > maxX || r < 0 || r > maxY) {
         return null;
       } else {
         return {
@@ -20719,9 +20793,9 @@ var Projection3D = class {
       const l = Math.floor(s);
       if (
         !(i < 0) &&
-        !(i > 63) &&
+        !(i > maxX) &&
         !(l < 0) &&
-        !(l > 63) &&
+        !(l > maxY) &&
         r <= -this.FS(i, l) / 128
       ) {
         return {
@@ -29862,6 +29936,8 @@ var KL = {
     defend: -1,
     mainAttack: 426,
   },
+  // Ham joint: its attack and block are the entry's own 401 and 403 (CACHE: HUMAN_BLUNT_POUND, HUMAN_BLUNT_BLOCK);
+  // without a mainAttack it punched.
   23360: {
     idle: 808,
     walk: 819,
@@ -29876,8 +29952,8 @@ var KL = {
     attackStyle2: 401,
     attackStyle3: 1060,
     attackStyle4: 403,
-    defend: -1,
-    mainAttack: -1,
+    defend: 403,
+    mainAttack: 401,
   },
   23363: {
     idle: 813,
@@ -30991,6 +31067,63 @@ var KL = {
     defend: 15141,
     mainAttack: 15139,
   },
+  // The Blood Moon Rises' and Wyrmscraig's weapons (CACHE: sequence names; the turns are the usual ones and walking
+  // back is the walk, inferred). The crimson kisten: HUMAN_WEAPONS_CRIMSON_KISTEN_READY01, _WALK_F, _RUN_F, _DEF; its
+  // attack is _ATTACK_ALT, the crush swing it got on 8 July 2026, and its first one, _ATTACK, stayed for its stab
+  // (WIKI: Crimson kisten); rD below.
+  33631: { // Crimson kisten
+    idle: 14251,
+    walk: 14252,
+    run: 14254,
+    walkBack: 14252,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14257,
+    defend: 14257,
+    mainAttack: 566,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_IDLE, _WALK, _RUN, _DEFEND, and _CHOP; rD below.
+  34027: { // Hallowfell
+    idle: 14465,
+    walk: 14466,
+    run: 14468,
+    walkBack: 14466,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14472,
+    defend: 14472,
+    mainAttack: 14467,
+  },
+  // Blisterwood stakes: stand and throw as the knives do (inferred; 7617 is the knives' throw).
+  33716: { // Blisterwood stake
+    idle: 808,
+    walk: 819,
+    run: 824,
+    walkBack: 820,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 424,
+    defend: -1,
+    mainAttack: 7617,
+  },
 };
 var qL = {
   53: {
@@ -32079,6 +32212,20 @@ var qL = {
     hitSpotanim: 4429,
     hitSpotanimHeight: 124,
   },
+  // Blisterwood stakes: BLISTERWOOD_STAKE_LAUNCH and BLISTERWOOD_STAKE_TRAVEL (CACHE: spot animation names); the
+  // throw, heights and timing as the knives' (inferred).
+  33716: {
+    attackAnimation: 7617,
+    castSpotanim: 3989,
+    castSpotanimHeight: 96,
+    projectileId: 3987,
+    projectileStartHeight: 172,
+    projectileEndHeight: 144,
+    projectileSlope: 15,
+    projectileStartDelay: 32,
+    hitSpotanim: -1,
+    hitSpotanimHeight: 144,
+  },
 };
 var ZL = {
   idle: 808,
@@ -32321,6 +32468,18 @@ var rD = {
     melee_stab: 428,
     melee_slash: 440,
   },
+  // Crimson kisten: the crush swing of 8 July 2026 and the stab, its first attack (CACHE:
+  // HUMAN_WEAPONS_CRIMSON_KISTEN_ATTACK_ALT 566, _ATTACK 14253; WIKI: Crimson kisten).
+  33631: {
+    melee_crush: 566,
+    melee_stab: 14253,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_CHOP and _SMASH (CACHE). Its Slash style, slash too, shows the Chop: this table is by
+  // attack type; _SLASH (14470) is not drawn.
+  34027: {
+    melee_slash: 14467,
+    melee_crush: 14469,
+  },
 };
 function iD(e, a) {
   if (e !== undefined && a !== undefined) {
@@ -32482,7 +32641,7 @@ var DD = {
 for (const e of [
   732, 800, 801, 802, 803, 804, 805, 20849, 806, 807, 808, 809, 810, 811, 3093,
   11230, 25849, 825, 826, 827, 828, 829, 830, 19484, 21318, 863, 864, 865, 866,
-  867, 868, 869, 22804, 22808, 6522,
+  867, 868, 869, 22804, 22808, 6522, 33716,
 ]) {
   AD[e] = {
     ...DD,
@@ -35666,6 +35825,13 @@ var PlayerVisualTracker = class {
     }
   }
   enqueueSteps(e, a, forcedMoveCycles, forcedMoveSteps) {
+    // A forced move starts where the actor is drawn: the walk or run still to be drawn is dropped (the game's client
+    // clears an actor's route for a forced move). Left queued, a step of it could be held by an animation that blocks
+    // walking (priority 0, such as Ezekiel's roll, 14705), and the forced move behind it with it, until it ended.
+    if (forcedMoveCycles > 0 && e.length > 0 && this.pathLength > 0) {
+      this.pathQueue = this.pathQueue.slice(this.pathHead).filter((step) => step.forcedSpeed);
+      this.pathHead = 0;
+    }
     for (const [t, n] of e) {
       // A forced move (an encounter's optional `forcedMoveCycles`, Yama's stone jumps; OBS: solo 1 ticks
       // 274-279): the step is covered in that many client cycles, from the end of the route, in no walk or run.
@@ -41194,15 +41360,14 @@ var NpcAnimationController = class e {
         currentFrameIndex: t,
       };
     }
-    const t = this.Nw(clip2, e.elapsedTicks, e.mode);
-    if (t === null) {
+    const n = this.frameIndexAt(clip2, e.elapsedTicks, e.mode);
+    if (n === null) {
       return null;
     }
-    const n = clip2.frameIds.indexOf(t);
     return {
       seqId: clip2.seqId,
       seqType: clip2.seqType,
-      currentFrameIndex: n >= 0 ? n : 0,
+      currentFrameIndex: n,
     };
   }
   consumeSignalQueue() {
@@ -41461,6 +41626,12 @@ var NpcAnimationController = class e {
     }
   }
   Nw(e, a, t) {
+    const n = this.frameIndexAt(e, a, t);
+    return n === null ? null : e.frameIds[n];
+  }
+  // The index of the frame a clip shows `a` ticks in. A sequence may show one frame at several indices (the Mad Angel's
+  // enraged smite plays frames 19 to 40 again for each strike), so the frame sounds are keyed by this, not by the frame.
+  frameIndexAt(e, a, t) {
     if (e.frameIds.length === 0) {
       return null;
     }
@@ -41475,10 +41646,10 @@ var NpcAnimationController = class e {
     for (let a = 0; a < e.frameIds.length; a++) {
       r += this.Yw(e, a);
       if (s < r) {
-        return e.frameIds[a];
+        return a;
       }
     }
-    return e.frameIds[e.frameIds.length - 1];
+    return e.frameIds.length - 1;
   }
   baseModeFor(e) {
     if (e === "idle") {
@@ -44558,7 +44729,8 @@ var UIOverlayRenderer = class e {
           s - (d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS);
         c = Math.min(a / e.HEALTHBAR_DURATION_TICKS, 1);
       }
-      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : 1;
+      // No hit yet (an always-shown bar): full, or its hitpoints where the encounter asks (healthBarShowsHitpoints).
+      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : unhitHealthBarRatio(o);
       a.healthBars ||= [];
       a.healthBars.push({
         screenX: g.x,
@@ -44573,7 +44745,8 @@ var UIOverlayRenderer = class e {
   }
   // An NPC's overhead prayers and its charge bar (the Doom of Mokhaiotl's):
   // snapshot fields overheadPrayers (["magic", "range"]: one icon, the game's
-  // combined ones for two) and chargeBar ({ fromTick, toTick }). Observer
+  // combined ones for two) and chargeBar ({ fromTick, toTick }, filling; with
+  // drain: true emptying, npcState.js chargeBarRatio). Observer
   // crops, doom-20261123-192925: the 25 px icon's bottom 30 px above the bar
   // anchor; the 100 px charge bar (sprites 2479/2480) 2 px above the health
   // bar, and while shielded the 120 px shield bar (2445/2446) 2 px above
@@ -44599,10 +44772,9 @@ var UIOverlayRenderer = class e {
       }
       let y = o.y;
       if (l.chargeBar) {
-        const { fromTick, toTick } = l.chargeBar;
         y -= h + 2;
         a.timerBars ||= [];
-        a.timerBars.push({ screenX: o.x, screenY: y, ratio: toTick > fromTick ? Math.min(1, Math.max(0, (s - fromTick) / (toTick - fromTick))) : 1, width: 100, height: h, key: "npc-chargebar-" + l.id, frontImage: "/assets/ui/healthbar/charge_front_100px.png", backImage: "/assets/ui/healthbar/charge_back_100px.png" });
+        a.timerBars.push({ screenX: o.x, screenY: y, ratio: chargeBarRatio(l.chargeBar, s), width: 100, height: h, key: "npc-chargebar-" + l.id, frontImage: "/assets/ui/healthbar/charge_front_100px.png", backImage: "/assets/ui/healthbar/charge_back_100px.png" });
       }
       if (l.shieldBar) {
         y -= h + 2;
@@ -49242,7 +49414,11 @@ var SceneCompositor = class e {
     if (t[0] === n[0] && t[1] === n[1]) {
       return;
     }
-    if (t[0] < 0 || t[0] >= 64 || t[1] < 0 || t[1] >= 64) {
+    const minX = this.terrainBounds?.minX ?? 0;
+    const maxX = this.terrainBounds?.maxX ?? 63;
+    const minY = this.terrainBounds?.minY ?? 0;
+    const maxY = this.terrainBounds?.maxY ?? 63;
+    if (t[0] < minX || t[0] > maxX || t[1] < minY || t[1] > maxY) {
       return;
     }
     const destinationTile2 = s.destinationTile;
@@ -49268,7 +49444,11 @@ var SceneCompositor = class e {
     }
   }
   PH(e, a, t, n, s, r, i) {
-    if (t[0] < 0 || t[0] >= 64 || t[1] < 0 || t[1] >= 64) {
+    const minX = this.terrainBounds?.minX ?? 0;
+    const maxX = this.terrainBounds?.maxX ?? 63;
+    const minY = this.terrainBounds?.minY ?? 0;
+    const maxY = this.terrainBounds?.maxY ?? 63;
+    if (t[0] < minX || t[0] > maxX || t[1] < minY || t[1] > maxY) {
       return;
     }
     if (s && t[0] === s[0] && t[1] === s[1]) {
@@ -50299,11 +50479,16 @@ var SceneCompositor = class e {
       e.commands.push(...this.cachedTileOutlines3DCommands);
     } else {
       const i = [];
+      const bounds = this.terrainBounds;
+      const minX = bounds?.minX ?? 0;
+      const maxX = bounds?.maxX ?? 63;
+      const minY = bounds?.minY ?? 0;
+      const maxY = bounds?.maxY ?? 63;
       if (
-        playerPosition2[0] >= 0 &&
-        playerPosition2[0] < 64 &&
-        playerPosition2[1] >= 0 &&
-        playerPosition2[1] < 64
+        playerPosition2[0] >= minX &&
+        playerPosition2[0] <= maxX &&
+        playerPosition2[1] >= minY &&
+        playerPosition2[1] <= maxY
       ) {
         const trueTile3 = s.trueTile;
         if (trueTile3.enabled) {
@@ -50362,10 +50547,10 @@ var SceneCompositor = class e {
       if (
         t &&
         (t[0] !== playerPosition2[0] || t[1] !== playerPosition2[1]) &&
-        t[0] >= 0 &&
-        t[0] < 64 &&
-        t[1] >= 0 &&
-        t[1] < 64
+        t[0] >= minX &&
+        t[0] <= maxX &&
+        t[1] >= minY &&
+        t[1] <= maxY
       ) {
         const destinationTile3 = s.destinationTile;
         if (destinationTile3.enabled) {
@@ -50395,10 +50580,10 @@ var SceneCompositor = class e {
         a &&
         (a[0] !== playerPosition2[0] || a[1] !== playerPosition2[1]) &&
         (!t || a[0] !== t[0] || a[1] !== t[1]) &&
-        a[0] >= 0 &&
-        a[0] < 64 &&
-        a[1] >= 0 &&
-        a[1] < 64
+        a[0] >= minX &&
+        a[0] <= maxX &&
+        a[1] >= minY &&
+        a[1] <= maxY
       ) {
         const hoverTile3 = s.hoverTile;
         if (hoverTile3.enabled) {
@@ -58635,6 +58820,9 @@ import {
   isNpcBindImmuneAtTick,
   isNpcTargetableAtTick,
   canNpcShowHealthBarAtTick,
+  chargeBarRatio,
+  healthBarRatio,
+  unhitHealthBarRatio,
   isNpcAttackableAtTick,
   setNpcDefenceDrain,
   clearNpcBurn,
