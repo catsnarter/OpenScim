@@ -35825,6 +35825,13 @@ var PlayerVisualTracker = class {
     }
   }
   enqueueSteps(e, a, forcedMoveCycles, forcedMoveSteps) {
+    // A forced move starts where the actor is drawn: the walk or run still to be drawn is dropped (the game's client
+    // clears an actor's route for a forced move). Left queued, a step of it could be held by an animation that blocks
+    // walking (priority 0, such as Ezekiel's roll, 14705), and the forced move behind it with it, until it ended.
+    if (forcedMoveCycles > 0 && e.length > 0 && this.pathLength > 0) {
+      this.pathQueue = this.pathQueue.slice(this.pathHead).filter((step) => step.forcedSpeed);
+      this.pathHead = 0;
+    }
     for (const [t, n] of e) {
       // A forced move (an encounter's optional `forcedMoveCycles`, Yama's stone jumps; OBS: solo 1 ticks
       // 274-279): the step is covered in that many client cycles, from the end of the route, in no walk or run.
