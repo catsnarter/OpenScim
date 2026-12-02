@@ -193,13 +193,20 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   // Standing on each crack's near end as it strikes, then 2 tiles out before the slam: seven blocks, 3 to 5 each,
   // no slam. Then on the next quadrant, he stays beside him: the slam lands, 25 to 35.
   const engine = fight();
-  until(engine, (e) => state(e).phase === "gather");
+  // He waits where the quadrant's cracks end, at its inner corner (no two cracks running are in one place).
+  until(engine, (e) => state(e).heading !== null, 10);
+  const { position: [qx, qy], inward: [ix, iy] } = quadrants[state(engine).heading];
+  const corner = [ix > 0 ? qx + 3 : qx - 1, iy > 0 ? qy + 3 : qy - 1];
+  for (let i = 0; i < 60 && state(engine).phase !== "gather"; i++) tick(engine, corner);
+  assert.equal(state(engine).phase, "gather");
   const bossTile = [...boss(engine).position];
   const start = engine.worldState.tick;
+  let shown = false;
   for (let i = 0; i < 25 && state(engine).phase !== "travel"; i++) {
     const next = state(engine).cracks.find(({ inTicks }) => inTicks >= 2);
+    shown ||= state(engine).cracks.length > 0;
     let goal = next ? next.tiles[next.tiles.length - 1] : null;
-    if (!next && state(engine).phase === "gather") {
+    if (!next && shown && state(engine).phase === "gather") {
       const [px, py] = engine.player().position;
       goal = [px + Math.sign(px - bossTile[0] - 1) * 2, py + Math.sign(py - bossTile[1] - 1) * 2];
     }
@@ -1123,6 +1130,18 @@ const toCurses = (seed = 3) => {
   assert.equal(censers.empowered, null);
 }
 
+{
+  // OBS (REC, 39 quadrants in 11 raids): no crack where either of the two before it were.
+  for (let seed = 1; seed <= 12; seed++) {
+    const engine = fight({ seed });
+    until(engine, (e) => state(e).phase === "gather");
+    const far = [];
+    until(engine, (e) => state(e).phase === "travel", 30, (e) => far.push(...e.getLastTickEvents().filter((event) => event.type === "ocellus_crack_telegraph").map((event) => event.tile.join())));
+    far.push(...engine.getLastTickEvents().filter((event) => event.type === "ocellus_crack_telegraph").map((event) => event.tile.join()));
+    assert.ok(far.length >= 6, JSON.stringify(far));
+    assert.ok(far.every((tile, i) => tile !== far[i - 1] && tile !== far[i - 2]), JSON.stringify(far));
+  }
+}
 // --- his first quadrant, the Blade's stab, Untether's defences, and what his breaking and death leave to run ------
 {
   // OBS (REC, 11 raids): the north-east in 5, the north-west in 4, the south-west and the south-east in 1 each.
