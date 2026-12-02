@@ -132,7 +132,12 @@ export const powers = {
     }
     return null;
   },
-  // OBS: each bolt runs down a column of the floor from one end to the other, a tile a tick.
+  // OBS: each bolt runs down a column of the floor from one end to the other, a tile a tick. The doorway's columns
+  // run on into its row (34: as many bolts there as on row 35, in each of x 31 to 34, four recordings), and the last
+  // column stops a row short (no bolt on 37, 52 in 10 of that column's).
+  boltRows(x) {
+    return [x >= barrier.x[0] && x <= barrier.x[1] ? floorY[0] - 1 : floorY[0], x === floorX[1] ? floorY[1] - 1 : floorY[1]];
+  },
   lightning(context) {
     const count = this.phaseIndex === 2 ? lightningBolts.final : lightningBolts.normal;
     const columns = [];
@@ -140,7 +145,8 @@ export const powers = {
     for (let i = 0; i < count && columns.length; i++) {
       const x = columns.splice(Math.floor(this.random() * columns.length), 1)[0];
       const north = this.random() < 0.5;
-      this.floor.bolts.push({ x, y: north ? floorY[1] : floorY[0], dy: north ? -1 : 1, struck: false, bornAt: context.tick });
+      const rows = this.boltRows(x);
+      this.floor.bolts.push({ x, y: north ? rows[1] : rows[0], dy: north ? -1 : 1, rows, struck: false, bornAt: context.tick });
     }
     // OBS: the bolts' first tiles on the claw's own tick (2789, its sequence and the bolts together); a tile a tick
     // from there, each judged as it comes: the first tile here, the rest in tickBolts.
@@ -161,7 +167,7 @@ export const powers = {
       bolt.y += bolt.dy;
     }
     this.animate(context, [], graphics);
-    this.floor.bolts = this.floor.bolts.filter((bolt) => bolt.y >= floorY[0] && bolt.y <= floorY[1]);
+    this.floor.bolts = this.floor.bolts.filter((bolt) => bolt.y >= bolt.rows[0] && bolt.y <= bolt.rows[1]);
     if (struck && this.floor.boundUntil < context.tick) {
       this.message(context, "You've been electrocuted to the spot!");
       this.message(context, "You've been injured and can't use protection prayers!", "ff0000");
@@ -236,8 +242,10 @@ export const powers = {
       });
     }
   },
+  // OBS (four recordings): what the head throws leaves its mouth as it faces, 2 rows to that side, as its orbs do
+  // (bombs 59 of 59, acid 351 of 351, the flame wall 30 of 30, Life Siphon 10 of 10).
   crystalBombs(context) {
-    const mouth = this.mouth("mid");
+    const mouth = this.mouth(this.facing);
     for (let i = 0; i < bombCount; i++) {
       const tile = this.randomFloorTile(bombArea);
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
@@ -254,7 +262,7 @@ export const powers = {
     }
   },
   acidSpray(context) {
-    const mouth = this.mouth("mid");
+    const mouth = this.mouth(this.facing);
     const count = this.randomInt(sprayPools);
     const taken = new Set();
     const projectiles = [];
@@ -318,7 +326,7 @@ export const powers = {
     const y = player.position[1];
     if (!onFloor(player.position) || y - 1 < floorY[0] || y + 1 > floorY[1]) return;
     const rows = [y - 1, y + 1];
-    const mouth = this.mouth("mid");
+    const mouth = this.mouth(this.facing);
     const far = this.side === "west" ? floorX[1] : floorX[0];
     this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, [far, row], 60)));
     const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
@@ -420,7 +428,7 @@ export const powers = {
     }
   },
   lifeSiphon(context) {
-    const mouth = this.mouth("mid");
+    const mouth = this.mouth(this.facing);
     const tiles = [this.randomFloorTile(), this.randomFloorTile()];
     this.message(context, "The Great Olm prepares to absorb energy from anyone unprotected...");
     // OBS: two thrown 54 cycles, a pool on each as they land (86 cycles on).
