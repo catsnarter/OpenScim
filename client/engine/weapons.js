@@ -184,6 +184,7 @@ function computeStyleCombatParams(baseAttackSpeed, baseAttackRange, weaponId, se
   };
 }
 var HARMONISED_NIGHTMARE_STAFF_ITEM_ID = 24423;
+var TWINFLAME_STAFF_ITEM_ID = 30634;
 function computePlayerCombatParams(player) {
   const combatParams = computeStyleCombatParams(
     player.equipmentStats.attackSpeed,
@@ -203,6 +204,10 @@ function computePlayerCombatParams(player) {
     // keeps its 5 (launch.js, resolvePlayerCombatParams).
     if (activeSpell.spellbook === "standard" && getBaseItemId(player.equipment.weapon) === HARMONISED_NIGHTMARE_STAFF_ITEM_ID) {
       combatParams.attackSpeed = 4;
+    }
+    // WIKI (Twinflame staff): "an attack and cast speed of 6".
+    if (getBaseItemId(player.equipment.weapon) === TWINFLAME_STAFF_ITEM_ID) {
+      combatParams.attackSpeed = 6;
     }
   }
   // A special attack with a reach of its own is made from that far while
