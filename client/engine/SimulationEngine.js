@@ -1938,7 +1938,8 @@ var SimulationEngine = class {
     }
     this.forEachPlayer(order, (each) => {
       const turn = turns.get(each.id);
-      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true;
+      // A player who stood up from a death does not walk on to the tile he clicked before it (respawnPlayer).
+      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true || (each.respawnedAt === tick - 1 && each.respawnHeldAt !== tick - 1);
       turn.inputLocked = inputLocked;
       this.lastTickInputLocked = inputLocked;
       if (inputLocked) {
@@ -1983,7 +1984,12 @@ var SimulationEngine = class {
     this.forEachPlayer(order, (each) => this.runPlayerUpkeep(tick, previousTick, turns.get(each.id).specialAttackEnergyAtTickStart));
     this.forEachPlayer(order, (each) => {
       const walkTarget = each.id === PLAYER_ACTOR_ID ? targetTile : (this.playerSlots.get(each.id).walkTarget ?? each.position);
-      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked);
+      const respawnLocked = each.respawnedAt === tick;
+      if (respawnLocked) {
+        each.respawnHeldAt = tick;
+        this.lastTickInputLocked = true; // the application drops the clicked tile
+      }
+      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked || respawnLocked);
     });
     const postTickContext = this.buildTickContext(tick, player.position, inputs, npcMovements, setProtectionPrayer);
     for (const postTickDamage of this.encounter.processPostTick(postTickContext, mechanics)) {
@@ -2696,7 +2702,7 @@ var SimulationEngine = class {
       prayedCorrectly: hit.prayedCorrectly,
       hpAfter: hit.hpAfter,
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(hit.tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -4942,7 +4948,7 @@ var SimulationEngine = class {
       amount: effectiveDamage,
       hitsplatType: damageOverTime ?? (effectiveDamage > 0 ? "damage" : "block"),
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -5027,6 +5033,37 @@ var SimulationEngine = class {
         npc.combat.targetId = living[0].id;
       }
     }
+  }
+  // A death that is not the end of the run: an encounter whose rule playerRespawn answers with { position } (a raid
+  // room that sends the player back to its entrance) has the player stand up there instead, with his
+  // hitpoints, prayer and run energy full, his combat stats at their levels with no potion's boost left, no poison
+  // and no prayer on, as the game respawns him; anything coming at him is dropped. Without the rule, or when it
+  // answers nothing, the player dies as before.
+  respawnPlayer(tick) {
+    const respawn = this.getEncounterRules()?.playerRespawn?.(this.buildRulesContext());
+    if (!respawn?.position) return false;
+    const player = this.player();
+    player.alive = true; // the combat system marks a player killed by an NPC's hit before this
+    player.vitals = { ...player.vitals, hp: player.vitals.maxHp };
+    player.prayerState = { ...player.prayerState, points: player.prayerState.maxPoints };
+    let stats = player.stats;
+    for (const statName of combatStatNames) stats = withStatCurrentLevel(stats, statName, stats[statName].max);
+    player.stats = stats;
+    player.poisonState = createPoisonState();
+    // OBS (the Chambers of Xeric, 24 deaths): run energy full, a potion's boost gone with its timers; special attack
+    // energy as it was.
+    player.runEnergy = createRunEnergy();
+    player.activeEffects = [];
+    player.combatTimers = { ...player.combatTimers, statDecayLocks: {} };
+    // What was coming at him is dropped: the hits queued on him (a shot in flight) land on nobody.
+    this.worldState.pendingHits = this.worldState.pendingHits.filter((pendingHit) => pendingHit.targetId !== player.id);
+    this.deactivateAllPrayers(tick);
+    this.teleportPlayer(respawn.position, player.facing);
+    // His step is held, and the clicked tile dropped, on this tick, or on the next when the death came after his step.
+    player.respawnedAt = tick;
+    this.syncVitalsToStats();
+    this.tickEvents.emit({ type: "player_respawned", playerId: player.id, position: [...respawn.position] });
+    return true;
   }
   syncVitalsToStats() {
     const player = this.player();
