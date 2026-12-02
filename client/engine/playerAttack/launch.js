@@ -9,7 +9,7 @@ import {
 } from "../weapons.js";
 import { combatXpBonusByNpcTypeId } from "../../data/combatXpBonus.js";
 import { getCanonicalEquipmentId } from "../../data/equipment.js";
-import { combatSpells, getSpellDefinition } from "../../data/combatSpells.js";
+import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
@@ -417,15 +417,21 @@ function awardAttackXp(attack, hitGroups) {
     predictedHit += damageToTarget;
     xpDamage += damageToTarget * combatXpMultiplier(hitGroup.target, attack.deps.encounterRules);
   }
-  if (predictedHit === 0) {
+  // A cast spell's base experience, splash or hit (WIKI: Combat spells). inferred: once a cast, whatever the targets,
+  // not raised by a monster's experience bonus; none for a powered staff's own spell, which has no spellId here.
+  const baseExperience = attack.finalStyle === "magic" && attack.spellId !== undefined ? getSpellBaseExperience(attack.spellId) : 0;
+  if (predictedHit === 0 && baseExperience === 0) {
     return;
   }
   const styles = getWeaponCategoryDefinition(attack.player.equipment.weapon).styles;
   const combatStyle = (styles[attack.styleIndex] ?? styles[0]).combatStyle;
-  const xpDrops = applyXpGains(
-    attack.player.xpCounters,
-    computeXpGains(attack.finalStyle, combatStyle, xpDamage),
-  );
+  const xpGains = computeXpGains(attack.finalStyle, combatStyle, xpDamage);
+  if (baseExperience > 0) {
+    const magicGain = xpGains.find((gain) => gain.skill === "magic");
+    if (magicGain) magicGain.xp += baseExperience;
+    else xpGains.unshift({ skill: "magic", xp: baseExperience });
+  }
+  const xpDrops = applyXpGains(attack.player.xpCounters, xpGains);
   if (xpDrops.length > 0) {
     attack.deps.tickEvents.emit({
       type: "xp_drop",
