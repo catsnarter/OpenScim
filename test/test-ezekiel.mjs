@@ -1,6 +1,7 @@
 // Ezekiel loads on his route and is drawn from the trimmed cache (his room's
 // map square, he and his swords); his special's swords are drawn at the room's
-// edges and his call is heard; in his last phase the fallen swords and the V are
+// edges and his call is heard; swords that miss him, and his strengthening is
+// heard, its recorded sound too; in his last phase the fallen swords and the V are
 // drawn and the lightning heard, and a dodge played on the player and heard; he
 // dies in his death animation into the victory screen. The mechanics themselves
 // are digested by the determinism harness (tools/determinism/scenarios/ezekiel.mjs)
@@ -64,6 +65,17 @@ try {
     return drawn.length >= 3 && drawn.every(([, instance]) => instance.npcTypeId === 16653);
   }, null, { timeout: 60000, polling: 100 });
   await page.waitForFunction(() => playedSounds.includes(12454), null, { timeout: 10000 });
+  // No sword of a set of four through him: he strengthens (14688), and its frames' sounds are heard from the trimmed
+  // cache (CACHE: 12426, 12428, 12429 and 12804, the last a Vorbis recording). The sets' lanes are moved off him until
+  // one of four misses (a row that misses does not strengthen him).
+  await page.evaluate(() => {
+    window.missHim = setInterval(() => {
+      for (const sword of engine.encounter.swords) sword.lane = { ...sword.lane, low: 90, high: 92 };
+    }, 20);
+  });
+  await page.waitForFunction(() => engine.encounter.strengthenUntil > 0, null, { timeout: 240000, polling: 50 });
+  await page.evaluate(() => clearInterval(window.missHim));
+  await page.waitForFunction(() => [12426, 12428, 12429, 12804].every((id) => playedSounds.includes(id)), null, { timeout: 15000 });
   // A sword through him: he holds his stunned pose (OBS: 14692) as his stand while stunned, and his own after.
   const stand = () => page.evaluate(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.animController?.baseTrack?.clip?.seqId);
   // A sword strikes him only with all of him in its lane (OBS): he is held in the next one to fly until it does.
