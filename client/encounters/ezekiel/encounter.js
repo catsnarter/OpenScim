@@ -165,6 +165,10 @@ const defenceCap = 1.5; // WIKI: 150% for his Defence
 // WIKI (Ezekiel, Mechanics): "an extremely high magic resistance that reduces roughly 85% of incoming damage". Not in the
 // recordings: no player there cast at him (the recorder's own hits are all melee).
 const magicTaken = 0.15;
+// WIKI (Ezekiel, Mechanics, read 2026-12-01): "Earth spells are guaranteed to hit if the player has at least +75 magic
+// accuracy, despite Ezekiel's high magic level and magic defence". The wiki gives his resistance no nearer than
+// "roughly 85%" (its Magic resistance page, a flat stat, does not list him), and no recorded player cast at him.
+const earthSureMagicAttack = 75;
 const defenceFloor = 120; // WIKI: hotfix of 21 October 2026, 60% of his Defence
 const lastPhaseMoveTicks = 0; // OBS (REC, 4 of 4): he goes to his side at once
 const enrageTicks = 3; // OBS (REC, 4 of 4): his enrage 3 ticks after
@@ -226,6 +230,11 @@ const playerSpell = (player) => {
 // The spell table's element (getSpellDefinition gives none).
 const isWindSpell = (name) => combatSpells.some((spell) => spell.name === name && spell.element === "air");
 const castsWind = (player) => isWindSpell(playerSpell(player)?.name);
+// A standard spellbook earth spell (his weakness's: playerAttack/plan.js counts no other book's).
+const castsEarth = (player) => {
+  const name = playerSpell(player)?.name;
+  return combatSpells.some((spell) => spell.name === name && spell.element === "earth" && spell.spellbook === "standard");
+};
 const isSword = (actor) => actor?.archetypeId === "ezekiel-animated-sword";
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
@@ -863,7 +872,10 @@ class EzekielEncounter {
         const dealt = wind ? Math.floor(damage * windMultiplier) : damage;
         return Math.min(dealt, target.vitals.hp - 1);
       },
-      playerAlwaysAccurate: (context, attack) => windOnSword(context, attack), // WIKI: wind spells always hit it
+      // WIKI: wind spells always hit a sword; earth spells always hit him from +75 magic attack.
+      playerAlwaysAccurate: (context, attack) =>
+        windOnSword(context, attack) ||
+        (attack?.style === "magic" && attack.target?.id === bossActorId && castsEarth(context?.player) && (context.player.equipmentStats?.attackMagic ?? 0) >= earthSureMagicAttack),
       playerMinimumHit: (maximum, context, attack) => (windOnSword(context, attack) ? maximum : 0), // WIKI: and for their max
     };
   }

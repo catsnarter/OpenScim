@@ -534,6 +534,22 @@ const watch = (engine, ticks) => {
   const sword = engine.worldState.actors.get(state(engine).swords[0].id);
   assert.equal(getElementalWeaknessPercent(spell("Wind Surge"), sword), 0);
 }
+// Earth spells always hit him from +75 magic attack (WIKI); below it, or another element, or on a sword, not.
+{
+  const engine = fight({ seed: 12 });
+  const { playerAlwaysAccurate } = encounter(engine).getEngineRules();
+  const caster = (spell, attackMagic) => ({ player: { manualCastSpell: spell, equipmentStats: { attackMagic } } });
+  const onHim = { style: "magic", target: boss(engine) };
+  assert.equal(playerAlwaysAccurate(caster("Earth Surge", 75), onHim), true);
+  assert.equal(playerAlwaysAccurate(caster("Earth Strike", 120), onHim), true);
+  assert.equal(playerAlwaysAccurate(caster("Earth Surge", 74), onHim), false);
+  assert.equal(playerAlwaysAccurate(caster("Fire Surge", 120), onHim), false);
+  assert.equal(playerAlwaysAccurate(caster("Earth Surge", 120), { style: "melee", target: boss(engine) }), false);
+  while (state(engine).swords.length === 0) tick(engine);
+  const sword = engine.worldState.actors.get(state(engine).swords[0].id);
+  assert.equal(playerAlwaysAccurate(caster("Earth Surge", 120), { style: "magic", target: sword }), false);
+  assert.equal(playerAlwaysAccurate(caster("Wind Surge", 0), { style: "magic", target: sword }), true);
+}
 // His magic resistance (WIKI): 85% of a spell's damage on him taken off; his melee damage as it is.
 {
   const engine = fight();
