@@ -682,6 +682,7 @@ function voidStats() {
     freezeResistance: 0,
     poisonResistance: 100,
     attributes: ["demon"],
+    demonbaneVulnerability: 0.8, // WIKI: 20% demonbane resistance (encounter.js)
     levels: { attack: 325, strength: 250, defence: 250, ranged: 300, magic: 300 },
     offensive: { atk: 150, ranged: 0, magic: 350, str: 10, rangedStr: 0, magicStr: 10 },
     defensive: { stab: 150, slash: 100, crush: 30, rangedLight: 250, rangedStandard: 250, rangedHeavy: 250, magic: 200 },

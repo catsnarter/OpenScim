@@ -38,8 +38,7 @@
 // the healing charges (below), and his hitpoints on his second form (5,250 with two,
 // 7,610 with three, 9,820 with four: the wiki's table).
 //
-// Left out: his 20% demonbane resistance (the engine has no resistance to give a
-// monster). The censers are censers.js; the void bombs, bombs.js.
+// The censers are censers.js; the void bombs, bombs.js.
 import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
@@ -128,6 +127,9 @@ const breakAfterTeleportTicks = 2; // OBS (REC, 2 of 2)
 const phaseTwoTicks = 7; // OBS (REC, 6 of 6): his next form 7 ticks after he breaks
 const deathTicks = 8; // OBS (REC, 6 of 6): his death's sequence a tick after, for 7 ticks
 const baseDefence = 215; // WIKI
+// WIKI (The Fractured Archive/Strategies): "Like Xarth, he possesses 20% demonbane resistance": demonbane does four
+// fifths of its usual effect on his first form and his third (the Blade is no demon).
+export const demonbaneVulnerability = 0.8;
 const defenceFloor = 129; // WIKI: 60% of it
 
 // WIKI (Ocellus infobox, phase 1).
@@ -136,6 +138,7 @@ const bossStats = () => ({
   freezeResistance: 0,
   poisonResistance: 100,
   attributes: ["demon"],
+  demonbaneVulnerability,
   levels: { attack: 1, strength: 1, defence: baseDefence, ranged: 250, magic: 350 },
   offensive: { atk: 1, ranged: 150, magic: 150, str: 1, rangedStr: 0, magicStr: 0 },
   defensive: { stab: 150, slash: 95, crush: 60, rangedLight: 50, rangedStandard: 135, rangedHeavy: 50, magic: 100 },
