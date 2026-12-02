@@ -18,6 +18,10 @@
 //   magic weapon equipped"; The Fremennik Way: it "must be manually cast on the spawn - equipping a slayer staff or
 //   casting a spell on Vorkath himself will fail"). inferred: for the melee task, the weapon in hand at that cast
 //   is a melee one if the fight has a melee attack made with it, or it is none;
+// - a ring's recoil fails The Fremennik Way (WIKI, its Strategy: "Recoil damage will fail the achievement", a ring of
+//   suffering's "recoil effect must be toggled off"). She is immune to recoil (TABLE, WIKI: Category:Monsters immune
+//   to recoil), so no hit of it lands here. inferred: the ring recoils, and the task fails, when a hit damages the
+//   player with a ring of recoil or a charged ring of suffering on;
 // - "without losing any prayer points": the player's prayer points never went down (WIKI: Faithless Encounter: a
 //   flick that drains none keeps it).
 import { hitsFrom, unless, inARowUnless } from "../../combatAchievements/judges.js";
@@ -31,11 +35,15 @@ const spawnHitpoints = 38; // TABLE, WIKI (Zombified Spawn)
 const acidHits = (run) => hitsFrom(run, "Rapid fire") + hitsFrom(run, "Acid");
 const specialHits = (run) => acidHits(run) + hitsFrom(run, "Zombified spawn");
 
+// TABLE, WIKI: the ring of recoil and the charged rings of suffering, whose recoil is on (CombatSystem.js has the same).
+const recoilRings = new Set([2550, 20655, 20657, 25248, 26762]);
 const meleeOnly = (facts) => (facts.meleeWeapons ?? []).length > 0 && !facts.notMelee;
 const notFists = (facts) => Boolean(facts.notFists) || (facts.crumbleWeapons ?? []).some((weapon) => weapon !== "none");
 
 export const vorkathCombatAchievements = {
-  observe(state, facts, { events, run }) {
+  observe(state, facts, { events, run, engine }) {
+    // The Fremennik Way: a recoil ring on as a hit damages the player.
+    if (recoilRings.has(engine?.player?.()?.equipment?.ring) && events.some((event) => event.type === "hit_applied" && event.targetId === "player" && event.damage > 0)) facts.recoiled = true;
     // The two weapon tasks: the player's attacks, Crumble Undead at the spawn apart (the weapon in hand at it kept).
     for (const event of events) {
       if (event.type !== "attack_started" || event.sourceId !== "player") continue;
@@ -81,8 +89,8 @@ export const vorkathCombatAchievements = {
       failed: (run) => Boolean(run.facts.notMelee) && "You attacked with a weapon other than a melee one.",
     },
     "The Fremennik Way": {
-      check: (run) => Boolean(run.facts.fists) && !notFists(run.facts),
-      failed: (run) => notFists(run.facts) && "You attacked with something other than your fists.",
+      check: (run) => Boolean(run.facts.fists) && !notFists(run.facts) && !run.facts.recoiled,
+      failed: (run) => (notFists(run.facts) && "You attacked with something other than your fists.") || (Boolean(run.facts.recoiled) && "Your ring recoiled."),
     },
     "Faithless Encounter": unless((run) => run.prayerLost, "You lost prayer points."),
   },
