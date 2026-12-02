@@ -41,6 +41,9 @@ function createFourDosePotionEntries(doseItemIds, createEffects) {
     },
   };
 }
+// WIKI (Divine super combat potion, Divine ranging potion): the line when the
+// player has 10 Hitpoints or fewer.
+var divinePotionMinHpMessage = "You need more than 10 hitpoints to survive the power of a divine potion.";
 var extraPotionConsumables = {
   ...createDosedConsumableEntries([23885, 23884, 23883, 23882], 229, "potion", 3, () => [ // CACHE: Egniol potion doses; WIKI: restores prayer and run energy, with stamina
     { op: "restore_prayer_formula", formula: "prayer_potion" },
@@ -296,13 +299,14 @@ function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, 
 function createSteppedDoseConsumableEntries(fourDoseItemId, itemIdStep, emptyContainerItemId, track, delayTicks, createEffects) {
   return createDosedConsumableEntries([fourDoseItemId, fourDoseItemId + itemIdStep, fourDoseItemId + itemIdStep * 2, fourDoseItemId + 3 * itemIdStep], emptyContainerItemId, track, delayTicks, createEffects);
 }
-function withMinHpToUse(consumableEntries, minHpToUse) {
+function withMinHpToUse(consumableEntries, minHpToUse, minHpMessage) {
   return Object.fromEntries(
     Object.entries(consumableEntries).map(([itemId, consumableDefinition]) => [
       itemId,
       {
         ...consumableDefinition,
         minHpToUse: minHpToUse,
+        ...(minHpMessage !== undefined ? { minHpMessage } : {}),
       },
     ]),
   );
@@ -472,6 +476,7 @@ var consumableDefinitionByItemId = {
       },
     ]),
     11,
+    divinePotionMinHpMessage,
   ),
   ...createDosedConsumableEntries([2444, 169, 171, 173], 229, "potion", 3, createRangingBoostEffects), // Ranging potion(4)
   ...withMinHpToUse(
@@ -494,6 +499,7 @@ var consumableDefinitionByItemId = {
       },
     ]),
     11,
+    divinePotionMinHpMessage,
   ),
   ...createSteppedDoseConsumableEntries(27629, 3, 229, "potion", 3, () => [ // Forgotten brew(4)
     {
@@ -506,6 +512,9 @@ var consumableDefinitionByItemId = {
     {
       op: "restore_prayer_formula",
       formula: "forgotten_brew",
+      // WIKI (Forgotten brew): "with the ability to restore up to 5% over the
+      // player's base Prayer level"; rounded down (inferred), 103 at 99.
+      overBasePercent: 0.05,
     },
     {
       op: "drain_formula",
@@ -948,11 +957,12 @@ function applyDrainFormula(playerState, statName, drainAmount) {
     stats: withStatCurrentLevel(playerState.stats, statName, drainStatLevel(playerState.stats[statName].current, drainAmount)),
   };
 }
-function applyRestorePrayerFormula(playerState, restoreAmount) {
+function applyRestorePrayerFormula(playerState, restoreAmount, overBasePercent = 0) {
   // Points raised beyond the level (a special attack can) are not lowered.
+  const cap = playerState.prayerState.maxPoints + Math.floor(playerState.stats.prayer.max * overBasePercent);
   const restoredPoints = Math.max(
     playerState.prayerState.points,
-    Math.min(playerState.prayerState.maxPoints, playerState.prayerState.points + restoreAmount),
+    Math.min(cap, playerState.prayerState.points + restoreAmount),
   );
   return {
     ...playerState,
@@ -1147,6 +1157,7 @@ function applyConsumableEffect(effect, playerState, effectModifiers) {
           ),
           effectModifiers?.prayerRestore,
         ),
+        effect.overBasePercent,
       );
     case "restore_prayer":
       return applyRestorePrayerFormula(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.prayerRestore));
