@@ -173,7 +173,9 @@ function createSuperCombatBoostEffects() {
 //   at 119 to 120): a boost as any potion's;
 // - between them the boost decays as any (120 to 119);
 // - "You need more than 50 hitpoints to survive the power of overload.";
-// - a death ends it: no hit and no boost after the player stands up.
+// - a death ends it: no hit and no boost after the player stands up;
+// - on each hit the player kneels (animation 3170) under a skull (spot animation 560), the tick before its hitsplat.
+// A second overload is not drunk while one runs, of any strength (OBS, the user's, 1 December 2026).
 // None of the three ran its five minutes, so the end (the stats back to their levels and the 50 healed) is the wiki's.
 // The hits leave 1 hitpoint at least, as a divine potion's (inferred).
 function createOverloadEffects(percent, flat) {
@@ -183,7 +185,10 @@ function createOverloadEffects(percent, flat) {
     {
       op: "pulsed_effect",
       effectType: "overload_damage",
-      pulses: [{ firstTick: 3, everyTicks: 2, count: 5, effects: [{ op: "self_damage", amount: 10 }] }],
+      pulses: [
+        { firstTick: 2, everyTicks: 2, count: 5, effects: [{ op: "player_animation", sequenceId: 3170, spotAnimId: 560 }] },
+        { firstTick: 3, everyTicks: 2, count: 5, effects: [{ op: "self_damage", amount: 10 }] },
+      ],
     },
     {
       op: "pulsed_effect",
@@ -209,10 +214,19 @@ function createXericsAidEffects(heal, defence, drain) {
     ...["attack", "strength", "ranged", "magic"].map((stat) => ({ op: "drain_formula", stat: stat, percent: drain[0], flat: drain[1] })),
   ];
 }
+// An overload's doses: more than 50 hitpoints to drink, and none while an overload runs.
+function asOverloadEntries(consumableEntries) {
+  return Object.fromEntries(
+    Object.entries(withMinHpToUse(consumableEntries, 51)).map(([itemId, consumableDefinition]) => [
+      itemId,
+      { ...consumableDefinition, refusedWhileEffect: "overload" },
+    ]),
+  );
+}
 var raidPotionConsumables = {
-  ...withMinHpToUse(createDosedConsumableEntries([20988, 20987, 20986, 20985], null, "potion", 3, () => createOverloadEffects(0.1, 4)), 51), // Overload (-)(4)
-  ...withMinHpToUse(createDosedConsumableEntries([20992, 20991, 20990, 20989], null, "potion", 3, () => createOverloadEffects(0.13, 5)), 51), // Overload (4)
-  ...withMinHpToUse(createDosedConsumableEntries([20996, 20995, 20994, 20993], null, "potion", 3, () => createOverloadEffects(0.16, 6)), 51), // Overload (+)(4)
+  ...asOverloadEntries(createDosedConsumableEntries([20988, 20987, 20986, 20985], null, "potion", 3, () => createOverloadEffects(0.1, 4))), // Overload (-)(4)
+  ...asOverloadEntries(createDosedConsumableEntries([20992, 20991, 20990, 20989], null, "potion", 3, () => createOverloadEffects(0.13, 5))), // Overload (4)
+  ...asOverloadEntries(createDosedConsumableEntries([20996, 20995, 20994, 20993], null, "potion", 3, () => createOverloadEffects(0.16, 6))), // Overload (+)(4)
   ...createDosedConsumableEntries([20976, 20975, 20974, 20973], null, "potion", 3, () => createXericsAidEffects([0.07, 1], [0.14, 1], [0.07, 1])), // Xeric's aid (-)(4)
   ...createDosedConsumableEntries([20980, 20979, 20978, 20977], null, "potion", 3, () => createXericsAidEffects([0.12, 2], [0.18, 2], [0.09, 2])), // Xeric's aid (4)
   ...createDosedConsumableEntries([20984, 20983, 20982, 20981], null, "potion", 3, () => createXericsAidEffects([0.15, 5], [0.2, 5], [0.1, 4])), // Xeric's aid (+)(4)
@@ -1030,7 +1044,9 @@ function applyTimedEffect(playerState, effectType, durationTicks, ringExtended =
 // pulse is due `count` times, `everyTicks` apart from `firstTick` after the drink. A count may be a share of a level
 // ({ scaleStat, percent, flat }); with `spreadOverTicks` in place of `everyTicks`, the pulses are that many ticks
 // divided by the count apart, the first one interval after the drink. It lasts `durationTicks`, or to its last pulse.
-// A second of the same type replaces it, without its end. A death ends it, without its end too.
+// A second of the same type replaces it, without its end (a potion that refuses to be drunk while it runs says so:
+// `refusedWhileEffect`). A death ends it, without its end too. Besides effects on the player's state, a pulse may
+// show him do something: `player_animation` (an animation and a spot animation on him, as the engine's events).
 function applyPulsedEffect(playerState, effect) {
   const pulses = effect.pulses.map((pulse) => {
     const count =
@@ -1067,6 +1083,11 @@ function getDuePulsedEffects(activeEffect, elapsedTicks) {
 }
 function isPulsedEffect(activeEffect) {
   return activeEffect.data?.pulses !== undefined;
+}
+// A consumable not used while an effect of a type runs (`refusedWhileEffect`: an overload while one runs).
+function isRefusedByActiveEffect(consumableDefinition, activeEffects) {
+  const effectType = consumableDefinition.refusedWhileEffect;
+  return effectType !== undefined && activeEffects.some((activeEffect) => activeEffect.type === effectType);
 }
 function applyConsumableEffect(effect, playerState, effectModifiers) {
   switch (effect.op) {
@@ -1233,4 +1254,5 @@ export {
   applyConsumableEffects,
   getDuePulsedEffects,
   isPulsedEffect,
+  isRefusedByActiveEffect,
 };

@@ -100,6 +100,7 @@ import {
   applyConsumableEffects,
   getDuePulsedEffects,
   isPulsedEffect,
+  isRefusedByActiveEffect,
 } from "./consumables.js";
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
 import { activateVengeance, tickVengeanceCooldown, vengeanceCast, vengeanceExperience } from "./vengeance.js";
@@ -4022,6 +4023,9 @@ var SimulationEngine = class {
     if (consumable.minHpToUse !== undefined && player.vitals.hp < consumable.minHpToUse) {
       return untrackedItemUsed;
     }
+    if (isRefusedByActiveEffect(consumable, player.activeEffects)) {
+      return untrackedItemUsed;
+    }
     const playerState = this.buildConsumableState(this.worldState.tick);
     if (isSurgeEffectBlocked(consumable.effects, playerState)) {
       return untrackedItemUsed;
@@ -4224,6 +4228,12 @@ var SimulationEngine = class {
     player.vitals.hp = newState.playerHP;
     player.stats = newState.stats;
     player.prayerState = newState.prayerState;
+    // What the player is seen to do: an animation and a spot animation on him (an overload's hit).
+    for (const effect of filteredEffects) {
+      if (effect.op !== "player_animation") continue;
+      if (effect.sequenceId !== undefined) this.tickEvents.emit({ type: "player_special_animation", sequenceId: effect.sequenceId });
+      if (effect.spotAnimId !== undefined) this.tickEvents.emit({ type: "player_graphic_applied", spotAnimId: effect.spotAnimId });
+    }
     const selfDamage = Math.max(0, playerState.playerHP - newState.playerHP);
     if (filteredEffects.some((effect) => effect.op === "self_damage")) {
       clearPowerOfDeathIfWeaponRemoved(player, selfDamage);
@@ -4653,7 +4663,7 @@ var SimulationEngine = class {
         continue;
       }
       const consumableDefinition = consumableDefinitionByItemId[itemRef.id];
-      if (!consumableDefinition || !hasPrepotEffect(consumableDefinition)) {
+      if (!consumableDefinition || !hasPrepotEffect(consumableDefinition) || isRefusedByActiveEffect(consumableDefinition, player.activeEffects)) {
         continue;
       }
       prepottedItemIds.add(itemRef.id);
