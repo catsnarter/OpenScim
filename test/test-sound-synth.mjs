@@ -64,11 +64,13 @@ const originalSiteConverter = (await import("data:text/javascript;base64," + Buf
 const AUDIBLE = 12;
 const faint = new Map([[10352, 4], [3052, 5]]);
 
-test("every sound effect in the trimmed cache synthesizes to audible PCM", async () => {
+test("every synthesizer program in the trimmed cache synthesizes to audible PCM", async () => {
   assert.equal(SAMPLE_RATE, 22050);
+  let programs = 0;
   for (const id of ids) {
-    // A recording is no program: test-sound-vorbis.mjs decodes those.
+    // A recording (Vorbis) is not synthesized: test-sound-vorbis.mjs decodes those the trimmed cache holds.
     if (isVorbisSoundEffect(await effect(id))) continue;
+    programs++;
     const pcm = synthesizeSoundEffect(await effect(id));
     assert.ok(pcm.length >= 1000 && pcm.length <= 10 * SAMPLE_RATE, id + ": " + pcm.length + " samples");
     assert.ok(pcm.some((sample) => Math.abs(sample) >= (faint.get(id) ?? AUDIBLE)), id + " is silent");
@@ -79,7 +81,8 @@ test("every sound effect in the trimmed cache synthesizes to audible PCM", async
     const rms = Math.sqrt(pcm.reduce((sum, sample) => sum + sample * sample, 0) / pcm.length);
     assert.ok(pcm.length >= SAMPLE_RATE && rms > 10, id + ": " + pcm.length + " samples, rms " + rms.toFixed(1));
   }
-  const wav = soundEffectWav(await effect(ids[0]));
+  assert.ok(programs > 0);
+  const wav = soundEffectWav(await effect(ids.find((id) => id < 11988)));
   assert.equal(Buffer.from(wav.subarray(0, 4)).toString(), "RIFF");
   assert.equal(new DataView(wav.buffer).getUint32(40, true), wav.length - 44);
 });

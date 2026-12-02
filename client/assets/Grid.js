@@ -14250,7 +14250,8 @@ function wRe(ez) {
 }
 var PersistedSettingsShape = {
   speedMultiplier: zUnknown().transform(function (ez) {
-    return tRe.find((eA) => eA === ez) ?? PERSISTED_SETTINGS_DEFAULTS.speedMultiplier;
+    // A preset (0.5x, 1x, 2x), or any speed the Tick Length slider gives: a tick of 300 to 2400 ms (application.js).
+    return tRe.find((eA) => eA === ez) ?? (typeof ez === "number" && ez >= 0.25 && ez <= 2 ? ez : PERSISTED_SETTINGS_DEFAULTS.speedMultiplier);
   }),
   autoAdvance: zUnknown().transform(() => PERSISTED_SETTINGS_DEFAULTS.autoAdvance),
   pauseWhenUnfocused: zBoolean().catch(PERSISTED_SETTINGS_DEFAULTS.pauseWhenUnfocused),

@@ -2,11 +2,11 @@
 // programs; client/audio/vorbis.js decodes them and soundEffectWav picks the
 // decoder by content. This checks both halves:
 //
-// - Synthesizer programs: none of the trimmed cache's effects but the known
-//   recordings is taken for one, those decode audibly, and a program's WAV
-//   stays 8-bit at 22,050 Hz.
-// - Recordings: the trimmed cache holds only an encounter's few (the Archive
-//   Guardian's), so the rest come from the full OpenRS2 cache that `npm run assets` keeps in
+// - The trimmed cache's effects: each is a synthesizer program or a recording,
+//   by its content. A program's WAV stays 8-bit at 22,050 Hz; a recording an
+//   encounter lists decodes to its stated sample count, audibly, at 16 bits.
+// - Recordings, compared with Chrome: ten from the full OpenRS2 cache that
+//   `npm run assets` keeps in
 //   .cache/assets (this checkout's, else the main checkout's of this
 //   worktree; FULL_CACHE names another). Without it, that half is skipped.
 //   Each decodes to its stated sample count, audibly; and the same packets,
@@ -27,19 +27,26 @@ import { decodeVorbisSoundEffect, isVorbisSoundEffect } from "../client/audio/vo
 const repo = path.resolve(import.meta.dirname, "..");
 const trimmed = await unzipCache(fs.readFileSync(path.join(repo, "client/osrs-cache/disk.zip")));
 
-// CACHE: the recordings an encounter lists (the Archive Guardian's frames' sounds); every other effect is a program.
-const listedRecordings = new Set([12729, 12730, 12737, 12739, 12741, 12742, 12743, 12744, 12745]);
+// CACHE: the recordings are index 4's groups 11988 to 12844, 171 of them; no group below is one.
+const FIRST_RECORDING = 11988;
 
-test("synthesizer programs are not taken for recordings", async () => {
+test("the trimmed cache's effects are programs or recordings, and a recording decodes", async () => {
+  let program = null;
   for (const id of readCacheGroups()[4]) {
     const bytes = await unpack(await trimmed.group(4, id));
-    assert.equal(isVorbisSoundEffect(bytes), listedRecordings.has(id), id + (listedRecordings.has(id) ? " not taken for Vorbis" : " taken for Vorbis"));
-    if (!listedRecordings.has(id)) continue;
-    const { samples } = decodeVorbisSoundEffect(bytes);
-    assert.ok(samples.length > 1000 && samples.some((sample) => Math.abs(sample) > 0.05), id + " decodes to silence");
+    if (!isVorbisSoundEffect(bytes)) {
+      program ??= bytes;
+      continue;
+    }
+    assert.ok(id >= FIRST_RECORDING, id + " taken for Vorbis");
+    const { sampleRate, samples, decoded } = decodeVorbisSoundEffect(bytes);
+    assert.equal(decoded, samples.length, id + ": the packets ran out after " + decoded + " of " + samples.length + " samples");
+    assert.ok(samples.length >= 1000 && samples.length <= 10 * sampleRate, id + ": " + samples.length + " samples");
+    assert.ok(samples.some((sample) => Math.abs(sample) >= 0.05), id + " is silent");
+    const view = new DataView(soundEffectWav(bytes).buffer);
+    assert.deepEqual([view.getUint32(24, true), view.getUint16(34, true), view.getUint32(40, true)], [sampleRate, 16, samples.length * 2], id + " WAV header");
   }
-  const wav = soundEffectWav(await unpack(await trimmed.group(4, readCacheGroups()[4][0])));
-  const view = new DataView(wav.buffer);
+  const view = new DataView(soundEffectWav(program).buffer);
   assert.deepEqual([view.getUint32(24, true), view.getUint16(34, true)], [SAMPLE_RATE, 8]);
 });
 

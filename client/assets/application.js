@@ -25,8 +25,10 @@ import { replayMarkerStore, listenForReplayKeys } from "/replay/markers.js";
 import { attackTimerMetronomeStore, setAttackTimerHdHealthBars } from "/plugins/attackTimerMetronome.js";
 if (typeof window !== "undefined") listenForBlindfold(window);
 import { wasdCameraStore, listenForWasdCamera } from "/plugins/wasdCamera.js";
-// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as its arrow.
-if (typeof window !== "undefined") listenForWasdCamera(window);
+// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as the key the camera
+// turns by: its arrow, or the key the Settings' keybinds give that turn (bw: the keybinds as kept). It stands aside
+// while a keybind waits for its new key (aO), so the key set is the key pressed.
+if (typeof window !== "undefined") listenForWasdCamera(window, () => bw().camera, aO);
 import { showPluginsPausedHint } from "/plugins/pluginsPausedHint.js";
 import { setLobbyPresenceActive, setSiteSessionActive, stopLobbyFollow } from "/net/lobbyLink.js";
 import { thrallSpells, THRALL_END_SOUND_ID } from "/engine/thralls.js";
@@ -8190,6 +8192,10 @@ var CONSUMABLE_ITEM_NAMES = {
   229: "Vial",
   2434: "Prayer potion(4)",
   2444: "Ranging potion(4)",
+  2452: "Antifire potion(4)",
+  2454: "Antifire potion(3)",
+  2456: "Antifire potion(2)",
+  2458: "Antifire potion(1)",
   3024: "Super restore(4)",
   3026: "Super restore(3)",
   3028: "Super restore(2)",
@@ -8212,6 +8218,10 @@ var CONSUMABLE_ITEM_NAMES = {
   10927: "Sanfew serum(3)",
   10929: "Sanfew serum(2)",
   10931: "Sanfew serum(1)",
+  11951: "Extended antifire(4)",
+  11953: "Extended antifire(3)",
+  11955: "Extended antifire(2)",
+  11957: "Extended antifire(1)",
   12625: "Stamina potion(4)",
   12627: "Stamina potion(3)",
   12629: "Stamina potion(2)",
@@ -8220,8 +8230,57 @@ var CONSUMABLE_ITEM_NAMES = {
   12697: "Super combat potion(3)",
   12699: "Super combat potion(2)",
   12701: "Super combat potion(1)",
+  12905: "Anti-venom(4)",
+  12907: "Anti-venom(3)",
+  12909: "Anti-venom(2)",
+  12911: "Anti-venom(1)",
+  12913: "Anti-venom+(4)",
+  12915: "Anti-venom+(3)",
+  12917: "Anti-venom+(2)",
+  12919: "Anti-venom+(1)",
   13441: "Anglerfish",
+  // The Chambers of Xeric's potions (engine/consumables.js); CACHE names.
+  20957: "Revitalisation (+)(1)",
+  20958: "Revitalisation (+)(2)",
+  20959: "Revitalisation (+)(3)",
+  20960: "Revitalisation (+)(4)",
+  20969: "Prayer enhance (+)(1)",
+  20970: "Prayer enhance (+)(2)",
+  20971: "Prayer enhance (+)(3)",
+  20972: "Prayer enhance (+)(4)",
+  20973: "Xeric's aid (-)(1)",
+  20974: "Xeric's aid (-)(2)",
+  20975: "Xeric's aid (-)(3)",
+  20976: "Xeric's aid (-)(4)",
+  20977: "Xeric's aid (1)",
+  20978: "Xeric's aid (2)",
+  20979: "Xeric's aid (3)",
+  20980: "Xeric's aid (4)",
+  20981: "Xeric's aid (+)(1)",
+  20982: "Xeric's aid (+)(2)",
+  20983: "Xeric's aid (+)(3)",
+  20984: "Xeric's aid (+)(4)",
+  20985: "Overload (-)(1)",
+  20986: "Overload (-)(2)",
+  20987: "Overload (-)(3)",
+  20988: "Overload (-)(4)",
+  20989: "Overload (1)",
+  20990: "Overload (2)",
+  20991: "Overload (3)",
+  20992: "Overload (4)",
+  20993: "Overload (+)(1)",
+  20994: "Overload (+)(2)",
+  20995: "Overload (+)(3)",
+  20996: "Overload (+)(4)",
+  21978: "Super antifire potion(4)",
+  21981: "Super antifire potion(3)",
+  21984: "Super antifire potion(2)",
+  21987: "Super antifire potion(1)",
   22081: "Locator orb",
+  22209: "Extended super antifire(4)",
+  22212: "Extended super antifire(3)",
+  22215: "Extended super antifire(2)",
+  22218: "Extended super antifire(1)",
   22461: "Bastion potion(4)",
   22464: "Bastion potion(3)",
   22467: "Bastion potion(2)",
@@ -8234,6 +8293,12 @@ var CONSUMABLE_ITEM_NAMES = {
   23736: "Divine ranging potion(3)",
   23739: "Divine ranging potion(2)",
   23742: "Divine ranging potion(1)",
+  23874: "Paddlefish",
+  23882: "Egniol potion (1)",
+  23883: "Egniol potion (2)",
+  23884: "Egniol potion (3)",
+  23885: "Egniol potion (4)",
+  25958: "Corrupted paddlefish",
   27629: "Forgotten brew(4)",
   27632: "Forgotten brew(3)",
   27635: "Forgotten brew(2)",
@@ -8243,6 +8308,10 @@ var CONSUMABLE_ITEM_NAMES = {
   29183: "Snowy knight mix(2)",
   29186: "Ruby harvest mix(2)",
   29201: "Snowy knight mix(1)",
+  29824: "Extended anti-venom+(4)",
+  29827: "Extended anti-venom+(3)",
+  29830: "Extended anti-venom+(2)",
+  29833: "Extended anti-venom+(1)",
   30125: "Prayer regeneration potion(4)",
   30128: "Prayer regeneration potion(3)",
   30131: "Prayer regeneration potion(2)",
@@ -17445,7 +17514,7 @@ function Spe({
     hasTutorial: Eue,
     variantIcons: ype,
     // What draws a boss from the game cache (client/ui/portraits.js).
-    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem } : null,
+    portraitTools: npcModelLoader && animationSystem ? { createView: cz, npcModelLoader: npcModelLoader, animationSystem: animationSystem, pictures: portraitPictures } : null,
     issuesLink: (0, jsxRuntime.jsx)(mpe, {}),
     lobbyKind: vpe,
     // The nexus is a room to walk through, not a fight to set up.
@@ -21048,6 +21117,10 @@ var Yme = [
         "2x",
         "0.5x",
       ],
+    }),
+    Fme("setting", ["Simulation", "Tick Length"], {
+      description: "Sets how long a game tick lasts, from 300 to 2400 ms (600 ms is the game's).",
+      keywords: ["tick length", "tick duration", "tick rate", "milliseconds", "ms", "slow motion", "slow down", "speed up", "game speed"],
     }),
     Fme("setting", ["Simulation", "Input Lag"], {
       description:
@@ -30215,6 +30288,51 @@ var SimulationControls = ({
                 hk,
               ),
             ),
+          }),
+          // Tick Length: the same setting as the buttons, by the length of a game tick (600 ms at 1x). The speed kept
+          // is 600 over it, so a tick of 1200 ms is 0.5x; the slider goes from 300 ms (2x) to 2400 ms (0.25x).
+          (0, jsxRuntime.jsx)(SettingRow, {
+            isModified: speedMultiplier !== 1,
+            onReset: () => onSpeedChange(1),
+            hideReset: true,
+            searchId: eR("Simulation", "Tick Length"),
+            children: (0, jsxRuntime.jsxs)("div", {
+              className: "slider-control",
+              children: [
+                (0, jsxRuntime.jsxs)("div", {
+                  className: "slider-label",
+                  children: [
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-text",
+                      children: [
+                        "Tick Length",
+                        speedMultiplier !== 1 &&
+                          (0, jsxRuntime.jsx)(fY, {
+                            className: "setting-row__reset-inline",
+                            onClick: () => onSpeedChange(1),
+                            "aria-label": "Reset tick length to 600 milliseconds",
+                          }),
+                      ],
+                    }),
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-value",
+                      children: [Math.round(600 / speedMultiplier), " ms"],
+                    }),
+                  ],
+                }),
+                (0, jsxRuntime.jsx)("input", {
+                  type: "range",
+                  min: "300",
+                  max: "2400",
+                  step: "60",
+                  "aria-label": "Length of a game tick in milliseconds",
+                  "aria-valuetext": Math.round(600 / speedMultiplier) + " milliseconds",
+                  value: Math.round(600 / speedMultiplier),
+                  onChange: (hk) => onSpeedChange(600 / Number(hk.target.value)),
+                  className: "slider-input" + (speedMultiplier !== 1 ? " slider-input--modified" : ""),
+                }),
+              ],
+            }),
           }),
         ],
       }),
@@ -47878,6 +47996,17 @@ function useTutorialDirector(h2) {
   };
 }
 var JSe = new CacheManager();
+// The encounter picker's boss pictures, kept with the cache in the browser's
+// storage (client/ui/portraits.js, #312). A picture is filed under the
+// disk.zip it was drawn from, so a new disk.zip gets new pictures, and one is
+// stored only once the whole cache is in: a boot pack may lack the model.
+var portraitPictures = {
+  get: (key) => JSe.nC("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key),
+  put: (key, url) =>
+    JSe.hydration
+      ? Promise.resolve()
+      : JSe.setParsed("portrait", (JSe.cacheInfo?.diskZipSha256 ?? "") + key, url),
+};
 var ZSe =
   typeof window != "undefined" &&
   new URLSearchParams(window.location.search).get("popout") === "1";
