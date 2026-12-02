@@ -5,6 +5,7 @@ import { solPlayerStart, solMapSquare } from "./constants.js";
 import { buildSolHereditControls } from "./controls.js";
 import { solHereditModifiers, solHereditSetupNotes, solHereditOptionsSchema } from "./modifiers.js";
 import { SolHereditEncounter } from "./SolHereditEncounter.js";
+import { solHereditCombatAchievements } from "./combatAchievements.js";
 
 export const definition = {
   kind: "sol_heredit",
@@ -16,6 +17,8 @@ export const definition = {
     kind: "sol_heredit",
     displayName: "Sol Heredit",
     description: "The final wave of the Fortis Colosseum.",
+    // His own judges of the Colosseum's combat achievements (client/combatAchievements/tracker.js).
+    combatAchievements: solHereditCombatAchievements,
     // The texts of the page for search engines (client/seo/routes.js).
     seo: {
       summary: "Practice the Fortis Colosseum final wave.",
