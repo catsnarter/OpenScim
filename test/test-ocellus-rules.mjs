@@ -372,6 +372,18 @@ const toBlade = (engine) => {
   // OBS (REC): to the next quadrant clockwise.
   const next = { southWest: "northWest", northWest: "northEast", northEast: "southEast", southEast: "southWest" };
   assert.equal(quadrantOf(engine.player().position), next[quadrant]);
+  // OBS (REC, 10 crossings): within 2 tiles of the portal's tile turned a quarter round the middle (31,41), and off
+  // the new quadrant's borders.
+  const landed = [...engine.player().position];
+  const turned = [31 + (orangePortal[1] - 41), 41 - (orangePortal[0] - 31)];
+  assert.ok(landed[0] !== 31 && landed[1] !== 41, String(landed));
+  if (quadrantOf(turned) === next[quadrant] && turned[0] !== 31 && turned[1] !== 41) assert.ok(Math.max(Math.abs(landed[0] - turned[0]), Math.abs(landed[1] - turned[1])) <= 2, landed + " from " + turned);
+  // The application holds the clicked tile as his destination: he does not walk back to the portal's.
+  for (let i = 0; i < 6; i++) tick(engine, orangePortal);
+  assert.deepEqual(engine.player().position, landed);
+  // Another click moves him again.
+  tick(engine, [landed[0] + (landed[0] < 31 ? -1 : 1), landed[1]]);
+  assert.notDeepEqual(engine.player().position, landed);
   // OBS (REC, 6 of 6): "This... is enough...", and his third form 116 ticks in.
   until(engine, (e) => state(e).phase === "void", 120);
   assert.equal(boss(engine).npcTypeId, 16677);
