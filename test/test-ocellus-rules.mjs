@@ -1141,6 +1141,24 @@ const toCurses = (seed = 3) => {
     assert.ok(far.length >= 6, JSON.stringify(far));
     assert.ok(far.every((tile, i) => tile !== far[i - 1] && tile !== far[i - 2]), JSON.stringify(far));
   }
+  // The first, fourth and seventh the row, the column or the diagonal's neighbours; none ending where the one before
+  // ended; the row and the column the commonest, as recorded (62 and 55 of 273).
+  const { encounter } = fight();
+  const lead = ["row", "column", "diagonalInner", "diagonalOuter"];
+  const sharesEnd = (a, b) => [a, b].sort().join() === "diagonalOuter,rowInner" || [a, b].sort().join() === "columnInner,diagonalInner";
+  const count = {};
+  let again = 0;
+  for (let n = 0; n < 400; n++) {
+    const shapes = encounter.pickCracks();
+    assert.equal(shapes.length, 7);
+    assert.ok([0, 3, 6].every((i) => lead.includes(shapes[i])), shapes.join());
+    assert.ok(shapes.every((shape, i) => shape !== shapes[i - 1] && shape !== shapes[i - 2] && !sharesEnd(shape, shapes[i - 1] ?? "")), shapes.join());
+    for (const shape of shapes) count[shape] = (count[shape] ?? 0) + 1;
+    if (shapes.slice(0, 3).join() === shapes.slice(3, 6).join()) again++;
+  }
+  assert.equal(Object.keys(count).length, 7);
+  assert.ok(count.row > count.diagonal && count.column > count.diagonal && count.columnInner < count.rowInner, JSON.stringify(count));
+  assert.ok(again > 40 && again < 140, String(again)); // OBS (REC): 8 quadrants of 39
 }
 // --- his first quadrant, the Blade's stab, Untether's defences, and what his breaking and death leave to run ------
 {
