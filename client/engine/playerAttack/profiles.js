@@ -1003,6 +1003,38 @@ function applyChinchompaAccuracy(profile, canonicalInput) {
     },
   };
 }
+// The obsidian melee weapons' bonuses. WIKI (Obsidian armour): with the helmet, platebody and platelegs, "a 10% damage
+// and accuracy bonus is applied to obsidian melee weapons" (Toktz-xil-ak, Toktz-xil-ek, Tzhaar-ket-em, Tzhaar-ket-om;
+// inferred: the ornamented Tzhaar-ket-om (t) too). WIKI (Berserker necklace): it "increases the amount of damage the
+// wearer does when wielding an obsidian melee weapon ... by 20%", and stacks with the set; its (or) is cosmetic.
+// The set's 10% is of the base attack roll and of the base max hit, each rounded down and added after the salve or
+// Slayer helmet stage (WIKI: its DPS calculator; the pages do not say): a base max hit of 45 with a Salve amulet (e)
+// on an undead is floor(45 x 6/5) + floor(45 / 10) = 58, not floor(54 x 11/10) = 59. inferred: the necklace's 20%
+// multiplies what that gives.
+var obsidianMeleeWeaponIdSet = new Set([6523, 6525, 6527, 6528, 23235]);
+var OBSIDIAN_HELMET_ID = 21298;
+var OBSIDIAN_PLATEBODY_ID = 21301;
+var OBSIDIAN_PLATELEGS_ID = 21304;
+var berserkerNecklaceIdSet = new Set([11128, 23240]);
+var OBSIDIAN_SET_RATIO = { numerator: 1, denominator: 10, ofBase: true }; // a tenth of the base, added (plan.js, applyRatioStages)
+var BERSERKER_NECKLACE_RATIO = { numerator: 6, denominator: 5 };
+function applyObsidianBonuses(profile, canonicalInput) {
+  if (profile.kind === "unsupported" || !canonicalInput.formulaStyle?.startsWith("melee_") || !obsidianMeleeWeaponIdSet.has(canonicalInput.weaponId)) {
+    return profile;
+  }
+  let adjusted = profile;
+  if (
+    canonicalInput.headId === OBSIDIAN_HELMET_ID &&
+    canonicalInput.bodyId === OBSIDIAN_PLATEBODY_ID &&
+    canonicalInput.legsId === OBSIDIAN_PLATELEGS_ID
+  ) {
+    adjusted = appendProfileMultiplierStage(adjusted, OBSIDIAN_SET_RATIO);
+  }
+  if (canonicalInput.amuletId !== undefined && berserkerNecklaceIdSet.has(canonicalInput.amuletId)) {
+    adjusted = { ...adjusted, maxHit: appendMaxHitStage(adjusted.maxHit, BERSERKER_NECKLACE_RATIO) };
+  }
+  return adjusted;
+}
 function selectPlayerAttackProfile(profileInput) {
   const canonicalInput = {
     ...profileInput,
@@ -1014,10 +1046,8 @@ function selectPlayerAttackProfile(profileInput) {
   }
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
-  return applyRatBoneBonus(
-    applyChinchompaAccuracy(inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio), canonicalInput),
-    canonicalInput,
-  );
+  const inquisitorAdjustedProfile = inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio);
+  return applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput);
 }
 // WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
 // "effective against all types of rats by adding 10 damage to the player's
