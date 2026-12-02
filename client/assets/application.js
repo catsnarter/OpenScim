@@ -21049,6 +21049,10 @@ var Yme = [
         "0.5x",
       ],
     }),
+    Fme("setting", ["Simulation", "Tick Length"], {
+      description: "Sets how long a game tick lasts, from 300 to 2400 ms (600 ms is the game's).",
+      keywords: ["tick length", "tick duration", "tick rate", "milliseconds", "ms", "slow motion", "slow down", "speed up", "game speed"],
+    }),
     Fme("setting", ["Simulation", "Input Lag"], {
       description:
         "Delays your inputs by up to a second to mimic network latency.",
@@ -30215,6 +30219,51 @@ var SimulationControls = ({
                 hk,
               ),
             ),
+          }),
+          // Tick Length: the same setting as the buttons, by the length of a game tick (600 ms at 1x). The speed kept
+          // is 600 over it, so a tick of 1200 ms is 0.5x; the slider goes from 300 ms (2x) to 2400 ms (0.25x).
+          (0, jsxRuntime.jsx)(SettingRow, {
+            isModified: speedMultiplier !== 1,
+            onReset: () => onSpeedChange(1),
+            hideReset: true,
+            searchId: eR("Simulation", "Tick Length"),
+            children: (0, jsxRuntime.jsxs)("div", {
+              className: "slider-control",
+              children: [
+                (0, jsxRuntime.jsxs)("div", {
+                  className: "slider-label",
+                  children: [
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-text",
+                      children: [
+                        "Tick Length",
+                        speedMultiplier !== 1 &&
+                          (0, jsxRuntime.jsx)(fY, {
+                            className: "setting-row__reset-inline",
+                            onClick: () => onSpeedChange(1),
+                            "aria-label": "Reset tick length to 600 milliseconds",
+                          }),
+                      ],
+                    }),
+                    (0, jsxRuntime.jsxs)("span", {
+                      className: "slider-label-value",
+                      children: [Math.round(600 / speedMultiplier), " ms"],
+                    }),
+                  ],
+                }),
+                (0, jsxRuntime.jsx)("input", {
+                  type: "range",
+                  min: "300",
+                  max: "2400",
+                  step: "60",
+                  "aria-label": "Length of a game tick in milliseconds",
+                  "aria-valuetext": Math.round(600 / speedMultiplier) + " milliseconds",
+                  value: Math.round(600 / speedMultiplier),
+                  onChange: (hk) => onSpeedChange(600 / Number(hk.target.value)),
+                  className: "slider-input" + (speedMultiplier !== 1 ? " slider-input--modified" : ""),
+                }),
+              ],
+            }),
           }),
         ],
       }),
