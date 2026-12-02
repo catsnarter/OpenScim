@@ -145,6 +145,11 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     // The blast's 20 on each standing column, 2 ticks later: shown in the Shadow Realm, where the player is.
     assert.ok(ticks[m + 2].state.shadow);
     assert.equal(ticks[m + 2].columnSplats, standing.length);
+    // RSPSApp: a column the blast spends stands a tick more, as it looked, and is gone on the next.
+    const spent = ticks[m + 2].state.special.spentColumns;
+    assert.deepEqual(spent, standing.filter((column) => !ticks[m + 2].state.special.columns.some(({ index }) => index === column.index)).map(({ index, hp }) => ({ index, hp })));
+    assert.ok(spent.length > 0 && ticks[m + 2].columnBars.length === standing.length, "the spent columns still stand on " + (m + 2));
+    if (ticks[m + 3].state.special) assert.deepEqual([ticks[m + 3].state.special.spentColumns, ticks[m + 3].columnBars.length], [[], standing.length - spent.length]);
   }
   // WIKI: a column's hitpoints bar shows in the Shadow Realm alone.
   for (let m = screech + 5; m < screechEnd; m++) assert.ok(ticks[m].columnBars.every((shown) => shown === ticks[m].state.shadow), "the columns' bars on " + m);

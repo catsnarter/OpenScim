@@ -138,7 +138,8 @@ export const whispererPresentation = (BaseScene) => ({
         const shadow = fight?.shadow === true;
         const form = fight?.form;
         const formType = form === "figure" ? ids.figure : shadow ? look(form === "binding" ? ids.melee : ids.boss) : form === "binding" ? ids.melee : ids.boss;
-        const columns = new Map((fight?.special?.columns ?? []).map((column) => ["whisperer-column-" + column.index, column]));
+        // A column a screech has spent keeps the look it had for the tick it still stands.
+        const columns = new Map([...(fight?.special?.columns ?? []), ...(fight?.special?.spentColumns ?? [])].map((column) => ["whisperer-column-" + column.index, column]));
         const drawnNpcs = npcs.map((npc) => {
           const type = npc.id === bossActorId ? formType
             : npc.npcTypeId === ids.tentacle && shadow ? look(ids.tentacle)

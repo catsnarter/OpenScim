@@ -849,6 +849,7 @@ class WhispererEncounter {
     if (pending && special.age === pending.age + screechHitTicks) {
       if (!pending.cover) turn.environmentalDamages.push({ source: "The Whisperer's screech", attackType: "typeless", baseDamage: this.version.screechHit, playerPosition: [...player.position] });
       for (const column of special.columns.filter((c) => c.standing)) {
+        const before = column.hp;
         column.hp -= 20;
         const npc = context.world.getNpc(column.id);
         if (npc) {
@@ -857,7 +858,8 @@ class WhispererEncounter {
           // health and true appearance are not visible").
           if (this.shadow) context.tickEvents.emit({ type: "hitsplat_spawned", targetId: column.id, amount: 20, hitsplatType: "damage" });
         }
-        if (column.id === pending.cover || column.hp <= 0) column.standing = false;
+        // RSPSApp: a column that is spent stands a tick more, as it looked, its bar empty, and then goes.
+        if (column.id === pending.cover || column.hp <= 0) Object.assign(column, { standing: false, spentHp: before });
       }
       special.removeAt = special.age + 1;
       special.pendingBlast = null;
@@ -1160,6 +1162,8 @@ class WhispererEncounter {
           left: special.left ?? null,
           seeds: (special.seeds ?? []).filter((seed) => seed.standing).map((seed) => ({ at: [...seed.at], light: seed.light })),
           columns: (special.columns ?? []).filter((column) => column.standing).map((column) => ({ index: column.index, at: [...column.at], hp: column.hp })),
+          // The columns a screech has spent, until they go: for the scene, with the hitpoints each looked to have.
+          spentColumns: (special.columns ?? []).filter((column) => !column.standing && !column.removed).map((column) => ({ index: column.index, hp: column.spentHp })),
         },
       },
       visuals: {},
