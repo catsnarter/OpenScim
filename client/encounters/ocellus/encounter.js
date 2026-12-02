@@ -170,9 +170,37 @@ export function quadrantCrack(position, [sx, sy], shape) {
   const flow = shape.startsWith("row") ? [-sx, 0] : shape.startsWith("column") ? [0, -sy] : [-sx, -sy];
   return { tiles, flow };
 }
-// OBS (REC, 152 quadrant cracks in 6 raids): how often each shape came.
-export const crackShapeWeights = { row: 38, rowInner: 12, column: 31, columnInner: 9, diagonal: 22, diagonalInner: 24, diagonalOuter: 16 };
-export const crackShapes = Object.keys(crackShapeWeights);
+// A quadrant's seven cracks. OBS (REC, 39 quadrants in 11 raids, 273 cracks):
+// - none where either of the two before it were (0 of 234 the one before, 0 of 195 the one before that), nor ending
+//   on the tile the one before ended on (the inner row's and the outer diagonal's, the inner column's and the inner
+//   diagonal's: 0 of 234);
+// - the first, fourth and seventh only the row, the column, or the diagonal's two neighbours (117 of 117);
+// - each by the one before it: after the inner row the row (22 of 26), after the inner column the column (10 of
+//   15), after the outer diagonal the diagonal (14 of 29); the counts below are every crack's, by the one before,
+//   for the fourth and seventh (crackLead) and for the others (crackInner);
+// - the fourth to the sixth the first three again in 8 quadrants of 39.
+// inferred: drawn as often as recorded, each by the one before it alone.
+const crackFirst = { row: 11, diagonalInner: 11, diagonalOuter: 6, column: 11 };
+const crackLead = {
+  diagonalInner: { diagonalOuter: 3, row: 1 },
+  column: { row: 8 },
+  diagonal: { diagonalInner: 8, column: 9, row: 4, diagonalOuter: 4 },
+  rowInner: { row: 10, column: 1, diagonalInner: 2 },
+  row: { diagonalInner: 9, column: 6 },
+  diagonalOuter: { column: 2, diagonalInner: 1 },
+  columnInner: { diagonalOuter: 2, row: 2, column: 6 },
+};
+const crackInner = {
+  row: { diagonal: 10, diagonalInner: 7, column: 8, rowInner: 4, columnInner: 5 },
+  diagonal: { diagonalInner: 3, column: 4, row: 2, diagonalOuter: 3 },
+  diagonalOuter: { diagonal: 14, diagonalInner: 3, columnInner: 5, column: 4 },
+  diagonalInner: { diagonalOuter: 6, diagonal: 7, rowInner: 15, row: 6 },
+  column: { rowInner: 7, row: 5, diagonalOuter: 9, diagonal: 6, columnInner: 5 },
+  rowInner: { row: 12, diagonalInner: 1 },
+  columnInner: { column: 4, row: 1 },
+};
+const crackRepeats = 8 / 39;
+const crackEndsWith = { rowInner: "diagonalOuter", diagonalOuter: "rowInner", columnInner: "diagonalInner", diagonalInner: "columnInner" };
 // A centre crack: OBS (REC) from the tile beyond his front corner on the side he faces, diagonally out, 6 tiles.
 export function centreCrack(facing, side) {
   const middle = [centre[0] + 1, centre[1] + 1];
@@ -236,13 +264,29 @@ class OcellusEncounter {
   pick(list) {
     return list[Math.floor(this.random() * list.length)];
   }
-  // OBS (REC, 39 quadrants in 11 raids): a crack is never where either of the two before it were (0 of 234 the one
-  // before, 0 of 195 the one before that).
-  pickShape(not = []) {
-    const shapes = crackShapes.filter((shape) => !not.includes(shape));
-    const total = shapes.reduce((sum, shape) => sum + crackShapeWeights[shape], 0);
-    let roll = this.random() * total;
-    return shapes.find((shape) => (roll -= crackShapeWeights[shape]) < 0) ?? shapes[0];
+  weighted(weights) {
+    const entries = Object.entries(weights);
+    let roll = this.random() * entries.reduce((sum, [, weight]) => sum + weight, 0);
+    return (entries.find(([, weight]) => (roll -= weight) < 0) ?? entries[0])[0];
+  }
+  // A quadrant's seven cracks' shapes (crackFirst and what follows it).
+  pickCracks() {
+    const shapes = [this.weighted(crackFirst)];
+    const repeats = this.random() < crackRepeats;
+    for (let i = 1; i < cracksPerQuadrant; i++) {
+      const [before, twoBefore] = [shapes[i - 1], shapes[i - 2]];
+      const allowed = (shape) => shape !== before && shape !== twoBefore && crackEndsWith[before] !== shape;
+      const table = (i % 3 === 0 ? crackLead : crackInner)[before];
+      if (repeats && i >= 3 && i < 6 && table[shapes[i - 3]] !== undefined && allowed(shapes[i - 3])) {
+        shapes.push(shapes[i - 3]);
+        continue;
+      }
+      const open = Object.fromEntries(Object.entries(table).filter(([shape]) => allowed(shape)));
+      // None recorded after this one that the two before allow: any the first can be.
+      const fallback = Object.fromEntries(Object.entries(crackFirst).filter(([shape]) => allowed(shape)));
+      shapes.push(this.weighted(Object.keys(open).length > 0 ? open : fallback));
+    }
+    return shapes;
   }
   // `keep`: a task his shield's breaking and his death leave to run (a censer's effect, a void bomb's going).
   later(ticks, task, keep = false) {
@@ -492,10 +536,9 @@ class OcellusEncounter {
     this.lastQuadrant = this.heading;
     this.face(boss, quadrant.inward);
     this.visual(context, { animations: [[bossActorId, "gather"]] });
-    const shapes = [];
+    const shapes = this.pickCracks();
     for (let i = 0; i < cracksPerQuadrant; i++) {
       const telegraphAt = i * crackEveryTicks;
-      shapes.push(this.pickShape(shapes.slice(-2)));
       const crack = { ...quadrantCrack(boss.position, quadrant.inward, shapes[i]), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
       this.later(telegraphAt, (ctx) => this.telegraph(ctx, crack, telegraphDelay));
       this.later(telegraphAt + quadrantStrikeTicks, (ctx) => {
