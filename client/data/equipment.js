@@ -28216,7 +28216,7 @@ var syncedEquipmentEntries = [
   {
     ids: [31740],
     name: "Storm cruiser's trousers",
-    slot: "body",
+    slot: "legs", // CACHE: wear position 7 (legs)
   },
   {
     ids: [31742],

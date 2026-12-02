@@ -49,6 +49,15 @@ var zaryteCrossbowSpecial = {
   animationId: 9168,
 };
 var specialAttackDefinitionByWeaponId = {
+  // Crimson kisten, Brutal Swing (WIKI: Crimson kisten): 50%, against crush since the 8 July 2026 update. CACHE:
+  // sequence 14255 HUMAN_WEAPONS_CRIMSON_KISTEN_SPECIAL, spot animation 3908 VFX_CRIMSON_KISTEN_SPECIAL (on the
+  // player: inferred). The damage is profiles.js crimsonKistenSpecialProfile.
+  33631: {
+    energyCost: 50,
+    defenceStyle: "melee_crush",
+    animationId: 14255,
+    graphicId: 3908,
+  },
   29589: {
     energyCost: 50,
     defenceStyle: "melee_stab",
@@ -59,6 +68,25 @@ var specialAttackDefinitionByWeaponId = {
         effect: "weaken",
       },
     ],
+  },
+  // Dawnbringer, "Pulsate" (oldschool.runescape.wiki/w/Dawnbringer, read 2026-12-01): 35 % of the energy, a
+  // magic hit that needs no runes. What it does to Verzik Vitur's shield (75 to 150, never a miss) is her
+  // encounter's rule (client/encounters/verzik/). A recording of the game (2026-11-30, five casts): the animation
+  // and the effect on the player on the tick of the cast, the hitsplat 2 ticks after.
+  22516: {
+    energyCost: 35,
+    poweredSpellWeaponId: 22516,
+    styleOverride: "magic",
+    attackKindOverride: "magic_fire",
+    attackRange: 10,
+    hitDelayTicks: 2,
+    animationId: 1167,
+    graphicId: 1546,
+    targetGraphic: {
+      spotAnimId: 1548,
+      delayCycles: 0,
+      height: 0,
+    },
   },
   27665: accursedSceptreSpecial,
   27679: accursedSceptreSpecial,
@@ -406,6 +434,19 @@ var specialAttackDefinitionByWeaponId = {
   // 3 ticks after the animation; the animation and the two effects, one on
   // the player and one on the target, start on the tick of the cast; a hit
   // that the target's 48 hitpoints cut short restored 28.
+  // Volatile nightmare staff, Immolate (WIKI: Volatile nightmare staff): 55%; a magic hit that needs no runes, with
+  // 50% more accuracy (profiles.js) and a base max hit by the Magic level (engine/weapons.js), cast from 10 tiles.
+  // inferred: its hit 2 ticks after the cast (the wiki's 2019 change log: "hits two ticks after it is cast"), and the
+  // Eldritch staff's animation and fire hit; no graphic is named.
+  24424: {
+    energyCost: 55,
+    poweredSpellWeaponId: 24424,
+    styleOverride: "magic",
+    attackKindOverride: "magic_fire",
+    attackRange: 10,
+    hitDelayTicks: 2,
+    animationId: 8532,
+  },
   24425: {
     energyCost: 55,
     poweredSpellWeaponId: 24425,
@@ -436,23 +477,47 @@ var specialAttackDefinitionByWeaponId = {
     energyCost: 25,
     animationId: 1060,
   },
+  // Ancient mace, Favour of the War God (WIKI: Ancient mace): an ordinary crush hit that "hits through Protect from
+  // Melee", which NPCs' prayers included (22 October 2025), and recharges the player's prayer by the damage, above
+  // the maximum by up to that much.
   11061: {
-    energyCost: 100,
     defenceStyle: "melee_crush",
+    energyCost: 100,
     animationId: 6147,
+    ignoresNpcProtectionPrayers: true,
+    postHitEffects: [
+      {
+        effect: "restore_prayer",
+        percentOfDamage: 100,
+        minimumRestore: 0,
+        aboveMaximum: true,
+      },
+    ],
   },
   // Granite maul, Quick Smash: 60% (WIKI: Granite maul; 50% with the ornate handle). Dragon battleaxe, Rampage, and
   // Ancient mace, Favour of the War God: 100% (WIKI: Special attacks).
+  // Quick Smash (WIKI: Granite maul): "deals an instant attack" with no more accuracy, and "does not give the player
+  // any attack cooldown" (launch.js, isInstantAttackSpecialReady). Not done: two in one tick, the bar clicked twice.
   4153: {
     energyCost: 60,
+    instantAttack: true,
     animationId: 1667,
   },
   12848: {
     energyCost: 60,
+    instantAttack: true,
     animationId: 1667,
   },
+  // The ornate handle's mauls: 50% (WIKI: Granite maul).
+  24225: {
+    energyCost: 50,
+    instantAttack: true,
+    animationId: 1667,
+  },
+  // Dragon battleaxe, Rampage: no attack, a Strength boost for drains of the other combat levels (specialAttacks.js).
   1377: {
     energyCost: 100,
+    instantEffect: "rampage",
     animationId: 1056,
   },
   // Dragon and crystal halberd, Sweep: 30% (WIKI: Special attacks)
@@ -470,29 +535,38 @@ var specialAttackDefinitionByWeaponId = {
     defenceStyle: "melee_slash",
     animationId: 1203,
   },
+  // The spears' Shove (WIKI: Dragon spear, Zamorakian spear, Zamorakian hasta): 25%. "If it takes up more than one
+  // game tile, it cannot be shoved": the game says "That creature is too large to knock back!" and no energy is used
+  // (launch.js). On a one-tile target it stuns for 5 ticks and pushes it back, which this engine does not do yet.
   1249: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   1263: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   5716: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   5730: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   11824: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   11889: {
     energyCost: 25,
     animationId: 1064,
+    shove: true,
   },
   4151: {
     energyCost: 50,
@@ -540,8 +614,10 @@ var specialAttackDefinitionByWeaponId = {
     energyCost: 100,
     animationId: 1132,
   },
-  // Saradomin's blessed sword, Saradomin's Lightning: 65% (WIKI: Saradomin's blessed sword).
+  // Saradomin's blessed sword, Saradomin's Lightning (WIKI: Saradomin's blessed sword): 65%; its max hit 25% up
+  // (profiles.js); it "counts as melee, though it rolls against the target's magical defence".
   12809: {
+    defenceStyle: "magic",
     energyCost: 65,
     animationId: 1132,
   },
@@ -555,9 +631,22 @@ var specialAttackDefinitionByWeaponId = {
   },
   21003: elderMaulSpecial,
   27100: elderMaulSpecial,
+  // Dinh's bulwark, Shield Bash (WIKI: Dinh's bulwark, Special attacks): 50%, "20% increased accuracy" rolled against
+  // crush, no damage modifier (profiles.js). In the Pummel style only. In multicombat it "hits up to 10 enemies" within
+  // five tiles of the player, the target twice and the others once (launch.js); each one hit has "their highest
+  // offensive stats reduced by 5%", not again by the target's second hit.
   21015: {
+    energyCost: 50,
     defenceStyle: "melee_crush",
     animationId: 7511,
+    shieldBash: true,
+    postHitEffectsOnFirstHitOnly: true,
+    postHitEffects: [
+      {
+        effect: "drain_highest_offensive",
+        percent: 5,
+      },
+    ],
   },
   // Dark bow and its painted versions, Descent of Darkness / Dragons: 55% (WIKI: Dark bow)
   11235: {
@@ -640,8 +729,12 @@ var specialAttackDefinitionByWeaponId = {
   },
   // No entry for the Blade of Saeldor (23995) or its (c) versions: it has no special attack (WIKI: Blade of
   // Saeldor; one was polled and did not pass). An entry gave it a special button that did nothing.
+  // Vesta's longsword and spear, Statius's warhammer and Morrigan's javelin and throwing axe are Bounty Hunter
+  // weapons now (WIKI: each item's (bh) page): their specials "cannot be used for PvM or PvP combat activities" outside
+  // a few PvP areas, and using one elsewhere only interrupts the player. `pvpOnly`: the special bar is not armed.
   // Vesta's longsword, Feint: 25% (WIKI: Special attacks).
   22613: {
+    pvpOnly: true,
     energyCost: 25,
     defenceStyle: "melee_stab",
     animationId: 7515,
@@ -649,17 +742,21 @@ var specialAttackDefinitionByWeaponId = {
   // Statius's warhammer, Smash: 35%, crush (WIKI: Special attacks). The crush entry with animation 1378 was keyed
   // to 22616, Vesta's chainbody, and this one had the longsword's stab (inferred: the two were swapped).
   22622: {
+    pvpOnly: true,
     defenceStyle: "melee_crush",
     energyCost: 35,
     animationId: 1378,
   },
   22610: {
+    pvpOnly: true,
     animationId: 8184,
   },
   22634: {
+    pvpOnly: true,
     animationId: 929,
   },
   22636: {
+    pvpOnly: true,
     animationId: 929,
   },
   11920: {
@@ -700,4 +797,9 @@ function getEquippedSpecialAttackItemId(equipment) {
   }
   return equipment?.shield === RONDACHE_SPECIAL_ID ? RONDACHE_SPECIAL_ID : undefined;
 }
-export { getSpecialAttackDefinition, hasSpecialAttack, getEquippedSpecialAttackItemId };
+// Whether the special bar can be armed: there is a special, and it is not one of the Bounty Hunter weapons' (pvpOnly).
+function canArmSpecialAttack(equipment) {
+  const itemId = getEquippedSpecialAttackItemId(equipment);
+  return itemId !== undefined && getSpecialAttackDefinition(itemId)?.pvpOnly !== true;
+}
+export { getSpecialAttackDefinition, hasSpecialAttack, getEquippedSpecialAttackItemId, canArmSpecialAttack };

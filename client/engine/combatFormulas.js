@@ -411,8 +411,10 @@ function getPlayerMaxHit(attacker, formulaStyle, equipmentStats, prayerMultiplie
       const equipmentDamageBonus = Math.round(equipmentStats.magicDamage * 10);
       const prayerDamageBonus = Math.round((prayerMultipliers.magicDamage - 1) * 1000);
       const voidDamageBonus = attacker.voidSet === "elite_magic" ? 50 : 0;
+      // WIKI (Maximum magic hit): a salve amulet's bonus against the undead is added here, not multiplied after.
+      const salveDamageBonus = attacker.salveMagicDamageBonus ?? 0;
       return Math.floor(
-        (magicBaseMaxHit * (1000 + equipmentDamageBonus + prayerDamageBonus + voidDamageBonus)) / 1000,
+        (magicBaseMaxHit * (1000 + equipmentDamageBonus + prayerDamageBonus + voidDamageBonus + salveDamageBonus)) / 1000,
       );
     }
     default:
@@ -462,7 +464,8 @@ function getPlayerStance(player) {
   if (selectedStyle === undefined) {
     return "Other";
   } else {
-    return getStanceForCombatStyle(selectedStyle.combatStyle);
+    // A style may fight in another stance than it is labelled with (the salamander's Flare: weaponCategories.js).
+    return selectedStyle.stance ?? getStanceForCombatStyle(selectedStyle.combatStyle);
   }
 }
 function getDrainedNpcFormulaStats(npc) {
@@ -479,6 +482,7 @@ function getDrainedNpcFormulaStats(npc) {
       attack: Math.max(0, levels.attack - (npc.debuffs?.attackDrain ?? 0)),
       strength: Math.max(0, levels.strength - (npc.debuffs?.strengthDrain ?? 0)),
       magic: Math.max(0, levels.magic - (npc.debuffs?.magicDrain ?? 0)),
+      ...(levels.ranged === undefined ? {} : { ranged: Math.max(0, levels.ranged - (npc.debuffs?.rangedDrain ?? 0)) }),
       defence: Math.max(0, levels.defence - (npc.debuffs?.defenceDrain ?? 0)),
     },
   };
