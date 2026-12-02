@@ -532,15 +532,21 @@ class DreadnothEncounter {
     this.nextJumpAt = context.tick + firstJumpTicks;
     context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId: bossActorId }, overheadText: enrageLine, overheadCycle: 3 });
   }
-  // OBS (REC, 17 jumps): he lands with the player under the middle of him (where the player stood as the tick before
-  // ended), his south-west tile kept on the floor; 5 tiles off on one side or more, he goes 5 the longer way and none
-  // the other (16 of 17).
+  // OBS (REC, 25 jumps): he lands with the player under the middle of him (where the player stood as the tick before
+  // ended), his south-west tile kept on the floor (24 of 25, the other a tile off). More than 5 tiles off on a side
+  // (8 of them): 5 along the longer side and none along the other, when the other was a third of it or less (7 of
+  // 7: from 1 by 6 to 3 by 9), and 5 along both when it was 5 by 7 (1 of 1). inferred from those: 5 tiles in the
+  // nearest of the eight directions.
   landingFor(boss, target) {
     const want = [clampSouthWest(target[0] - (bossSize >> 1)), clampSouthWest(target[1] - (bossSize >> 1))];
     const dx = want[0] - boss.position[0];
     const dy = want[1] - boss.position[1];
-    if (Math.max(Math.abs(dx), Math.abs(dy)) <= jumpReach) return want;
-    return Math.abs(dx) >= Math.abs(dy) ? [boss.position[0] + Math.sign(dx) * jumpReach, boss.position[1]] : [boss.position[0], boss.position[1] + Math.sign(dy) * jumpReach];
+    const [long, short] = [Math.max(Math.abs(dx), Math.abs(dy)), Math.min(Math.abs(dx), Math.abs(dy))];
+    if (long <= jumpReach) return want;
+    const diagonal = short > long * Math.tan(Math.PI / 8);
+    const stepX = diagonal || Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) * jumpReach : 0;
+    const stepY = diagonal || Math.abs(dy) > Math.abs(dx) ? Math.sign(dy) * jumpReach : 0;
+    return [clampSouthWest(boss.position[0] + stepX), clampSouthWest(boss.position[1] + stepY)];
   }
   jump(boss, context) {
     this.nextJumpAt = context.tick + jumpEvery;

@@ -100,7 +100,7 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.ok(unprayedHits.every((amount) => amount <= 45) && unprayedHits.some((amount) => amount > 30), JSON.stringify(unprayedHits));
 }
 
-// --- the Jellies share tiles --------------------------------------------------------------------
+// --- the Jellies share tiles, and the far jump ------------------------------------------------
 {
   // Standing still through his first special: the six Jellies come to the tiles beside the player, more than one to a
   // tile (OBS: two or more on a tile on 310 of 412 ticks), and every one of them attacks.
@@ -113,6 +113,12 @@ const edge = (position, size, [x, y]) => Math.max(Math.max(position[0] - x, 0, x
   assert.equal(risen.length, 6);
   assert.ok(new Set(risen.map((jelly) => jelly.position.join())).size < risen.length, JSON.stringify(risen.map((jelly) => jelly.position)));
   assert.ok(risen.every((jelly) => jelly.combat.lastAttackTick !== null), JSON.stringify(risen.map((jelly) => jelly.combat.lastAttackTick)));
+  // A player more than 5 tiles off: 5 along the longer side alone (OBS: 7 of 7), or along both when the other side
+  // is as far (OBS: 5 by 7, 1 of 1); 5 or less, onto him.
+  const landing = (from, target) => engine.encounter.landingFor({ position: from }, target);
+  assert.deepEqual(landing([26, 26], [34, 30]), [31, 26]);
+  assert.deepEqual(landing([34, 29], [29, 36]), [29, 34]);
+  assert.deepEqual(landing([31, 28], [30, 35]), [28, 33]);
 }
 
 // --- the special: one slam at 85% -------------------------------------------------------------
@@ -253,8 +259,8 @@ for (const [hp, slams] of [[1360, 2], [940, 3]]) {
       assert.deepEqual(at, [Math.round(from[0] + (to[0] - from[0]) * share), Math.round(from[1] + (to[1] - from[1]) * share)], JSON.stringify({ from, path }));
     });
   }
-  // Each landing's slam 3 ticks after the jump, its projectile 3 after that.
-  const landings = hits(engine, "Slam").map((hit) => hit.tick);
+  // Each landing's slam 3 ticks after the jump (or its crush, the player under him), its projectile 3 after that.
+  const landings = [...hits(engine, "Slam"), ...hits(engine, "Crushed")].map((hit) => hit.tick);
   for (const { at } of jumps.slice(0, -1)) assert.ok(landings.includes(at + 3), `${at}: ${landings}`);
   const shots = hits(engine, "Gelatinous projectile").map((hit) => hit.tick);
   for (const { at } of jumps.slice(0, -1)) assert.ok(shots.includes(at + 6), `${at}: ${shots}`);
