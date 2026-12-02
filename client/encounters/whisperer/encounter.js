@@ -1113,8 +1113,8 @@ class WhispererEncounter {
     boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - dealt };
     context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: dealt, hitsplatType: "damage" });
   }
-  // The bar over her that counts a special down, as the engine's charge bar. That one fills from one tick to
-  // another: set anew each tick, it shows what is left of the special's ticks.
+  // The bar over her that counts a special down: the engine's charge bar, emptying (its `drain`) over the
+  // special's ticks, of which `left` are left.
   showBar(boss, tick) {
     if (!boss) return;
     const special = this.special;
@@ -1124,8 +1124,8 @@ class WhispererEncounter {
     const total = special.kind === "seeds" ? this.version.seedsTicks : special.kind === "screech" ? screechBarTicks : this.version.soulsTicks - 1;
     // From the tick after the fragment pulses; the souls' from the tick after they appear; the screech's to its first blast.
     if (since < (special.kind === "souls" ? 2 : 1) || (special.kind === "screech" && special.blasts < this.version.screeches)) return;
-    const left = Math.min(total, special.left);
-    boss.chargeBar = { fromTick: tick - left, toTick: tick - left + total };
+    const fromTick = tick - (total - Math.min(total, special.left));
+    boss.chargeBar = { fromTick, toTick: fromTick + total, drain: true };
   }
   // Sounds of no animation (data.js), which her audio layer plays (presentation.js).
   play(context, list, delayCycles = 0) {

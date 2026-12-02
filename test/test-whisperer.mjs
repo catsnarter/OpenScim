@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/whisperer.mjs";
 import { seedLayout, sounds } from "../client/encounters/whisperer/data.js";
+import { chargeBarRatio } from "../client/engine/npcState.js";
 
 const BOSS = "whisperer";
 const spots = { ranged: 2444, magic: 2445, bind: 2467, screechWater: 2451 };
@@ -30,7 +31,8 @@ async function ticksOf(name) {
         hits: events.filter((event) => event.type === "hit_applied" && event.targetId === "player").map((event) => ({ kind: event.attackKind, damage: event.damage })),
         messages: events.filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")),
         heals: events.filter((event) => event.type === "hitsplat_spawned" && event.targetId === BOSS && event.hitsplatType === "heal").map((event) => event.amount),
-        bar: boss?.chargeBar ? [tick - boss.chargeBar.fromTick, boss.chargeBar.toTick - boss.chargeBar.fromTick] : null,
+        bar: boss?.chargeBar ? [Math.round(chargeBarRatio(boss.chargeBar, tick) * (boss.chargeBar.toTick - boss.chargeBar.fromTick)), boss.chargeBar.toTick - boss.chargeBar.fromTick] : null,
+        drain: boss?.chargeBar?.drain, span: boss?.chargeBar ? [boss.chargeBar.fromTick, boss.chargeBar.toTick] : null,
         sounds: visuals.flatMap((event) => event.whispererSounds ?? []).map((sound) => [sound.id, sound.delayCycles]),
         souls: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive).length,
         wave: visuals.flatMap((event) => event.graphics).filter((graphic) => graphic.spotAnimId === spots.screechWater).map((graphic) => graphic.target.position),
@@ -131,6 +133,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const blasts = when(ticks, (tick, m) => m > screech && m <= screechEnd && tick.sounds.some(([id]) => id === sounds.screechBlast[0][0]));
   assert.deepEqual(blasts.map((m) => m - screech), [17, 23, 29]);
   assert.deepEqual(ticks[screech + 6].bar, [11, 11]);
+  // The bar is the engine's charge bar told to empty, the same from tick to tick.
+  assert.equal(ticks[screech + 6].drain, true);
+  assert.deepEqual(ticks[screech + 6].span, ticks[screech + 10].span);
   assert.deepEqual(ticks[blasts[0] - 1].bar, [1, 11]);
   assert.equal(ticks[blasts[0]].bar, null);
   for (const m of blasts) {
