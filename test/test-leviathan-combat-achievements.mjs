@@ -22,15 +22,22 @@ const memoryStorage = () => {
   assert.equal(fails("leviathan", "Perfect Leviathan", fight({ "The Leviathan's roar": hit(2, { damaged: 2 }) })), false);
   assert.equal(fails("leviathan", "Perfect Leviathan", fight({ "The Leviathan": hit(1, { damaged: 1 }) })), true);
   const { leviathanCombatAchievements } = await import("../client/encounters/leviathan/combatAchievements.js");
-  const leviathanFacts = (states, ammoId) => {
+  const leviathanFacts = (states, ammoId, attack = {}) => {
     const facts = {};
-    for (const state of states) leviathanCombatAchievements.observe(state, facts, { events: [{ type: "attack_started", sourceId: "player", targetId: "leviathan", ammoId }] });
+    for (const state of states) leviathanCombatAchievements.observe(state, facts, { events: [{ type: "attack_started", sourceId: "player", targetId: "leviathan", style: "range", ammoId, ...attack }] });
     return facts;
   };
   assert.equal(leviathanFacts([{ stunnedUntil: null }, { stunnedUntil: 30 }, { stunnedUntil: 30 }, { stunnedUntil: null }]).stuns, 1);
   assert.equal(leviathanFacts([{ stunnedUntil: 30 }, { stunnedUntil: null }, { stunnedUntil: 90 }]).stuns, 2);
   assert.equal(leviathanFacts([{}], 888).notMithril, undefined, "mithril arrows (888)");
   assert.equal(leviathanFacts([{}], 892).notMithril, true, "rune arrows (892)");
+  assert.equal(leviathanFacts([{}], undefined, { weaponId: 809 }).notMithril, undefined, "mithril darts (809), thrown");
+  // A melee attack names no ammunition, and a Mithril scimitar (1329) is none: 20 swings of it fail the task.
+  const scimitar = leviathanFacts(Array(20).fill({}), undefined, { style: "melee", weaponId: 1329 });
+  assert.equal(scimitar.notMithril, true, "a Mithril scimitar");
+  assert.equal(task("leviathan", "Unconventional").check(fight({}, { attacks: 20, highestHp: 25, facts: scimitar })), false);
+  assert.ok(task("leviathan", "Unconventional").failed(fight({}, { attacks: 20, highestHp: 25, facts: scimitar })));
+  assert.equal(leviathanFacts([{}], 888, { style: "magic", spellId: "Fire Surge" }).notMithril, true, "a spell");
   assert.equal(task("leviathan", "Unconventional").check(fight({}, { attacks: 3, highestHp: 25 })), true);
   assert.equal(task("leviathan", "Unconventional").check(fight({}, { attacks: 3, highestHp: 26 })), false);
 }
