@@ -1261,6 +1261,59 @@ const toCurses = (seed = 3) => {
     assert.ok(pools.includes(before), before + " not in " + pools.join(" "));
   }
   assert.equal(bursts, 4);
+  // OBS (REC): still on a pool 3 ticks after it shows, he is hit a tick later, 24 to 25: standing through all four.
+  run(engine, 6);
+  const stood = hits(engine, "Void pool");
+  assert.equal(stood.length, 4);
+  assert.ok(stood.every(({ effectiveDamage }) => effectiveDamage >= 24 && effectiveDamage <= 25), JSON.stringify(stood.map(({ effectiveDamage }) => effectiveDamage)));
+  assert.deepEqual(stood.map(({ tick }, i) => tick - stood[0].tick), [0, 4, 8, 12]);
+}
+{
+  // Stepping off each pool as it shows (a tile west and back): none of the four under him hits.
+  const engine = fight({ seed: 4, startAt: "void" });
+  let bursts = 0;
+  let home = null;
+  for (let i = 0; i < 400 && bursts < 4; i++) {
+    tick(engine, home && bursts % 2 === 1 ? [home[0] - 1, home[1]] : (home ?? undefined));
+    if (state(engine).void.special !== "untether" || !playedGraphics(engine).some(({ id }) => id === 4270)) continue;
+    home ??= [...engine.player().position];
+    bursts++;
+  }
+  for (let i = 0; i < 6; i++) tick(engine, bursts % 2 === 1 ? [home[0] - 1, home[1]] : home);
+  assert.equal(bursts, 4);
+  assert.ok(hits(engine, "Void pool").length <= 1, String(hits(engine, "Void pool").length)); // one of the others may fall where he steps
+}
+
+{
+  // OBS (REC, 31 fragments): as he floats, the Soul Fragment 7 steps from the player along the rows and columns
+  // (nearer only where the island has no such tile), 2 tiles or more off his edge.
+  let seven = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const engine = fight({ seed, startAt: "curses" });
+    until(engine, (e) => state(e).curse.fragment !== null, 30);
+    const [fx, fy] = state(engine).curse.fragment.tile;
+    const [px, py] = engine.player().position;
+    const [bx, by] = boss(engine).position;
+    const steps = Math.abs(fx - px) + Math.abs(fy - py);
+    assert.ok(steps <= 7 && steps >= 4, seed + ": " + steps);
+    assert.ok(Math.max(Math.max(bx - fx, 0, fx - bx - 2), Math.max(by - fy, 0, fy - by - 2)) >= 2, seed + ": " + [fx, fy]);
+    if (steps === 7) seven++;
+  }
+  assert.ok(seven >= 8, String(seven));
+}
+{
+  // OBS (REC, 26 orange portals): never on the player's tile, and beside him in 16 of 26.
+  let beside = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const engine = fight({ seed, startAt: "blade" });
+    until(engine, (e) => state(e).blade.orangePortal !== null, 80);
+    const [x, y] = state(engine).blade.orangePortal;
+    const [px, py] = engine.player().position;
+    const away = Math.max(Math.abs(x - px), Math.abs(y - py));
+    assert.ok(away >= 1, seed + ": on his tile");
+    if (away === 1) beside++;
+  }
+  assert.ok(beside >= 6 && beside <= 14, String(beside));
 }
 
 // The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.
