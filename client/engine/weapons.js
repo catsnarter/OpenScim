@@ -39,6 +39,8 @@ function getPoweredStaffBaseMaxHit(weaponId, magicLevel) {
       return Math.max(1, Math.floor(magicLevel / 3) - 6);
     case 34725: // Zorya's tome: floor(Magic / 3) - 10 (WIKI: Zorya's tome)
       return Math.max(1, Math.floor(magicLevel / 3) - 10);
+    case 24424: // Volatile nightmare staff: its special attack, Immolate (WIKI: Volatile nightmare staff)
+      return Math.min(58, Math.floor((58 * magicLevel) / 99 + 1));
     case 24425: // Eldritch nightmare staff: its special attack, Invocate, and nothing else of it
       return Math.min(44, Math.floor((44 * magicLevel) / 99 + 1));
     default:
