@@ -9,7 +9,7 @@ import {
 } from "../weapons.js";
 import { combatXpBonusByNpcTypeId } from "../../data/combatXpBonus.js";
 import { getCanonicalEquipmentId } from "../../data/equipment.js";
-import { getSpellDefinition } from "../../data/combatSpells.js";
+import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
@@ -66,6 +66,21 @@ const ASCENSION_CROSSBOWS_RESET_TICKS = 9;
 function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
+}
+// The Arceuus spells that only demons can be targeted with, and what is said on another target (see their use).
+const demonbaneSpellNames = new Set(["Inferior Demonbane", "Superior Demonbane", "Dark Demonbane"]);
+const DEMONBANE_REFUSAL = "This spell can only be cast on demons.";
+// WIKI (Twinflame staff): with the standard book's "elemental spells (excluding Strike and Surge spells)", a second
+// spell lands a tick after the first, "dealing 40% of the damage dealt by the first", rounded down; it takes no runes
+// and gives no experience. inferred: by hand and by autocast alike; only after a first that landed (a splash deals
+// none), from its rolled damage; no projectile of its own is drawn (none is named).
+const TWINFLAME_STAFF_WEAPON_ID = 30634;
+function getTwinflameSecondSpellDamage(weaponId, spellId, firstLanded, firstDamage) {
+  if (weaponId === undefined || getBaseItemId(weaponId) !== TWINFLAME_STAFF_WEAPON_ID || !firstLanded) return undefined;
+  const spell = spellId === undefined ? undefined : combatSpells.find((candidate) => candidate.name === spellId);
+  if (spell?.spellbook !== "standard" || !spell.element || !/ (Bolt|Blast|Wave)$/.test(spell.name)) return undefined;
+  const damage = Math.floor((firstDamage * 40) / 100);
+  return damage > 0 ? damage : undefined;
 }
 function resolveValueOrCallback(valueOrCallback, encounterContext) {
   if (typeof valueOrCallback == "function") {
@@ -132,7 +147,9 @@ function isAncientSceptreEquipped(equipment) {
   const weapon = equipment.weapon;
   return weapon !== undefined && ancientSceptreIdSet.has(getCanonicalEquipmentId(weapon));
 }
-function rollSpellSecondaryEffects(spellId, random, equipment) {
+var GRASP_BIND_IMMUNITY_TICKS = 2; // WIKI: Grasp spells, "An immunity period of 2 ticks"
+function rollSpellSecondaryEffects(spellId, random, player) {
+  const equipment = player.equipment;
   const secondaryEffect = getSpellSecondaryEffect(spellId);
   if (undefined === secondaryEffect) {
     return;
@@ -167,6 +184,14 @@ function rollSpellSecondaryEffects(spellId, random, equipment) {
       ];
     case "leech_hp":
       return;
+    case "grasp": {
+      // Rolled at the cast; a freeze lands only on a successful hit (CombatSystem.applyFreezeOnLaunch).
+      const chancePercent = secondaryEffect.chancePercent * ((player.combatTimers?.markOfDarknessActiveTicks ?? 0) > 0 ? 2 : 1);
+      if (100 * random() >= chancePercent) {
+        return;
+      }
+      return [{ effect: "freeze", durationTicks: secondaryEffect.durationTicks, immunityTicks: GRASP_BIND_IMMUNITY_TICKS }];
+    }
   }
 }
 function getSpellSecondaryEffect(spellId) {
@@ -418,15 +443,21 @@ function awardAttackXp(attack, hitGroups) {
     predictedHit += damageToTarget;
     xpDamage += damageToTarget * combatXpMultiplier(hitGroup.target, attack.deps.encounterRules);
   }
-  if (predictedHit === 0) {
+  // A cast spell's base experience, splash or hit (WIKI: Combat spells). inferred: once a cast, whatever the targets,
+  // not raised by a monster's experience bonus; none for a powered staff's own spell, which has no spellId here.
+  const baseExperience = attack.finalStyle === "magic" && attack.spellId !== undefined ? getSpellBaseExperience(attack.spellId) : 0;
+  if (predictedHit === 0 && baseExperience === 0) {
     return;
   }
   const styles = getWeaponCategoryDefinition(attack.player.equipment.weapon).styles;
   const combatStyle = (styles[attack.styleIndex] ?? styles[0]).combatStyle;
-  const xpDrops = applyXpGains(
-    attack.player.xpCounters,
-    computeXpGains(attack.finalStyle, combatStyle, xpDamage),
-  );
+  const xpGains = computeXpGains(attack.finalStyle, combatStyle, xpDamage);
+  if (baseExperience > 0) {
+    const magicGain = xpGains.find((gain) => gain.skill === "magic");
+    if (magicGain) magicGain.xp += baseExperience;
+    else xpGains.unshift({ skill: "magic", xp: baseExperience });
+  }
+  const xpDrops = applyXpGains(attack.player.xpCounters, xpGains);
   if (xpDrops.length > 0) {
     attack.deps.tickEvents.emit({
       type: "xp_drop",
@@ -444,7 +475,7 @@ function launchPlayerAttack(attack) {
   const rollPostHitEffects = () =>
     attack.isSpecialAttack
       ? filterPostHitEffectsByChance(specialPostHitEffects, attack.selectedBranchIndex, random)
-      : rollSpellSecondaryEffects(attack.spellId, random, attack.player.equipment);
+      : rollSpellSecondaryEffects(attack.spellId, random, attack.player);
   const forcedMiss = isAttackRejectedByEncounter(attack, attack.target, primaryHit);
   const supplementalTargets = (attack.supplementalTargets ?? []).map((supplementalTarget) => ({
     ...supplementalTarget,
@@ -598,7 +629,7 @@ function launchPlayerAttack(attack) {
               onKillEffect: onKillEffect,
               postHitEffects: attack.isSpecialAttack
                 ? attack.specialAttackDef?.postHitEffects
-                : rollSpellSecondaryEffects(attack.spellId, random, attack.player.equipment),
+                : rollSpellSecondaryEffects(attack.spellId, random, attack.player),
               equipmentHitEffects: equipmentHitEffects,
               weaponId: attack.player.equipment.weapon,
               ...(hit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: hit.protectedByNpcPrayer }),
@@ -638,7 +669,8 @@ function launchPlayerAttack(attack) {
           accuracySucceeded: !forcedMiss && followUpHit.accurate,
           usingSpecialAttack: attack.isSpecialAttack,
           onKillEffect: onKillEffect,
-          postHitEffects: rollPostHitEffects(),
+          // A special whose effect comes from its first hit only (Shield Bash's drain).
+          postHitEffects: attack.isSpecialAttack && attack.specialAttackDef?.postHitEffectsOnFirstHitOnly ? undefined : rollPostHitEffects(),
           equipmentHitEffects: equipmentHitEffects,
           ...(attack.deps.encounterRules?.playerDamageOnNpc ? { weaponId: attack.player.equipment.weapon, spellId: attack.spellId } : {}),
           ...(primaryHit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: primaryHit.protectedByNpcPrayer }),
@@ -657,6 +689,35 @@ function launchPlayerAttack(attack) {
         },
       );
       scheduleNpcRetaliation(attack.target, pendingHit);
+    }
+    const twinflameDamage = getTwinflameSecondSpellDamage(attack.player.equipment.weapon, attack.spellId, primaryLanded, primaryHit.damage);
+    if (twinflameDamage !== undefined) {
+      attack.deps.combatSystem.queuePendingHit(
+        attack.deps.world,
+        {
+          sourceId: attack.player.id,
+          targetId: attack.target.id,
+          style: primaryHit.style,
+          attackKind: primaryHit.attackKind,
+          launchTick: attack.deps.world.tick,
+          impactTick: attack.deps.world.tick + primaryHit.impactDelayTicks + 1,
+          rolledDamage: twinflameDamage,
+          accuracySucceeded: true,
+          onKillEffect: onKillEffect,
+          ...(attack.deps.encounterRules?.playerDamageOnNpc ? { weaponId: attack.player.equipment.weapon, spellId: attack.spellId } : {}),
+          ...(primaryHit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: primaryHit.protectedByNpcPrayer }),
+          launchDamageMultipliers: {
+            incomingDamageMultiplier: undefined,
+            outgoingDamageMultiplier: attack.outgoingDamageMultiplier,
+            specDamageMultiplier: attack.specialAttackDamageMultiplier,
+          },
+          sourceDeathPolicy: "persist",
+        },
+        {
+          source: attack.player,
+          target: attack.target,
+        },
+      );
     }
     awardAttackXp(attack, [
       {
@@ -698,7 +759,8 @@ function healPlayerFromDamageDealt(attack, launchHeal, damage) {
 }
 function isAttackRejectedByEncounter(attack, target, hit) {
   const rules = attack.deps.encounterRules;
-  if (rules?.isPlayerAttackProtected) {
+  // A special that hits through an NPC's protection prayer (the Ancient mace's) is never protected.
+  if (rules?.isPlayerAttackProtected && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
     hit.protectedByNpcPrayer = rules.isPlayerAttackProtected(hit.style, target, {
       tick: attack.deps.world.tick,
       player: attack.player,
@@ -814,6 +876,15 @@ function getHallowfellCleaveTiles(player, target) {
         ];
   return offsets.map(([offsetX, offsetY]) => [playerX + offsetX, playerY + offsetY]);
 }
+var SHIELD_BASH_TARGETS = 10;
+var SHIELD_BASH_RADIUS = 5;
+function collectShieldBashTargets(player, target, candidates) {
+  const distance = (npc) => getDistanceToFootprint(player.position[0], player.position[1], npc.position[0], npc.position[1], npc.size);
+  return candidates
+    .filter((npc) => npc.id !== target.id && distance(npc) <= SHIELD_BASH_RADIUS)
+    .sort((a, b) => distance(a) - distance(b) || String(a.id).localeCompare(String(b.id)))
+    .slice(0, SHIELD_BASH_TARGETS - 1);
+}
 function collectHallowfellCleaveTargets(player, target, candidates) {
   const cleaveTargets = [];
   for (const [tileX, tileY] of getHallowfellCleaveTiles(player, target)) {
@@ -833,7 +904,8 @@ function collectHallowfellCleaveTargets(player, target, candidates) {
 function resolvePlayerCombatParams(player, deps) {
   const combatParams = player.manualCastSpell
     ? {
-        attackSpeed: 5,
+        // WIKI (Twinflame staff): its "cast speed of 6", by hand too (inferred).
+        attackSpeed: getBaseItemId(player.equipment.weapon) === 30634 ? 6 : 5,
         attackRange: 10,
       }
     : (deps.combatParamOverrides ?? computePlayerCombatParams(player));
@@ -957,6 +1029,8 @@ function getSoulreaperAfterAttack(soulreaper, tick, isSpecialAttack) {
 function isVenatorBow(weaponId) {
   return weaponId !== undefined && venatorBowIdSet.has(getBaseItemId(weaponId));
 }
+// WIKI (Dragon spear), the line when Shove is used on a target of more than one tile.
+const SHOVE_TOO_LARGE = "That creature is too large to knock back!";
 function performPlayerAutoAttack(player, deps) {
   if (!player.alive || !player.attackTarget) {
     return;
@@ -991,6 +1065,11 @@ function performPlayerAutoAttack(player, deps) {
     return;
   }
   if (isTileInsideFootprint(player.position, target.position, target.size)) {
+    return;
+  }
+  // A style that makes no attack (Dinh's bulwark's Block): WIKI (Dinh's bulwark), "While the 'Block' attack style is
+  // chosen, players lose the ability to attack". Nothing is said and the target is kept (inferred).
+  if (!manualCastSpell && getWeaponCategoryDefinition(player.equipment.weapon).styles[selectedAttackStyleIndex]?.attackType === "None") {
     return;
   }
   // WIKI (Bone mace, Bone shortbow, Bone staff): "You can only use this weapon against rats", manual casts included;
@@ -1030,6 +1109,10 @@ function performPlayerAutoAttack(player, deps) {
     ) {
       specialAttackDef = undefined;
     }
+    // Shield Bash only from the Pummel style (WIKI: Dinh's bulwark: it "must be set to the pummel option").
+    if (specialAttackDef?.shieldBash && getWeaponCategoryDefinition(player.equipment.weapon).styles[selectedAttackStyleIndex]?.name !== "Pummel") {
+      specialAttackDef = undefined;
+    }
     // A special that cannot be used on such a target (Shield Slam on a flying one).
     if (
       specialAttackDef?.excludedTargetAttribute !== undefined &&
@@ -1038,6 +1121,13 @@ function performPlayerAutoAttack(player, deps) {
       specialAttackDef = undefined;
     }
     if (!isActorAlive(target)) {
+      specialAttackDef = undefined;
+    }
+    // Shove on a target of more than one tile (WIKI: Dragon spear): the game says so, the special is put down and no
+    // energy is used. The attack goes on as a normal one (inferred).
+    if (specialAttackDef?.shove && target.size > 1) {
+      deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: SHOVE_TOO_LARGE }] });
+      player.isSpecialAttackActive = false;
       specialAttackDef = undefined;
     }
   }
@@ -1101,6 +1191,13 @@ function performPlayerAutoAttack(player, deps) {
   // WIKI (Crumble Undead): it "can only be cast on" the undead; on another target the game says so and nothing is cast.
   if (spellId === "Crumble Undead" && !target.formulaStats?.attributes?.includes("undead")) {
     deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: CRUMBLE_UNDEAD_REFUSAL }] });
+    clearPlayerAttackTarget(player);
+    return;
+  }
+  // WIKI (Dark Demonbane): the demonbane spells "can only be cast on demonic creatures"; on another target nothing is
+  // cast. The line the game gives is not on the wiki: these are plain words (inferred).
+  if (demonbaneSpellNames.has(spellId) && !target.formulaStats?.attributes?.includes("demon")) {
+    deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: DEMONBANE_REFUSAL }] });
     clearPlayerAttackTarget(player);
     return;
   }
@@ -1171,7 +1268,27 @@ function performPlayerAutoAttack(player, deps) {
     formulaStyle.startsWith("melee") &&
     deps.encounterRules?.multiCombat !== false &&
     isHallowfell(player.equipment.weapon);
-  const attackTargets = hallowfellCleave
+  // Shield Bash in multicombat: up to 10 enemies within five tiles of the player, the target among them (WIKI: Dinh's
+  // bulwark). The nearest are taken first (inferred).
+  const shieldBashArea = isSpecialAttack && specialAttackDef?.shieldBash === true && deps.encounterRules?.multiCombat !== false;
+  const attackTargets = shieldBashArea
+    ? [
+        target,
+        ...collectShieldBashTargets(
+          player,
+          target,
+          deps.world
+            .getNpcs()
+            .filter(
+              (npc) =>
+                npc.formulaStats !== undefined &&
+                isActorAlive(npc) &&
+                isNpcAttackableAtTick(npc, deps.world.tick) &&
+                deps.encounterRules?.validateAttack?.(attackKind, npc.id, encounterContext) !== false,
+            ),
+        ),
+      ]
+    : hallowfellCleave
     ? [
         target,
         ...collectHallowfellCleaveTargets(
@@ -1297,10 +1414,12 @@ function performPlayerAutoAttack(player, deps) {
         primaryHitAccuracy = summarizePrimaryHitAccuracy(attackPlan, attackOutcome);
       }
     }
+    // Shield Bash hits the target twice only in multicombat, and every other target once (WIKI: Dinh's bulwark).
+    const oneHitOnly = isSpecialAttack && specialAttackDef?.shieldBash === true && (!isPrimaryTarget || !shieldBashArea);
     targetOutcomes.push({
       target: targetNpc,
-      hits: attackOutcome.hits,
-      expectedHit: attackOutcome.expectedHit,
+      hits: oneHitOnly ? attackOutcome.hits.slice(0, 1) : attackOutcome.hits,
+      expectedHit: oneHitOnly ? attackOutcome.expectedHit / attackOutcome.hits.length : attackOutcome.expectedHit,
     });
   }
   const venatorRicochet =
@@ -1436,6 +1555,7 @@ function isPrimaryTargetKilledByHits(primaryTarget, targetHits, damageModifiers)
   );
 }
 export {
+  rollSpellSecondaryEffects,
   resolveValueOrCallback,
   canPlayerTargetActor,
   clearPlayerAttackTarget,

@@ -10,7 +10,7 @@ function isNpcBoundAtTick(npc, tick) {
 }
 function isNpcBindImmuneAtTick(npc, tick) {
   const boundUntilTick = npc.debuffs?.boundUntilTick;
-  return boundUntilTick !== undefined && tick < boundUntilTick + 5;
+  return boundUntilTick !== undefined && tick < boundUntilTick + (npc.debuffs.bindImmunityTicks ?? 5);
 }
 function isNpcTargetableAtTick(npc, tick) {
   return (
@@ -20,6 +20,21 @@ function isNpcTargetableAtTick(npc, tick) {
 }
 function canNpcShowHealthBarAtTick(npc, tick) {
   return npc.healthBarWhenUntargetable === true || isNpcTargetableAtTick(npc, tick);
+}
+// The fill of an NPC's charge bar (the snapshot's chargeBar) at a tick: from empty at fromTick to full at toTick,
+// or with `drain`, set by its encounter, from full to empty: a bar that counts down.
+function chargeBarRatio({ fromTick, toTick, drain }, tick) {
+  const filled = toTick > fromTick ? Math.min(1, Math.max(0, (tick - fromTick) / (toTick - fromTick))) : 1;
+  return drain === true ? 1 - filled : filled;
+}
+// The fill of a hitpoints bar, in the thirtieths the game's bar has: empty only at no hitpoints.
+function healthBarRatio(hp, maxHp) {
+  return !(maxHp > 0) ? 1 : hp <= 0 ? 0 : Math.min(30, 1 + Math.floor((29 * hp) / maxHp)) / 30;
+}
+// The fill of a bar that is always shown (alwaysShowHealthBar) while no hit has set it: full, or the NPC's
+// hitpoints where its encounter says so with healthBarShowsHitpoints. `npc` is the snapshot's: { hp, maxHp }.
+function unhitHealthBarRatio(npc) {
+  return npc.healthBarShowsHitpoints === true ? healthBarRatio(npc.hp, npc.maxHp) : 1;
 }
 function isNpcAttackableAtTick(npc, tick) {
   return (
@@ -227,6 +242,9 @@ export {
   isNpcBindImmuneAtTick,
   isNpcTargetableAtTick,
   canNpcShowHealthBarAtTick,
+  chargeBarRatio,
+  healthBarRatio,
+  unhitHealthBarRatio,
   isNpcAttackableAtTick,
   setNpcDefenceDrain,
   clearNpcBurn,
