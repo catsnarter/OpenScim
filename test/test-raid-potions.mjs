@@ -125,28 +125,45 @@ for (const [startHp, drunk] of [[50, false], [51, true]]) {
   assert.deepEqual(after, drunk ? { attack: 120, item: potions.overloadPlus[1] } : { attack: 99, item: potions.overloadPlus[0] }, `at ${startHp} hitpoints`);
 }
 
-// A second dose while one runs starts it over: five hits again, the end 500 ticks after the second.
+// On each hit the player kneels under a skull (animation 3170, spot animation 560), the tick before the hitsplat.
 {
-  const hitsAt = [];
-  let ends = null;
+  const seen = [];
   await run({
     inventory: [potions.overloadPlus[0]],
-    ticks: 40,
-    startHp: 99,
+    ticks: 14,
+    script: (tick, api) => tick === 1 && use(api, 0),
+    onTick(tick, player, engine) {
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === "player_special_animation") seen.push([tick, "animation", event.sequenceId]);
+        if (event.type === "player_graphic_applied") seen.push([tick, "graphic", event.spotAnimId]);
+      }
+    },
+  });
+  assert.deepEqual(seen, [3, 5, 7, 9, 11].flatMap((tick) => [[tick, "animation", 3170], [tick, "graphic", 560]]));
+}
+
+// A second overload, of any strength, is not drunk while one runs (its five minutes); after its end it is.
+{
+  const drunkAt = [];
+  await run({
+    inventory: [potions.overloadPlus[0], potions.overload[0]],
+    ticks: 520,
     script(tick, api) {
-      if (tick === 15) {
-        api.player().vitals.hp = 99; // healed, to drink again
+      if (tick % 100 === 15) {
+        api.player().vitals.hp = 99; // healed, so that hitpoints never refuse it
         api.engine.syncVitalsToStats();
       }
       if (tick === 1 || tick === 20) use(api, 0);
+      if (tick === 30 || tick === 500 || tick === 502) use(api, 1);
     },
     onTick(tick, player, engine) {
-      if (engine.getLastTickEvents().some((event) => event.type === "hitsplat_spawned" && event.targetId === player.id && event.amount === 10)) hitsAt.push(tick);
-      if (tick === 40) ends = player.activeEffects.filter((effect) => effect.type === "overload").map((effect) => effect.startedTick + effect.tickDuration);
+      if (engine.getLastTickEvents().some((event) => event.type === "item_consumed")) drunkAt.push([tick, player.inventory[0]?.id, player.inventory[1]?.id]);
     },
   });
-  assert.deepEqual(hitsAt, [4, 6, 8, 10, 12, 23, 25, 27, 29, 31]);
-  assert.deepEqual(ends, [520]);
+  assert.deepEqual(drunkAt, [
+    [1, potions.overloadPlus[1], potions.overload[0]],
+    [502, potions.overloadPlus[1], potions.overload[1]], // the first ended on tick 501
+  ]);
 }
 
 // Xeric's aid, by strength, from 99: hitpoints above their level, Defence boosted, the other four drained.
