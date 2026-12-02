@@ -748,6 +748,8 @@ class OcellusEncounter {
   moveDisplacedPlayer(player, targetTile, place, playerStep) {
     const censer = this.censers.moveDisplacedPlayer(player, targetTile);
     if (censer !== undefined) return censer;
+    const portal = this.blade.moveDisplacedPlayer(player, targetTile);
+    if (portal !== undefined) return portal;
     return this.void.active ? this.void.moveDisplacedPlayer(player, targetTile, place, playerStep) : undefined;
   }
   onActor(...args) {

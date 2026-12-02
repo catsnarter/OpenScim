@@ -65,6 +65,7 @@ const clockwiseOrder = ["southWest", "northWest", "northEast", "southEast"];
 const sides = { southWest: [-1, -1], northWest: [-1, 1], northEast: [1, 1], southEast: [1, -1] };
 // OBS (REC, 11 orange portals): 5 to 9 tiles from the middle across, 4 to 6 along.
 const portalReach = { across: [5, 9], along: [4, 6] };
+const landingReach = 2; // OBS (REC): see travel()
 const portalBeside = 16 / 26; // OBS (REC): see openPortal()
 
 export const quadrantOf = ([x, y]) => (y < middle[1] ? (x < middle[0] ? "southWest" : "southEast") : x < middle[0] ? "northWest" : "northEast");
@@ -118,6 +119,7 @@ export class BladePhase {
     this.pending = []; // sets fired, waiting to see who stood still: { quadrant, lanes, checkAt, tile }
     this.orangePortal = null; // { tile, quadrant, closesAt }
     this.turnQuadrant = null;
+    this.spentClick = null; // the tile of the orange portal he went through, while he still holds it as his destination
   }
   get active() {
     return this.started !== null;
@@ -270,22 +272,39 @@ export class BladePhase {
     this.orangePortal = { tile, quadrant, closesAt: context.tick + script.portalOpenTicks };
     this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortalOpen, tile)] });
   }
-  // Through the orange portal to the next quadrant clockwise: OBS (REC, 5 crossings) about where the portal's
-  // tile lands turned a quarter round the middle (22,36 to 25,51; 24,47 to 38,47); inferred: exactly so, or the
-  // nearest floor to it.
+  // Through the orange portal to the next quadrant clockwise. OBS (REC, 10 crossings of the recorders in 5 raids): he
+  // lands within 2 tiles of where the portal's tile comes turned a quarter round the middle (22,37 to 28,51 and 28,52,
+  // turned 27,50; 24,47 to 38,47, turned 37,48; 32,37 to 25,38, turned 27,40), in the new quadrant and off its borders.
+  // inferred: any such tile, as likely.
   travel(context, portal) {
     const [dx, dy] = [portal.tile[0] - middle[0], portal.tile[1] - middle[1]];
-    let landing = [middle[0] + dy, middle[1] - dx];
-    if (!isFloor(landing)) {
-      for (let r = 1; r < 6 && !isFloor(landing); r++) {
-        const near = [];
-        for (let ox = -r; ox <= r; ox++) for (let oy = -r; oy <= r; oy++) if (isFloor([landing[0] + ox, landing[1] + oy])) near.push([landing[0] + ox, landing[1] + oy]);
-        if (near.length) landing = near[0];
-      }
+    const turned = [middle[0] + dy, middle[1] - dx];
+    const next = clockwiseOrder[(clockwiseOrder.indexOf(portal.quadrant) + 1) % clockwiseOrder.length];
+    const inside = ([x, y]) => isFloor([x, y]) && quadrantOf([x, y]) === next && x !== middle[0] && y !== middle[1];
+    let near = [];
+    for (let reach = landingReach; near.length === 0 && reach < 12; reach++) {
+      for (let ox = -reach; ox <= reach; ox++) for (let oy = -reach; oy <= reach; oy++) if (inside([turned[0] + ox, turned[1] + oy])) near.push([turned[0] + ox, turned[1] + oy]);
     }
+    const landing = near.length ? near[Math.floor(this.e.random() * near.length)] : turned;
     this.orangePortal = null;
+    // The click that took him onto the portal's tile is spent: he does not walk back to it (moveDisplacedPlayer).
+    this.spentClick = portal.tile.join();
     context.teleportPlayer(landing);
     this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortalClose, portal.tile)] });
+  }
+  // The engine's step for the player (encounter.moveDisplacedPlayer): false while the destination he holds is still
+  // the tile of the portal he went through (the application keeps a click's tile until another), undefined otherwise.
+  moveDisplacedPlayer(player, targetTile) {
+    if (this.spentClick === null) return undefined;
+    if (!targetTile || player.attackTarget || targetTile.join() !== this.spentClick) {
+      this.spentClick = null;
+      return undefined;
+    }
+    player.previousPosition = [...player.position];
+    player.movementPath = [];
+    player.isMoving = false;
+    player.isRunning = false;
+    return false;
   }
   // WIKI: half the damage stored in the Blade, to him. OBS (REC): with his spot animation, a tick before.
   // OBS (REC, 6 of 6, to the tick): the tick before each discharge, the room's middle sounds (audio.js) and, the first
