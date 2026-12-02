@@ -41,6 +41,9 @@ function createFourDosePotionEntries(doseItemIds, createEffects) {
     },
   };
 }
+// WIKI (Divine super combat potion, Divine ranging potion): the line when the
+// player has 10 Hitpoints or fewer.
+var divinePotionMinHpMessage = "You need more than 10 hitpoints to survive the power of a divine potion.";
 var extraPotionConsumables = {
   ...createDosedConsumableEntries([23885, 23884, 23883, 23882], 229, "potion", 3, () => [ // CACHE: Egniol potion doses; WIKI: restores prayer and run energy, with stamina
     { op: "restore_prayer_formula", formula: "prayer_potion" },
@@ -135,6 +138,10 @@ var STAT_RESTORE_FORMULAS = {
     percent: 0.3,
     flat: 4,
   },
+  revitalisation_plus: {
+    percent: 0.3, // WIKI (Revitalisation (+)): "11 + 30% of the player's base level"
+    flat: 11,
+  },
 };
 function createRangingBoostEffects() {
   return [
@@ -156,6 +163,94 @@ function createSuperCombatBoostEffects() {
     flat: 5,
   }));
 }
+// The Chambers of Xeric's potions (the overload, the prayer enhance, Xeric's aid and the revitalisation potion). Item
+// ids: CACHE (doses 4 to 1). Their gourd vial is gone with the last dose (OBS, a solo raid of 30 November 2026: "You
+// have finished your potion. The gourd vial disintegrates."): an empty container of null.
+//
+// WIKI (Overload (Chambers of Xeric), (-), (+)): Attack, Strength, Defence, Ranged and Magic boosted by 10% + 4, 13% + 5
+// and 16% + 6; "This boost is repeated every 15 seconds for five minutes until the effects wear off, and the player is
+// then healed 50 hitpoints"; 50 hitpoints of damage, "in hits of 10 over a few ticks". OBS (the same raid, three
+// overload (+) doses):
+// - the boost on the tick of the drink (99 to 120), the hits 3, 5, 7, 9 and 11 ticks after it;
+// - the boost again every 25 ticks from the drink, from the level the stat is at (a stat drained to 78 goes to 99, one
+//   at 119 to 120): a boost as any potion's;
+// - between them the boost decays as any (120 to 119);
+// - "You need more than 50 hitpoints to survive the power of overload.";
+// - a death ends it: no hit and no boost after the player stands up;
+// - on each hit the player kneels (animation 3170) under a skull (spot animation 560), the tick before its hitsplat.
+// A second overload is not drunk while one runs, of any strength (OBS, the user's, 1 December 2026).
+// None of the three ran its five minutes, so the end (the stats back to their levels and the 50 healed) is the wiki's.
+// The hits leave 1 hitpoint at least, as a divine potion's (inferred).
+function createOverloadEffects(percent, flat) {
+  const boosts = combatStatNames.map((stat) => ({ op: "boost_formula", stat: stat, scaleStat: stat, percent: percent, flat: flat }));
+  return [
+    ...boosts,
+    {
+      op: "pulsed_effect",
+      effectType: "overload_damage",
+      pulses: [
+        { firstTick: 2, everyTicks: 2, count: 5, effects: [{ op: "player_animation", sequenceId: 3170, spotAnimId: 560 }] },
+        { firstTick: 3, everyTicks: 2, count: 5, effects: [{ op: "self_damage", amount: 10 }] },
+      ],
+    },
+    {
+      op: "pulsed_effect",
+      effectType: "overload",
+      prepot: true,
+      durationTicks: 500,
+      pulses: [{ firstTick: 25, everyTicks: 25, count: 19, effects: boosts }],
+      endEffects: [
+        { op: "remove_boost", stats: combatStatNames },
+        { op: "heal", amount: 50 },
+      ],
+    },
+  ];
+}
+// WIKI (Xeric's aid, (-), (+)): hitpoints raised by 7% + 1, 12% + 2 and 15% + 5 of the hitpoints level, above it; Defence
+// by 14% + 1, 18% + 2 and 20% + 5; Attack, Strength, Ranged and Magic lowered by 7% + 1, 9% + 2 and 10% + 4 of their
+// current level. OBS (the raid, the (+)): 19 hitpoints at a level of 99, to 118 at most; Defence 120 to 123; 120 to 104,
+// 104 to 90.
+function createXericsAidEffects(heal, defence, drain) {
+  return [
+    { op: "overheal_formula", scaleStat: "hitpoints", percent: heal[0], flat: heal[1] },
+    { op: "boost_formula", stat: "defence", scaleStat: "defence", percent: defence[0], flat: defence[1] },
+    ...["attack", "strength", "ranged", "magic"].map((stat) => ({ op: "drain_formula", stat: stat, percent: drain[0], flat: drain[1] })),
+  ];
+}
+// An overload's doses: more than 50 hitpoints to drink, and none while an overload runs.
+function asOverloadEntries(consumableEntries) {
+  return Object.fromEntries(
+    Object.entries(withMinHpToUse(consumableEntries, 51)).map(([itemId, consumableDefinition]) => [
+      itemId,
+      { ...consumableDefinition, refusedWhileEffect: "overload" },
+    ]),
+  );
+}
+var raidPotionConsumables = {
+  ...asOverloadEntries(createDosedConsumableEntries([20988, 20987, 20986, 20985], null, "potion", 3, () => createOverloadEffects(0.1, 4))), // Overload (-)(4)
+  ...asOverloadEntries(createDosedConsumableEntries([20992, 20991, 20990, 20989], null, "potion", 3, () => createOverloadEffects(0.13, 5))), // Overload (4)
+  ...asOverloadEntries(createDosedConsumableEntries([20996, 20995, 20994, 20993], null, "potion", 3, () => createOverloadEffects(0.16, 6))), // Overload (+)(4)
+  ...createDosedConsumableEntries([20976, 20975, 20974, 20973], null, "potion", 3, () => createXericsAidEffects([0.07, 1], [0.14, 1], [0.07, 1])), // Xeric's aid (-)(4)
+  ...createDosedConsumableEntries([20980, 20979, 20978, 20977], null, "potion", 3, () => createXericsAidEffects([0.12, 2], [0.18, 2], [0.09, 2])), // Xeric's aid (4)
+  ...createDosedConsumableEntries([20984, 20983, 20982, 20981], null, "potion", 3, () => createXericsAidEffects([0.15, 5], [0.2, 5], [0.1, 4])), // Xeric's aid (+)(4)
+  // WIKI (Revitalisation (+)): drained stats and prayer restored by 11 + 30% of their level. OBS (the raid): 67 to 99;
+  // prayer 56 to its level of 86. The (-) and the standard strength have no numbers on the wiki: not here.
+  ...createDosedConsumableEntries([20960, 20959, 20958, 20957], null, "potion", 3, () => [ // Revitalisation (+)(4)
+    { op: "restore_all_stats", formula: "revitalisation_plus" },
+    { op: "restore_prayer_formula", formula: "revitalisation_plus" },
+  ]),
+  // WIKI (Prayer enhance (+)): ⌊Prayer level / 2 + 31⌋ activations of one Prayer point each, ⌊500 / activations⌋ ticks
+  // apart (Mod Ash, quoted there); "one Prayer point every 6 game ticks" at 82 and above. OBS (the raid, a level of 86):
+  // a point every 6 ticks. The (-) and the standard strength have no numbers on the wiki: not here.
+  ...createDosedConsumableEntries([20972, 20971, 20970, 20969], null, "potion", 3, () => [ // Prayer enhance (+)(4)
+    {
+      op: "pulsed_effect",
+      effectType: "prayer_enhance",
+      prepot: true,
+      pulses: [{ count: { scaleStat: "prayer", percent: 0.5, flat: 31 }, spreadOverTicks: 500, effects: [{ op: "restore_prayer", amount: 1 }] }],
+    },
+  ]),
+};
 function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, delayTicks, createEffects) {
   const [fourDoseItemId, threeDoseItemId, twoDoseItemId, oneDoseItemId] = doseItemIds;
   return {
@@ -189,10 +284,14 @@ function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, 
     [oneDoseItemId]: {
       track: track,
       delayTicks: delayTicks,
-      consume: {
-        type: "replace",
-        withId: emptyContainerItemId,
-      },
+      // No container (null): the last dose leaves nothing.
+      consume:
+        emptyContainerItemId === null
+          ? { type: "remove" }
+          : {
+              type: "replace",
+              withId: emptyContainerItemId,
+            },
       effects: createEffects(),
     },
   };
@@ -200,13 +299,14 @@ function createDosedConsumableEntries(doseItemIds, emptyContainerItemId, track, 
 function createSteppedDoseConsumableEntries(fourDoseItemId, itemIdStep, emptyContainerItemId, track, delayTicks, createEffects) {
   return createDosedConsumableEntries([fourDoseItemId, fourDoseItemId + itemIdStep, fourDoseItemId + itemIdStep * 2, fourDoseItemId + 3 * itemIdStep], emptyContainerItemId, track, delayTicks, createEffects);
 }
-function withMinHpToUse(consumableEntries, minHpToUse) {
+function withMinHpToUse(consumableEntries, minHpToUse, minHpMessage) {
   return Object.fromEntries(
     Object.entries(consumableEntries).map(([itemId, consumableDefinition]) => [
       itemId,
       {
         ...consumableDefinition,
         minHpToUse: minHpToUse,
+        ...(minHpMessage !== undefined ? { minHpMessage } : {}),
       },
     ]),
   );
@@ -224,6 +324,19 @@ function withPlayerGraphic(consumableEntries, playerGraphic) {
 }
 var consumableDefinitionByItemId = {
   ...extraPotionConsumables,
+  ...raidPotionConsumables,
+  23874: { // WIKI: Paddlefish heals 20 Hitpoints.
+    track: "food",
+    delayTicks: 3,
+    consume: { type: "remove" },
+    effects: [{ op: "heal", amount: 20 }],
+  },
+  25958: { // WIKI: Corrupted paddlefish heals 16 Hitpoints and can be combo eaten.
+    track: "combo_food",
+    delayTicks: 3,
+    consume: { type: "remove" },
+    effects: [{ op: "heal", amount: 16 }],
+  },
   13441: { // Anglerfish
     track: "food",
     delayTicks: 3,
@@ -250,10 +363,12 @@ var consumableDefinitionByItemId = {
         amount: 14,
       },
       {
+        // WIKI (Cooked moonlight antelope): the delayed heal "also cures poison or reduces venom to poison".
         op: "delayed_heal",
         amount: 12,
         delayTicks: 7,
         group: "hunter_meat",
+        curesPoison: true,
       },
     ],
   },
@@ -361,6 +476,7 @@ var consumableDefinitionByItemId = {
       },
     ]),
     11,
+    divinePotionMinHpMessage,
   ),
   ...createDosedConsumableEntries([2444, 169, 171, 173], 229, "potion", 3, createRangingBoostEffects), // Ranging potion(4)
   ...withMinHpToUse(
@@ -383,6 +499,7 @@ var consumableDefinitionByItemId = {
       },
     ]),
     11,
+    divinePotionMinHpMessage,
   ),
   ...createSteppedDoseConsumableEntries(27629, 3, 229, "potion", 3, () => [ // Forgotten brew(4)
     {
@@ -395,6 +512,9 @@ var consumableDefinitionByItemId = {
     {
       op: "restore_prayer_formula",
       formula: "forgotten_brew",
+      // WIKI (Forgotten brew): "with the ability to restore up to 5% over the
+      // player's base Prayer level"; rounded down (inferred), 103 at 99.
+      overBasePercent: 0.05,
     },
     {
       op: "drain_formula",
@@ -564,6 +684,8 @@ var consumableDefinitionByItemId = {
     effects: [],
   },
   22081: { // Locator orb
+    // WIKI (Locator orb): its line on use.
+    useMessage: "The locator orb is unstable and hurts you as you use it.",
     consume: {
       type: "none",
     },
@@ -623,11 +745,15 @@ var prepotEffectOpSet = new Set([
   "apply_timed_effect",
   "cure_poison",
 ]);
+// An effect of another op is drunk before the fight when it says so (`prepot: true`: an overload's timer, not its hits).
+function isPrepotEffect(effect) {
+  return prepotEffectOpSet.has(effect.op) || effect.prepot === true;
+}
 function filterPrepotEffects(effects) {
-  return effects.filter((effect) => prepotEffectOpSet.has(effect.op));
+  return effects.filter(isPrepotEffect);
 }
 function hasPrepotEffect(consumableDefinition) {
-  return consumableDefinition.effects.some((effect) => prepotEffectOpSet.has(effect.op));
+  return consumableDefinition.effects.some(isPrepotEffect);
 }
 function boostStatLevel(maxLevel, currentLevel, boostAmount) {
   return Math.max(currentLevel, Math.min(currentLevel + boostAmount, maxLevel + boostAmount));
@@ -736,6 +862,14 @@ function isSurgeEffectBlocked(effects, playerState) {
   );
 }
 var VENOM_VARP_BASE = 1000000;
+// A cure that ends poison and turns venom into poison, with no immunity after (the delayed heal of the moonlight
+// antelope; inferred: the wiki names no immunity).
+function cureOrReduceVenom(poisonState) {
+  if (poisonState.poisonVarp >= VENOM_VARP_BASE) {
+    return { ...poisonState, poisonVarp: venomVarpToPoisonVarp(poisonState.poisonVarp) };
+  }
+  return poisonState.poisonVarp > 0 ? { ...poisonState, poisonVarp: 0 } : poisonState;
+}
 function venomVarpToPoisonVarp(poisonVarp) {
   return (
     (function (venomVarp) {
@@ -789,7 +923,7 @@ function applyHealFormula(playerState, baseAmount, scaleStat, healingMultiplier,
     playerHP: healedHp,
   };
 }
-function applyDelayedHeal(playerState, healAmount, delayTicks, group) {
+function applyDelayedHeal(playerState, healAmount, delayTicks, group, curesPoison) {
   const keptEffects = group
     ? playerState.activeEffects.filter((activeEffect) => activeEffect.data?.group !== group)
     : playerState.activeEffects;
@@ -802,6 +936,7 @@ function applyDelayedHeal(playerState, healAmount, delayTicks, group) {
     data: {
       amount: healAmount,
       group: group,
+      ...(curesPoison ? { curesPoison: true } : {}),
     },
   };
   return {
@@ -822,11 +957,12 @@ function applyDrainFormula(playerState, statName, drainAmount) {
     stats: withStatCurrentLevel(playerState.stats, statName, drainStatLevel(playerState.stats[statName].current, drainAmount)),
   };
 }
-function applyRestorePrayerFormula(playerState, restoreAmount) {
+function applyRestorePrayerFormula(playerState, restoreAmount, overBasePercent = 0) {
   // Points raised beyond the level (a special attack can) are not lowered.
+  const cap = playerState.prayerState.maxPoints + Math.floor(playerState.stats.prayer.max * overBasePercent);
   const restoredPoints = Math.max(
     playerState.prayerState.points,
-    Math.min(playerState.prayerState.maxPoints, playerState.prayerState.points + restoreAmount),
+    Math.min(cap, playerState.prayerState.points + restoreAmount),
   );
   return {
     ...playerState,
@@ -926,6 +1062,56 @@ function applyTimedEffect(playerState, effectType, durationTicks, ringExtended =
     activeEffects: [...keptEffects, timedEffect],
   };
 }
+// A potion that acts over time (an overload, a prayer enhance): an active effect of the player's that applies other
+// effects on ticks after the drink and others at its end (the engine's tickActiveEffects; getDuePulsedEffects). Each
+// pulse is due `count` times, `everyTicks` apart from `firstTick` after the drink. A count may be a share of a level
+// ({ scaleStat, percent, flat }); with `spreadOverTicks` in place of `everyTicks`, the pulses are that many ticks
+// divided by the count apart, the first one interval after the drink. It lasts `durationTicks`, or to its last pulse.
+// A second of the same type replaces it, without its end (a potion that refuses to be drunk while it runs says so:
+// `refusedWhileEffect`). A death ends it, without its end too. Besides effects on the player's state, a pulse may
+// show him do something: `player_animation` (an animation and a spot animation on him, as the engine's events).
+function applyPulsedEffect(playerState, effect) {
+  const pulses = effect.pulses.map((pulse) => {
+    const count =
+      typeof pulse.count === "number"
+        ? pulse.count
+        : scalePercentPlusFlat(playerState.stats[pulse.count.scaleStat].max, pulse.count.percent, pulse.count.flat);
+    const everyTicks = pulse.everyTicks ?? Math.floor(pulse.spreadOverTicks / count);
+    return { firstTick: pulse.firstTick ?? everyTicks, everyTicks: everyTicks, count: count, effects: pulse.effects };
+  });
+  const durationTicks = effect.durationTicks ?? Math.max(...pulses.map((pulse) => pulse.firstTick + (pulse.count - 1) * pulse.everyTicks));
+  const pulsedEffect = {
+    id: effect.effectType + "_" + playerState.currentTick,
+    type: effect.effectType,
+    ticksRemaining: durationTicks,
+    tickDuration: durationTicks,
+    startedTick: playerState.currentTick,
+    data: { pulses: pulses, endEffects: effect.endEffects ?? [] },
+  };
+  return {
+    ...playerState,
+    activeEffects: [...playerState.activeEffects.filter((activeEffect) => activeEffect.type !== effect.effectType), pulsedEffect],
+  };
+}
+// The effects a pulsed effect applies `elapsedTicks` after it started; at its end, its end effects after them.
+function getDuePulsedEffects(activeEffect, elapsedTicks) {
+  if (!activeEffect.data?.pulses) {
+    return [];
+  }
+  const due = activeEffect.data.pulses.flatMap((pulse) => {
+    const sinceFirst = elapsedTicks - pulse.firstTick;
+    return sinceFirst >= 0 && sinceFirst % pulse.everyTicks === 0 && sinceFirst / pulse.everyTicks < pulse.count ? pulse.effects : [];
+  });
+  return elapsedTicks >= activeEffect.tickDuration ? [...due, ...activeEffect.data.endEffects] : due;
+}
+function isPulsedEffect(activeEffect) {
+  return activeEffect.data?.pulses !== undefined;
+}
+// A consumable not used while an effect of a type runs (`refusedWhileEffect`: an overload while one runs).
+function isRefusedByActiveEffect(consumableDefinition, activeEffects) {
+  const effectType = consumableDefinition.refusedWhileEffect;
+  return effectType !== undefined && activeEffects.some((activeEffect) => activeEffect.type === effectType);
+}
 function applyConsumableEffect(effect, playerState, effectModifiers) {
   switch (effect.op) {
     case "heal":
@@ -944,7 +1130,7 @@ function applyConsumableEffect(effect, playerState, effectModifiers) {
       return addPlayerHpCapped(playerState, healAmount, effectModifiers?.blockOverheal ? playerState.maxHP : playerState.maxHP + healAmount);
     }
     case "delayed_heal":
-      return applyDelayedHeal(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.healing), effect.delayTicks, effect.group);
+      return applyDelayedHeal(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.healing), effect.delayTicks, effect.group, effect.curesPoison);
     case "boost_formula":
       return applyBoostFormula(playerState, effect.stat, scalePercentPlusFlat(playerState.stats[effect.scaleStat].max, effect.percent, effect.flat));
     case "divine_decay_lock":
@@ -971,9 +1157,22 @@ function applyConsumableEffect(effect, playerState, effectModifiers) {
           ),
           effectModifiers?.prayerRestore,
         ),
+        effect.overBasePercent,
       );
+    case "restore_prayer":
+      return applyRestorePrayerFormula(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.prayerRestore));
     case "restore_all_stats":
       return applyRestoreAllStats(playerState, effect.formula);
+    case "remove_boost": {
+      // A boost's end: each stat above its level goes back to it; a drained one stays.
+      let stats = playerState.stats;
+      for (const statName of effect.stats) {
+        stats = withStatCurrentLevel(stats, statName, Math.min(stats[statName].current, stats[statName].max));
+      }
+      return stats === playerState.stats ? playerState : { ...playerState, stats: stats };
+    }
+    case "pulsed_effect":
+      return applyPulsedEffect(playerState, effect);
     case "restore_run":
       return applyRestoreRun(playerState, effect.amount);
     case "surge":
@@ -1062,6 +1261,7 @@ function getDragonfireProtection(activeEffects) {
   return "none";
 }
 export {
+  cureOrReduceVenom,
   getDragonfireProtection,
   ATTACK_DELAY_TICKS_BY_CONSUMABLE_TRACK,
   consumableDefinitionByItemId,
@@ -1077,4 +1277,7 @@ export {
   withCooldownTrackDelay,
   isSurgeEffectBlocked,
   applyConsumableEffects,
+  getDuePulsedEffects,
+  isPulsedEffect,
+  isRefusedByActiveEffect,
 };

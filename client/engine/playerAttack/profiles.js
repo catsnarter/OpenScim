@@ -82,6 +82,10 @@ var RATIO_DOUBLE = {
   numerator: 2,
   denominator: 1,
 };
+var RATIO_6_OVER_5 = {
+  numerator: 6,
+  denominator: 5,
+};
 var slayerHelmetIdSet = new Set([
   11864, 19639, 19643, 19647, 21264, 21888, 23073, 24370, 25898, 25904, 25910,
   29816, 33066, 33338, 33340,
@@ -508,7 +512,24 @@ var saradominSwordSpecialProfile = {
   first: { accuracy: { kind: "standard" }, damage: { kind: "uniformToMaxHit" } },
   second: { accuracy: { kind: "guaranteed" }, damage: { kind: "uniform", minimumInclusive: 1, maximumInclusive: 16 } },
 };
+// Brutal Swing, the crimson kisten's special (WIKI: Crimson kisten): four accuracy rolls in one hit; with at least
+// one success it deals 70-110% of the max hit, and each further success raises both bounds by 20%: 90-130%,
+// 110-150%, 130-170%. Rounded down (inferred). Rolled against crush (specialAttackDefinitions.js) since the
+// 8 July 2026 update.
+var kistenBand = (minimumPercent) => ({
+  minimum: { ratio: { numerator: minimumPercent, denominator: 100 }, rounding: "floor" },
+  maximum: { ratio: { numerator: minimumPercent + 40, denominator: 100 }, rounding: "floor" },
+});
+var crimsonKistenSpecialProfile = {
+  kind: "singleHit",
+  maxHit: { kind: "base" },
+  hit: {
+    accuracy: { kind: "standard" },
+    damage: { kind: "bySuccessfulRolls", rolls: 4, bands: [kistenBand(70), kistenBand(90), kistenBand(110), kistenBand(130)] },
+  },
+};
 var specialAttackProfileByWeaponId = new Map([
+  [33631, crimsonKistenSpecialProfile], // Crimson kisten
   [1434, buildBoostedSingleHitProfile(RATIO_5_OVER_4, RATIO_3_OVER_2)], // Dragon mace, Shatter: +25% accuracy, +50% damage (WIKI)
   [1305, buildBoostedSingleHitProfile(RATIO_ONE, RATIO_5_OVER_4)], // Dragon longsword, Cleave: "raises the player's maximum hit by 25% for one hit" (WIKI)
   [21009, buildBoostedSingleHitProfile(RATIO_5_OVER_4, RATIO_5_OVER_4)], // Dragon sword (the wiki's Dragon shortsword), Wild Stab: +25%, +25% (WIKI)
@@ -517,6 +538,13 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [4153, defaultSingleHitProfile], // Granite maul, Quick Smash: "does not increase accuracy", nor damage (WIKI)
+  [12848, defaultSingleHitProfile], // Granite maul (clamp)
+  [24225, defaultSingleHitProfile], // Granite maul (ornate handle)
+  [24424, buildBoostedSingleHitProfile(RATIO_3_OVER_2)], // Volatile nightmare staff, Immolate: "50% increased accuracy" (WIKI)
+  [11061, defaultSingleHitProfile], // Ancient mace, Favour of the War God: an ordinary hit, its prayer after (WIKI)
+  [12809, buildBoostedSingleHitProfile(RATIO_ONE, RATIO_5_OVER_4)], // Saradomin's blessed sword: "increases the player's max hit by 25%" (WIKI)
+  [22516, defaultSingleHitProfile], // Dawnbringer: one magic hit, nothing raised
   [
     27690, // Voidwaker
     {
@@ -572,6 +600,9 @@ var specialAttackProfileByWeaponId = new Map([
   [27100, elderMaulSpecialProfile], // Elder maul (or)
   [31113, weapon31113SpecialProfile], // Eye of Ayak
   [26219, osmumtensFangSpecialProfile], // Osmumten's fang
+  // Dinh's bulwark, Shield Bash: +20% accuracy, no damage modifier, two hits (WIKI). launch.js keeps one hit on the
+  // other targets, and on the target outside multicombat.
+  [21015, buildDoubleHitSpecialProfile(RATIO_6_OVER_5, RATIO_ONE)],
 ]);
 function buildSoulreaperProfile(soulreaperStacks) {
   const cappedStacks = Math.min(5, Math.max(0, Math.floor(soulreaperStacks)));
@@ -858,7 +889,44 @@ function applyDragonHunterCrossbowSlayerHelm(profile, slayerHelmRatio) {
     },
   };
 }
+// The salve amulets against the undead (WIKI: Salve amulet(ei), its comparison table): accuracy and damage up by
+// 16.67% (7/6) for melee with the plain amulet, 20% with (e); 16.67% for melee and ranged and 15% for magic with (i);
+// 20% for all three with (ei). They "do not stack with the black mask and slayer helmet's on-task bonuses": the
+// amulet's apply instead. For magic only the accuracy is a stage here: the damage is added to the magic damage bonus
+// (WIKI: Maximum magic hit, the salve's bonus in the sum with the equipment's and the void's; its DPS calculator the
+// same), by getSalveMagicDamageBonus, which the plan passes to the formula (plan.js, combatFormulas.js).
+var SALVE_RATIO_SIXTH = { numerator: 7, denominator: 6 };
+var SALVE_RATIO_FIFTH = { numerator: 6, denominator: 5 };
+var SALVE_RATIO_MAGIC_IMBUED = { numerator: 23, denominator: 20 };
+var salveKindByAmuletId = new Map([
+  [4081, "plain"], // Salve amulet
+  [10588, "e"], // Salve amulet (e)
+  [12017, "i"], [25250, "i"], [26763, "i"], // Salve amulet(i)
+  [12018, "ei"], [25278, "ei"], [26782, "ei"], // Salve amulet(ei)
+]);
+function getSalveRatio(canonicalInput) {
+  const kind = canonicalInput.amuletId === undefined ? undefined : salveKindByAmuletId.get(canonicalInput.amuletId);
+  const style = canonicalInput.formulaStyle;
+  if (kind === undefined || style === undefined || true !== canonicalInput.targetAttributes?.includes("undead")) return null;
+  const melee = style.startsWith("melee_");
+  if (kind === "plain") return melee ? SALVE_RATIO_SIXTH : null;
+  if (kind === "e") return melee ? SALVE_RATIO_FIFTH : null;
+  if (kind === "i") return melee || style === "ranged" ? SALVE_RATIO_SIXTH : style === "magic" ? SALVE_RATIO_MAGIC_IMBUED : null;
+  return SALVE_RATIO_FIFTH; // (ei)
+}
+// The salve's magic damage against the undead, in tenths of a percent, for the formula's magic damage sum: 150 with
+// (i), 200 with (ei) (WIKI: Salve amulet(ei), its comparison table), 0 otherwise.
+function getSalveMagicDamageBonus(amuletId, targetAttributes) {
+  const ratio = getSalveRatio({ amuletId, formulaStyle: "magic", targetAttributes });
+  return ratio === null ? 0 : Math.round((ratio.numerator * 1000) / ratio.denominator) - 1000;
+}
 function adjustProfileForSlayerHelm(profile, canonicalInput) {
+  const salveRatio = getSalveRatio(canonicalInput);
+  if (salveRatio !== null) {
+    const staged = prependProfileMultiplierStage(profile, salveRatio);
+    // Magic: the accuracy stage only; the damage is in the formula's magic damage sum.
+    return canonicalInput.formulaStyle === "magic" ? { ...staged, maxHit: profile.maxHit } : staged;
+  }
   const slayerHelmRatio = getSlayerHelmRatio(canonicalInput.headId, canonicalInput.formulaStyle, canonicalInput.weaponId);
   if (slayerHelmRatio === null) {
     return profile;
@@ -935,6 +1003,38 @@ function applyChinchompaAccuracy(profile, canonicalInput) {
     },
   };
 }
+// The obsidian melee weapons' bonuses. WIKI (Obsidian armour): with the helmet, platebody and platelegs, "a 10% damage
+// and accuracy bonus is applied to obsidian melee weapons" (Toktz-xil-ak, Toktz-xil-ek, Tzhaar-ket-em, Tzhaar-ket-om;
+// inferred: the ornamented Tzhaar-ket-om (t) too). WIKI (Berserker necklace): it "increases the amount of damage the
+// wearer does when wielding an obsidian melee weapon ... by 20%", and stacks with the set; its (or) is cosmetic.
+// The set's 10% is of the base attack roll and of the base max hit, each rounded down and added after the salve or
+// Slayer helmet stage (WIKI: its DPS calculator; the pages do not say): a base max hit of 45 with a Salve amulet (e)
+// on an undead is floor(45 x 6/5) + floor(45 / 10) = 58, not floor(54 x 11/10) = 59. inferred: the necklace's 20%
+// multiplies what that gives.
+var obsidianMeleeWeaponIdSet = new Set([6523, 6525, 6527, 6528, 23235]);
+var OBSIDIAN_HELMET_ID = 21298;
+var OBSIDIAN_PLATEBODY_ID = 21301;
+var OBSIDIAN_PLATELEGS_ID = 21304;
+var berserkerNecklaceIdSet = new Set([11128, 23240]);
+var OBSIDIAN_SET_RATIO = { numerator: 1, denominator: 10, ofBase: true }; // a tenth of the base, added (plan.js, applyRatioStages)
+var BERSERKER_NECKLACE_RATIO = { numerator: 6, denominator: 5 };
+function applyObsidianBonuses(profile, canonicalInput) {
+  if (profile.kind === "unsupported" || !canonicalInput.formulaStyle?.startsWith("melee_") || !obsidianMeleeWeaponIdSet.has(canonicalInput.weaponId)) {
+    return profile;
+  }
+  let adjusted = profile;
+  if (
+    canonicalInput.headId === OBSIDIAN_HELMET_ID &&
+    canonicalInput.bodyId === OBSIDIAN_PLATEBODY_ID &&
+    canonicalInput.legsId === OBSIDIAN_PLATELEGS_ID
+  ) {
+    adjusted = appendProfileMultiplierStage(adjusted, OBSIDIAN_SET_RATIO);
+  }
+  if (canonicalInput.amuletId !== undefined && berserkerNecklaceIdSet.has(canonicalInput.amuletId)) {
+    adjusted = { ...adjusted, maxHit: appendMaxHitStage(adjusted.maxHit, BERSERKER_NECKLACE_RATIO) };
+  }
+  return adjusted;
+}
 function selectPlayerAttackProfile(profileInput) {
   const canonicalInput = {
     ...profileInput,
@@ -946,10 +1046,8 @@ function selectPlayerAttackProfile(profileInput) {
   }
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
-  return applyRatBoneBonus(
-    applyChinchompaAccuracy(inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio), canonicalInput),
-    canonicalInput,
-  );
+  const inquisitorAdjustedProfile = inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio);
+  return applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput);
 }
 // WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
 // "effective against all types of rats by adding 10 damage to the player's
@@ -1129,6 +1227,7 @@ function toFormulaStageInput(profileInput) {
     headId: profileInput.headId,
     bodyId: profileInput.bodyId,
     legsId: profileInput.legsId,
+    shieldId: profileInput.shieldId,
     resources: profileInput.resources,
     targetAttributes: profileInput.targetAttributes ?? [],
     targetMagicLevel: profileInput.targetMagicLevel ?? 0,
@@ -1564,4 +1663,4 @@ function scytheHitFractionsForTargetSize(targetSize) {
     return [RATIO_ONE, RATIO_HALF, RATIO_QUARTER];
   }
 }
-export { selectPlayerAttackProfile, isRatBoneWeapon };
+export { selectPlayerAttackProfile, isRatBoneWeapon, getSalveMagicDamageBonus };

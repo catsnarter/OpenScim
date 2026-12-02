@@ -17,8 +17,10 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
   const profile = selectPlayerAttackProfile({
     weaponId: attackInput.player.equipment.weapon,
     headId: attackInput.player.equipment.head,
+    amuletId: attackInput.player.equipment.amulet,
     bodyId: attackInput.player.equipment.body,
     legsId: attackInput.player.equipment.legs,
+    shieldId: attackInput.player.equipment.shield,
     formulaStyle: attackInput.formulaStyle,
     targetSize: attackInput.target.size,
     isSpecialAttack: attackInput.isSpecialAttack,
