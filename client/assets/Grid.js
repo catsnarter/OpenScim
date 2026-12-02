@@ -3,6 +3,10 @@ import { parseDisplayMode } from "./deployment.js";
 import { attackRangesDefaults, readAttackRangesSettings, isAttackDragProtected } from "/plugins/attackRanges.js";
 import { projectileOverrideDefaults, readProjectileOverrideSettings } from "/plugins/projectileOverride.js";
 import { getDefenceTrackerInfoboxes } from "/plugins/defenceTracker.js";
+import { mountCombatAchievementsPanel } from "/combatAchievements/panel.js";
+import { mountCombatAchievementsSetup, hasCombatAchievements } from "/combatAchievements/setup.js";
+import { getCombatAchievementsEngine } from "/combatAchievements/index.js";
+import { subscribeToChat as subscribeToCombatAchievementsChat, getChatMessages as getCombatAchievementsChat, mergeChatMessages as mergeCombatAchievementsChat } from "/combatAchievements/chat.js";
 import { pickLobbyObject } from "/lobby/gateways.js";
 import { lobbyBeforeTick, lobbyAfterTick, followRemotePlayer, lobbyLink, lobbyFollowFacing } from "/net/lobbyLink.js";
 import { duoActive, duoAttach, duoEngine, duoLeave, duoNpcOptions, duoSendWalk, duoTickDue } from "/net/duoLink.js";
@@ -11,6 +15,7 @@ import { isChatLocked, setChatTyping, subscribeChatLock, unlocksChat, LOCKED_CHA
 const wasdCameraOn = () => wasdCameraStore.getState().enabled;
 import { subscribeLobbyChat, getLobbyChatSnapshot, setLobbyChatDraft, sendLobbyChat, cancelChatPrompt, chatKeyStartsTyping, createChatboxMerge, PUBLIC_CHAT_MODES, setLobbyChatFilter, CLAN_CHAT_MODES, setClanChatFilter, CHAT_VIEW_TABS, setLobbyChatTab, chatboxTabLines, clearLobbyChatHistory } from "/net/lobbyChat.js";
 import { combatLevelColor } from "/util/combatLevelColor.js";
+import { combatStyleTooltip, INTERFACE_TOOLTIP_STYLE } from "/util/combatStyleTooltip.js";
 import { ClanPanel } from "/ui/clanPanel.js";
 import { replayMarkerStore, findUndoFrameIndex, addMarker, isOnTimeline, pickMarker, pickAutoMarker, nameNewAutoMarkers, describeMarker, isRollbackHeld, holdAfterRollback, releaseRollback, showReplayMessage } from "/replay/markers.js";
 import { createTickLogPanel } from "/replay/tickLogPanel.js";
@@ -335,6 +340,21 @@ import {
 var pn = toEsModule(requireReact(), 1);
 var gn = requireReactDom();
 var wn = requireJsxRuntime();
+// The list of the fight's combat achievements to go for, in the Practice menu's Setup tab
+// (client/combatAchievements/setup.js, mounted here).
+function CombatAchievementsSetupMount({ kind: kind }) {
+  const ref = (0, pn.useRef)(null);
+  (0, pn.useEffect)(() => (ref.current ? mountCombatAchievementsSetup(ref.current, kind) : undefined), [kind]);
+  return (0, wn.jsx)("div", {
+    ref: ref,
+  });
+}
+// The Combat Achievements tab: its content is client/combatAchievements/panel.js, mounted here.
+function CombatAchievementsContent() {
+  const ref = (0, pn.useRef)(null);
+  (0, pn.useEffect)(() => mountCombatAchievementsPanel(ref.current), []);
+  return (0, wn.jsx)("div", { ref, style: { height: "100%" } });
+}
 var BROWSERS = [
   {
     name: "Chrome",
@@ -10702,7 +10722,7 @@ var LUNAR_GRID = [
   IPe("vengeance_other", "Vengeance Other", "combat", 93, [RUNE_ITEM_IDS.astral, RUNE_ITEM_IDS.earth, RUNE_ITEM_IDS.death]),
   IPe("vengeance", "Vengeance", "combat", getRequiredMagicLevel("Vengeance"), getSpellRuneTypes("Vengeance"), true),
   IPe("heal_group", "Heal Group", "utility", 95, [RUNE_ITEM_IDS.astral, RUNE_ITEM_IDS.law, RUNE_ITEM_IDS.blood]),
-  IPe("spellbook_swap", "Spellbook Swap", "utility", 96, [RUNE_ITEM_IDS.astral, RUNE_ITEM_IDS.cosmic, RUNE_ITEM_IDS.law]),
+  IPe("spellbook_swap", "Spellbook Swap", "utility", getRequiredMagicLevel("Spellbook Swap"), getSpellRuneTypes("Spellbook Swap"), true),
 ];
 function FPe() {
   return "/assets/ui/packs/" + uie() + "/spells";
@@ -13074,6 +13094,16 @@ var MechanicsSettings = ({
         content: fj(assists),
       });
     }
+    const combatAchievementsKind = encounterSnapshot?.kind ?? getCombatAchievementsEngine()?.getEncounterKind?.() ?? null;
+    if (hasCombatAchievements(combatAchievementsKind)) {
+      fp.push({
+        id: "combatAchievements",
+        title: "Combat achievements",
+        content: (0, wn.jsx)(CombatAchievementsSetupMount, {
+          kind: combatAchievementsKind,
+        }),
+      });
+    }
     if (eC && fl.length > 0 && onExecuteEncounterCommand) {
       fp.push({
         id: "actions",
@@ -14220,7 +14250,8 @@ function wRe(ez) {
 }
 var PersistedSettingsShape = {
   speedMultiplier: zUnknown().transform(function (ez) {
-    return tRe.find((eA) => eA === ez) ?? PERSISTED_SETTINGS_DEFAULTS.speedMultiplier;
+    // A preset (0.5x, 1x, 2x), or any speed the Tick Length slider gives: a tick of 300 to 2400 ms (application.js).
+    return tRe.find((eA) => eA === ez) ?? (typeof ez === "number" && ez >= 0.25 && ez <= 2 ? ez : PERSISTED_SETTINGS_DEFAULTS.speedMultiplier);
   }),
   autoAdvance: zUnknown().transform(() => PERSISTED_SETTINGS_DEFAULTS.autoAdvance),
   pauseWhenUnfocused: zBoolean().catch(PERSISTED_SETTINGS_DEFAULTS.pauseWhenUnfocused),
@@ -23003,6 +23034,16 @@ function useSimulationWiring({
         });
       }
     },
+    // Spellbook Swap, of the Lunar spellbook (client/engine/spellbookSwap.js), to the book chosen.
+    handleSpellbookSwapCast: (spellbook) => {
+      if (!gM.replayMode) {
+        gs(() => {
+          gM.recordAction({ type: "castSpellbookSwap", spellbook });
+          fm.current.injectAction({ type: "castSpellbookSwap", spellbook });
+          fp(fm.current.getState());
+        });
+      }
+    },
     // A resurrection of the Arceuus spellbook (client/engine/thralls.js), by the spell's name.
     handleThrallCast: (spell) => {
       if (!gM.replayMode) {
@@ -28869,6 +28910,15 @@ var TooltipCard = pn.forwardRef(
         border: "1px solid " + cK.colors.border,
         boxShadow: "0 2px 8px rgba(0, 0, 0, 0.5)",
         padding: "4px",
+        // Optional: the game's pale-yellow tooltip of interface buttons.
+        ...(content.variant === "interface"
+          ? {
+              backgroundColor: INTERFACE_TOOLTIP_STYLE.background,
+              border: "1px solid " + INTERFACE_TOOLTIP_STYLE.border,
+              boxShadow: "none",
+              padding: "1px 3px",
+            }
+          : {}),
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-start",
@@ -28890,7 +28940,10 @@ var TooltipCard = pn.forwardRef(
                     fontFamily: '"RuneScape Plain 11", sans-serif',
                     fontSize: Math.round(eA * 18) + "px",
                     color: eE.color,
-                    textShadow: "1px 1px 0 rgba(0, 0, 0, 0.7)",
+                    textShadow:
+                      content.variant === "interface"
+                        ? "none"
+                        : "1px 1px 0 rgba(0, 0, 0, 0.7)",
                     // Optional: text another player chose, kept from reordering the line around it.
                     ...(eE.isolate ? { unicodeBidi: "isolate" } : {}),
                   },
@@ -28961,6 +29014,7 @@ var qOe = () => {
       ref: eI,
       content: {
         lines: eK,
+        variant: content.variant,
       },
       scale: eG,
       style: {
@@ -30613,6 +30667,11 @@ var EDGE_LABELS = {
 };
 var tLe = -0.5;
 function nLe(ez, eA, eB, eC, eD, eE, eG) {
+  return rayBoxDistance(ez, eA, eB, eC, eD, eE, eG) !== null;
+}
+// How far along the ray it enters the box (0 from inside it), or null if it misses: the nearer of two objects under
+// the cursor is the one the game picks.
+function rayBoxDistance(ez, eA, eB, eC, eD, eE, eG) {
   const { origin: origin, direction: direction } = ez;
   let eM = -Infinity;
   let eN = Infinity;
@@ -30622,7 +30681,7 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eO, eQ));
     eN = Math.min(eN, Math.max(eO, eQ));
   } else if (origin.x < eA || origin.x > eD) {
-    return false;
+    return null;
   }
   if (direction.y !== 0) {
     const eR = (eB - origin.y) / direction.y;
@@ -30630,7 +30689,7 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eR, eS));
     eN = Math.min(eN, Math.max(eR, eS));
   } else if (origin.y < eB || origin.y > eE) {
-    return false;
+    return null;
   }
   if (0 !== direction.z) {
     const eT = (eC - origin.z) / direction.z;
@@ -30638,18 +30697,27 @@ function nLe(ez, eA, eB, eC, eD, eE, eG) {
     eM = Math.max(eM, Math.min(eT, eU));
     eN = Math.min(eN, Math.max(eT, eU));
   } else if (origin.z < eC || origin.z > eG) {
-    return false;
+    return null;
   }
-  return eN >= Math.max(eM, 0);
+  return eN >= Math.max(eM, 0) ? Math.max(eM, 0) : null;
+}
+// A pickable object's box: its footprint as it is turned, from a little under the ground under it to the top of its
+// model (an encounter's own scene object, `height`) or 2 over it (a map object), and how far along the ray that is.
+function locRayDistance(ray, { location, locType, baseZ = 0, height = 2 }) {
+  const turned = location.rotation === 1 || location.rotation === 3;
+  const sizeX = turned ? locType.sizeY : locType.sizeX;
+  const sizeY = turned ? locType.sizeX : locType.sizeY;
+  return rayBoxDistance(ray, location.localX, location.localY, baseZ + tLe, location.localX + sizeX, location.localY + sizeY, baseZ + height);
 }
 // An encounter's own scene objects that it gives a menu (rendering.js, SceneObjectRenderer.menuObjects), in the
-// shape of a map object of `locs`: picked before the map's, on any level, in a box over the ground under them
-// (`baseZ`). A map object stays one of level 0, picked over height 0.
+// shape of a map object of `locs`: picked on any level, in a box over the ground under them (`baseZ`) as high as
+// their model (`height`). A map object stays one of level 0, picked over height 0. The nearest under the cursor wins.
 function sceneObjectLocs(scene) {
   return (scene.getSceneObjectMenus?.() ?? []).map((object) => ({
     location: { id: object.id, localX: object.x, localY: object.y, rotation: 0, level: object.level },
     locType: { id: object.locId, name: object.name, actions: object.actions, sizeX: object.sizeX, sizeY: object.sizeY, isInteractive: true },
     baseZ: object.baseZ,
+    height: object.height,
     sceneObject: true,
   }));
 }
@@ -30659,7 +30727,9 @@ function pickableLocs(entityContext) {
   return own.length === 0 ? locs : [...own, ...locs];
 }
 function oLe(ez, eA, playerPosition) {
-  for (const { location: location, locType: locType, baseZ: baseZ = 0, sceneObject: sceneObject } of eA) {
+  let nearest = null;
+  for (const loc of eA) {
+    const { location: location, locType: locType, sceneObject: sceneObject } = loc;
     if (0 !== location.level && !sceneObject) {
       continue;
     }
@@ -30679,7 +30749,8 @@ function oLe(ez, eA, playerPosition) {
       rotation2 === 1 || rotation2 === 3 ? locType.sizeY : locType.sizeX;
     const eK =
       1 === rotation2 || 3 === rotation2 ? locType.sizeX : locType.sizeY;
-    if (nLe(ez, localX2, localY2, baseZ + tLe, localX2 + eI, localY2 + eK, baseZ + 2)) {
+    const distance = locRayDistance(ez, loc);
+    if (distance !== null && (nearest === null || distance < nearest.distance)) {
       let coord = [localX2, localY2];
       if (eI > 1 || eK > 1) {
         if (Array.isArray(playerPosition) && playerPosition.length >= 2) {
@@ -30690,13 +30761,14 @@ function oLe(ez, eA, playerPosition) {
           coord = [localX2 + (eI >> 1), localY2 + (eK >> 1)];
         }
       }
-      return {
+      nearest = {
         locType: locType,
         coord: coord,
+        distance: distance,
       };
     }
   }
-  return null;
+  return nearest && { locType: nearest.locType, coord: nearest.coord };
 }
 function rLe(ez) {
   const eA = {
@@ -30874,9 +30946,9 @@ function rLe(ez) {
         if (0 === locs.length) {
           return [];
         }
-        const eW = [];
+        const hits = [];
         for (const eX of locs) {
-          const { location: location, locType: locType, baseZ: baseZ = 0, sceneObject: sceneObject } = eX;
+          const { location: location, locType: locType, sceneObject: sceneObject } = eX;
           if (location.level !== 0 && !sceneObject) {
             continue;
           }
@@ -30891,8 +30963,10 @@ function rLe(ez) {
           const f5 =
             1 === rotation3 || rotation3 === 3 ? locType.sizeX : locType.sizeY;
           let f6;
+          let distance = 0;
           if (eS) {
-            f6 = nLe(eS, localX3, localY3, baseZ + tLe, localX3 + f4, localY3 + f5, baseZ + 2);
+            distance = locRayDistance(eS, eX);
+            f6 = distance !== null;
           } else if (eT) {
             const [f7, f8] = eT;
             f6 =
@@ -30915,10 +30989,11 @@ function rLe(ez) {
                 f9 = [localX3 + (f4 >> 1), localY3 + (f5 >> 1)];
               }
             }
-            eW.push(...dLe(locType, f9, eV));
+            hits.push({ distance, entries: dLe(locType, f9, eV) });
           }
         }
-        return eW;
+        // Nearest first (a stable sort: equal ones as they were listed).
+        return hits.sort((a, b) => a.distance - b.distance).flatMap((hit) => hit.entries);
       })(eA.zpyrs(eE, null), tile, entityContext, onTileClick),
       eN,
       eO,
@@ -32810,6 +32885,7 @@ var CombatContent = ({
     },
     pxSSB: "Category: ",
   };
+  const { bindTooltip: bindTooltip } = useTooltip();
   const eY = getWeaponCategoryDefinition(weaponId);
   const eZ = getCombatLevel(stats ?? createDefaultStats());
   const f0 = (0, pn.useMemo)(() => {
@@ -32920,6 +32996,7 @@ var CombatContent = ({
               BLe,
               {
                 active: ff,
+                ...bindTooltip(combatStyleTooltip(fc)),
                 onMouseDown: (fh) => {
                   if (fh.button === 0 && onAttackStyleChange) {
                     onAttackStyleChange(fe);
@@ -32972,6 +33049,7 @@ var CombatContent = ({
               {
                 active: ff,
                 thin: true,
+                ...bindTooltip(combatStyleTooltip(fc)),
                 onMouseDown: (fh) => {
                   if (fh.button === 0 && onAttackStyleChange) {
                     onAttackStyleChange(fe);
@@ -38434,6 +38512,7 @@ var SpellbookContent = ({
   onDeathChargeCast: onDeathChargeCast,
   onThrallCast: onThrallCast,
   onVengeanceCast: onVengeanceCast,
+  onSpellbookSwapCast: onSpellbookSwapCast,
   onReplayCursorClick: onReplayCursorClick,
   runeContext: runeContext,
   armedSpell: eG = null,
@@ -38591,7 +38670,7 @@ var SpellbookContent = ({
   };
   const { bindTooltip: bindTooltip } = useTooltip();
   const f3 = usePanelContentScale();
-  const { bindContextMenu: bindContextMenu } = useContextMenu();
+  const { bindContextMenu: bindContextMenu, showContextMenu: showContextMenu } = useContextMenu();
   const f5 = SPELLBOOKS[ez];
   const [f6, f7] = (0, pn.useState)(null);
   const f8 = (0, pn.useRef)(null);
@@ -39039,13 +39118,34 @@ var SpellbookContent = ({
                 const fN = fi.has(fH.icon);
                 const fO = "home_teleport" === fH.icon;
                 const isThrall = fH.supported === true && fH.label.startsWith("Resurrect Greater ");
+                // Spellbook Swap: a menu of the three books (WIKI: its right-click options), left click or right.
+                const isSpellbookSwap = "Spellbook Swap" === fH.label && !!onSpellbookSwapCast;
                 const fP =
                   fO ||
                   "Mark of Darkness" === fH.label ||
                   "Death Charge" === fH.label ||
                   "Vengeance" === fH.label ||
-                  isThrall;
+                  isThrall ||
+                  isSpellbookSwap;
                 const fQ = OPe(fH, runeContext);
+                const spellbookSwapMenu = isSpellbookSwap
+                  ? {
+                      entries: [
+                        ...[
+                          ["standard", "Standard"],
+                          ["ancient", "Ancient"],
+                          ["arceuus", "Arceuus"],
+                        ].map(([book, name]) => ({
+                          action: name,
+                          target: fH.label,
+                          onClick: fQ ? () => onSpellbookSwapCast(book) : undefined,
+                        })),
+                        {
+                          action: "Cancel",
+                        },
+                      ],
+                    }
+                  : null;
                 const fR = fQ
                   ? fO
                     ? onHomeTeleportCast
@@ -39057,7 +39157,9 @@ var SpellbookContent = ({
                           ? () => onThrallCast(fH.label)
                           : "Vengeance" === fH.label
                             ? onVengeanceCast
-                            : undefined
+                            : isSpellbookSwap
+                              ? (fY) => fY && showContextMenu(spellbookSwapMenu, fY.clientX, fY.clientY)
+                              : undefined
                   : undefined;
                 const fS = f0.aRqgA(!fP, fQ) && "combat" === fH.category;
                 const fU = eG === fH.label;
@@ -39123,6 +39225,8 @@ var SpellbookContent = ({
                         onCast: fR,
                         onToggleHidden: () => onToggleHidden(ez, fH.icon),
                       })
+                    : spellbookSwapMenu
+                      ? spellbookSwapMenu
                     : fP
                       ? {
                           entries: [
@@ -39181,7 +39285,7 @@ var SpellbookContent = ({
                             );
                           }
                         } else {
-                          fR();
+                          fR(fY);
                           onReplayCursorClick?.(
                             fY.clientX,
                             fY.clientY,
@@ -52330,6 +52434,7 @@ var GamePanel = Q$e(
     onDeathChargeCast: onDeathChargeCast,
     onThrallCast: onThrallCast,
     onVengeanceCast: onVengeanceCast,
+    onSpellbookSwapCast: onSpellbookSwapCast,
     onHomeTeleportCast: onHomeTeleportCast,
     inventory: inventory,
     inventoryPreviewResetToken: inventoryPreviewResetToken,
@@ -53072,6 +53177,7 @@ var GamePanel = Q$e(
             onDeathChargeCast: onDeathChargeCast,
             onThrallCast: onThrallCast,
             onVengeanceCast: onVengeanceCast,
+            onSpellbookSwapCast: onSpellbookSwapCast,
             onHomeTeleportCast: onHomeTeleportCast,
             onReplayCursorClick: onReplayCursorClick,
             reorderMode: hi,
@@ -53144,6 +53250,8 @@ var GamePanel = Q$e(
             onEquipmentSlotClick: onEquipmentSlotClick,
             objTypeLoader: objTypeLoader,
           });
+        case "combatAchievements":
+          return (0, wn.jsx)(CombatAchievementsContent, {});
         case "settings":
           return (0, wn.jsx)(SettingsContent, {
             subTab: hs,
@@ -53187,6 +53295,13 @@ var GamePanel = Q$e(
           slot: 1,
           icon: nxe.skills,
           label: "Skills",
+        },
+        {
+          tab: "combatAchievements",
+          row: "top",
+          slot: 2,
+          icon: rae("tabs/combat_achievements.png"),
+          label: "Combat Achievements",
         },
         {
           tab: "inventory",
@@ -53614,10 +53729,15 @@ var wBe = (0, pn.memo)(function (ez) {
     return (0, pn.useSyncExternalStore)(eB?.subscribe ?? MLe, eD);
   })();
   // The lobby's public chat (client/net/lobbyChat.js): its lines merged in by time and its input line; without it
-  // (signed out, out of the lobby) the game lines alone, as before.
+  // (signed out, out of the lobby) the game lines alone, as before. The combat achievements' own lines
+  // (client/combatAchievements/chat.js) are merged into the game lines first, by their tick.
   const lobbyChat = (0, pn.useSyncExternalStore)(subscribeLobbyChat, getLobbyChatSnapshot);
+  const combatAchievementsChat = (0, pn.useSyncExternalStore)(subscribeToCombatAchievementsChat, getCombatAchievementsChat);
   const [mergeLines] = (0, pn.useState)(() => createChatboxMerge());
-  const messages = (0, pn.useMemo)(() => chatboxTabLines(mergeLines(eA, lobbyChat.lines), lobbyChat.name ? lobbyChat.tab : "all"), [mergeLines, eA, lobbyChat.lines, lobbyChat.name, lobbyChat.tab]);
+  const messages = (0, pn.useMemo)(
+    () => chatboxTabLines(mergeLines(mergeCombatAchievementsChat(eA, combatAchievementsChat), lobbyChat.lines), lobbyChat.name ? lobbyChat.tab : "all"),
+    [mergeLines, eA, combatAchievementsChat, lobbyChat.lines, lobbyChat.name, lobbyChat.tab],
+  );
   return (0, wn.jsx)(Chatbox, {
     ...ez,
     messages: messages,
@@ -54627,6 +54747,7 @@ var Grid = (ez) => {
     onDeathChargeCast: onDeathChargeCast,
     onThrallCast: onThrallCast,
     onVengeanceCast: onVengeanceCast,
+    onSpellbookSwapCast: onSpellbookSwapCast,
     onRunToggle: onRunToggle,
     onSpecialAttackToggle: onSpecialAttackToggle,
     onAttackStyleChange: onAttackStyleChange,
@@ -56926,6 +57047,7 @@ var Grid = (ez) => {
                           onDeathChargeCast: onDeathChargeCast,
                           onThrallCast: onThrallCast,
                           onVengeanceCast: onVengeanceCast,
+                          onSpellbookSwapCast: onSpellbookSwapCast,
                           onHomeTeleportCast:
                             encounterKind !== "lobby"
                               ? onReturnToLobby

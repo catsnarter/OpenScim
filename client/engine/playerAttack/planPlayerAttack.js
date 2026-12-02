@@ -20,6 +20,7 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
     amuletId: attackInput.player.equipment.amulet,
     bodyId: attackInput.player.equipment.body,
     legsId: attackInput.player.equipment.legs,
+    shieldId: attackInput.player.equipment.shield,
     formulaStyle: attackInput.formulaStyle,
     targetSize: attackInput.target.size,
     isSpecialAttack: attackInput.isSpecialAttack,
