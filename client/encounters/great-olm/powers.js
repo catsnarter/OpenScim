@@ -45,8 +45,9 @@ const bombReach = 4;
 const sprayPools = [7, 9]; // OBS: 7 to 9 pools (11 sprays)
 const poolTicks = 15; // OBS: 193 of 275 pools lasted 15 ticks (most of the rest went with the phase)
 const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; WIKI 3-6
-// WIKI: a pool poisons, "starting at 2". OBS (a three-player raid of 30 November 2026, 1 of 1): a pool's hit came with
-// "You have been poisoned!", then 2, 2, 2, 2, 2, 1, 1, 1, 1, 1 every 30 ticks: a severity of 10. The solo recorder, in a
+// WIKI: a pool poisons, "starting at 2". OBS (four team raids of 30 November and 2 December 2026): every pool's hit
+// on a player not yet poisoned came with "You have been poisoned!" (7 of 7), then 2, 2, 2, 2, 2, 1, 1, 1, 1, 1 every 30
+// ticks: a severity of 10. A pool's hit on a poisoned player sets it back to 10 (the hits of 2 go on). The solo recorder, in a
 // Tanzanite helm, was never poisoned in 105 pool hits: a serpentine helm keeps it off (WIKI), which the engine does
 // not know of itself.
 const poolPoison = 10;
@@ -55,15 +56,15 @@ const dripTicks = 22; // OBS: a pool under the player each tick for 22 ticks (10
 const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
 const wallFireTicks = 4; // and the fires that block and can be doused, 4
 const wallBurnTicks = 11; // OBS (4 of 4): gone 11 ticks after, burning a player still inside
-const wallDamage = [50, 65]; // OBS: 52; WIKI 50-65
-const wallLeapDamage = [8, 10]; // WIKI: a player on a wall's tile leaps out. OBS (1): 8, the tick after the throw
+const wallDamage = [45, 65]; // OBS: 52 and 45 (at 114 hitpoints, so not cut short); WIKI 50-65
+const wallLeapDamage = [7, 10]; // WIKI: a player on a wall's tile leaps out. OBS: 8, the tick after the throw, and 7
 const wallLeapTicks = 1;
 const burnCount = 6; // OBS (7 of 7) and WIKI: six burns
 const burnEvery = 8; // OBS: a burn every 8 ticks
 const burnDamage = 5; // OBS, WIKI
 const burnDrain = 2; // OBS: Attack, Strength, Defence, Ranged and Magic, 2 each burn; WIKI "by 2"
 const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the pools
-const siphonDamage = [15, 25]; // OBS: 21 (1); inferred around it; WIKI "moderate damage"
+const siphonDamage = [10, 21]; // OBS: 21 and 10 (at 46 hitpoints, so not cut short); WIKI "moderate damage"
 const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
 const shadowTicks = 4; // OBS: a crystal lands 4 ticks after its shadow
 const fallingDirect = [16, 25]; // WIKI: 16-25 on its tile; OBS: 22
