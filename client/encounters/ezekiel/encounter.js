@@ -127,6 +127,9 @@ const chargedSwordMax = 70; // WIKI: charged, up to 70 (Animated Sword, the cap 
 const bleedTicks = [6, 11, 16];
 const bleedMaybe = [[3, 5 / 8], ...[2, 4, 5, 7, 8, 9, 10, 12, 13, 14, 15].map((ticks) => [ticks, 1 / 8])];
 const bleedDamage = 2;
+// OBS (REC, REC2 and REC3, the recorders' own dodges below full energy): 5% for each, a sword's (30 of 30) and a bolt's
+// (some 200), and for each of two dodges in one set of swords (2 of 2, two of a row a tick apart: 10 to 15 to 20%, and
+// 25 to 30 to 35%), where the wiki's Strategies has "this will only apply once per configuration".
 const dodgeEnergy = 5; // WIKI: 5% special energy (from 3%, 11 November 2026)
 // The dodge. OBS (REC, 75 dodges in 4 raids): each on the tick a sword flew or a bolt struck, with a tile clicked that
 // tick: the player is on it that tick (73 of 75; the 2 others clicked 4 tiles off and stopped 3 toward it, as the
