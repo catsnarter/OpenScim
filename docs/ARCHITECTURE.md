@@ -137,7 +137,7 @@ and `SimulationEngine.js` the colour packing.
 | `encounterKinds.js` | 84 | `encounterDefinitions` (kind, variant kinds, route slug) and the retired kinds, read off the registered definitions (`client/encounters/registry.js`) and, for the fights that are not built, `client/dt2/bosses.js` | |
 | `spells.js` | 273 | rune ids, combination runes, staves, level and rune requirements, `canCastSpell` | |
 | `prayers.js` | 223 | `applyPrayerActions`, prayer restore formulas | prayerTables |
-| `consumables.js` | 1,003 | the consumable table (`consumableDefinitionByItemId`), stat boosts and restores, cooldown tracks, `applyConsumableEffects` | prayers, playerState |
+| `consumables.js` | 1,003 | the consumable table (`consumableDefinitionByItemId`), stat boosts and restores, cooldown tracks, `applyConsumableEffects`; a potion that acts over time (the effect op `pulsed_effect`: an entry of `player.activeEffects` that applies other effects on ticks after the drink and at its end, `getDuePulsedEffects`; the engine's `tickActiveEffects` applies them, and a death or a reset ends it) | prayers, playerState |
 | `specialAttacks.js` | 400 | what a special attack leaves behind (`applySpecialAttackEffects`) and the instant specials; burn and poison as they are put on a target (the pulses are in `CombatSystem.js` and `SimulationEngine.js`); run energy (`updateRunEnergy`); Mark of Darkness; of the soulreaper axe and Death Charge only the stack count and the timers' tick (the rest is in `SimulationEngine.js` and `playerAttack/`) | npcState, playerState |
 | `attackResources.js` | 88 | the ammunition or the spell an attack uses (`resolveAttackResources`: an ammunition id, a spell name, nothing, or "unavailable"; no runes are counted) | ammunition, spells |
 | `thralls.js` | 250 | the greater thralls of the Arceuus spellbook: what a resurrection needs and does, the thrall's turn (it moves, and queues its hits as the player's), its snapshot for the scene. Not an actor of the world: it lives on `player.thrall` while it is there | attackRange, arena, npcState, projectiles |
@@ -324,7 +324,14 @@ members are optional: `onTickStart`, `playerInputLocked`,
 `playerMinimumHit`, `playerAlwaysAccurate`, `consumePlayerGuaranteedMaxHit`, `playerMaxHpReduction`,
 `prayerDrain`, `prayerRestrictions`, `itemRestrictions`,
 `monsterStatOverrides`, `combatXpBonusOverrides`, `onPlayerDamageTaken`,
-`isTombsOfAmascut`, `playerDamageOnNpc`. `combatXpBonusOverrides`,
+`isTombsOfAmascut`, `playerDamageOnNpc`, `playerRespawn`. `playerRespawn(rulesContext)`
+is asked when a hit would kill the player: an answer of `{ position }` has
+him stand up there instead, hitpoints, prayer and run energy full, combat
+stats at their levels with no potion's boost held, no poison, no prayer on and
+no hit still coming at him, and the run goes on (a raid's death; a
+`player_respawned` tick event says where). His step is held on that tick and
+the tile he clicked before is dropped, so he does not walk back to it; an answer of nothing, or no rule,
+and he dies. `combatXpBonusOverrides`,
 `{ [npcTypeId]: percent }`, gives the combat experience bonus of the
 encounter's version of a monster (the awakened Vardorvis) where it is not
 the one `client/data/combatXpBonus.js` keeps for the NPC id; a player's

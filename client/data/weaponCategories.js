@@ -404,9 +404,10 @@ var weaponCategoryDefinitions = {
         icon: "spiked_pummel.png",
       },
       {
+        // WIKI (Weapons/Categories, Spiked): Spike is stab, Controlled, +1 Attack, Strength and Defence.
         name: "Spike",
         attackType: "Stab",
-        combatStyle: "Aggressive",
+        combatStyle: "Controlled",
         icon: "spiked_spike.png",
       },
       {
@@ -489,6 +490,115 @@ var weaponCategoryDefinitions = {
         attackType: "Slash",
         combatStyle: "Defensive",
         icon: "whip_deflect.png",
+      },
+    ],
+  },
+  // WIKI (Polestaff): Bash, Pound and Block, all crush, and no autocast. The icons are the staff's (inferred).
+  polestaff: {
+    name: "Polestaff",
+    styles: [
+      {
+        name: "Bash",
+        attackType: "Crush",
+        combatStyle: "Accurate",
+        icon: "staff_bash.png",
+      },
+      {
+        name: "Pound",
+        attackType: "Crush",
+        combatStyle: "Aggressive",
+        icon: "staff_pound.png",
+      },
+      {
+        name: "Block",
+        attackType: "Crush",
+        combatStyle: "Defensive",
+        icon: "staff_focus.png",
+      },
+    ],
+  },
+  // WIKI (Hallowed flail): Chop, Slash and Block, all slash. The icons are the slash sword's (inferred).
+  flail: {
+    name: "Flail",
+    styles: [
+      {
+        name: "Chop",
+        attackType: "Slash",
+        combatStyle: "Accurate",
+        icon: "slash_sword_chop.png",
+      },
+      {
+        name: "Slash",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Block",
+        attackType: "Slash",
+        combatStyle: "Defensive",
+        icon: "slash_sword_block.png",
+      },
+    ],
+  },
+  // WIKI (Infernal tecpatl): Poke (stab), Slash, Pound (crush) and Block (slash). The icons are the swords' and blunt's (inferred).
+  multi_melee: {
+    name: "Multi-Melee",
+    styles: [
+      {
+        name: "Poke",
+        attackType: "Stab",
+        combatStyle: "Accurate",
+        icon: "stab_sword_stab.png",
+      },
+      {
+        name: "Slash",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Pound",
+        attackType: "Crush",
+        combatStyle: "Aggressive",
+        icon: "blunt_pound.png",
+      },
+      {
+        name: "Block",
+        attackType: "Slash",
+        combatStyle: "Defensive",
+        icon: "slash_sword_block.png",
+      },
+    ],
+  },
+  // WIKI (Salamander): Scorch (slash), Flare (ranged) and Blaze (magic), at 5, 4 and 5 ticks, each with its own
+  // attack bonus; every style needs the salamander's tar (attackResources.js) and Blaze's max hit is the salamander's
+  // (weapons.js). Flare "does not provide any invisible ranged level boost" although it is labelled Accurate, so it
+  // fights in no stance. The icons are other categories' (inferred).
+  salamander: {
+    name: "Salamander",
+    styles: [
+      {
+        name: "Scorch",
+        attackType: "Slash",
+        combatStyle: "Aggressive",
+        attackSpeed: 5,
+        icon: "slash_sword_slash.png",
+      },
+      {
+        name: "Flare",
+        attackType: "Ranged",
+        combatStyle: "Accurate",
+        stance: "Other",
+        attackSpeed: 4,
+        icon: "bow_accurate.png",
+      },
+      {
+        name: "Blaze",
+        attackType: "Magic",
+        combatStyle: "Defensive",
+        attackSpeed: 5,
+        icon: "staff_spell_defensive.png",
       },
     ],
   },
@@ -679,6 +789,7 @@ var weaponCategoryByItemId = {
   27610: "bow",
   29000: "bow",
   29591: "bow",
+  28794: "bow", // WIKI: Bone shortbow, the rat bone shortbow
   9185: "crossbow",
   11785: "crossbow",
   26374: "crossbow",
@@ -741,6 +852,7 @@ var weaponCategoryByItemId = {
   28997: "spiked",
   29850: "spiked",
   30759: "spiked",
+  28792: "spiked", // WIKI: Bone mace, the rat bone mace (Pound, Pummel, Spike, Block)
   11824: "spear",
   11889: "spear",
   22978: "spear",
@@ -871,12 +983,11 @@ function getActiveSpell({
 // A weapon the table above does not name takes the category the equipment
 // list gives it (equipment.js, generated from the wiki: "Stab Sword",
 // "Crossbow", ...), as the key of weaponCategoryDefinitions it names. A
-// category with no definition here (Flail, Gun, Multi-Melee, Multi-Style,
-// Polestaff, Salamander) and "Unarmed" give none: such a weapon stays
-// unarmed, as before. The table wins where it names a weapon. Bladed staves
+// category with no definition here (Gun, Multi-Style) and "Unarmed" give
+// none: such a weapon stays unarmed. The table wins where it names a weapon. Bladed staves
 // (Toxic staff of the dead, Staff of light, ...) are staves, as the table
 // already has the Staff of the dead (11791).
-var weaponCategoryKeyBySyncedName = { Chinchompas: "chinchompa", "Bladed Staff": "staff" };
+var weaponCategoryKeyBySyncedName = { Chinchompas: "chinchompa", "Bladed Staff": "staff", "Multi-Melee": "multi_melee" };
 function getSyncedWeaponCategory(itemId) {
   const definition = getEquipmentDefinition(itemId);
   if ((definition?.slot !== "weapon" && definition?.slot !== "2h") || !definition.category || definition.category === "Unarmed") {

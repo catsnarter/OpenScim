@@ -976,6 +976,53 @@ export const scenarios = [
     },
   },
   {
+    // The crimson kisten (WIKI: Crimson kisten): Brutal Swing, four accuracy rolls in one hit, 70-110% of the max hit
+    // for one success and 20% more on both ends for each further one, against crush; then ordinary crush swings.
+    name: "engine/crimson-kisten",
+    kind: "yama_p3",
+    seed: 58,
+    ticks: 60,
+    mechanics: { ...dummy, infiniteSpecialAttack: true },
+    ...meleeGear,
+    equipment: { ...meleeGear.equipment, weapon: 33631 /* Crimson kisten */, shield: undefined },
+    script(tick, api) {
+      if (tick === 1) (offensive(api, "Piety"), attack(api, boss(api).id));
+      if (tick < 40 && !api.player().isSpecialAttackActive) special(api);
+    },
+  },
+  {
+    // Hallowfell (WIKI: Hallowfell): each swing also hits up to two other enemies on the three tiles in front and the
+    // two beside, for up to half the max hit each. The nibblers of Inferno wave 3 gather on one tile at a pillar.
+    name: "engine/hallowfell-cleave",
+    kind: "inferno",
+    seed: 34,
+    ticks: 70,
+    mechanics: { infiniteHealth: true, infernoStartWave: "3" },
+    ...meleeGear,
+    equipment: { ...meleeGear.equipment, weapon: 34027 /* Hallowfell */, shield: undefined },
+    script(tick, api) {
+      const nibblers = api.npcs().filter((npc) => npc.archetypeId === "inferno_nibbler" && npc.death === undefined);
+      if (tick > 30 && tick % 6 === 0 && nibblers.length > 0) attack(api, nibblers[0].id);
+    },
+  },
+  {
+    // Blisterwood stakes (WIKI: Blisterwood stake), thrown at Yama, no vampyre: knives' bonuses and range 6, every
+    // 2 ticks on Rapid; then the ham joint, a 3-tick crush weapon with no bonuses (WIKI: Ham joint).
+    name: "engine/blisterwood-stakes-and-ham-joint",
+    kind: "yama_p3",
+    seed: 59,
+    ticks: 50,
+    mechanics: dummy,
+    ...rangedGear,
+    equipment: { ...rangedGear.equipment, weapon: 33716 /* Blisterwood stake */ },
+    supplies: {},
+    inventory: [23360 /* Ham joint */],
+    script(tick, api) {
+      if (tick === 1) attack(api, boss(api).id);
+      if (tick === 25) (equip(api, 0, "weapon"), attack(api, boss(api).id));
+    },
+  },
+  {
     // An accurate hit that does no damage. In the Glyphic Attenuation contract damage is multiplied by 1 + 0.0155 per
     // point of prayer bonus; the Ruinous powers book has -1, and a hit of 1 (all a player of 1 Strength rolls, half
     // the time) is floored to 0. The warhammer's Defence drain needs damage, so the engine sorts the special's effects
@@ -1156,6 +1203,22 @@ export const scenarios = [
     },
   },
   {
+    // The Dawnbringer (WIKI: Dawnbringer) at Magic 99: a powered staff with a max hit of 15, and "Pulsate", 35 % of
+    // the energy, a magic hit 2 ticks after the cast. Two specials (ticks 1 and 5), then its own attacks; a third
+    // special on tick 20 is refused with 30 % of the energy left.
+    name: "engine/dawnbringer",
+    kind: "yama_p3",
+    seed: 71,
+    ticks: 30,
+    mechanics: dummy,
+    equipment: { ...magicGear.equipment, weapon: 22516 /* Dawnbringer */ },
+    script(tick, api) {
+      if (tick === 1) (special(api), attack(api, boss(api).id));
+      if (tick === 5) special(api);
+      if (tick === 20) special(api);
+    },
+  },
+  {
     // The greater thralls (client/engine/thralls.js), on the Arceuus spellbook with the Book of the Dead worn and
     // fire, blood and aether runes (aether is a cosmic rune) in a divine rune pouch, at Magic 99 and 70 prayer
     // points. A ghost is raised on tick 1 for 6 points and follows the player to the boss, hitting it every 4 ticks
@@ -1273,6 +1336,32 @@ export const scenarios = [
     supplies: { spellbook: "lunar" },
     script(tick, api) {
       if (tick === 1) api.act({ type: "castVengeance" });
+    },
+  },
+  {
+    // Spellbook Swap (spellbookSwap.js), from the Lunar book: to Arceuus on tick 1, whose resurrection on tick 10
+    // puts the book back; to Ancient on tick 20, whose Ice Barrage cast at Yama on tick 30 puts it back; to the
+    // standard book on tick 40, left to run out (its warning 100 ticks after the change, back 200 after it). A
+    // second swap on tick 41, while one is under way, does nothing.
+    name: "engine/spellbook-swap",
+    kind: "yama_p3",
+    seed: 68,
+    ticks: 250,
+    mechanics: dummy,
+    stats: {
+      attack: { current: 99, max: 99 }, strength: { current: 99, max: 99 }, defence: { current: 99, max: 99 }, ranged: { current: 99, max: 99 },
+      magic: { current: 99, max: 99 }, prayer: { current: 70, max: 70 }, hitpoints: { current: 99, max: 99 }, agility: { current: 99, max: 99 },
+    },
+    equipment: { ...magicGear.equipment, weapon: 24425 /* Eldritch nightmare staff */, shield: 25818 /* Book of the Dead */ },
+    inventory: [9075 /* Astral rune */, rune.cosmic, rune.law, rune.fire, rune.blood, rune.water, rune.death],
+    supplies: { spellbook: "lunar" },
+    script(tick, api) {
+      if (tick === 1) api.act({ type: "castSpellbookSwap", spellbook: "arceuus" });
+      if (tick === 10) api.act({ type: "castThrall", spell: "Resurrect Greater Ghost" });
+      if (tick === 20) api.act({ type: "castSpellbookSwap", spellbook: "ancient" });
+      if (tick === 30) castOn(api, boss(api).id, "Ice Barrage");
+      if (tick === 40) api.act({ type: "castSpellbookSwap", spellbook: "standard" });
+      if (tick === 41) api.act({ type: "castSpellbookSwap", spellbook: "ancient" });
     },
   },
 ];
