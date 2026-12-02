@@ -41,6 +41,9 @@ function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
 }
+// The Arceuus spells that only demons can be targeted with, and what is said on another target (see their use).
+const demonbaneSpellNames = new Set(["Inferior Demonbane", "Superior Demonbane", "Dark Demonbane"]);
+const DEMONBANE_REFUSAL = "This spell can only be cast on demons.";
 // WIKI (Twinflame staff): with the standard book's "elemental spells (excluding Strike and Surge spells)", a second
 // spell lands a tick after the first, "dealing 40% of the damage dealt by the first", rounded down; it takes no runes
 // and gives no experience. inferred: by hand and by autocast alike; only after a first that landed (a splash deals
@@ -1153,6 +1156,13 @@ function performPlayerAutoAttack(player, deps) {
   // WIKI (Crumble Undead): it "can only be cast on" the undead; on another target the game says so and nothing is cast.
   if (spellId === "Crumble Undead" && !target.formulaStats?.attributes?.includes("undead")) {
     deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: CRUMBLE_UNDEAD_REFUSAL }] });
+    clearPlayerAttackTarget(player);
+    return;
+  }
+  // WIKI (Dark Demonbane): the demonbane spells "can only be cast on demonic creatures"; on another target nothing is
+  // cast. The line the game gives is not on the wiki: these are plain words (inferred).
+  if (demonbaneSpellNames.has(spellId) && !target.formulaStats?.attributes?.includes("demon")) {
+    deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: DEMONBANE_REFUSAL }] });
     clearPlayerAttackTarget(player);
     return;
   }
