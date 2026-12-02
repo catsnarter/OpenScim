@@ -756,6 +756,9 @@ function buildEngineState(worldState, engine) {
               healthBarWhenUntargetable: true,
             }
           : {}),
+        // Set by its encounter: an always-shown bar shows the NPC's hitpoints before any hit, not a full bar
+        // (npcState.js, unhitHealthBarRatio).
+        ...(npc.healthBarShowsHitpoints ? { healthBarShowsHitpoints: true } : {}),
         // Set by its encounter: no hitpoints bar, even after a hit, and no tile fill under a void flare
         // (rendering.js, UIOverlayRenderer.BL and VoidFlareController): Yama's whole fight, whose flares show a timer only.
         ...(npc.noHealthBar ? { noHealthBar: true } : {}),

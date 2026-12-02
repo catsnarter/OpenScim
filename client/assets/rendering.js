@@ -17257,7 +17257,7 @@ function scaleOverlayLayers(roots, k = 1) {
 function shownHealthRatio(state, hp, maxHp, hasHit = true) {
   if (state.shownRatioUntilTick !== state.healthBarVisibleUntilTick) {
     state.shownRatioUntilTick = hasHit ? state.healthBarVisibleUntilTick : undefined;
-    state.shownRatio = !(maxHp > 0) ? 1 : hp <= 0 ? 0 : Math.min(30, 1 + Math.floor((29 * hp) / maxHp)) / 30;
+    state.shownRatio = healthBarRatio(hp, maxHp);
   }
   return state.shownRatio;
 }
@@ -44722,7 +44722,8 @@ var UIOverlayRenderer = class e {
           s - (d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS);
         c = Math.min(a / e.HEALTHBAR_DURATION_TICKS, 1);
       }
-      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : 1;
+      // No hit yet (an always-shown bar): full, or its hitpoints where the encounter asks (healthBarShowsHitpoints).
+      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : unhitHealthBarRatio(o);
       a.healthBars ||= [];
       a.healthBars.push({
         screenX: g.x,
@@ -58812,6 +58813,8 @@ import {
   isNpcBindImmuneAtTick,
   isNpcTargetableAtTick,
   canNpcShowHealthBarAtTick,
+  healthBarRatio,
+  unhitHealthBarRatio,
   isNpcAttackableAtTick,
   setNpcDefenceDrain,
   clearNpcBurn,
