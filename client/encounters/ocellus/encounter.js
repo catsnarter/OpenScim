@@ -102,6 +102,7 @@ const unblockedHeal = 4;
 const healingChargeHeal = [3, 5];
 const chargeToTeleportTicks = 4; // OBS (REC, 12 of 12)
 const teleportToRoundTicks = 4; // OBS (REC, 12 of 12)
+const firstRoundLeft = 14 / 22; // OBS (REC): see firstFacing()
 const centreRounds = 4; // WIKI, OBS (REC)
 const roundTicks = 8; // OBS (REC): a round every 8 ticks
 const centreStrikes = [4, 6]; // OBS (REC): the two cracks strike 4 and 6 ticks into the round, the second with the slam
@@ -225,6 +226,7 @@ class OcellusEncounter {
     this.slotAt = Infinity;
     this.heading = null; // the quadrant he travels to
     this.lastQuadrant = null;
+    this.chargedIn = null;
     this.thresholdsPassed = 0;
     this.centresDone = 0;
     this.prayingMelee = false;
@@ -601,6 +603,9 @@ class OcellusEncounter {
     this.thresholdsPassed++;
     this.phase = "charge";
     this.prayingMelee = false;
+    // The quarter of the room he charges in (firstFacing): on its middle row or column, the quadrant he was last in.
+    const [mx, my] = [boss.position[0] + 1 - middleTile[0], boss.position[1] + 1 - middleTile[1]];
+    this.chargedIn = mx === 0 || my === 0 ? (this.lastQuadrant ?? "southWest") : (my > 0 ? "north" : "south") + (mx > 0 ? "East" : "West");
     this.visual(context, { animations: [[bossActorId, "charge"]], graphics: [onActor(spotAnims.charge, boss)] });
     this.later(chargeToTeleportTicks, (ctx) => {
       if (this.shieldBroken) return;
@@ -615,11 +620,13 @@ class OcellusEncounter {
     boss.previousPosition = [...centre];
     this.visual(context, { animations: [[bossActorId, "teleport"]], graphics: [onActor(spotAnims.teleport, boss)] });
   }
-  // OBS (REC, 12 centres): his first round's front-left corner toward the quadrant he was last in (the south-west
-  // before his start).
+  // OBS (REC, 22 centres in 11 raids): one of his first round's two cracks runs toward the quarter of the room he
+  // charged in, where he stood then (22 of 22): his front-left one in 14, his front-right in 8. inferred: either,
+  // as often.
   firstFacing() {
-    const last = quadrants[this.lastQuadrant ?? "southWest"].inward.map((v) => -v);
-    return facings.find((facing) => sameTile(add(facing, leftOf(facing)), last));
+    const corner = quadrants[this.chargedIn ?? this.lastQuadrant ?? "southWest"].inward.map((v) => -v);
+    const left = facings.find((facing) => sameTile(add(facing, leftOf(facing)), corner));
+    return this.random() < firstRoundLeft ? left : leftOf(left);
   }
   centreRound(context, round, facing) {
     const boss = this.boss(context.world);
