@@ -78,6 +78,7 @@ import { manticoreNpcDefinition, createManticoreState } from "./manticore.js";
 import { shockwaveNpcDefinition } from "./shockwave.js";
 import { minotaurNpcDefinition } from "./minotaur.js";
 import { emitInfernoVisual } from "../inferno/events.js";
+import { colosseumCombatAchievements } from "./combatAchievements.js";
 
 const monsterDefinitions = {
   shaman: shamanNpcDefinition,
@@ -747,6 +748,8 @@ export const colosseumDefinition = {
     kind: colosseumKind,
     displayName: "Fortis Colosseum",
     description: "The waves of the Fortis Colosseum that lead up to Sol Heredit. Start from any wave.",
+    // Its own judges of its combat achievements (client/combatAchievements/tracker.js).
+    combatAchievements: colosseumCombatAchievements,
     // The texts of the page for search engines (client/seo/routes.js).
     seo: {
       title: "OSRS Fortis Colosseum Simulator",

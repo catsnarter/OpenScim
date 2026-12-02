@@ -1203,6 +1203,22 @@ export const scenarios = [
     },
   },
   {
+    // The Dawnbringer (WIKI: Dawnbringer) at Magic 99: a powered staff with a max hit of 15, and "Pulsate", 35 % of
+    // the energy, a magic hit 2 ticks after the cast. Two specials (ticks 1 and 5), then its own attacks; a third
+    // special on tick 20 is refused with 30 % of the energy left.
+    name: "engine/dawnbringer",
+    kind: "yama_p3",
+    seed: 71,
+    ticks: 30,
+    mechanics: dummy,
+    equipment: { ...magicGear.equipment, weapon: 22516 /* Dawnbringer */ },
+    script(tick, api) {
+      if (tick === 1) (special(api), attack(api, boss(api).id));
+      if (tick === 5) special(api);
+      if (tick === 20) special(api);
+    },
+  },
+  {
     // The greater thralls (client/engine/thralls.js), on the Arceuus spellbook with the Book of the Dead worn and
     // fire, blood and aether runes (aether is a cosmic rune) in a divine rune pouch, at Magic 99 and 70 prayer
     // points. A ghost is raised on tick 1 for 6 points and follows the player to the boss, hitting it every 4 ticks

@@ -1,3 +1,4 @@
+import { BULWARK_DELAY_TICKS, isBulwark, isBlockToPummel } from "./bulwark.js";
 import { logger } from "../util/logger.js";
 import { packHsl } from "../util/packHsl.js";
 import {
@@ -18,7 +19,7 @@ import {
   getActiveSpell,
   getWeaponCategoryDefinition,
 } from "../data/weaponCategories.js";
-import { getEquippedSpecialAttackItemId } from "../data/specialAttackDefinitions.js";
+import { canArmSpecialAttack } from "../data/specialAttackDefinitions.js";
 import {
   ringOfEnduranceItemId,
   createCombatTimers,
@@ -57,7 +58,7 @@ import { resolvePendingRetaliations } from "./npcRetaliation.js";
 import { applyMonsterStatOverride } from "./monsterStats.js";
 import { isTileInsideFootprint, getDistanceToFootprint, areFootprintsOverlapping, isTileInAttackRange } from "./attackRange.js";
 import { createRandomDecisions } from "./decisions.js";
-import { setArenaConfig, isInsideArenaBounds, getRegisteredArenaConfig } from "./arena.js";
+import { setArenaConfig, isInsideArenaBounds, getRegisteredArenaConfig, getArenaBounds } from "./arena.js";
 import {
   recordNpcStepTick,
   isActorInWorld,
@@ -98,6 +99,9 @@ import {
   withCooldownTrackDelay,
   isSurgeEffectBlocked,
   applyConsumableEffects,
+  getDuePulsedEffects,
+  isPulsedEffect,
+  isRefusedByActiveEffect,
 } from "./consumables.js";
 import { canCastSpell, VENGEANCE_SPELL } from "./spells.js";
 import { activateVengeance, tickVengeanceCooldown, vengeanceCast, vengeanceExperience } from "./vengeance.js";
@@ -260,9 +264,10 @@ function isTileInsideMapSquare(tile) {
 }
 function isStepDestinationInsideArena(destination) {
   const [x, y] = destination;
-  return (
-    isTileInsideMapSquare(destination) && isInsideArenaBounds(x, y)
-  );
+  if (getArenaBounds()) {
+    return isInsideArenaBounds(x, y);
+  }
+  return isTileInsideMapSquare(destination) && isInsideArenaBounds(x, y);
 }
 // Prayer drain. Every tick each active prayer adds its number from
 // prayerDrainEffects to prayerState.drainCounter, except a prayer that was
@@ -754,6 +759,9 @@ function buildEngineState(worldState, engine) {
               healthBarWhenUntargetable: true,
             }
           : {}),
+        // Set by its encounter: an always-shown bar shows the NPC's hitpoints before any hit, not a full bar
+        // (npcState.js, unhitHealthBarRatio).
+        ...(npc.healthBarShowsHitpoints ? { healthBarShowsHitpoints: true } : {}),
         // Set by its encounter: no hitpoints bar, even after a hit, and no tile fill under a void flare
         // (rendering.js, UIOverlayRenderer.BL and VoidFlareController): Yama's whole fight, whose flares show a timer only.
         ...(npc.noHealthBar ? { noHealthBar: true } : {}),
@@ -1933,7 +1941,8 @@ var SimulationEngine = class {
     }
     this.forEachPlayer(order, (each) => {
       const turn = turns.get(each.id);
-      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true;
+      // A player who stood up from a death does not walk on to the tile he clicked before it (respawnPlayer).
+      const inputLocked = resolveValueOrCallback(encounterRules?.playerInputLocked, this.buildRulesContext()) === true || (each.respawnedAt === tick - 1 && each.respawnHeldAt !== tick - 1);
       turn.inputLocked = inputLocked;
       this.lastTickInputLocked = inputLocked;
       if (inputLocked) {
@@ -1978,7 +1987,12 @@ var SimulationEngine = class {
     this.forEachPlayer(order, (each) => this.runPlayerUpkeep(tick, previousTick, turns.get(each.id).specialAttackEnergyAtTickStart));
     this.forEachPlayer(order, (each) => {
       const walkTarget = each.id === PLAYER_ACTOR_ID ? targetTile : (this.playerSlots.get(each.id).walkTarget ?? each.position);
-      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked);
+      const respawnLocked = each.respawnedAt === tick;
+      if (respawnLocked) {
+        each.respawnHeldAt = tick;
+        this.lastTickInputLocked = true; // the application drops the clicked tile
+      }
+      this.runPlayerStepAndAttack(each, tick, walkTarget, turns.get(each.id).inputLocked || respawnLocked);
     });
     const postTickContext = this.buildTickContext(tick, player.position, inputs, npcMovements, setProtectionPrayer);
     for (const postTickDamage of this.encounter.processPostTick(postTickContext, mechanics)) {
@@ -2691,7 +2705,7 @@ var SimulationEngine = class {
       prayedCorrectly: hit.prayedCorrectly,
       hpAfter: hit.hpAfter,
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(hit.tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -3223,7 +3237,7 @@ var SimulationEngine = class {
               };
               break;
             }
-            if (getEquippedSpecialAttackItemId(loadout.equipment) !== undefined) {
+            if (canArmSpecialAttack(loadout.equipment)) {
               specialAttackActive = !specialAttackActive;
             }
             break;
@@ -3419,6 +3433,11 @@ var SimulationEngine = class {
   }
   setAttackStyleIndex(styleIndex) {
     const player = this.player();
+    // Dinh's bulwark from Block to Pummel: no attack for 8 ticks, whatever weapon is then held (bulwark.js). The
+    // change is an action, applied between ticks: it counts from the next tick.
+    if (isBlockToPummel(player.equipment.weapon, player.selectedAttackStyleIndex, styleIndex)) {
+      this.combatSystem.holdAttackUntil(player.id, this.worldState.tick + 1 + BULWARK_DELAY_TICKS);
+    }
     player.selectedAttackStyleIndex = styleIndex;
     const weaponCategory = getWeaponCategoryOrUnarmed(player.equipment.weapon);
     this._attackStylePerCategory[weaponCategory] = styleIndex;
@@ -3514,7 +3533,7 @@ var SimulationEngine = class {
           ) {
             break;
           }
-          if (getEquippedSpecialAttackItemId(player.equipment) !== undefined) {
+          if (canArmSpecialAttack(player.equipment)) {
             player.isSpecialAttackActive = !player.isSpecialAttackActive;
           }
           break;
@@ -3881,6 +3900,12 @@ var SimulationEngine = class {
       if (player.equipment.weapon !== weapon) {
         player.isSpecialAttackActive = false;
         this.syncSelectedAttackStyle();
+        // Dinh's bulwark blocks damage only from 8 ticks after it is put in hand (bulwark.js).
+        if (isBulwark(player.equipment.weapon)) {
+          player.bulwarkWieldedTick = this.worldState.tick;
+        } else {
+          delete player.bulwarkWieldedTick;
+        }
       }
       if (!("equip" !== inputOp.type) || !("equip_ammo" !== inputOp.type)) {
         if (attackTargetSetThisTick) {
@@ -3966,6 +3991,7 @@ var SimulationEngine = class {
             effect.op !== "delayed_heal")) &&
         (!itemRestrictions?.blockPrayerRestore ||
           (effect.op !== "restore_prayer_formula" &&
+            effect.op !== "restore_prayer" &&
             (effect.op !== "apply_timed_effect" ||
               effect.effectType !== "prayer_regeneration"))),
     );
@@ -4021,6 +4047,9 @@ var SimulationEngine = class {
         this.tickEvents.setCurrentTick(this.worldState.tick);
         this.tickEvents.emit(spellMessage(consumable.minHpMessage));
       }
+      return untrackedItemUsed;
+    }
+    if (isRefusedByActiveEffect(consumable, player.activeEffects)) {
       return untrackedItemUsed;
     }
     const playerState = this.buildConsumableState(this.worldState.tick);
@@ -4177,7 +4206,15 @@ var SimulationEngine = class {
         remainingEffects.push(effect);
         continue;
       }
+      // A potion acting over time (consumables.js, applyPulsedEffect) ends with a death, without its end: OBS (the
+      // Chambers of Xeric, an overload): no hit and no boost after the player stands up.
+      if (isPulsedEffect(effect) && !player.alive) {
+        continue;
+      }
       const ticksRemaining = effect.ticksRemaining - 1;
+      if (isPulsedEffect(effect)) {
+        this.applyPulsedConsumableEffects(getDuePulsedEffects(effect, effect.tickDuration - ticksRemaining), tick);
+      }
       if (ticksRemaining <= 0) {
         if ("delayed_heal" === effect.type && player.alive) {
           const healedHp = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
@@ -4204,6 +4241,37 @@ var SimulationEngine = class {
       }
     }
     player.activeEffects = remainingEffects;
+  }
+  // The effects a potion acting over time applies on this tick: as a drink's (the fight's item restrictions hold), its
+  // hits on the player shown as a drink's are. Its active effects stay as they are: tickActiveEffects keeps them.
+  applyPulsedConsumableEffects(effects, tick) {
+    if (effects.length === 0) {
+      return;
+    }
+    const player = this.player();
+    const playerState = this.buildConsumableState(tick);
+    const { filteredEffects, newState } = this.applyItemEffectsWithRestrictions({ effects: effects }, playerState, player);
+    player.vitals.hp = newState.playerHP;
+    player.stats = newState.stats;
+    player.prayerState = newState.prayerState;
+    // What the player is seen to do: an animation and a spot animation on him (an overload's hit).
+    for (const effect of filteredEffects) {
+      if (effect.op !== "player_animation") continue;
+      if (effect.sequenceId !== undefined) this.tickEvents.emit({ type: "player_special_animation", sequenceId: effect.sequenceId });
+      if (effect.spotAnimId !== undefined) this.tickEvents.emit({ type: "player_graphic_applied", spotAnimId: effect.spotAnimId });
+    }
+    const selfDamage = Math.max(0, playerState.playerHP - newState.playerHP);
+    if (filteredEffects.some((effect) => effect.op === "self_damage")) {
+      clearPowerOfDeathIfWeaponRemoved(player, selfDamage);
+      this.tickEvents.emit({
+        type: "hitsplat_spawned",
+        targetId: player.id,
+        amount: selfDamage,
+        hitsplatType: selfDamage > 0 ? "damage" : "block",
+      });
+      this.tryTriggerRedemption(tick);
+    }
+    this.syncVitalsToStats();
   }
   tickPoison(tick) {
     const player = this.player();
@@ -4621,7 +4689,7 @@ var SimulationEngine = class {
         continue;
       }
       const consumableDefinition = consumableDefinitionByItemId[itemRef.id];
-      if (!consumableDefinition || !hasPrepotEffect(consumableDefinition)) {
+      if (!consumableDefinition || !hasPrepotEffect(consumableDefinition) || isRefusedByActiveEffect(consumableDefinition, player.activeEffects)) {
         continue;
       }
       prepottedItemIds.add(itemRef.id);
@@ -4930,7 +4998,7 @@ var SimulationEngine = class {
       amount: effectiveDamage,
       hitsplatType: damageOverTime ?? (effectiveDamage > 0 ? "damage" : "block"),
     });
-    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0) {
+    if (!this.mechanicsConfig.infiniteHealth && player.vitals.hp <= 0 && !this.respawnPlayer(tick)) {
       player.alive = false;
       // With more than one player the run goes on while one of them lives.
       if (!this.anyPlayerAlive()) this.failedCondition = "Death";
@@ -5015,6 +5083,37 @@ var SimulationEngine = class {
         npc.combat.targetId = living[0].id;
       }
     }
+  }
+  // A death that is not the end of the run: an encounter whose rule playerRespawn answers with { position } (a raid
+  // room that sends the player back to its entrance) has the player stand up there instead, with his
+  // hitpoints, prayer and run energy full, his combat stats at their levels with no potion's boost left, no poison
+  // and no prayer on, as the game respawns him; anything coming at him is dropped. Without the rule, or when it
+  // answers nothing, the player dies as before.
+  respawnPlayer(tick) {
+    const respawn = this.getEncounterRules()?.playerRespawn?.(this.buildRulesContext());
+    if (!respawn?.position) return false;
+    const player = this.player();
+    player.alive = true; // the combat system marks a player killed by an NPC's hit before this
+    player.vitals = { ...player.vitals, hp: player.vitals.maxHp };
+    player.prayerState = { ...player.prayerState, points: player.prayerState.maxPoints };
+    let stats = player.stats;
+    for (const statName of combatStatNames) stats = withStatCurrentLevel(stats, statName, stats[statName].max);
+    player.stats = stats;
+    player.poisonState = createPoisonState();
+    // OBS (the Chambers of Xeric, 24 deaths): run energy full, a potion's boost gone with its timers; special attack
+    // energy as it was.
+    player.runEnergy = createRunEnergy();
+    player.activeEffects = [];
+    player.combatTimers = { ...player.combatTimers, statDecayLocks: {} };
+    // What was coming at him is dropped: the hits queued on him (a shot in flight) land on nobody.
+    this.worldState.pendingHits = this.worldState.pendingHits.filter((pendingHit) => pendingHit.targetId !== player.id);
+    this.deactivateAllPrayers(tick);
+    this.teleportPlayer(respawn.position, player.facing);
+    // His step is held, and the clicked tile dropped, on this tick, or on the next when the death came after his step.
+    player.respawnedAt = tick;
+    this.syncVitalsToStats();
+    this.tickEvents.emit({ type: "player_respawned", playerId: player.id, position: [...respawn.position] });
+    return true;
   }
   syncVitalsToStats() {
     const player = this.player();
