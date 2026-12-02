@@ -82,6 +82,10 @@ var RATIO_DOUBLE = {
   numerator: 2,
   denominator: 1,
 };
+var RATIO_6_OVER_5 = {
+  numerator: 6,
+  denominator: 5,
+};
 var slayerHelmetIdSet = new Set([
   11864, 19639, 19643, 19647, 21264, 21888, 23073, 24370, 25898, 25904, 25910,
   29816, 33066, 33338, 33340,
@@ -534,6 +538,10 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [24424, buildBoostedSingleHitProfile(RATIO_3_OVER_2)], // Volatile nightmare staff, Immolate: "50% increased accuracy" (WIKI)
+  [11061, defaultSingleHitProfile], // Ancient mace, Favour of the War God: an ordinary hit, its prayer after (WIKI)
+  [12809, buildBoostedSingleHitProfile(RATIO_ONE, RATIO_5_OVER_4)], // Saradomin's blessed sword: "increases the player's max hit by 25%" (WIKI)
+  [22516, defaultSingleHitProfile], // Dawnbringer: one magic hit, nothing raised
   [
     27690, // Voidwaker
     {
@@ -589,6 +597,9 @@ var specialAttackProfileByWeaponId = new Map([
   [27100, elderMaulSpecialProfile], // Elder maul (or)
   [31113, weapon31113SpecialProfile], // Eye of Ayak
   [26219, osmumtensFangSpecialProfile], // Osmumten's fang
+  // Dinh's bulwark, Shield Bash: +20% accuracy, no damage modifier, two hits (WIKI). launch.js keeps one hit on the
+  // other targets, and on the target outside multicombat.
+  [21015, buildDoubleHitSpecialProfile(RATIO_6_OVER_5, RATIO_ONE)],
 ]);
 function buildSoulreaperProfile(soulreaperStacks) {
   const cappedStacks = Math.min(5, Math.max(0, Math.floor(soulreaperStacks)));
@@ -1146,6 +1157,7 @@ function toFormulaStageInput(profileInput) {
     headId: profileInput.headId,
     bodyId: profileInput.bodyId,
     legsId: profileInput.legsId,
+    shieldId: profileInput.shieldId,
     resources: profileInput.resources,
     targetAttributes: profileInput.targetAttributes ?? [],
     targetMagicLevel: profileInput.targetMagicLevel ?? 0,
