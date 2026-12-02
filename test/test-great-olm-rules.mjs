@@ -471,6 +471,39 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   assert.ok(thrown.some((shot) => shot.faced === "left"), "some of them with the head turned to its left");
 }
 
+// --- acid poisons: a pool's hit brings a poison that starts at 2 (a severity of 10); not through a serpentine helm ---
+{
+  const poisoned = async (equipment) => {
+    let severity = 0;
+    let said = 0;
+    const pulses = [];
+    await runScenario({ kind: KIND, seed: 4, ticks: 260, mechanics: { infiniteHealth: true }, ...(equipment ? { equipment } : {}),
+      script(tick, api) {
+        const y = api.player().position[1];
+        if (y < 34) api.moveTo(32, 33);
+        else if (tick === 30) api.moveTo(33, 40);
+        if (tick === 60) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "acidDrip" } });
+        // Out of the acid once it has dripped: only the poison's own hits after that.
+        if (tick === 90) api.moveTo(33, 48);
+        if (tick > 95 && tick % 5 === 0) api.moveTo(33, 48);
+      } }, { onTick(tick, engine) {
+      severity = Math.max(severity, engine.player().poisonState.poisonVarp);
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === "game_message" && event.segments[0].text === "You have been poisoned!") said++;
+        if (tick > 100 && event.type === "hitsplat_spawned" && event.targetId === "player" && event.hitsplatType === "poison") pulses.push(event.amount);
+      }
+    } });
+    return { severity, said, pulses };
+  };
+  const bare = await poisoned();
+  assert.equal(bare.severity, 10, "a pool's hit poisons him, at a severity of 10");
+  assert.equal(bare.said, 1, "and the game says so, once");
+  assert.deepEqual(bare.pulses.slice(0, 3), [2, 2, 2], `its hits start at 2: ${bare.pulses}`);
+  assert.ok(bare.pulses.every((amount, index) => amount <= (bare.pulses[index - 1] ?? 2) && amount >= 1), `and run down from there: ${bare.pulses}`);
+  const helmed = await poisoned({ head: 13197 }); // Tanzanite helm
+  assert.deepEqual([helmed.severity, helmed.said], [0, 0], "a serpentine helm keeps the poison off");
+}
+
 // --- an orb in flight as the head dies: it may kill him, but he comes back down and the kill stands ---
 {
   let step = 0;
