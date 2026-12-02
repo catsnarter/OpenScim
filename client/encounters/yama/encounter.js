@@ -15,6 +15,7 @@ import { YamaEncounter } from "./YamaEncounter.js";
 import { YamaFullEncounter, yamaFullControls, yamaFullKindOf, buildYamaFullControls } from "./YamaFullEncounter.js";
 import { yamaFullKind } from "./fullFightData.js";
 import { yamaFullLoadouts } from "./loadouts.js";
+import { yamaCombatAchievements } from "./combatAchievements.js";
 
 const definition = {
   kind: "yama_p3",
@@ -95,6 +96,8 @@ const fullDefinition = {
     loadouts: yamaFullLoadouts,
     variants: fullVariants,
     variantLabel: "Contract",
+    // His own judges of his combat achievements, in the whole fight (client/combatAchievements/tracker.js).
+    combatAchievements: yamaCombatAchievements,
   },
   controls: yamaFullControls,
   // WIKI (Yama/Strategies): "Yama can be fought solo or with another player."
