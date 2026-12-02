@@ -198,6 +198,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(gaps(enragedShots).every((gap) => gap === 2), String(gaps(enragedShots)));
   const dead = when(ticks, (tick) => tick.state.phase === "dead")[0];
   assert.ok(dead && ticks[dead].state.sanity === 100 && !ticks[dead].state.shadow, "sanity back as she dies, and out of the Shadow Realm");
+  // WIKI: a shot still in the air as she dies does no damage. (She had fired within the 3 ticks a shot flies.)
+  assert.ok(enragedShots.some((n) => n > dead - 3), "a shot in the air as she dies");
+  assert.deepEqual(ticks.slice(dead + 1).flatMap((tick) => tick?.hits ?? []), []);
 }
 
 {

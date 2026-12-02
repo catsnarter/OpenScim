@@ -1060,6 +1060,8 @@ class WhispererEncounter {
     }
     this.phase = "dead";
     this.events = [];
+    // WIKI: once she is dead "any attacks launched in transition will not cause damage": her shots still in the air go.
+    context.world.removePendingHitsFromSource(bossActorId);
     this.clearTentacles(context);
     this.clearSpecial(context);
     this.bind = null;
