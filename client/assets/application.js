@@ -25,8 +25,10 @@ import { replayMarkerStore, listenForReplayKeys } from "/replay/markers.js";
 import { attackTimerMetronomeStore, setAttackTimerHdHealthBars } from "/plugins/attackTimerMetronome.js";
 if (typeof window !== "undefined") listenForBlindfold(window);
 import { wasdCameraStore, listenForWasdCamera } from "/plugins/wasdCamera.js";
-// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as its arrow.
-if (typeof window !== "undefined") listenForWasdCamera(window);
+// WASD Camera listens first of the page's key listeners, so a camera key reaches the others as the key the camera
+// turns by: its arrow, or the key the Settings' keybinds give that turn (bw: the keybinds as kept). It stands aside
+// while a keybind waits for its new key (aO), so the key set is the key pressed.
+if (typeof window !== "undefined") listenForWasdCamera(window, () => bw().camera, aO);
 import { showPluginsPausedHint } from "/plugins/pluginsPausedHint.js";
 import { setLobbyPresenceActive, setSiteSessionActive, stopLobbyFollow } from "/net/lobbyLink.js";
 import { thrallSpells, THRALL_END_SOUND_ID } from "/engine/thralls.js";
