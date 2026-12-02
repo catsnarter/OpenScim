@@ -41,6 +41,14 @@ function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
 }
+// The special switched on is an instant attack the player has the energy for (inferred: the energy checked before
+// any encounter's cost multiplier).
+function isInstantAttackSpecialReady(player) {
+  if (!player.isSpecialAttackActive) return false;
+  const itemId = getEquippedSpecialAttackItemId(player.equipment);
+  const definition = itemId === undefined ? undefined : getSpecialAttackDefinition(itemId);
+  return definition?.instantAttack === true && (player.specialAttack?.energy ?? 0) >= (definition.energyCost ?? 50);
+}
 // The Arceuus spells that only demons can be targeted with, and what is said on another target (see their use).
 const demonbaneSpellNames = new Set(["Inferior Demonbane", "Superior Demonbane", "Dark Demonbane"]);
 const DEMONBANE_REFUSAL = "This spell can only be cast on demons.";
@@ -1058,13 +1066,18 @@ function performPlayerAutoAttack(player, deps) {
   // An encounter may let a target be attacked while the weapon cools down,
   // and say whether that attack keeps the timer or starts it again (the Doom
   // of Mokhaiotl's larvae and volatile earth). Without the rule, none is.
-  const attackOnCooldown = onCooldown ? deps.encounterRules?.playerAttackOnCooldown?.(target, deps.world.tick) : undefined;
+  // A special that is an instant attack (the Granite maul's Quick Smash) is made at once, cooling down or not, and
+  // costs the weapon no time: the timer is kept, and a ready weapon starts none (specialAttackDefinitions.js).
+  const instantAttackSpecial = isInstantAttackSpecialReady(player);
+  const attackOnCooldown = onCooldown
+    ? (instantAttackSpecial ? { keepCooldown: true } : deps.encounterRules?.playerAttackOnCooldown?.(target, deps.world.tick))
+    : undefined;
   if (onCooldown && !attackOnCooldown) {
     return;
   }
   // The same of a weapon that is ready: an encounter may let an attack start
   // no cooldown. Without the rule, every attack starts one.
-  const keepsReady = !onCooldown && deps.encounterRules?.playerAttackKeepsReady?.(target, deps.world.tick) === true;
+  const keepsReady = !onCooldown && (instantAttackSpecial || deps.encounterRules?.playerAttackKeepsReady?.(target, deps.world.tick) === true);
   const isSpecialAttackActive = player.isSpecialAttackActive;
   let specialAttackDef;
   let specialAttackAfterSpend = null;
