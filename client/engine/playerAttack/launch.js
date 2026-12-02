@@ -931,6 +931,8 @@ function getSoulreaperAfterAttack(soulreaper, tick, isSpecialAttack) {
 function isVenatorBow(weaponId) {
   return weaponId !== undefined && venatorBowIdSet.has(getBaseItemId(weaponId));
 }
+// WIKI (Dragon spear), the line when Shove is used on a target of more than one tile.
+const SHOVE_TOO_LARGE = "That creature is too large to knock back!";
 function performPlayerAutoAttack(player, deps) {
   if (!player.alive || !player.attackTarget) {
     return;
@@ -1012,6 +1014,13 @@ function performPlayerAutoAttack(player, deps) {
       specialAttackDef = undefined;
     }
     if (!isActorAlive(target)) {
+      specialAttackDef = undefined;
+    }
+    // Shove on a target of more than one tile (WIKI: Dragon spear): the game says so, the special is put down and no
+    // energy is used. The attack goes on as a normal one (inferred).
+    if (specialAttackDef?.shove && target.size > 1) {
+      deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: SHOVE_TOO_LARGE }] });
+      player.isSpecialAttackActive = false;
       specialAttackDef = undefined;
     }
   }

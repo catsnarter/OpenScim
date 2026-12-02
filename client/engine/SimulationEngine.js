@@ -18,7 +18,7 @@ import {
   getActiveSpell,
   getWeaponCategoryDefinition,
 } from "../data/weaponCategories.js";
-import { getEquippedSpecialAttackItemId } from "../data/specialAttackDefinitions.js";
+import { canArmSpecialAttack } from "../data/specialAttackDefinitions.js";
 import {
   ringOfEnduranceItemId,
   createCombatTimers,
@@ -3224,7 +3224,7 @@ var SimulationEngine = class {
               };
               break;
             }
-            if (getEquippedSpecialAttackItemId(loadout.equipment) !== undefined) {
+            if (canArmSpecialAttack(loadout.equipment)) {
               specialAttackActive = !specialAttackActive;
             }
             break;
@@ -3515,7 +3515,7 @@ var SimulationEngine = class {
           ) {
             break;
           }
-          if (getEquippedSpecialAttackItemId(player.equipment) !== undefined) {
+          if (canArmSpecialAttack(player.equipment)) {
             player.isSpecialAttackActive = !player.isSpecialAttackActive;
           }
           break;
