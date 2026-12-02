@@ -1,6 +1,6 @@
 // The Whisperer (client/encounters/whisperer/). The player arrives south of the Odd Figure, walks up to her and
 // disturbs her; test/test-whisperer.mjs reads what follows off these runs.
-import { attack, magicGear, protect, use } from "./common.mjs";
+import { attack, magicGear, protect, setBossHp, use } from "./common.mjs";
 
 const KIND = "whisperer";
 const BOSS = "whisperer";
@@ -117,6 +117,34 @@ export const scenarios = [
     script(tick, api) {
       if (tick === 1) disturb(api);
       if (tick === 2) protect(api, "ProtectMagic");
+    },
+  },
+  {
+    // The awakened version's first three specials, her hitpoints taken to each (2,400, 2,120 and 1,820) a hundred
+    // ticks apart, and the bind and chase after each. The player plays the specials, steps out of her melee and
+    // otherwise stands: in her tentacles, to no sanity at all.
+    name: "whisperer/awakened-specials",
+    kind: "whisperer_awakened",
+    seed: 7,
+    ticks: 330,
+    mechanics: { infiniteHealth: true },
+    ...magicGear,
+    inventory: [fragment, prayerPotion, prayerPotion, prayerPotion, prayerPotion, prayerPotion, prayerPotion, prayerPotion, prayerPotion],
+    script(tick, api) {
+      if (tick === 1) disturb(api);
+      if (tick === 2) protect(api, "ProtectMagic");
+      const state = fight(api);
+      if (state.phase === "asleep") return;
+      if (tick === 9) attack(api, null);
+      if (tick === 25) setBossHp(api, 2390);
+      if (tick === 125) setBossHp(api, 2110);
+      if (tick === 225) setBossHp(api, 1810);
+      const potion = api.player().inventory.findIndex((item) => item && prayerDoses.includes(item.id));
+      if (api.player().prayerState.points < 30 && potion >= 0 && tick % 3 === 0) use(api, potion);
+      if (playSpecials(tick, api)) return;
+      // Out of her melee once she has come up: four tiles north of her.
+      const her = api.npcs().find((npc) => npc.id === BOSS);
+      if (her && besideHer(her, api.player().position)) walk(api, [api.player().position[0], her.position[1] + her.size + 3]);
     },
   },
 ];

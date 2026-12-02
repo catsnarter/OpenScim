@@ -8,7 +8,8 @@
 // - a player beside her is hit twice instead, a tick apart, through part of Protect from Melee;
 // - at 720, 495 and 270 hitpoints a special: Corrupted Seeds, Screech and Soul Siphon, in one of two orders. Each is
 //   met in the Shadow Realm, which the Blackstone fragment takes the player into and out of while it glows. The
-//   Shadow Realm drains sanity and prayer; the normal realm gives sanity back. With none left, the player is hurt;
+//   Shadow Realm drains sanity and prayer; the normal realm gives sanity back. With none left, the player is hurt,
+//   twice as much every 2 ticks. A bar over her counts each special down;
 //   - seeds: the light seeds, known only in the Shadow Realm, must all be stomped within 40 ticks;
 //   - screech: three screeches, each hiding the player behind one of eight floating columns or hurting them;
 //   - soul siphon: twelve souls in four sets, hurt only in the Shadow Realm; each whole set killed gives something;
@@ -28,11 +29,11 @@ import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
   arena, bossSite, columns as columnTiles, ids, local, mapSquare, messages, playerStart, screechY, seedLayout, seqs, soulSets,
-  souls as soulTiles, spots, tentacleBounds,
+  screechWaveRows, souls as soulTiles, soulsAwakened, sounds, spots, tentacleBounds, whisper,
 } from "./data.js";
 import { whispererLoadouts } from "./loadouts.js";
 
-export { ids, seqs, spots, mapSquare, bossSite, playerStart } from "./data.js";
+export { ids, seqs, spots, sounds, mapSquare, bossSite, playerStart } from "./data.js";
 export const whispererKind = "whisperer";
 export const whispererAwakenedKind = "whisperer_awakened"; // dt2/bosses.js, awakenedKind
 export const bossActorId = "whisperer";
@@ -75,12 +76,11 @@ const soulsChantEvery = 3; // RSPSApp (3281): the shadow souls chant every 3 tic
 const soulsLeaveTicks = 3;
 // The bind. RSPSApp (22 casts in recordings 3281, 3285 and 3299): its projectile arrives after 200 cycles from 3
 // tiles, 180 from 4 and 170 from further; it walks after the player from 5 ticks after the cast. The player is held
-// for 8 ticks (RSPSApp: provisional; footage rules out 12) and the chase lasts 14 (inferred).
+// for 8 ticks (RSPSApp: provisional; footage rules out 12) and the chase lasts 14 (inferred). The awakened one's
+// chase is its version's (versions).
 const bindCycles = { 3: 200, 4: 180, far: 170 };
 const bindProjectile = { startDelayCycles: 80, startHeight: 580, endHeight: 0, slope: 1 };
 const bindHoldTicks = 8;
-const bindChaseTicks = 14;
-const bindPursuitTicks = 5;
 const bindGiveUpHp = 100; // WIKI: after the third special, below 100 she gives up the chase
 // RSPSApp (a normal recording): at the enrage, her hitpoints are restored, she shows again 4 ticks later, the player
 // is pulled into the Shadow Realm on 5 and her first shot is on 7.
@@ -90,15 +90,25 @@ const enrageFirstShotTicks = 7;
 const enrageAttackTicks = 2; // WIKI
 const deathTicks = 4; // inferred: as the other bosses of Desert Treasure II
 // Sanity. WIKI: lost in the Shadow Realm, 3% with 3 prayer points; regained outside, 1% every 4 ticks
-// (the strategies page). RSPSApp: the loss on the same 4-tick clock. With none left the player is hurt more each
-// tick (RSPSApp: 5 more each time, provisional).
+// (the strategies page). RSPSApp: the loss on the same 4-tick clock. WIKI (Sanity): with none left the player is
+// hurt every 2 ticks, 5 and then twice as much each time: 5, 10, 20, 40, 80, and the 160 that kills (and no more
+// than that here, for a player whom practice keeps alive).
 const sanityEvery = 4;
-const insanityStep = 5;
+const insanityEvery = 2;
+const insanityFirst = 5;
+const insanityMost = 160;
+// The bar over her that counts a special down (RSPSApp, 3281: 2635 to 2668, 2677 to 2687, 2917 to 2933): the seeds'
+// ticks, the 11 to the first screech, the souls' ticks from the tick they appear (17). CACHE: head bar 35, 80
+// pixels of the sprites the engine's charge bar has at 100 (head bar 36).
+const screechBarTicks = 11;
+// The drains of her stats a special attack of the player's leaves on her (engine/specialAttacks.js).
+const drains = ["attackDrain", "strengthDrain", "defenceDrain", "magicDrain"];
 
 // What differs between the two versions.
 // https://oldschool.runescape.wiki/w/The_Whisperer/Strategies (Awakened)
-// Nothing of the awakened fight has been read from a recording: its numbers are the WIKI's, and where it gives none,
-// the post-quest one (inferred). Its sixteen souls are twelve here: where the four more stand is not known.
+// Nothing of the awakened fight has been read from a recording but the first step of its chase: its numbers are the
+// WIKI's, and where it gives none, the post-quest one (inferred). Where its four more souls stand is not known
+// (data.js). WIKI: its "+" is six tentacles side by side; their tiles are not known, and it is the post-quest "+" here.
 export const versions = {
   postQuest: {
     tableVersion: "Post-quest", // TABLE: 900 hitpoints
@@ -114,6 +124,7 @@ export const versions = {
     // other in the middle.
     volley: (completed) => (completed >= 3 ? [0, 1, 0] : completed > 0 ? [0, 0, 1] : [0, 0, 0]),
     plusFromSpecials: 2, // WIKI: tentacles in a + as well as an X after the second special
+    xTentacles: 4, // WIKI: the four corners
     tentacleDamage: 20, // WIKI: and 20% sanity
     seedsTicks: 40, // RSPSApp (3281)
     darkSeedHit: [15, 25], // WIKI
@@ -132,6 +143,12 @@ export const versions = {
     sanityRegained: true,
     shadowDrain: 3, // WIKI
     bind: true,
+    bindPursuitTicks: 5, // RSPSApp: 17 of 17 casts that were followed by a step
+    bindRunTicks: 0,
+    bindChaseTicks: 14, // inferred
+    moreSouls: 0,
+    everySoul: false,
+    drainImmune: false,
   },
   awakened: {
     tableVersion: "Awakened", // TABLE: 2,700 hitpoints
@@ -145,6 +162,7 @@ export const versions = {
     // after the seventh, the style every shot.
     volley: (completed) => (completed >= 7 ? [0, 1, 0, 1, 0] : completed >= 2 ? [0, 1, 1, 0, 0] : [0, 0, 0, 1, 1]),
     plusFromSpecials: 4, // WIKI
+    xTentacles: 7, // WIKI: "seven tentacles", "all but one random area": the corners and sides but one
     tentacleDamage: 30, // WIKI: and 30% sanity
     seedsTicks: 26, // WIKI
     darkSeedHit: [60, 75], // WIKI (the seed's page has 55 to 65)
@@ -162,6 +180,14 @@ export const versions = {
     sanityRegained: false, // WIKI: sanity does not come back outside the Shadow Realm
     shadowDrain: 4, // WIKI
     bind: true,
+    // RSPSApp (3285: 23306, 23403; 3299: 15652, 15801, 15943): her first step 3 ticks after the cast. WIKI: she "runs
+    // for 1.2 seconds (2 ticks) prior to walking 3.6 seconds (6 ticks)".
+    bindPursuitTicks: 3,
+    bindRunTicks: 2,
+    bindChaseTicks: 3 + 2 + 6,
+    moreSouls: 1, // WIKI: one more soul in each set, sixteen
+    everySoul: true, // WIKI: with a soul left the chant lands whole; the sets killed still give theirs
+    drainImmune: true, // WIKI: "immune to stat drains"
   },
 };
 const styles = ["ranged", "magic"];
@@ -209,6 +235,12 @@ function restore(player, stat, amount) {
   player.prayerState = { ...player.prayerState, points };
   player.stats = { ...player.stats, prayer: { ...player.stats.prayer, current: points } };
 }
+// A column's hitpoints bar: in the Shadow Realm alone (WIKI). There it is the engine's, shown once a screech has
+// hit the column: the engine's bar that is always shown is full until a hit, which would tell 60 of every column.
+// Until then the column's model tells (presentation.js).
+const columnBar = (shadow) => ({ noHealthBar: shadow ? undefined : true });
+// A list of data.js's sounds, [id, delay in cycles], as the audio layer takes them.
+const heard = (list, delayCycles = 0) => list.map(([id, delay]) => ({ id, delayCycles: delay + delayCycles }));
 function plainActor(id, npcTypeId, size, position, idle, more = {}) {
   return {
     id, kind: "npc", role: "npc", npcTypeId, archetypeId: id.replace(/-\d+$/, ""), size, alive: true,
@@ -280,10 +312,13 @@ class WhispererEncounter {
   }
   createNpcs() {
     const { maxHp } = this.version;
+    const formulaStats = tableFormulaStats(this.version);
     return [{
       id: bossActorId, kind: "npc", role: "boss", npcTypeId: ids.boss, archetypeId: "whisperer", size: bossSize, alive: true,
       position: [...bossSite], previousPosition: [...bossSite], facing: 0, history: new Map(),
-      vitals: { hp: maxHp, maxHp }, formulaStats: tableFormulaStats(this.version),
+      vitals: { hp: maxHp, maxHp }, formulaStats,
+      // Awakened, her Defence is not drained (the engine's floor of a drain; her other stats decide nothing here).
+      ...(this.version.drainImmune ? { defenceDrainFloor: formulaStats.levels.defence } : {}),
       combat: { attackSpeed: volleyTicks, attackRange: 1, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
         animations: { idle: seqs.idle, walk: seqs.walk, run: seqs.walk, attack: seqs.magic, death: seqs.death } },
     }];
@@ -294,8 +329,16 @@ class WhispererEncounter {
     const player = context.world.getPlayer();
     if (!player?.alive || isBeside(npc, player.position)) return [];
     const chasing = this.bind && !this.giveUpChase && context.tick >= this.bind.pursuitAt && !this.frozen(npc, context.tick);
-    if (chasing || chebyshev(middleOf(npc), player.position) > 10) return getNpcPursuitMoves(npc, { ...context, random: this.random });
-    return [];
+    if (!chasing && chebyshev(middleOf(npc), player.position) <= 10) return [];
+    const pursuit = { ...context, random: this.random };
+    const moves = getNpcPursuitMoves(npc, pursuit);
+    // Awakened, the first ticks of the chase are run: a second step from where the first ends.
+    if (chasing && moves.length && context.tick < this.bind.pursuitAt + this.version.bindRunTicks) {
+      const [first] = moves[0].path;
+      const [second] = getNpcPursuitMoves({ ...npc, position: first }, pursuit)[0]?.path ?? [];
+      if (second) return [{ npcId: npc.id, path: [first, second] }];
+    }
+    return moves;
   }
 
   // --- each tick, before the NPCs ---------------------------------------
@@ -315,6 +358,7 @@ class WhispererEncounter {
       if (this.special?.kind === "seeds" && this.special.active) this.stompSeeds(player, context, hits);
     }
     for (const message of this.messages.splice(0)) this.say(context, message);
+    this.showBar(boss, context.tick);
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     return hits;
   }
@@ -369,6 +413,7 @@ class WhispererEncounter {
     this.nextAttack = context.tick + firstVolleyTicks;
     this.events.push({ due: context.tick + transformTicks, type: "transform" });
     this.animate(context, bossActorId, "spawn");
+    this.play(context, sounds.disturb);
     const [x, y] = player.position;
     const [bx, by] = boss.position;
     const along = x >= bx && x < bx + bossSize;
@@ -403,6 +448,7 @@ class WhispererEncounter {
         if (this.bind && context.tick < this.bind.until) {
           this.playerBoundUntil = context.tick + bindHoldTicks;
           this.say(context, messages.bind);
+          this.play(context, sounds.bindImpact);
           emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.bindImpact, target: buildActorVisualTarget(player), height: 0, delayCycles: 0 }] });
         }
         return;
@@ -419,6 +465,7 @@ class WhispererEncounter {
       case "soulsLeave":
         for (const id of event.ids) context.despawnNpc(id);
         this.say(context, messages[event.result]);
+        if (event.whisper) this.say(context, { text: event.whisper });
         return;
       case "despawn":
         context.despawnNpc(event.id);
@@ -458,6 +505,7 @@ class WhispererEncounter {
         target: buildActorVisualTarget(player), startOffset: 0, ...shotProjectile }],
       graphics: magic ? [{ spotAnimId: spots.magicImpact, target: buildActorVisualTarget(player), height: 0, delayCycles: shotProjectile.endDelayCycles }] : [],
     });
+    this.play(context, magic ? sounds.magicImpact : sounds.rangedImpact, shotProjectile.endDelayCycles);
     turn.npcAttacks.push(attack);
   }
   // Two hits a tick apart of one roll, part of each through Protect from Melee (versions). The shots still to come
@@ -469,6 +517,7 @@ class WhispererEncounter {
     const [least, most] = this.version.meleeHit;
     const damage = least + Math.floor(this.random() * (most - least + 1));
     this.animate(context, bossActorId, "melee");
+    this.play(context, sounds.melee);
     turn.environmentalDamages.push(this.meleeHit(damage, player));
     this.events.push({ due: context.tick + 1, type: "melee", damage });
   }
@@ -478,7 +527,8 @@ class WhispererEncounter {
 
   // --- tentacles -----------------------------------------------------------
   // Four tentacles four tiles from the player, at the corners (an X) or, from a special on, the sides (a +) at
-  // random (WIKI); enraged, one or more at random of the eight. Each lashes at the tile the player stood on.
+  // random (WIKI); awakened, the X is the corners and sides but one; enraged, one or more at random of the eight.
+  // Each lashes at the tile the player stood on.
   spawnTentacles(boss, player, context, count = null) {
     const directions = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
     let chosen;
@@ -488,6 +538,10 @@ class WhispererEncounter {
     } else {
       const plus = this.completed >= this.version.plusFromSpecials && this.random() < 0.5;
       chosen = plus ? [[0, -1], [1, 0], [0, 1], [-1, 0]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      if (!plus && this.version.xTentacles === 7) {
+        const spared = Math.floor(this.random() * directions.length);
+        chosen = directions.filter((_, index) => index !== spared);
+      }
     }
     const wave = ++this.serial;
     const target = [...player.position];
@@ -502,7 +556,7 @@ class WhispererEncounter {
       animations.push({ actorId: id, clipId: "spawn", delayCycles: 0 });
       graphics.push({ spotAnimId: spots.tentacleSpawn, target: tileTarget(at), height: 0, delayCycles: 0 });
     }
-    if (animations.length) emitInfernoVisual(context.tickEvents, { animations, projectiles: [], graphics });
+    if (animations.length) emitInfernoVisual(context.tickEvents, { animations, projectiles: [], graphics, whispererSounds: heard(sounds.tentacleSpawn) });
   }
   // RSPSApp: within the arena's tentacle bounds, not under her, and on a tile that can be walked.
   tentacleTileOpen([x, y], boss, context) {
@@ -513,6 +567,8 @@ class WhispererEncounter {
   stepTentacles(player, context, turn) {
     const animations = [];
     const graphics = [];
+    const heardNow = [];
+    const lashing = new Set();
     for (const tentacle of [...this.tentacles]) {
       const age = context.tick - tentacle.spawned;
       const [dx, dy] = [Math.sign(tentacle.target[0] - tentacle.at[0]), Math.sign(tentacle.target[1] - tentacle.at[1])];
@@ -520,9 +576,13 @@ class WhispererEncounter {
       if (age === tentacleAttackAge) {
         animations.push({ actorId: tentacle.id, clipId: "attack", delayCycles: 0 });
         graphics.push({ spotAnimId: spots.tentacleAttack, target: tileTarget(tentacle.at), height: 0, delayCycles: 0 });
+        if (!lashing.has(tentacle.wave)) heardNow.push(...heard(sounds.tentacleAttack));
+        lashing.add(tentacle.wave);
       }
-      if (age === tentaclePathAge)
+      if (age === tentaclePathAge) {
         path.forEach((tile, step) => graphics.push({ spotAnimId: spots.tentaclePath[step], target: tileTarget(tile), height: 0, delayCycles: 5 * (step + 1), onGround: true }));
+        heardNow.push({ ...sounds.tentaclePath, position: [...tentacle.at] });
+      }
       if (age === tentacleHitAge && !this.waveHit.includes(tentacle.wave) && path.some((tile) => key(tile) === key(player.position))) {
         this.waveHit.push(tentacle.wave);
         turn.environmentalDamages.push({ source: "The Whisperer's tentacle", attackType: "typeless", baseDamage: this.version.tentacleDamage, playerPosition: [...player.position] });
@@ -534,7 +594,7 @@ class WhispererEncounter {
     }
     const live = new Set(this.tentacles.map((tentacle) => tentacle.wave));
     this.waveHit = this.waveHit.filter((wave) => live.has(wave));
-    if (animations.length || graphics.length) emitInfernoVisual(context.tickEvents, { animations, projectiles: [], graphics });
+    if (animations.length || graphics.length) emitInfernoVisual(context.tickEvents, { animations, projectiles: [], graphics, ...(heardNow.length ? { whispererSounds: heardNow } : {}) });
   }
   clearTentacles(context) {
     for (const tentacle of this.tentacles) context.despawnNpc(tentacle.id);
@@ -557,7 +617,7 @@ class WhispererEncounter {
     // The columns and the souls look as the realm the player is in has them (RSPSApp).
     for (const column of this.special?.columns ?? []) {
       const npc = context.world.getNpc(column.id);
-      if (npc) npc.npcTypeId = shadow ? ids.columnShadow : ids.column;
+      if (npc) Object.assign(npc, { npcTypeId: shadow ? ids.columnShadow : ids.column }, columnBar(shadow));
     }
     for (const soul of this.special?.souls ?? []) {
       const npc = context.world.getNpc(soul.id);
@@ -575,7 +635,8 @@ class WhispererEncounter {
     if (this.sanity <= 0) {
       if (!this.insanity) this.messages.push(messages.insanity);
       this.insanity++;
-      hits.push({ source: "Insanity", attackType: "typeless", baseDamage: Math.min(99, insanityStep * this.insanity), playerPosition: [...player.position] });
+      if (this.insanity % insanityEvery === 0)
+        hits.push({ source: "Insanity", attackType: "typeless", baseDamage: Math.min(insanityMost, insanityFirst * 2 ** (this.insanity / insanityEvery - 1)), playerPosition: [...player.position] });
       return;
     }
     this.insanity = 0;
@@ -609,6 +670,7 @@ class WhispererEncounter {
       this.say(context, messages[special.kind]);
     }
     if (special.age === 3) this.animate(context, bossActorId, special.kind === "souls" ? "soulChant" : special.kind === "seeds" ? "bind" : "screech");
+    if (special.age === 3 && special.kind === "screech") this.play(context, sounds.screechCharge);
     if (special.kind === "seeds" && special.age === 8) this.animate(context, bossActorId, "screech");
     if (special.kind === "seeds" && special.age === 10) this.animate(context, bossActorId, "screechHold");
     if (!special.active) {
@@ -628,6 +690,7 @@ class WhispererEncounter {
     const special = this.special;
     Object.assign(special, { active: true, switchAllowed: true, activeAge: special.age });
     this.say(context, messages.pulse);
+    this.play(context, sounds.pulse);
     this.glowFragment(context.world, true);
     if (special.kind === "seeds") {
       special.left = this.version.seedsTicks;
@@ -642,8 +705,8 @@ class WhispererEncounter {
       special.columns = this.columnHitpoints().map((hp, index) => {
         const id = "whisperer-column-" + index;
         context.spawnNpc(plainActor(id, this.shadow ? ids.columnShadow : ids.column, 2, columnTiles[index], seqs.columnIdle,
-          { vitals: { hp, maxHp: Math.max(...this.version.columnHp) }, blocksNpcMovement: true }));
-        return { id, at: columnTiles[index], hp, standing: true };
+          { vitals: { hp, maxHp: Math.max(...this.version.columnHp) }, blocksNpcMovement: true, healthBarWhenUntargetable: true, ...columnBar(this.shadow) }));
+        return { id, index, at: columnTiles[index], hp, standing: true };
       });
       this.animate(context, bossActorId, "screechHold");
       emitInfernoVisual(context.tickEvents, {
@@ -653,13 +716,15 @@ class WhispererEncounter {
     } else {
       special.left = this.version.soulsTicks;
       special.rewarded = [];
-      // WIKI: twelve souls in four sets, shuffled among the tiles.
-      const groups = soulSets.flatMap((set, group) => Array(set.size).fill(group));
+      // WIKI: twelve souls in four sets, shuffled among the tiles; awakened, sixteen.
+      const more = this.version.moreSouls;
+      const tiles = more ? [...soulTiles, ...soulsAwakened] : soulTiles;
+      const groups = soulSets.flatMap((set, group) => Array(set.size + more).fill(group));
       for (let index = groups.length - 1; index > 0; index--) {
         const other = Math.floor(this.random() * (index + 1));
         [groups[index], groups[other]] = [groups[other], groups[index]];
       }
-      special.souls = soulTiles.map((at, index) => ({ id: "whisperer-soul-" + index, at, group: groups[index], dead: false, spawned: false }));
+      special.souls = tiles.map((at, index) => ({ id: "whisperer-soul-" + index, at, group: groups[index], dead: false, spawned: false }));
       emitInfernoVisual(context.tickEvents, { animations: [], graphics: [],
         projectiles: special.souls.map((soul) => ({ spotAnimId: spots.soulSpawn, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5],
           target: tileTarget(soul.at), startOffset: 0, startDelayCycles: 0, endDelayCycles: 60, slope: 1, startHeight: 125, endHeight: 0 })) });
@@ -691,7 +756,7 @@ class WhispererEncounter {
       if (!seed) continue;
       seed.standing = false;
       const last = seed.light && special.seeds.every((s) => !s.light || !s.standing);
-      if (!last) emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.seedStomp, target: tileTarget(seed.at), height: 0, delayCycles: 0 }] });
+      if (!last) emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.seedStomp, target: tileTarget(seed.at), height: 0, delayCycles: 0 }], whispererSounds: heard(sounds.seedStomp) });
       if (!seed.light) {
         special.clean = false;
         const [least, most] = this.version.darkSeedHit;
@@ -712,6 +777,7 @@ class WhispererEncounter {
     const special = this.special;
     const player = context.world.getPlayer();
     this.animate(context, bossActorId, "screechBlast");
+    this.play(context, this.shadow ? sounds.seedsEndShadow : sounds.seedsEnd);
     const hatch = [...special.seeds.filter((seed) => seed.standing && seed.light), ...(last ? [last] : [])];
     emitInfernoVisual(context.tickEvents, {
       animations: [],
@@ -760,11 +826,26 @@ class WhispererEncounter {
     if (--special.left > 0) return;
     this.animate(context, bossActorId, "screechBlast");
     const cover = special.columns.find((c) => c.standing && player.position[0] >= c.at[0] && player.position[0] < c.at[0] + 2 && player.position[1] >= c.at[1] + 2 && player.position[1] < c.at[1] + 4);
-    emitInfernoVisual(context.tickEvents, { animations: [], graphics: [{ spotAnimId: spots.screech, target: buildActorVisualTarget(boss), height: 0, delayCycles: 0 }],
+    this.play(context, sounds.screechBlast);
+    emitInfernoVisual(context.tickEvents, { animations: [], graphics: [{ spotAnimId: spots.screech, target: buildActorVisualTarget(boss), height: 0, delayCycles: 0 }, ...this.screechWave(boss, special)],
       projectiles: cover ? [{ spotAnimId: spots.screechProjectile, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5], target: tileTarget(cover.at),
         startOffset: 0, startDelayCycles: 30, endDelayCycles: 70, slope: 1, startHeight: 100, endHeight: 10 }] : [] });
     special.pendingBlast = { age: special.age, cover: cover?.id ?? null };
     special.left = --special.blasts ? screechEveryTicks : Infinity;
+  }
+  // The blast over the water (data.js, screechWaveRows): on every tile of it but the standing columns' and the
+  // cover behind them.
+  screechWave(boss, special) {
+    const [cx, cy] = middleOf(boss);
+    const standing = special.columns.filter((column) => column.standing);
+    const waves = [];
+    for (const [dy, least, most] of screechWaveRows)
+      for (let dx = least; dx <= most; dx++) {
+        const [x, y] = [cx + dx, cy + dy];
+        if (standing.some(({ at }) => x >= at[0] && x < at[0] + 2 && y >= at[1] && y < at[1] + 4)) continue;
+        waves.push({ spotAnimId: spots.screechWater, target: tileTarget([x, y]), height: 0, delayCycles: Math.max(5, 5 + 3 * (Math.abs(dx) + Math.abs(dy) - 2)) });
+      }
+    return waves;
   }
   stepSouls(boss, player, context, turn) {
     const special = this.special;
@@ -783,7 +864,9 @@ class WhispererEncounter {
     if (--special.left > 0) return;
     // Time is up: the souls still standing fly into her and go 3 ticks later.
     this.animate(context, bossActorId, "soulResolve");
-    if (special.rewarded.length === 0) {
+    // WIKI: with no whole set killed the chant lands; awakened, with any soul left.
+    const landed = this.version.everySoul || special.rewarded.length === 0;
+    if (landed) {
       turn.environmentalDamages.push({ source: "The Whisperer's chant", attackType: "typeless", baseDamage: this.version.soulsFailHit, playerPosition: [...player.position] });
       this.heal(boss, context, this.version.soulsFailHeal);
     }
@@ -793,11 +876,14 @@ class WhispererEncounter {
       projectiles: left.map((soul) => ({ spotAnimId: this.shadow ? spots.soulAbsorbShadow : spots.soulAbsorb, sourcePosition: [soul.at[0] + 0.5, soul.at[1] + 0.5],
         target: buildActorVisualTarget(boss), startOffset: 0, startDelayCycles: 0, endDelayCycles: 60, slope: 1, startHeight: 0, endHeight: 100 })) });
     for (const soul of left) soul.dead = true;
-    this.events.push({ due: context.tick + soulsLeaveTicks, type: "soulsLeave", ids: left.map((soul) => soul.id), result: special.rewarded.length ? "soulsPartial" : "soulsFailed" });
+    // RSPSApp: with the result, a whisper of the sets left.
+    const unfinished = whisper.order.filter((group) => !special.rewarded.includes(group)).map((group) => whisper.words[group]);
+    this.events.push({ due: context.tick + soulsLeaveTicks, type: "soulsLeave", ids: left.map((soul) => soul.id), result: landed ? "soulsFailed" : "soulsPartial",
+      whisper: unfinished.length ? whisper.from + ": " + unfinished.join(" ") + "." : null });
     special.souls = special.souls.filter((soul) => !left.includes(soul));
     this.finish(boss, context, null, shadowExitTicks.souls);
   }
-  // A soul killed: a whole set gives its reward, all twelve 25 more damage to her and the end of the special.
+  // A soul killed: a whole set gives its reward, all of them 25 more damage to her and the end of the special.
   soulKilled(npcId, context) {
     const special = this.special;
     const soul = special?.kind === "souls" ? special.souls.find((s) => s.id === npcId && !s.dead) : null;
@@ -858,7 +944,8 @@ class WhispererEncounter {
     this.giveUpChase = false;
     const distance = chebyshev(middleOf(boss), player.position);
     const cycles = bindCycles[distance] ?? bindCycles.far;
-    this.bind = { until: context.tick + bindChaseTicks, pursuitAt: context.tick + bindPursuitTicks };
+    this.bind = { until: context.tick + this.version.bindChaseTicks, pursuitAt: context.tick + this.version.bindPursuitTicks };
+    this.play(context, sounds.bindCast);
     this.events.push({ due: context.tick + Math.ceil(cycles / cyclesPerTick), type: "bindLands" });
     emitInfernoVisual(context.tickEvents, {
       animations: [{ actorId: boss.id, clipId: "bind", delayCycles: 0 }],
@@ -909,6 +996,8 @@ class WhispererEncounter {
       reviveNpc(boss);
       const hp = this.version.enrageHp;
       boss.vitals = { ...boss.vitals, hp, maxHp: hp };
+      // WIKI: and "restore any drained stats".
+      for (const drain of drains) delete boss.debuffs?.[drain];
       context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: hp, hitsplatType: "heal" });
       this.phase = "enraged";
       this.events = this.events.filter((event) => event.type === "melee");
@@ -980,6 +1069,24 @@ class WhispererEncounter {
     boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - dealt };
     context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: dealt, hitsplatType: "damage" });
   }
+  // The bar over her that counts a special down, as the engine's charge bar. That one fills from one tick to
+  // another: set anew each tick, it shows what is left of the special's ticks.
+  showBar(boss, tick) {
+    if (!boss) return;
+    const special = this.special;
+    delete boss.chargeBar;
+    if (!special?.active || !boss.alive) return;
+    const since = special.age - special.activeAge;
+    const total = special.kind === "seeds" ? this.version.seedsTicks : special.kind === "screech" ? screechBarTicks : this.version.soulsTicks - 1;
+    // From the tick after the fragment pulses; the souls' from the tick after they appear; the screech's to its first blast.
+    if (since < (special.kind === "souls" ? 2 : 1) || (special.kind === "screech" && special.blasts < this.version.screeches)) return;
+    const left = Math.min(total, special.left);
+    boss.chargeBar = { fromTick: tick - left, toTick: tick - left + total };
+  }
+  // Sounds of no animation (data.js), which her audio layer plays (presentation.js).
+  play(context, list, delayCycles = 0) {
+    emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [], whispererSounds: heard(list, delayCycles) });
+  }
   animate(context, actorId, clipId) {
     emitInfernoVisual(context.tickEvents, { animations: [{ actorId, clipId, delayCycles: 0 }], projectiles: [], graphics: [] });
   }
@@ -1008,7 +1115,7 @@ class WhispererEncounter {
           switchAllowed: special.switchAllowed,
           left: special.left ?? null,
           seeds: (special.seeds ?? []).filter((seed) => seed.standing).map((seed) => ({ at: [...seed.at], light: seed.light })),
-          columns: (special.columns ?? []).filter((column) => column.standing).map((column) => ({ at: [...column.at], hp: column.hp })),
+          columns: (special.columns ?? []).filter((column) => column.standing).map((column) => ({ index: column.index, at: [...column.at], hp: column.hp })),
         },
       },
       visuals: {},
@@ -1043,7 +1150,7 @@ export const whispererDefinition = {
     victory: { eyebrow: "Triumphant", title: "VICTORY", narrative: "THE WHISPERER DEFEATED", accent: "gold" },
     variants: [
       { id: "post_quest", encounterKind: whispererKind, name: "Post-quest", subtitle: "900 hitpoints.", available: true, presetsKey: whispererKind },
-      { id: "awakened", encounterKind: whispererAwakenedKind, name: "Awakened", subtitle: "2,700 hitpoints; five-shot volleys, eight specials. From the wiki, with twelve souls.", available: true, presetsKey: whispererKind },
+      { id: "awakened", encounterKind: whispererAwakenedKind, name: "Awakened", subtitle: "2,700 hitpoints; five-shot volleys, eight specials, sixteen souls. From the wiki.", available: true, presetsKey: whispererKind },
     ],
     variantLabel: "Version",
     loadouts: whispererLoadouts,

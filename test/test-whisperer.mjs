@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/whisperer.mjs";
-import { seedLayout } from "../client/encounters/whisperer/data.js";
+import { seedLayout, sounds } from "../client/encounters/whisperer/data.js";
 
 const BOSS = "whisperer";
-const spots = { ranged: 2444, magic: 2445, bind: 2467 };
+const spots = { ranged: 2444, magic: 2445, bind: 2467, screechWater: 2451 };
 
 // Each tick: her type, place and hitpoints, the player's tile and inventory, the snapshot, the shots she fired, the
-// tentacles standing, the hits on the player, the messages.
+// tentacles standing, the hits on the player, the messages; the bar over her as [what is left, of how many], the
+// sounds her audio layer is handed, the souls standing, the tiles of a screech's wave, the columns' bars.
 async function ticksOf(name) {
   const ticks = [];
   await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/" + name), {
@@ -29,6 +30,11 @@ async function ticksOf(name) {
         hits: events.filter((event) => event.type === "hit_applied" && event.targetId === "player").map((event) => ({ kind: event.attackKind, damage: event.damage })),
         messages: events.filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")),
         heals: events.filter((event) => event.type === "hitsplat_spawned" && event.targetId === BOSS && event.hitsplatType === "heal").map((event) => event.amount),
+        bar: boss?.chargeBar ? [tick - boss.chargeBar.fromTick, boss.chargeBar.toTick - boss.chargeBar.fromTick] : null,
+        sounds: visuals.flatMap((event) => event.whispererSounds ?? []).map((sound) => [sound.id, sound.delayCycles]),
+        souls: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive).length,
+        wave: visuals.flatMap((event) => event.graphics).filter((graphic) => graphic.spotAnimId === spots.screechWater).map((graphic) => graphic.target.position),
+        columnBars: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-column-")).map((actor) => actor.noHealthBar !== true),
       };
     },
   });
@@ -67,6 +73,14 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   }
   // WIKI: 20 sanity a hit, and 1 back every 4 ticks outside the Shadow Realm (which may fall on the same tick).
   assert.ok([-20, -19].includes(ticks[risen[0] + 3].state.sanity - ticks[risen[0] + 2].state.sanity));
+  // The sounds of no animation (RSPSApp, 3281): as she is disturbed; a shot's impact, as it lands (90 cycles); one
+  // for a wave of tentacles as it rises, four as it lashes, and one on each tentacle's tile a tick later.
+  assert.deepEqual(ticks[disturbed].sounds, sounds.disturb);
+  const impacts = new Set([sounds.rangedImpact[0][0], sounds.magicImpact[0][0]]);
+  for (const n of shots.slice(0, 3)) assert.deepEqual(ticks[n].sounds.filter(([id]) => impacts.has(id)).map(([, delay]) => delay), [90]);
+  assert.deepEqual(ticks[risen[0]].sounds.filter(([id]) => id === sounds.tentacleSpawn[0][0]).length, 1);
+  assert.deepEqual(ticks[risen[0] + 1].sounds, sounds.tentacleAttack);
+  assert.deepEqual(ticks[risen[0] + 2].sounds, Array(4).fill([sounds.tentaclePath.id, sounds.tentaclePath.delayCycles]));
 }
 
 {
@@ -101,10 +115,32 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(columns.every((hp) => [20, 40, 60].includes(hp)) && columns.filter((hp) => hp === 40).length <= 3);
   const screechEnd = when(ticks, (tick, m) => m > screech && !tick.state.special)[0];
   assert.equal(ticks.slice(screech, screechEnd + 1).flatMap((tick) => tick.hits).filter((hit) => hit.kind === "typeless" && hit.damage === 45).length, 0, "hidden from all three");
+  // RSPSApp (3281): the bar over her counts the 11 ticks to the first blast, from the tick after the fragment
+  // pulses, and is gone with that blast. Each blast is heard, and crosses the water but for the columns standing
+  // and the cover behind each.
+  const blasts = when(ticks, (tick, m) => m > screech && m <= screechEnd && tick.sounds.some(([id]) => id === sounds.screechBlast[0][0]));
+  assert.deepEqual(blasts.map((m) => m - screech), [17, 23, 29]);
+  assert.deepEqual(ticks[screech + 6].bar, [11, 11]);
+  assert.deepEqual(ticks[blasts[0] - 1].bar, [1, 11]);
+  assert.equal(ticks[blasts[0]].bar, null);
+  for (const m of blasts) {
+    const standing = ticks[m - 1].state.special.columns;
+    assert.ok(ticks[m].wave.length > 300, "a wave of " + ticks[m].wave.length + " tiles");
+    assert.ok(ticks[m].wave.every(([x, y]) => !standing.some(({ at }) => x >= at[0] && x < at[0] + 2 && y >= at[1] && y < at[1] + 4)));
+  }
+  // WIKI: a column's hitpoints bar shows in the Shadow Realm alone.
+  for (let m = screech + 5; m < screechEnd; m++) assert.ok(ticks[m].columnBars.every((shown) => shown === ticks[m].state.shadow), "the columns' bars on " + m);
+  // The seeds' bar: their 40 ticks, from the tick after the pulse.
+  assert.deepEqual(ticks[seedsOut + 1].bar, [39, 40]);
   // The souls: twelve, in sets of 2, 3, 3 and 4; not all killed, so she heals 100 and the player takes 50 (WIKI).
   const souls = starts.find((n) => ticks[n].state.special.kind === "souls");
   const soulsEnd = when(ticks, (tick, m) => m > souls && !tick.state.special)[0];
   assert.ok(ticks[soulsEnd].heals.includes(100), "she heals 100 from the chant");
+  assert.equal(ticks[souls + 4].souls, 12);
+  // RSPSApp (3281): the bar from the tick after they appear, of 17; 3 ticks after the chant its result, and a
+  // whisper of the sets left, in this order.
+  assert.deepEqual(ticks[souls + 5].bar, [16, 17]);
+  assert.deepEqual(ticks[soulsEnd + 3].messages, ["You fail to disrupt the Whisperer's chant.", "Strange Whisper: Sanitas Mors Vita Oratio."]);
   // A bind after each special that leaves her above the next one's threshold: its projectile arrives after 170 to
   // 200 cycles by how far the player is (RSPSApp), and holds them on the tick it lands.
   const binds = when(ticks, (tick) => tick.binds.length);
@@ -115,6 +151,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     const lands = n + Math.ceil(cycles / 30);
     assert.ok(ticks[lands].messages.includes("The Whisperer binds you in place!"), `the bind cast on ${n} lands on ${lands}`);
     assert.equal(ticks[n].state.form, "binding", "her binding form");
+    // RSPSApp: her first step after the player 5 ticks after the cast, a tile a tick.
+    assert.deepEqual(ticks[n + 4].boss, ticks[n].boss);
+    assert.equal(Math.max(...ticks[n + 5].boss.map((value, axis) => Math.abs(value - ticks[n].boss[axis]))), 1, "her first step on " + (n + 5));
   }
   // The enrage: at 0 she heals to 140, pulls the player into the Shadow Realm 5 ticks later (RSPSApp), and fires
   // a shot every 2 ticks until she dies.
@@ -139,6 +178,52 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.equal(shots[0], shots[1]);
 }
 
+{
+  // Awakened, her first three specials (the scenario takes her hitpoints to each).
+  const ticks = await ticksOf("awakened-specials");
+  // WIKI: the X is seven tentacles, the corners and sides but one, four tiles from the player; one under her does
+  // not rise. 30 and 30 sanity a hit, and none comes back.
+  const risen = when(ticks, (tick, n) => tick.tentacles.length && !ticks[n - 1].tentacles.length);
+  const around = ([px, py]) => [-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dy) => [px + dx, py + dy])).filter(([x, y]) => x !== px || y !== py).map(String);
+  for (const n of risen.slice(0, 4)) {
+    assert.ok([6, 7].includes(ticks[n].tentacles.length), ticks[n].tentacles.length + " tentacles");
+    assert.ok(ticks[n].tentacles.every((tile) => around(ticks[n].player).includes(String(tile))));
+  }
+  assert.ok(risen.slice(0, 4).some((n) => ticks[n].tentacles.length === 7));
+  assert.equal(ticks[risen[0] + 3].state.sanity - ticks[risen[0] + 2].state.sanity, -30);
+  // WIKI (Sanity): with none left, hurt every 2 ticks: 5, then twice as much each time, to the 160 that kills.
+  const mad = when(ticks, (tick) => tick.messages.includes("The darkness of the Shadow Realm begins to consume your mind!"))[0];
+  [5, 10, 20, 40, 80, 160, 160].forEach((damage, index) => {
+    assert.ok(ticks[mad + 1 + 2 * index].hits.some((hit) => hit.damage === damage), `${damage} on ${mad + 1 + 2 * index}: ${JSON.stringify(ticks[mad + 1 + 2 * index].hits)}`);
+  });
+  const starts = when(ticks, (tick, n) => tick.state.special && !ticks[n - 1].state.special);
+  assert.equal(starts.length, 3);
+  const of = (kind) => starts.find((n) => ticks[n].state.special.kind === kind);
+  // WIKI: the seeds' 26 ticks, on her bar.
+  assert.deepEqual(ticks[of("seeds") + 7].bar, [25, 26]);
+  // WIKI: five screeches.
+  const screechEnd = when(ticks, (tick, m) => m > of("screech") && !tick.state.special)[0];
+  assert.equal(when(ticks, (tick, m) => m > of("screech") && m <= screechEnd && tick.sounds.some(([id]) => id === sounds.screechBlast[0][0])).length, 5);
+  // WIKI: sixteen souls, and 35 ticks; with any soul left the chant lands whole, she healing 100 and the player
+  // taking 50.
+  const souls = of("souls");
+  const soulsEnd = when(ticks, (tick, m) => m > souls && !tick.state.special)[0];
+  assert.equal(ticks[souls + 4].souls, 16);
+  assert.deepEqual(ticks[souls + 5].bar, [33, 34]);
+  assert.ok(ticks[soulsEnd - 1].souls > 0 && ticks[soulsEnd - 1].souls < 16, "some souls killed, not all");
+  assert.ok(ticks[soulsEnd].heals.includes(100) && ticks[soulsEnd].hits.some((hit) => hit.damage === 50));
+  assert.ok(ticks[soulsEnd + 3].messages.includes("You fail to disrupt the Whisperer's chant."));
+  // RSPSApp (3285, 3299): her first step 3 ticks after the bind's cast; WIKI: 2 ticks run, then walked.
+  const binds = when(ticks, (tick) => tick.binds.length);
+  assert.ok(binds.length >= 2);
+  const moved = (from, to) => Math.max(...ticks[to].boss.map((value, axis) => Math.abs(value - ticks[from].boss[axis])));
+  for (const n of binds) assert.equal(moved(n, n + 2), 0);
+  // (One bind finds the player under her, and she only steps off them.)
+  const far = binds.find((n) => moved(n, n + 6) >= 6);
+  assert.ok(far, "a chase of 6 tiles");
+  assert.deepEqual([moved(far + 2, far + 3), moved(far + 3, far + 4), moved(far + 4, far + 5), moved(far + 5, far + 6)], [2, 2, 1, 1]);
+}
+
 
 {
   // Her weakness (TABLE, WIKI): 60% to earth in both versions, on her own stats; a spell of another element gets
@@ -154,7 +239,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     assert.deepEqual(boss.formulaStats.elementalWeakness, { element: "earth", percent: 60 }, name);
     assert.equal(getElementalWeaknessPercent({ kind: "spell", spellId: "Earth Surge" }, boss), 60, name);
     assert.equal(getElementalWeaknessPercent({ kind: "spell", spellId: "Fire Surge" }, boss), 0, name);
+    // WIKI: awakened she is immune to stat drains: her Defence has the engine's floor of a drain at its own level.
+    assert.equal(boss.defenceDrainFloor, name === "standing" ? undefined : boss.formulaStats.levels.defence, name);
   }
 }
 
-console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five; her weakness to earth.");
+console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five, tentacles of seven, sixteen souls and the run of her chase; her bar, her sounds and her weakness to earth.");

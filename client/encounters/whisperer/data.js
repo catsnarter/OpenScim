@@ -76,6 +76,7 @@ export const spots = {
   bindImpact: 2466, // CACHE whisperer_entangle_impact
   bind: 2467, // CACHE whisperer_entangle_travel
   screech: 2470, // CACHE vfx_whisperer_01_attack_screech_01_end
+  screechWater: 2451, // RSPSApp: the wave of a blast, on each tile of the water it crosses
   screechProjectile: 2471,
   columnSpawn: 2450, // RSPSApp: on each tile of a column as it rises
   soulSpawn: 668, // RSPSApp: the souls fly out of her on it
@@ -83,6 +84,22 @@ export const spots = {
 };
 // CACHE: the seeds, as objects of the map. In the Shadow Realm a light seed and a dark one; outside, one look for both.
 export const seedLocs = { light: 47573, dark: 47574, real: 47575 };
+// The tentacles across the way in (RSPSApp, 3281: 2611, 2734, 2761): nine objects along its north side, from the
+// moment she is disturbed. CACHE: "Tentacle", 47584 ("Escape"), 47585 as the Shadow Realm shows it, 47586 ("Leave")
+// once she is dead. Each tile with the object's rotation.
+export const wayInLocs = { fight: 47584, shadow: 47585, dead: 47586 };
+export const wayIn = [[2652, 0], [2653, 1], [2654, 0], [2655, 2], [2656, 3], [2657, 1], [2658, 2], [2659, 0], [2660, 3]].map(([x, rotation]) => ({ at: local([x, 6384]), rotation }));
+// The Shadow Realm's looks (RSPSApp, 3281: 2639, 2676, 2681, 2739): models the game puts in place of an NPC's own.
+// - her: 49220 for the first of her five (CACHE: 12204's are 49222, 49218, 49221, 49224, 49219);
+// - a tentacle: two more models with its own, 49250;
+// - a column of the Shadow Realm shows its hitpoints: 49311 (CACHE: 12209's own) with 60, 49308 with 40, 49309 with
+//   20. Outside it a column is one of three that tell nothing: 49312 (CACHE: 12210's own), 49310 and 49313.
+export const models = {
+  bossShadowFirst: 49220,
+  tentacleShadow: [49250, 49247, 49253],
+  columnShadow: [[60, 49311], [40, 49308], [20, 49309]],
+  columnPlain: [49312, 49310, 49313],
+};
 
 // RSPSApp (site): her place, where she waits and comes back to for each special; the player's arrival.
 export const bossSite = local([2655, 6368]);
@@ -99,6 +116,16 @@ export const souls = [
   [2650, 6375], [2650, 6373], [2648, 6373], [2660, 6375], [2662, 6373], [2648, 6366],
   [2650, 6364], [2652, 6362], [2662, 6362], [2662, 6364], [2664, 6364], [2664, 6371],
 ].map(local);
+// The awakened fight's four more (WIKI: "added to all cardinal directions", one to each set). inferred: 7 tiles
+// from her middle, as far as the twelve stand; where they do stand is not known.
+export const soulsAwakened = [[2656, 6376], [2663, 6369], [2656, 6362], [2649, 6369]].map(local);
+// The blast of a screech over the water (RSPSApp: all 21 blasts of the recordings): rows north of her middle,
+// [dy, the least dx, the most]. A tile's wave comes 5 cycles after the blast and 3 more for each tile beyond two
+// (dx and dy together); none on a standing column or the 2 x 2 behind it.
+export const screechWaveRows = [
+  [-4, -5, 2], [-3, -6, 6], [-2, -7, 7], [-1, -8, 9], [0, -8, 9], [1, -8, 9], [2, -8, 9], [3, -8, 9], [4, -13, 11], [5, -13, 11], [6, -13, 11], [7, -12, 11],
+  [8, -11, 11], [9, -10, 10], [10, -9, 9], [11, -8, 8], [12, -7, 7], [13, -6, 6], [14, -5, 5], [15, -4, 4], [16, -3, 3], [17, -2, 2], [18, -1, 1], [19, 0, 0],
+];
 // WIKI, RSPSApp: the four sets of souls, by what killing a whole set gives.
 export const soulSets = [
   { phrase: "Vita!", size: 2 }, // a fifth of the player's hitpoints
@@ -123,6 +150,29 @@ export function seedLayout(pattern) {
   for (const x of [-6, -5, -4, -3, 3, 4, 5, 6]) seeds.push({ dx: x, dy: 0, light: Math.abs(x) === 5 });
   return seeds;
 }
+
+// The sounds the game's server sends, in no animation (RSPSApp: 3281, each with the delay recorded, in cycles): 53
+// ranged and 34 magic impacts, 41 waves of tentacles, 24 blasts. Heard wherever the player stands, but for a
+// tentacle's lash, which is on its tile and heard to 5 tiles.
+export const sounds = {
+  disturb: [[3201, 0]],
+  pulse: [[1664, 0]],
+  rangedImpact: [[7316, 0]],
+  magicImpact: [[7343, 0]],
+  tentacleSpawn: [[7301, 0]], // one a wave
+  tentacleAttack: [[7369, 2], [7367, 7], [7319, 18], [7364, 21]], // one set a wave
+  tentaclePath: { id: 7321, delayCycles: 21, range: 5 }, // on each tentacle's tile
+  melee: [[7359, 0], [7444, 30]],
+  screechCharge: [[7365, 0], [7308, 2], [7275, 3]],
+  screechBlast: [[7437, 0], [7325, 0], [7293, 5], [7415, 2], [7459, 15]],
+  seedStomp: [[7263, 0]],
+  seedsEnd: [[7480, 0]],
+  seedsEndShadow: [[7311, 0]],
+  bindCast: [[151, 0]],
+  bindImpact: [[7461, 0]],
+};
+// RSPSApp (3281: 2936; 3285): with the chant's result, a line of the sets the player left, in this order.
+export const whisper = { from: "Strange Whisper", order: [2, 3, 0, 1], words: ["Vita", "Oratio", "Sanitas", "Mors"] };
 
 export const messages = {
   pulse: { text: "Your blackstone fragment pulses with dark energy...", color: "#ff289d" },
