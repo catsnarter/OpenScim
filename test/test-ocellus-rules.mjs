@@ -1232,6 +1232,13 @@ const toCurses = (seed = 3) => {
   until(engine, (e) => !boss(e).alive, 60, (e) => e.player().attackTarget !== BOSS && e.injectAction({ type: "attackTarget", targetId: BOSS }));
   run(engine, 4);
   assert.deepEqual(ids.filter((id) => engine.worldState.actors.get(id) !== undefined), []);
+  // OBS (REC, 3 raids): he is gone 14 ticks into his death's sequence, a tick after his death; and its graphic's
+  // sounds, which the scene does not play, are sent with it (audio.js).
+  assert.equal(engine.getEncounterOutcome().phase, "resolving");
+  run(engine, 11);
+  assert.equal(engine.getEncounterOutcome().phase, "victory");
+  assert.deepEqual(ocellusAudio.rules.ocellus_death.resolve({ tile: [37, 35] }).sound.map(({ id, delayCycles, range }) => [id, delayCycles, range]).slice(0, 2), [[12815, 201, 31], [12492, 213, 31]]);
+  assert.equal(ocellusAudio.rules.ocellus_death.resolve({ tile: [37, 35] }).sound.at(-1).id, 12813);
 }
 {
   // A censer used as his shield breaks still gives its effect a tick later.
@@ -1326,6 +1333,58 @@ const toCurses = (seed = 3) => {
     if (away === 1) beside++;
   }
   assert.ok(beside >= 6 && beside <= 14, String(beside));
+}
+
+{
+  // WIKI: 20% demonbane resistance, on his first form and his third; the Blade is no demon.
+  const engine = fight();
+  run(engine, 2);
+  assert.equal(boss(engine).formulaStats.demonbaneVulnerability, 0.8);
+  const third = fight({ startAt: "void" });
+  until(third, (e) => state(e).void.quadrant !== null, 20);
+  assert.equal(boss(third).formulaStats.demonbaneVulnerability, 0.8);
+  const blade = fight({ startAt: "blade" });
+  until(blade, (e) => e.worldState.actors.get("ocellus-blade") !== undefined, 20);
+  assert.equal(blade.worldState.actors.get("ocellus-blade").formulaStats.demonbaneVulnerability, undefined);
+}
+{
+  // WIKI: the Blade gives him half of what it stored, a quarter once he is at 90% of his hitpoints.
+  const engine = fight({ startAt: "blade" });
+  until(engine, (e) => e.worldState.actors.get("ocellus-blade") !== undefined, 20);
+  const { blade, context } = engine.encounter;
+  const ocellus = boss(engine);
+  blade.stored = 400;
+  blade.discharge(context);
+  assert.equal(ocellus.vitals.hp, 5250 - 200);
+  ocellus.vitals = { ...ocellus.vitals, hp: 4725 }; // 90%
+  blade.stored = 400;
+  blade.discharge(context);
+  assert.equal(ocellus.vitals.hp, 4725 - 100);
+}
+{
+  // OBS (REC, 11 raids): never one Obliteration line all three times.
+  const { void: v } = fight().encounter;
+  const lines = new Set();
+  for (let n = 0; n < 200; n++) {
+    v.reset();
+    const said = [v.obliterationLine(), v.obliterationLine(), v.obliterationLine()];
+    assert.ok(new Set(said).size === 2, String(said));
+    said.forEach((line) => lines.add(line));
+  }
+  assert.deepEqual([...lines].sort(), ["Obliteration...", "Run... It matters not..."]);
+}
+{
+  // OBS (REC, his head icon): Deflect Melee from 0 to 24 of each cycle, Soul Split from 25 to 29, Deflect Ranged from
+  // 31 to 52, Soul Split from 53 to 58; none at 30 and 59.
+  const engine = fight({ startAt: "curses" });
+  until(engine, (e) => state(e).curse.cycleTick === 0, 20);
+  const shown = [];
+  for (let t = 0; t < 60; t++) {
+    shown.push(boss(engine).overheadPrayers?.[0] ?? null);
+    tick(engine);
+  }
+  const want = (t) => (t < 25 ? "deflectMelee" : t < 30 ? "soulSplit" : t === 30 ? null : t < 53 ? "deflectRange" : t < 59 ? "soulSplit" : null);
+  assert.deepEqual(shown, Array.from({ length: 60 }, (_, t) => want(t)));
 }
 
 // The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.
