@@ -43,12 +43,34 @@ function getPoweredStaffBaseMaxHit(weaponId, magicLevel) {
       return;
   }
 }
+// The salamanders: the tar each is fuelled with (WIKI: Salamander, "Salamanders and fuel") and the hidden magic damage
+// bonus of its Blaze. WIKI (Black salamander, Tecu salamander): 92 and 104. The Orange's 59 and the Red's 77 are the
+// wiki's DPS calculator's (weirdgloop/osrs-dps-calc, PlayerVsNPCCalc.ts); the Swamp lizard's 56 is inferred, from the
+// same calculator as summarised, not read.
+var salamanders = {
+  10149: { tarId: 10142, blazeBonus: 56 }, // Swamp lizard: Guam tar
+  10146: { tarId: 10143, blazeBonus: 59 }, // Orange salamander: Marrentill tar
+  10147: { tarId: 10144, blazeBonus: 77 }, // Red salamander: Tarromin tar
+  10148: { tarId: 10145, blazeBonus: 92 }, // Black salamander: Harralander tar
+  28834: { tarId: 28837, blazeBonus: 104 }, // Tecu salamander: Irit tar
+};
+function getSalamander(weaponId) {
+  return weaponId === undefined ? undefined : salamanders[getBaseItemId(weaponId)];
+}
+// Blaze's max hit (WIKI: Black salamander, Tecu salamander, which agree with the calculator's
+// trunc((Magic * (bonus + 64) + 320) / 640)): 17 for a Black salamander at 70 Magic, 33 for a Tecu at 125. The Magic
+// level is the current one, boosted, as for the powered staves (inferred).
+function getSalamanderBlazeMaxHit(weaponId, magicLevel) {
+  const salamander = getSalamander(weaponId);
+  return salamander === undefined ? undefined : Math.floor((magicLevel * (salamander.blazeBonus + 64) + 320) / 640);
+}
 var hitDelayKindByWeaponCategory = {
   bow: "bow",
   crossbow: "bow",
   thrown: "thrown",
   chinchompa: "thrown",
   powered_staff: "magic",
+  salamander: "melee", // every style at melee distance (WIKI: Salamander); the delay is inferred
   staff: "melee",
   "2h_sword": "melee",
   axe: "melee",
@@ -289,6 +311,8 @@ function getWeaponProjectileTiming(weaponId, isSpecialAttack = false) {
 }
 export {
   getPoweredStaffBaseMaxHit,
+  getSalamander,
+  getSalamanderBlazeMaxHit,
   getHitDelayWeaponKind,
   getRangedDefenceType,
   getWeaponFormulaStyle,

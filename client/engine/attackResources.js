@@ -2,6 +2,7 @@ import { getBaseItemId } from "../data/itemVariants.js";
 import { weaponRequiresAmmo, isAmmoCompatibleWithWeapon } from "./ammunition.js";
 import { checkSpellRequirements } from "./spells.js";
 import { getSpellDefinition } from "../data/combatSpells.js";
+import { getSalamander } from "./weapons.js";
 var NO_ATTACK_RESOURCES = {
   kind: "none",
   source: "none",
@@ -12,6 +13,15 @@ function isAmmoUsableWithWeapon(weaponId, ammo) {
 function resolveAttackResources(attackSetup) {
   const activeSpell = "activeSpell" in attackSetup ? attackSetup.activeSpell : attackSetup.supplies.selectedSpell;
   const spellId = attackSetup.manualCastSpell ?? ("magic" === attackSetup.formulaStyle ? activeSpell : null);
+  // A salamander attacks with every style (Scorch, Flare, Blaze) on its own tar (WIKI: Salamander, "Salamanders and
+  // fuel"), and Blaze is no spell. Without its tar it does not attack (inferred: the wiki does not say). A spell cast
+  // by hand is a spell, as from any weapon.
+  const salamander = attackSetup.manualCastSpell ? undefined : getSalamander(attackSetup.weaponId);
+  if (salamander !== undefined) {
+    return attackSetup.supplies.equippedAmmo?.id === salamander.tarId
+      ? { kind: "ammo", source: "equipped", ammoId: salamander.tarId }
+      : { kind: "unavailable", source: "none" };
+  }
   if (spellId) {
     // A spell is cast from the book the player is on (WIKI: Spellbook): one of another book cannot be.
     const spellbook = attackSetup.supplies.spellbook;

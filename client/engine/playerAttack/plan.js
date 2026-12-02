@@ -1,4 +1,4 @@
-import { getRangedDefenceType, getPoweredStaffBaseMaxHit } from "../weapons.js";
+import { getRangedDefenceType, getPoweredStaffBaseMaxHit, getSalamanderBlazeMaxHit } from "../weapons.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
 import { combatSpells } from "../../data/combatSpells.js";
@@ -686,6 +686,8 @@ function getMagicBaseMaxHit(planInput) {
         null
       );
     case "ammo":
+      // A salamander's Blaze: a magic attack on its tar (attackResources.js).
+      return getSalamanderBlazeMaxHit(planInput.player.equipment.weapon, planInput.player.stats.magic.current) ?? null;
     case "unavailable":
       return null;
     default:
