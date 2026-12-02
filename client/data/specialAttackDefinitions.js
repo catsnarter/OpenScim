@@ -434,6 +434,19 @@ var specialAttackDefinitionByWeaponId = {
   // 3 ticks after the animation; the animation and the two effects, one on
   // the player and one on the target, start on the tick of the cast; a hit
   // that the target's 48 hitpoints cut short restored 28.
+  // Volatile nightmare staff, Immolate (WIKI: Volatile nightmare staff): 55%; a magic hit that needs no runes, with
+  // 50% more accuracy (profiles.js) and a base max hit by the Magic level (engine/weapons.js), cast from 10 tiles.
+  // inferred: its hit 2 ticks after the cast (the wiki's 2019 change log: "hits two ticks after it is cast"), and the
+  // Eldritch staff's animation and fire hit; no graphic is named.
+  24424: {
+    energyCost: 55,
+    poweredSpellWeaponId: 24424,
+    styleOverride: "magic",
+    attackKindOverride: "magic_fire",
+    attackRange: 10,
+    hitDelayTicks: 2,
+    animationId: 8532,
+  },
   24425: {
     energyCost: 55,
     poweredSpellWeaponId: 24425,
@@ -464,10 +477,22 @@ var specialAttackDefinitionByWeaponId = {
     energyCost: 25,
     animationId: 1060,
   },
+  // Ancient mace, Favour of the War God (WIKI: Ancient mace): an ordinary crush hit that "hits through Protect from
+  // Melee", which NPCs' prayers included (22 October 2025), and recharges the player's prayer by the damage, above
+  // the maximum by up to that much.
   11061: {
-    energyCost: 100,
     defenceStyle: "melee_crush",
+    energyCost: 100,
     animationId: 6147,
+    ignoresNpcProtectionPrayers: true,
+    postHitEffects: [
+      {
+        effect: "restore_prayer",
+        percentOfDamage: 100,
+        minimumRestore: 0,
+        aboveMaximum: true,
+      },
+    ],
   },
   // Granite maul, Quick Smash: 60% (WIKI: Granite maul; 50% with the ornate handle). Dragon battleaxe, Rampage, and
   // Ancient mace, Favour of the War God: 100% (WIKI: Special attacks).
@@ -589,8 +614,10 @@ var specialAttackDefinitionByWeaponId = {
     energyCost: 100,
     animationId: 1132,
   },
-  // Saradomin's blessed sword, Saradomin's Lightning: 65% (WIKI: Saradomin's blessed sword).
+  // Saradomin's blessed sword, Saradomin's Lightning (WIKI: Saradomin's blessed sword): 65%; its max hit 25% up
+  // (profiles.js); it "counts as melee, though it rolls against the target's magical defence".
   12809: {
+    defenceStyle: "magic",
     energyCost: 65,
     animationId: 1132,
   },
