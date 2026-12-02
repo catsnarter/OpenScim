@@ -473,6 +473,9 @@ class DreadnothEncounter {
       {
         id, kind: "npc", role: "minion", npcTypeId: npcTypeIds.jelly, archetypeId: "dreadnoth-jelly", size: 1, alive: true,
         position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick, risesAt: context.tick + jellyRiseTicks[clipId],
+        // They share tiles and walk under him (OBS (REC, 4 kills): two or more risen Jellies on a tile on 310 of 412
+        // ticks, up to 12 on one; one under him on 23 ticks).
+        passThruNpcs: true, blocksNpcMovement: false,
         vitals: { hp, maxHp: jellyHitpoints },
         formulaStats: jellyStats(),
         combat: { attackSpeed: jellyAttackSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick + jellyFirstAttack, targetId: "player", lastAttackTick: null, animations: { ...animations } },
@@ -488,7 +491,7 @@ class DreadnothEncounter {
     const none = { environmentalDamages: [] };
     const player = context.world.getPlayer();
     if (!jelly.alive || !player.alive || context.tick < jelly.combat.nextActionTick) return none;
-    // inferred: beside him, not diagonally (the usual NPC rule).
+    // OBS (REC, 431 of 431 attacks in two kills): from a tile beside its target, not diagonally.
     if (Math.abs(jelly.position[0] - player.position[0]) + Math.abs(jelly.position[1] - player.position[1]) !== 1) return none;
     const attack = rollNpcAttack({
       attacker: jelly, target: player,
