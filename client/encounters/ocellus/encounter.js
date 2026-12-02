@@ -358,7 +358,7 @@ class OcellusEncounter {
       if (this.void.active && !this.curse.active) this.void.tick(context);
       if (this.void.active || this.curse.active) this.bombs.tick(context);
       if (this.curse.active) this.curse.tick(context);
-      if (this.curse.active) boss.overheadPrayers = this.curse.deflecting(context.tick) ? [this.curse.deflecting(context.tick)] : undefined;
+      if (this.curse.active) boss.overheadPrayers = this.curse.overhead(context.tick);
       if (!this.curse.active) boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);

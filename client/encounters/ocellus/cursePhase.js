@@ -41,10 +41,11 @@ const at = {
   release: 50, // 14856
   rifts: 59, // OBS (REC, 6 of 6): Void Rifts (bombs.js)
 };
-// OBS (REC, 2 raids, every cycle): Soul Split over him from 25 to 29 and from 53 to 58 (the scene has no icon for it,
-// nor Deflect's own: his Deflects show as the protection prayers).
+// OBS (REC, 2 raids, every cycle; his head icon, sprite 440): Deflect Melee (frame 15) from 0 to 24, Soul Split (11)
+// from 25 to 29, none at 30, Deflect Ranged (16) from 31 to 52, Soul Split from 53 to 58, none at 59.
 const deflectMelee = [0, 25]; // OBS (REC: his overhead, 15 of 15 cycles)
 const deflectRanged = [31, 53];
+const soulSplit = [[25, 30], [53, 59]];
 const siphonHitTicks = 1;
 const chainCrashes = 6; // WIKI, OBS (REC)
 const chainFirstTicks = 3;
@@ -107,6 +108,14 @@ export class CursePhase {
     if (t >= deflectMelee[0] && t < deflectMelee[1]) return "melee";
     if (t >= deflectRanged[0] && t < deflectRanged[1]) return "range";
     return null;
+  }
+
+  // The curse drawn over him now (client/assets/rendering.js, npcOverheadsAndBars), or none.
+  overhead(tick) {
+    const deflect = this.deflecting(tick);
+    if (deflect) return [deflect === "melee" ? "deflectMelee" : "deflectRange"];
+    const t = this.part(tick);
+    return t !== null && soulSplit.some(([from, to]) => t >= from && t < to) ? ["soulSplit"] : undefined;
   }
 
   // --- every tick (encounter.resolveHazards) ---------------------------------------
