@@ -13,7 +13,9 @@
 //   off; the Serpentine helm spares him both). Melee cannot reach
 //   it but a halberd's; Ancient Magicks miss it, and the Eye of Ayak's special drains nothing. A player 5 tiles off its edge or out of its sight, and it
 //   flies to him in a tick.
-// - With its shield gone it falls: up to 30 to a player beside it. Grounded, its
+// - The hit that breaks its shield shows what was left of it, and it falls: 3
+//   ticks on which every hit on it is 0 and it starts no attack, then it lands,
+//   up to 30 to a player beside it. Grounded, its
 //   hitpoints take the damage, it does not attack, and vines grow beside the
 //   player, one every 3 ticks, each swiping its 3 x 3 three times. 35 ticks
 //   later it flies again with its shield whole, its Defence lower and its Magic
@@ -25,8 +27,8 @@
 //   walls to the first Inert Guardian on its line, and destroys it). A shield broken while enraged leaves it on the
 //   ground, beaming, to its death.
 // - Four batteries (Inert Guardians) stand in the corners: destroyed while it
-//   flies, a blast takes 40% of its shield; while it is grounded, 15% of its
-//   hitpoints. The south-west and north-east are in melee's reach, the
+//   flies, a blast 4 ticks later takes 40% of its shield; while it is grounded,
+//   15% of its hitpoints. The south-west and north-east are in melee's reach, the
 //   north-west in ranged and magic's only, the south-east in none: only the
 //   Hyper Beam's line destroys it. Their flat armour of -4 adds to each melee and
 //   ranged hit on them.
@@ -40,7 +42,12 @@
 // qHgUGNhR7ZfjmWYq_5XCqg, SzJnqGtvPOfu5ngsx48nZQ, 6V1pT3z-dWB-HjUrDE8knA,
 // 4s6ZkBsFJJ86HEwjhtL6lw, bp4f8KmYqjsRgGBgkwxa3Q, and outside.wiki/sendtherapy/fight/
 // ZpDI5RpfPGUVdqCxF8WUng, EjrQqf4kX6DKr-twvD2a9w, nWRWLSQJjIUNmfMTl-R2CQ (their
-// timings, counted across all ten). Where they and the wiki differ, they win and
+// timings, counted across all ten). Ten more kills of 2026-11-21 to 2026-12-01, four of them duos'
+// (outside.wiki/vaerric/fight/ 0_pia19dWs-B_H2VtTAigQ, V-MGWgKUgkx1wl4eBFz4MQ, WUMKrx8FIkr9F32bTFm04A,
+// SwUF-qROjEIRdFDG-Hvsjg, _0zWUZEWxAsWhzxqBU9Obg, mu3IfS8hvqeurLYhAueSbg; sendtherapy AuxPIu6dckhkFoiftM_aFA,
+// ajJJnsqeCxpOj-7OS8o8zQ; sburb UV0R_qgP1joM_F9P72cpAw, two kills): "20 kills" below is all of them. The duos
+// have the wiki's solo figures: a shield of 550 (12 flights of 12), 1,100 hitpoints (one kill, its hits summed)
+// and batteries of 150 (16 of 16). Where they and the wiki differ, they win and
 // the line says so. The boss and its batteries are not
 // in the monster table: their stats are the wiki's infoboxes. Numbers no source
 // gives are marked inferred.
@@ -69,8 +76,8 @@ export const archiveGuardianKind = "archive_guardian";
 export const archiveGuardianMapSquare = mapSquare;
 export const bossActorId = "archive-guardian";
 
-const shieldHitpoints = 550; // WIKI: Flying, team size 1
-const groundedHitpoints = 1100; // WIKI: Grounded, team size 1
+const shieldHitpoints = 550; // WIKI: Flying, team size 1; OBS (REC, 12 flights of duos): 550
+const groundedHitpoints = 1100; // WIKI: Grounded, team size 1; OBS (REC, a duo's kill, its hits summed): 1,100
 const enrageBelow = 0.33; // WIKI: "Enrage begins when true HP reaches 33%"
 const wakeTicks = 5; // OBS (REC, 10 of 10)
 const wakeTick = 1; // inferred: it is touched as the fight-start countdown ends
@@ -94,6 +101,10 @@ const slamImpactTicks = 1; // OBS (REC, 1 of 1): the hit a tick after it slams
 const slamChance = 5 / 9;
 const chaseDistance = 5; // OBS (REC, 1 chase): it flew when its target was 5 tiles off its edge, not at 4 (WIKI: "within ~5 tiles")
 const chaseAttackDelay = 2; // OBS (REC, 2 chases): its next attack 2 and 3 ticks after it flew
+// OBS (REC, 20 kills): its form changes 3 ticks after the hit that breaks its shield (40 of 40 falls); every hit
+// on it in between is 0 (25 hits) and it starts no attack (0 in 40). Enraged, it changes on the hit's tick or the
+// next (20 of 20): no fall.
+const fallTicks = 3;
 const landMax = 30; // WIKI: "players adjacent when it falls take up to 30"
 const groundedTicks = 35; // OBS (REC, 10 of 10 first groundings) (WIKI: 34)
 const vineFirstTicks = 5; // OBS (REC, 2 of 2): the first vines 5 ticks after it lands (WIKI: 6)
@@ -132,8 +143,11 @@ const beamWallShare = 2 / 3; // WIKI: a wall a third, after the prayer (beamLine
 const enragedMushroomToBeam = 5; // OBS (REC, 10 kills, every time)
 const enragedBeamToMushroom = 15; // OBS (REC, 10 kills, every time)
 const batteryHitpoints = 150; // WIKI: Inert Guardian. OBS (REC, 36 batteries): 210, 275, 400 and 460 for 3, 4, 6 and 7 players, about 150 + 62 a player past two, which fits it
-const batteryShieldShare = 0.4; // WIKI: 40% of its maximum shield
-const batteryHealthShare = 0.15; // WIKI: 15% of its maximum health, the cap of the enraged overflow too
+const batteryShieldShare = 0.4; // WIKI: 40% of its maximum shield; OBS (REC, duos): 220 (12 of 12)
+// OBS (REC, 20 kills): the blast is a hitsplat on the boss 4 ticks after the battery's death (about 80 blasts; 3
+// ticks for about 27), cut to what is left of the shield.
+const batteryBlastTicks = 4;
+const batteryHealthShare = 0.15; // WIKI: 15% of its maximum health, the cap of the enraged overflow too; OBS (REC, duos): 165 (2 of 2)
 const batteryWreckTicks = 3; // OBS (REC, 3 of 4): destroyed, its form changes 2 to 3 ticks on
 const deathTicks = 7; // OBS (REC, 10 of 10): its last form 7 ticks after its death
 const baseDefence = 260; // WIKI
@@ -209,7 +223,7 @@ class ArchiveGuardianEncounter {
     this.now = 0;
     this.tasks = [];
     this.pending = [];
-    this.phase = "dormant"; // "dormant" | "waking" | "flying" | "grounded" | "dead"
+    this.phase = "dormant"; // "dormant" | "waking" | "flying" | "falling" | "grounded" | "dead"
     this.enraged = false;
     this.underLastTick = false;
     this.lastPlayerTile = null;
@@ -336,6 +350,7 @@ class ArchiveGuardianEncounter {
   syncShieldBar(boss) {
     if (!boss) return;
     if (boss.alive && this.phase === "flying") boss.shieldBar = { ratio: boss.vitals.hp / shieldHitpoints, value: boss.vitals.hp, max: shieldHitpoints };
+    else if (boss.alive && this.phase === "falling") boss.shieldBar = { ratio: 0, value: 0, max: shieldHitpoints };
     else delete boss.shieldBar;
   }
   takeDueTask() {
@@ -445,7 +460,7 @@ class ArchiveGuardianEncounter {
   // or under it (inferred: where his swing would be) is refused with the message, and his target dropped, by
   // blocking it for this tick (as the Alchemical Hydra's scene refuses one); a halberd reaches it.
   refuseMelee(boss, context) {
-    if (this.phase !== "flying") return;
+    if (this.phase !== "flying" && this.phase !== "falling") return; // inferred: as it falls, as while it flies
     const player = context.world.getPlayer();
     if (player.attackTarget !== bossActorId || !meleeBelow(player) || edgeDistance(boss.position, bossSize, player.position) > 1) return;
     this.message(context, "It's flying too high to hit using melee.");
@@ -566,11 +581,26 @@ class ArchiveGuardianEncounter {
     if (target.id !== bossActorId) return damage;
     if (this.phase === "dormant" || this.phase === "waking" || this.phase === "dead") return 0;
     if (this.phase === "grounded") return damage;
+    if (this.phase === "falling") return 0; // OBS (REC): every hit on it as it falls is 0
     if (damage < target.vitals.hp) return damage;
-    // The shield breaks. The hit shows in full, and none of it reaches its hitpoints (WIKI: no overflow).
-    this.breakShield(target, this.context);
-    target.vitals = { hp: this.health + damage, maxHp: groundedHitpoints };
-    return damage;
+    // The shield breaks. OBS (REC, 60 flights of 60): the hit shows what was left of the shield, and none of it
+    // reaches its hitpoints (WIKI: no overflow). Its vitals are its hitpoints from here, the hit still to come off.
+    const left = target.vitals.hp;
+    this.loseShield(target, this.context);
+    target.vitals = { hp: this.health + left, maxHp: groundedHitpoints };
+    return left;
+  }
+  // Its shield gone: enraged, it changes form at once and stays up; otherwise it falls for 3 ticks, then lands.
+  loseShield(boss, context) {
+    if (this.enraged) return this.breakShield(boss, context);
+    this.shield = 0;
+    this.phase = "falling";
+    this.nextAt = Infinity;
+    boss.vitals = { hp: this.health, maxHp: groundedHitpoints };
+    this.later(fallTicks, (ctx) => {
+      const guardian = this.boss(ctx.world);
+      if (guardian?.alive && this.phase === "falling") this.breakShield(guardian, ctx);
+    });
   }
   breakShield(boss, context) {
     this.shield = 0;
@@ -752,23 +782,34 @@ class ArchiveGuardianEncounter {
         {},
       ));
     });
+    this.later(batteryBlastTicks, (ctx) => this.blast(ctx));
+  }
+  // A destroyed battery's blast reaches the boss: a hitsplat of what it takes. As it falls, nothing (inferred: as
+  // every other hit on it then).
+  blast(context) {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.phase === "dead") return;
+    const splat = (amount) => context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount, hitsplatType: "damage" });
     if (this.phase === "grounded") {
-      boss.vitals = { ...boss.vitals, hp: Math.max(1, boss.vitals.hp - Math.floor(groundedHitpoints * batteryHealthShare)) };
+      const taken = Math.min(boss.vitals.hp - 1, Math.floor(groundedHitpoints * batteryHealthShare));
+      boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - taken };
       this.health = boss.vitals.hp;
+      splat(taken);
       return;
     }
     if (this.phase !== "flying") return;
     const blast = Math.floor(shieldHitpoints * batteryShieldShare);
     if (boss.vitals.hp > blast) {
       boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - blast };
+      splat(blast);
       return;
     }
-    // WIKI: enraged, what the shield cannot take reaches its hitpoints, at most 15% of them.
+    // WIKI: enraged, what the shield cannot take reaches its hitpoints, at most 15% of them. OBS (REC, a duo): a
+    // blast of 220 on 214 of shield showed 214, and 6 came off its hitpoints.
+    splat(boss.vitals.hp);
     const overflow = this.enraged ? Math.min(blast - boss.vitals.hp, Math.floor(groundedHitpoints * batteryHealthShare)) : 0;
     this.health = Math.max(1, this.health - overflow);
-    this.breakShield(boss, context);
+    this.loseShield(boss, context);
   }
 
   // --- the player's hits -------------------------------------------------------------------
@@ -786,7 +827,7 @@ class ArchiveGuardianEncounter {
         // WIKI: the north-west battery only in ranged and magic's reach.
         if (targetId === "archive-battery-nw") return false;
         // OBS (REC): "It's flying too high to hit using melee." WIKI: a halberd reaches it.
-        if (targetId === bossActorId && this.phase === "flying") return getWeaponCategory(rules?.player?.equipment?.weapon) === "polearm" ? null : false;
+        if (targetId === bossActorId && (this.phase === "flying" || this.phase === "falling")) return getWeaponCategory(rules?.player?.equipment?.weapon) === "polearm" ? null : false;
         return null;
       },
     };

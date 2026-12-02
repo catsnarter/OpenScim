@@ -1,8 +1,8 @@
 // The Archive Guardian's rules (client/encounters/archive-guardian/), each fought
 // out in the engine on the trimmed cache: its shield takes the damage while it
 // flies and melee cannot reach it there; a battery's blast takes 40% of the
-// shield; the hit that breaks the shield grounds it and shows in full, none of
-// it reaching its hitpoints; the vines grow beside the player and swipe; it
+// shield, in a hitsplat 4 ticks after the battery's death; the hit that breaks the shield shows what was left of
+// it, none of it reaching its hitpoints, and it falls for 3 ticks on which every hit is 0, then lands; the vines grow beside the player and swipe; it
 // rises 35 ticks later with its shield whole, its Defence lower and its Magic
 // higher; standing under it the tick before its turn goads its slam, which lands on
 // a player still under it; 5 tiles off its edge, it flies to him; behind a wall the
@@ -335,9 +335,19 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   const engine = fight();
   run(engine, 8);
   engine.worldState.actors.get("archive-battery-sw").vitals.hp = 1;
-  run(engine, 30, (e) => e.worldState.actors.get("archive-battery-sw")?.alive && e.player().attackTarget !== "archive-battery-sw" && attackBoss(e, "archive-battery-sw"));
-  assert.ok(!state(engine).batteries.includes("archive-battery-sw"));
-  assert.ok(boss(engine).vitals.hp <= 550 - 220, `the shield after the blast: ${boss(engine).vitals.hp}`);
+  // OBS (REC): the blast is a hitsplat of 220 on it, 4 ticks after the battery's death; nothing before.
+  let destroyedAt = null;
+  let blastAt = null;
+  for (let i = 0; i < 40 && blastAt === null; i++) {
+    if (destroyedAt === null && engine.player().attackTarget !== "archive-battery-sw") attackBoss(engine, "archive-battery-sw");
+    tick(engine);
+    if (destroyedAt === null && !state(engine).batteries.includes("archive-battery-sw")) destroyedAt = engine.worldState.tick;
+    if (destroyedAt !== null && engine.getLastTickEvents().some((event) => event.type === "hitsplat_spawned" && event.targetId === BOSS && event.amount === 220)) blastAt = engine.worldState.tick;
+    else if (destroyedAt !== null) assert.equal(boss(engine).vitals.hp, 550, "no blast yet");
+  }
+  assert.ok(destroyedAt !== null, "the battery destroyed");
+  assert.equal(blastAt - destroyedAt, 4);
+  assert.equal(boss(engine).vitals.hp, 550 - 220);
 }
 
 // --- the shield breaks, it falls, vines grow, and it rises -----------------------------
@@ -345,13 +355,28 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   const engine = fight();
   run(engine, 8);
   boss(engine).vitals.hp = 1;
+  let fallingAt = null;
   let groundedAt = null;
   let vines = 0;
   let vineHits = 0;
+  const splats = () => engine.getLastTickEvents().filter((event) => event.type === "hitsplat_spawned" && event.targetId === BOSS).map((event) => event.amount);
   for (let i = 0; i < 120 && (groundedAt === null || state(engine).phase !== "flying"); i++) {
-    if (state(engine).phase === "flying" && groundedAt === null && engine.player().attackTarget !== BOSS) attackBoss(engine);
+    // He goes on attacking as it falls: every hit then is 0 (OBS (REC)).
+    if (groundedAt === null && engine.player().attackTarget !== BOSS) attackBoss(engine);
+    if (state(engine).phase === "falling") {
+      if (fallingAt === null) {
+        fallingAt = engine.worldState.tick;
+        // OBS (REC): the hit that broke it shows what was left of the shield, 1 here.
+        assert.deepEqual(splats(), [1]);
+      } else {
+        assert.ok(splats().every((amount) => amount === 0), `a hit as it falls: ${splats()}`);
+      }
+      assert.equal(boss(engine).npcTypeId, 16659); // still in its flying form
+      assert.deepEqual(engine.getState().npcs.find((npc) => npc.id === BOSS).shieldBar, { ratio: 0, value: 0, max: 550 });
+    }
     if (state(engine).phase === "grounded" && groundedAt === null) {
       groundedAt = engine.worldState.tick;
+      assert.equal(groundedAt - fallingAt, 3); // OBS (REC, 40 of 40)
       // The hit that broke it reached nothing of its hitpoints.
       assert.deepEqual(boss(engine).vitals, { hp: 1100, maxHp: 1100 });
       assert.equal(boss(engine).npcTypeId, 16660);
@@ -374,14 +399,15 @@ const attackBoss = (engine, id = BOSS) => engine.injectAction({ type: "attackTar
   const engine = fight();
   run(engine, 8);
   boss(engine).vitals.hp = 1;
-  for (let i = 0; i < 120 && state(engine).phase === "flying"; i++) {
+  for (let i = 0; i < 120 && state(engine).phase !== "grounded"; i++) {
     if (engine.player().attackTarget !== BOSS) attackBoss(engine);
     tick(engine);
   }
   assert.equal(state(engine).phase, "grounded");
   engine.injectAction({ type: "attackTarget", targetId: null });
+  run(engine, 3); // a bolt loosed as it fell lands on its hitpoints
   boss(engine).vitals.hp = 550; // half its hitpoints taken
-  run(engine, 40);
+  run(engine, 37);
   assert.equal(state(engine).phase, "flying");
   assert.equal(boss(engine).formulaStats.levels.defence, 260 - 65);
   assert.equal(boss(engine).formulaStats.levels.magic, 250 + 62);
