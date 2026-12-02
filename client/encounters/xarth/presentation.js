@@ -46,7 +46,9 @@ const bossClips = {
 const renderConfig = {
   terrainMapSquare: xarthMapSquare,
   // CACHE: the map square's three Rubble pillars, drawn by the encounter instead (floorObjects).
-  locRender: { excludedLocIds: [locIds.rubble, locIds.rubbleEast] },
+  // The whole room, not only the arena's floor and 5 tiles round it: its walls, pillars, door and portal, out to the map
+  // square's edge (CACHE), on both levels the game copies into the instance (OBS (REC): level 0 whole, 28 chunks of 1).
+  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [locIds.rubble, locIds.rubbleEast] },
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.xarth, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
   createSceneObjectController: floorObjects,
   spotAnimIds: [...new Set([...Object.values(spotAnims), ...Object.values(projectiles).map(({ spotAnimId }) => spotAnimId)])],
