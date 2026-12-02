@@ -1,3 +1,4 @@
+import { BULWARK_DELAY_TICKS, isBulwark, isBlockToPummel } from "./bulwark.js";
 import { logger } from "../util/logger.js";
 import { packHsl } from "../util/packHsl.js";
 import {
@@ -18,7 +19,7 @@ import {
   getActiveSpell,
   getWeaponCategoryDefinition,
 } from "../data/weaponCategories.js";
-import { getEquippedSpecialAttackItemId } from "../data/specialAttackDefinitions.js";
+import { canArmSpecialAttack } from "../data/specialAttackDefinitions.js";
 import {
   ringOfEnduranceItemId,
   createCombatTimers,
@@ -57,7 +58,7 @@ import { resolvePendingRetaliations } from "./npcRetaliation.js";
 import { applyMonsterStatOverride } from "./monsterStats.js";
 import { isTileInsideFootprint, getDistanceToFootprint, areFootprintsOverlapping, isTileInAttackRange } from "./attackRange.js";
 import { createRandomDecisions } from "./decisions.js";
-import { setArenaConfig, isInsideArenaBounds, getRegisteredArenaConfig } from "./arena.js";
+import { setArenaConfig, isInsideArenaBounds, getRegisteredArenaConfig, getArenaBounds } from "./arena.js";
 import {
   recordNpcStepTick,
   isActorInWorld,
@@ -263,9 +264,10 @@ function isTileInsideMapSquare(tile) {
 }
 function isStepDestinationInsideArena(destination) {
   const [x, y] = destination;
-  return (
-    isTileInsideMapSquare(destination) && isInsideArenaBounds(x, y)
-  );
+  if (getArenaBounds()) {
+    return isInsideArenaBounds(x, y);
+  }
+  return isTileInsideMapSquare(destination) && isInsideArenaBounds(x, y);
 }
 // Prayer drain. Every tick each active prayer adds its number from
 // prayerDrainEffects to prayerState.drainCounter, except a prayer that was
@@ -757,6 +759,9 @@ function buildEngineState(worldState, engine) {
               healthBarWhenUntargetable: true,
             }
           : {}),
+        // Set by its encounter: an always-shown bar shows the NPC's hitpoints before any hit, not a full bar
+        // (npcState.js, unhitHealthBarRatio).
+        ...(npc.healthBarShowsHitpoints ? { healthBarShowsHitpoints: true } : {}),
         // Set by its encounter: no hitpoints bar, even after a hit, and no tile fill under a void flare
         // (rendering.js, UIOverlayRenderer.BL and VoidFlareController): Yama's whole fight, whose flares show a timer only.
         ...(npc.noHealthBar ? { noHealthBar: true } : {}),
@@ -3232,7 +3237,7 @@ var SimulationEngine = class {
               };
               break;
             }
-            if (getEquippedSpecialAttackItemId(loadout.equipment) !== undefined) {
+            if (canArmSpecialAttack(loadout.equipment)) {
               specialAttackActive = !specialAttackActive;
             }
             break;
@@ -3428,6 +3433,11 @@ var SimulationEngine = class {
   }
   setAttackStyleIndex(styleIndex) {
     const player = this.player();
+    // Dinh's bulwark from Block to Pummel: no attack for 8 ticks, whatever weapon is then held (bulwark.js). The
+    // change is an action, applied between ticks: it counts from the next tick.
+    if (isBlockToPummel(player.equipment.weapon, player.selectedAttackStyleIndex, styleIndex)) {
+      this.combatSystem.holdAttackUntil(player.id, this.worldState.tick + 1 + BULWARK_DELAY_TICKS);
+    }
     player.selectedAttackStyleIndex = styleIndex;
     const weaponCategory = getWeaponCategoryOrUnarmed(player.equipment.weapon);
     this._attackStylePerCategory[weaponCategory] = styleIndex;
@@ -3523,7 +3533,7 @@ var SimulationEngine = class {
           ) {
             break;
           }
-          if (getEquippedSpecialAttackItemId(player.equipment) !== undefined) {
+          if (canArmSpecialAttack(player.equipment)) {
             player.isSpecialAttackActive = !player.isSpecialAttackActive;
           }
           break;
@@ -3890,6 +3900,12 @@ var SimulationEngine = class {
       if (player.equipment.weapon !== weapon) {
         player.isSpecialAttackActive = false;
         this.syncSelectedAttackStyle();
+        // Dinh's bulwark blocks damage only from 8 ticks after it is put in hand (bulwark.js).
+        if (isBulwark(player.equipment.weapon)) {
+          player.bulwarkWieldedTick = this.worldState.tick;
+        } else {
+          delete player.bulwarkWieldedTick;
+        }
       }
       if (!("equip" !== inputOp.type) || !("equip_ammo" !== inputOp.type)) {
         if (attackTargetSetThisTick) {

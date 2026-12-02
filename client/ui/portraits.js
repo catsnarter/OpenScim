@@ -6,7 +6,9 @@
 // A browser allows a page only a handful of WebGL contexts, and the bundle's
 // portrait view (`createView`, rendering.js) takes one for each canvas. So a
 // picture is drawn once, alone, read back as an image and its view let go;
-// the next waits for it. The images are kept for as long as the page lives.
+// the next waits for it. The images are kept for as long as the page lives,
+// and in the browser's storage with the cache they were drawn from (`pictures`
+// below), so a later visit shows them without drawing them again (#312).
 // What a picture is drawn on: the dark of the frame the picker gives it (#0a0805).
 const portraitBackground = { r: 10 / 255, g: 8 / 255, b: 5 / 255, a: 1 };
 const drawn = new Map();
@@ -36,9 +38,22 @@ const idle = (work) => {
 // drawn (its model is not in the cache, or the page has lost its graphics).
 //   createView({ canvas, width, height, dpr, background, config,
 //                npcModelLoader, animationSystem }) -> { draw(ms), dispose() }
-export function drawPortrait({ createView, npcModelLoader, animationSystem }, portrait, size = 192) {
+//   pictures, optional: the browser's store of pictures drawn before,
+//     get(key) -> Promise<url | null>, put(key, url) -> Promise. Either may
+//     fail (no storage in a private window, the cache not stored yet), and the
+//     picture is then drawn, or kept for this page only.
+export function drawPortrait({ createView, npcModelLoader, animationSystem, pictures }, portrait, size = 192) {
   const key = JSON.stringify(portrait) + "@" + size;
   if (!drawn.has(key)) {
+    const stored = pictures ? pictures.get(key).catch(() => null) : Promise.resolve(null);
+    const picture = stored.then((url) => url ?? draw());
+    drawn.set(key, picture);
+    // A picture that failed is tried again the next time it is asked for.
+    picture.then((url) => url === null && drawn.get(key) === picture && drawn.delete(key));
+  }
+  return drawn.get(key);
+
+  function draw() {
     const picture = (last = last.then(
       () =>
         new Promise((resolve) =>
@@ -59,9 +74,10 @@ export function drawPortrait({ createView, npcModelLoader, animationSystem }, po
           }),
         ),
     ));
-    drawn.set(key, picture);
-    // A picture that failed is tried again the next time it is asked for.
-    picture.then((url) => url === null && drawn.get(key) === picture && drawn.delete(key));
+    // A picture that failed is not stored, so it is drawn again next time.
+    return picture.then((url) => {
+      if (url !== null && pictures) pictures.put(key, url).catch(() => {});
+      return url;
+    });
   }
-  return drawn.get(key);
 }

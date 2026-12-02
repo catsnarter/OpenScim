@@ -317,23 +317,41 @@ var combatSpells = [
       durationTicks: 32,
     },
   },
+  // WIKI (Ghostly Grasp, Skeletal Grasp, Undead Grasp, Grasp spells): a successful hit binds the target 10%, 25% or
+  // 50% of the time, for 2, 3 or 4 ticks; Mark of Darkness doubles the chance; the target cannot be bound again for
+  // 2 ticks after.
   {
     name: "Ghostly Grasp",
     spellbook: "arceuus",
     element: null,
     maxHit: 12,
+    secondaryEffect: {
+      kind: "grasp",
+      chancePercent: 10,
+      durationTicks: 2,
+    },
   },
   {
     name: "Skeletal Grasp",
     spellbook: "arceuus",
     element: null,
     maxHit: 17,
+    secondaryEffect: {
+      kind: "grasp",
+      chancePercent: 25,
+      durationTicks: 3,
+    },
   },
   {
     name: "Undead Grasp",
     spellbook: "arceuus",
     element: null,
     maxHit: 24,
+    secondaryEffect: {
+      kind: "grasp",
+      chancePercent: 50,
+      durationTicks: 4,
+    },
   },
   {
     name: "Inferior Demonbane",
@@ -369,6 +387,11 @@ var spellSecondaryEffectSchema = zDiscriminatedUnion("kind", [
   }),
   zObject({
     kind: zLiteral("freeze"),
+    durationTicks: zNumber(),
+  }),
+  zObject({
+    kind: zLiteral("grasp"),
+    chancePercent: zNumber(),
     durationTicks: zNumber(),
   }),
 ]);
