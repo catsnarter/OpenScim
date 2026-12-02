@@ -4017,6 +4017,10 @@ var SimulationEngine = class {
       return untrackedItemUsed;
     }
     if (consumable.minHpToUse !== undefined && player.vitals.hp < consumable.minHpToUse) {
+      if (consumable.minHpMessage !== undefined) {
+        this.tickEvents.setCurrentTick(this.worldState.tick);
+        this.tickEvents.emit(spellMessage(consumable.minHpMessage));
+      }
       return untrackedItemUsed;
     }
     const playerState = this.buildConsumableState(this.worldState.tick);
