@@ -36,6 +36,7 @@ import { getNpcPursuitMoves, isArenaFootprintWalkable } from "../shared/npcMovem
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import { npcTypeIds, seqIds, spotAnims, soundIds, mapSquare, bossSize, bossStart, playerStart } from "./ids.js";
 import { madAngelLoadouts } from "./loadouts.js";
+import { madAngelCombatAchievements } from "./combatAchievements.js";
 
 export const madAngelKind = "mad_angel";
 export const madAngelMapSquare = mapSquare;
@@ -651,6 +652,8 @@ export const madAngelDefinition = {
     victory: { title: "VICTORY", narrative: "THE MAD ANGEL DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     loadouts: madAngelLoadouts,
+    // Her own judges of her combat achievements (client/combatAchievements/tracker.js).
+    combatAchievements: madAngelCombatAchievements,
   },
   controls: { defaultMechanicsConfig: { ...defaultMechanics }, mechanicsToggles: specialToggles, debugActions: [] },
 };

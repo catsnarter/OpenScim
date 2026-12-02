@@ -56,6 +56,32 @@ export function newRun(kind, startTick) {
   };
 }
 
+/**
+ * A run that goes on from `before` (tracker.js: the player carried into the next fight, the Doom's delve 1 into the
+ * room below): `run.before` keeps what came before it, the earlier fights' ticks and records, so that a task of the
+ * whole (the Doom's "levels 1-8") reads all of it. The aids of before stop this kill counting too.
+ */
+export function continueRun(run, before) {
+  run.before = {
+    ticks: (before.before?.ticks ?? 0) + (before.lastTick - before.startTick),
+    runs: [...(before.before?.runs ?? []), before],
+  };
+  for (const reason of before.assisted) run.assisted.add(reason);
+  Object.assign(run.aids, before.aids);
+  // What was told of it already (a task failed, an aid) is not told again.
+  for (const told of before.reported) run.reported.add(told);
+  Object.assign(run.failures, before.failures);
+}
+
+/** A run and those it goes on from (continueRun), the first first. */
+export const runsOf = (run) => [...(run.before?.runs ?? []), run];
+
+/** The ticks a kill took over its whole run: the fights before it (continueRun) and this one's. */
+export const runKillTicks = (run) => (run.killTick === null ? null : (run.before?.ticks ?? 0) + run.killTick - run.startTick);
+
+/** The ticks a whole run has run (runKillTicks), to the kill or to now. */
+export const runElapsedTicks = (run) => (run.before?.ticks ?? 0) + elapsedTicks(run);
+
 /** The ticks a kill took: from the fight's start to the boss's death. */
 export const killTicks = (run) => (run.killTick === null ? null : run.killTick - run.startTick);
 

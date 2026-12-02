@@ -223,6 +223,13 @@ var PRAYER_RESTORE_FORMULAS = {
     enhancedPercent: 0.1,
     flat: 2,
   },
+  // WIKI (Revitalisation (+)): "11 + 30% of the player's base level" per dose, of its drained stats and prayer. No
+  // more with a holy wrench (inferred: the wiki names none).
+  revitalisation_plus: {
+    basePercent: 0.3,
+    enhancedPercent: 0.3,
+    flat: 11,
+  },
 };
 function isPrayerRestoreCape(itemId) {
   return itemId !== undefined && PRAYER_RESTORE_CAPE_IDS.some((capeId) => capeId === itemId);
