@@ -48,6 +48,10 @@ const script = {
   bladeGone: 110,
   thirdForm: 116,
 };
+// WIKI: "(25% when Ocellus reaches 90% health)". OBS (REC): no raid of the 11 brought him that low in this phase (the
+// most, 8% of a team of five's hitpoints), so the recordings neither show it nor rule it out.
+const lowShare = 0.25;
+const lowShareBelow = 0.9;
 const dischargeShare = 0.5; // WIKI: "50% of the damage stored in the Blade"; OBS (REC, 18 of 18): about half
 const laneDamage = [20, 25]; // WIKI: max hit 25 (Portal); OBS (REC, 15 hits): 20 to 25
 const poolsPerTurn = 13; // OBS (REC, 2 of 2)
@@ -318,7 +322,8 @@ export class BladePhase {
   discharge(context) {
     const boss = this.e.boss(context.world);
     if (!boss?.alive) return;
-    const damage = Math.floor(this.stored * dischargeShare);
+    const share = boss.vitals.hp <= Math.floor(boss.vitals.maxHp * lowShareBelow) ? lowShare : dischargeShare;
+    const damage = Math.floor(this.stored * share);
     this.stored = 0;
     if (damage <= 0) return;
     boss.vitals = { ...boss.vitals, hp: Math.max(1, boss.vitals.hp - damage) };
