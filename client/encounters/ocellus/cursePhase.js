@@ -51,6 +51,7 @@ const chainFirstTicks = 3;
 const chainEveryTicks = 2;
 const chainDamage = [14, 16]; // WIKI: "~15"; OBS (REC: 2 hits): 15 and 16
 const blastHitTicks = 5;
+const fragmentSteps = 7; // OBS (REC): see farSide()
 const fragmentTicks = 19; // OBS (REC, 30 fragments): taken 6 to 19 ticks after the siphon's hit; WIKI: after the sixth chain it heals him
 const blastPrayed = [5, 10]; // WIKI; OBS (REC, 7 hits): 5 to 6; the raids of 2026-12-01 (encounter.js), 23 more: 5 to 10
 const blastDamage = [40, 60]; // WIKI; OBS (REC: 4 unprayed hits): 42 to 47
@@ -178,9 +179,9 @@ export class CursePhase {
   }
 
   // --- Soul Siphon and its fragment -----------------------------------------------------
-  // WIKI: half the player's hitpoints into a Soul Fragment. OBS (REC, 30 fragments of the recorders): as he floats, on
-  // the far side of him, 2 to 5 tiles off his edge (WIKI: "usually at least six tiles" from the player); in the ring,
-  // the corner opposite the player's, through his middle (15 of 15).
+  // WIKI: half the player's hitpoints into a Soul Fragment, "usually at least six tiles" from the player. OBS (REC):
+  // as he floats, 7 steps from the player (farSide); in the ring, the tile opposite the player's through his middle
+  // (27 of 27 in 11 raids).
   siphon(context, boss, player, inRing) {
     const e = this.e;
     if (!player.alive) return;
@@ -213,22 +214,25 @@ export class CursePhase {
     const [cx, cy] = [boss.position[0] + 1, boss.position[1] + 1];
     return [2 * cx - x, 2 * cy - y];
   }
+  // As he floats: OBS (REC, 31 fragments of the recorders in 11 raids) 7 steps from the player, along the rows and
+  // columns (25 of 31; the others nearer), 2 or 3 tiles off his edge (28 of 31). inferred: any such tile, as likely;
+  // with none, the furthest within 7 steps.
   farSide(boss, from) {
-    const [cx, cy] = [boss.position[0] + 1, boss.position[1] + 1];
-    const [dx, dy] = [from[0] - cx, from[1] - cy];
-    // The cardinal way the player is from him, and its opposite.
-    const away = Math.abs(dx) >= Math.abs(dy) ? [-Math.sign(dx) || 1, 0] : [0, -Math.sign(dy) || 1];
     const island = this.e.void.quadrant;
-    const tiles = [];
-    for (let r = 2; r <= 5; r++) {
-      for (let s = -2; s <= 2; s++) {
-        const tile = away[0] ? [cx + away[0] * (r + 1), cy + s] : [cx + s, cy + away[1] * (r + 1)];
-        if (islandOf(tile) === island && isFloor(tile) && edgeDistance(boss.position, bossSize, tile) >= 2) tiles.push(tile);
-      }
+    const r = islands[island];
+    const steps = ([x, y]) => Math.abs(x - from[0]) + Math.abs(y - from[1]);
+    const open = [];
+    for (let x = r.minX; x <= r.maxX; x++) for (let y = r.minY; y <= r.maxY; y++) {
+      const tile = [x, y];
+      const off = edgeDistance(boss.position, bossSize, tile);
+      if (islandOf(tile) === island && isFloor(tile) && off >= 2 && steps(tile) <= fragmentSteps) open.push({ tile, off, steps: steps(tile) });
     }
-    const far = tiles.filter((tile) => Math.max(Math.abs(tile[0] - from[0]), Math.abs(tile[1] - from[1])) >= 6);
-    const pool = far.length ? far : tiles;
-    return pool.length ? pool[Math.floor(this.e.random() * pool.length)] : this.mirrored(boss, from);
+    if (open.length === 0) return this.mirrored(boss, from);
+    const furthest = Math.max(...open.map((each) => each.steps));
+    const far = open.filter((each) => each.steps === furthest);
+    const near = far.filter((each) => each.off <= 3);
+    const pool = near.length ? near : far;
+    return pool[Math.floor(this.e.random() * pool.length)].tile;
   }
   // OBS (REC): walked onto, it gives back what it took (a heal splat the tick after he stands on it, 30 of 30).
   fragmentTick(context, t, player, boss) {
