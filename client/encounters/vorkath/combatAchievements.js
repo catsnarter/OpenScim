@@ -38,14 +38,18 @@ export const vorkathCombatAchievements = {
       facts.acid = null;
     }
     // Zombie Destroyer: the spawn now up, the damage dealt to it and whether Crumble Undead was cast at it.
-    if (state.spawnAlive) {
-      facts.spawn ??= { damage: 0, crumbled: false };
+    // The hit that kills it lands on the tick its death is flushed (encounter.js, onNpcDefeated), when the snapshot
+    // has it gone already: the tick's hits on it are counted before it is let go.
+    const spawnHit = events.some((event) => event.type === "hit_applied" && event.targetId === spawnActorId);
+    if (state.spawnAlive || spawnHit) facts.spawn ??= { damage: 0, crumbled: false };
+    if (facts.spawn) {
       for (const event of events) {
         if (event.type === "hit_applied" && event.targetId === spawnActorId) facts.spawn.damage += event.damage ?? 0;
         if (event.type === "attack_started" && event.sourceId === "player" && event.targetId === spawnActorId && event.spellId === "Crumble Undead") facts.spawn.crumbled = true;
       }
       if (facts.spawn.damage >= spawnHitpoints && !facts.spawn.crumbled) facts.zombieDestroyed = true;
-    } else facts.spawn = null;
+      if (!state.spawnAlive) facts.spawn = null;
+    }
   },
   judges: {
     "The Walk": { check: (run) => Boolean(run.facts.walked) },

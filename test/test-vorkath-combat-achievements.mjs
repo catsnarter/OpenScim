@@ -52,6 +52,30 @@ async function trackScenario(script, storage = memoryStorage()) {
   assert.equal(kill.run.facts.walked, undefined, "no attack in the acid: not The Walk");
   assert.ok(kill.run.attacks > 0 && kill.run.spells.has("Crumble Undead"));
 
+  // A real spawn killed by the player's hits: the crossbow kill's script with a Toxic blowpipe in hand and its cast
+  // at a spawn made an attack on it. The third spawn takes 21 and 17, its 38 hitpoints, and the 17 lands on the tick
+  // the snapshot has it gone already (encounter.js, onNpcDefeated): Zombie Destroyer.
+  const crossbowKill = fight("crossbow-kill");
+  const spawnHits = [];
+  const destroyed = await trackScenario({
+    ...crossbowKill,
+    name: "vorkath/spawns-shot",
+    ticks: 420,
+    equipment: { ...crossbowKill.equipment, weapon: 12926, shield: undefined },
+    supplies: { ...crossbowKill.supplies, equippedAmmo: undefined },
+    script(tick, api) {
+      const shooting = Object.create(api);
+      shooting.act = (action) => api.act(action.type === "manualCast" && action.targetId === "vorkath-spawn" ? { type: "attackTarget", targetId: action.targetId } : action);
+      const gone = !api.engine.getEncounterSnapshot().state.spawnAlive;
+      for (const event of api.engine.getLastTickEvents()) if (event.type === "hit_applied" && event.targetId === "vorkath-spawn") spawnHits.push({ damage: event.damage, gone });
+      return crossbowKill.script(tick, shooting);
+    },
+  });
+  assert.ok(!destroyed.run.spells.has("Crumble Undead"), "the spawns were shot");
+  assert.ok(spawnHits.some((hit) => hit.gone && hit.damage > 0), "a hit landed on a spawn the snapshot had gone: " + JSON.stringify(spawnHits));
+  assert.equal(destroyed.run.facts.zombieDestroyed, true, JSON.stringify(spawnHits));
+  assert.equal(tasks.find((task) => task.name === "Zombie Destroyer").check(destroyed.run), true);
+
   // The spawn left to explode: Dodging the Dragon fails, whatever the explosion dealt.
   const exploded = await trackScenario(fight("spawn-explodes"));
   assert.ok(exploded.failed.some(([id, , reason]) => id === "dodging_the_dragon" && reason === "You were hit by a special attack."));
@@ -74,6 +98,12 @@ async function trackScenario(script, storage = memoryStorage()) {
   assert.equal(play([[spawn, [hit(20)]], [spawn, [hit(18)]], [{}]]).zombieDestroyed, true);
   assert.equal(play([[spawn, [cast("Crumble Undead")]], [spawn, [hit(38)]], [{}]]).zombieDestroyed, undefined);
   assert.equal(play([[spawn, [hit(37)]], [{}]]).zombieDestroyed, undefined);
+  // The killing hit on the tick the snapshot has the spawn gone already, as in a real fight; and a spawn killed on
+  // the tick it rose.
+  assert.equal(play([[spawn, [hit(20)]], [{}, [hit(18)]]]).zombieDestroyed, true);
+  assert.equal(play([[spawn, [cast("Crumble Undead")]], [{}, [hit(38)]]]).zombieDestroyed, undefined);
+  assert.equal(play([[{}, [hit(38)]]]).zombieDestroyed, true);
+  assert.equal(play([[spawn, [hit(20)]], [{}, [hit(17)]], [spawn, [hit(1)]], [{}]]).zombieDestroyed, undefined, "two spawns' hits are not one's");
   // The Walk: 12 attacks on her in one acid special, none hit by it; one hit, or 11 attacks, does not.
   const swing = { type: "attack_started", sourceId: "player", targetId: "vorkath" };
   const acid = { phase: "acid" };
