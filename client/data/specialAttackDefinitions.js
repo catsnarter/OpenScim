@@ -460,8 +460,10 @@ var specialAttackDefinitionByWeaponId = {
     energyCost: 60,
     animationId: 1667,
   },
+  // Dragon battleaxe, Rampage: no attack, a Strength boost for drains of the other combat levels (specialAttacks.js).
   1377: {
     energyCost: 100,
+    instantEffect: "rampage",
     animationId: 1056,
   },
   // Dragon and crystal halberd, Sweep: 30% (WIKI: Special attacks)
