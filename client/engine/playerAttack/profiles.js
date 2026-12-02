@@ -534,6 +534,7 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [22516, defaultSingleHitProfile], // Dawnbringer: one magic hit, nothing raised
   [
     27690, // Voidwaker
     {

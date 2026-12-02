@@ -11,6 +11,8 @@ function getPoweredStaffBaseMaxHit(weaponId, magicLevel) {
     case 12899: // Trident of the Swamp
     case 22292: // Trident of the Swamp (e)
       return Math.max(1, Math.floor(magicLevel / 3) - 2);
+    case 22516: // Dawnbringer: the Trident of the swamp's, halved, at least 2 (WIKI: Dawnbringer)
+      return Math.max(2, Math.floor((Math.floor(magicLevel / 3) - 2) / 2));
     case 22323: // Sanguinesti staff
       return Math.max(6, Math.floor(magicLevel / 3));
     case 27275: // Tumeken's shadow
