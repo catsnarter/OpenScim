@@ -15,7 +15,9 @@
 //     input (a click elsewhere), as the page's input is where the typing is.
 //   - Locked, a camera key stands for its arrow ("Remap camera", W A S D by
 //     default). A key pressed in another field (a search, a setting) is never
-//     remapped.
+//     remapped. Ours: where the Settings give the camera other keys than the
+//     arrows, it stands for the key that turns the camera that way; and
+//     no key is remapped while a keybind waits for its new key.
 // Not here: Key Remapping's F-key, Escape, Space and Control keys. The
 // Settings menu sets the side panels' keys and the camera's own; this plugin
 // is the chat lock and WASD over the arrows.
@@ -63,17 +65,28 @@ export function unlocksChat(event) {
 }
 
 const arrows = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+// Ours: the camera's keys can be set (Settings, Keybinds), so a camera key stands for whatever key turns the camera
+// that way now, which is its arrow only until the player sets another. These are the Settings' names for the four.
+const cameraActions = { up: "orbitTiltUp", down: "orbitTiltDown", left: "orbitRotateLeft", right: "orbitRotateRight" };
 
 /**
- * The arrow a key down stands for while the chat is locked, as { key, code },
- * or null: typing, "Remap camera" off, or not a camera key. `settings` are the
- * store's.
+ * The key a key down stands for while the chat is locked, as { key, code },
+ * or null: typing, "Remap camera" off, not a camera key, or the very key the
+ * camera already turns by (it goes on as itself). `settings` are the store's;
+ * `cameraKeys` are the camera's keys as the Settings keep them ({
+ * orbitTiltUp: "ArrowUp", ... }), the arrows where there are none or one is
+ * not set.
  */
-export function remappedKey(event, settings, locked) {
+export function remappedKey(event, settings, locked, cameraKeys = null) {
   if (!locked || !settings.cameraRemap) return null;
   const pressed = describeHotkey(event);
   if (pressed === "") return null;
-  for (const [direction, arrow] of Object.entries(arrows)) if (settings[direction] === pressed) return { key: arrow, code: arrow };
+  for (const [direction, arrow] of Object.entries(arrows)) {
+    if (settings[direction] !== pressed) continue;
+    const bound = cameraKeys?.[cameraActions[direction]];
+    const key = typeof bound === "string" && bound !== "" ? bound : arrow;
+    return key.toLowerCase() === String(event.key).toLowerCase() ? null : { key, code: key };
+  }
   return null;
 }
 
@@ -82,11 +95,14 @@ const editable = (target) =>
 
 /**
  * Listens on `target` (the window), first of its capture listeners: a camera
- * key goes on as its arrow (a key event of that key, on the same element), and
- * itself no further; its release releases that arrow, whatever the lock is by
- * then. Returns what stops the listening.
+ * key goes on as the key the camera turns by (a key event of that key, on the
+ * same element), and itself no further; its release releases that key,
+ * whatever the lock or the camera's keys are by then. `cameraKeys` gives the
+ * camera's keys now (remappedKey). While `standsAside()` says so (a keybind
+ * waiting for the key to set it to), no key is remapped, so the key set is the
+ * key pressed; one already held is still released as what it was pressed as. Returns what stops the listening.
  */
-export function listenForWasdCamera(target = globalThis.window) {
+export function listenForWasdCamera(target = globalThis.window, cameraKeys = () => null, standsAside = () => false) {
   if (!target) return () => {};
   const ours = new WeakSet();
   const held = new Map(); // the code of a key held down: the { key, code } it stands for
@@ -100,7 +116,7 @@ export function listenForWasdCamera(target = globalThis.window) {
   };
   const down = (event) => {
     if (ours.has(event) || event.isComposing || editable(event.target)) return;
-    const mapped = held.get(event.code) ?? remappedKey(event, wasdCameraStore.getState().settings, isChatLocked());
+    const mapped = held.get(event.code) ?? (standsAside() ? null : remappedKey(event, wasdCameraStore.getState().settings, isChatLocked(), cameraKeys()));
     if (!mapped) return;
     held.set(event.code, mapped);
     event.preventDefault();
