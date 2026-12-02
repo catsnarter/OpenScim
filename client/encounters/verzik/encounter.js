@@ -98,6 +98,8 @@ const p2 = {
   athanatosHealEvery: 4, // OBS
   athanatosHeal: [9, 10], // WIKI
   athanatosBurst: 70, // WIKI: poisoned, it deals "up to 70 damage on her"
+  athanatosDeathTicks: 1, // OBS: its death sequence the tick after its last projectile
+  athanatosGoneTicks: 3, // OBS: gone 2 ticks after that
   nylocasWaitTicks: 4, // inferred: OBS they reach a player 10 to 16 ticks after they come in
   nylocasLifeTicks: 25, // WIKI: "~15 seconds of movement"
   nylocasMaxHit: 46, // WIKI (Strategies); the monster page says 63
@@ -686,6 +688,10 @@ export class VerzikEncounter {
       for (const player of this.players(ctx)) if (sameTile(player.position, target)) this.hurt(player, "Verzik Vitur's purple bomb", [0, p2.purpleMaxHit]);
       const id = `verzik-athanatos-${this.nextId++}`;
       ctx.spawnNpc(this.actor({ id, npcTypeId: npcTypeIds.athanatos, size: sizes.athanatos, position: [target[0] - 1, target[1] - 1], hp: getMonsterHitpoints(npcTypeIds.athanatos), extra: { blocksNpcMovement: false, passThruNpcs: true } }));
+      // OBS (2 of 2): it turns to her as it lands, and plays its rising sequence for 2 ticks.
+      const crab = ctx.world.getNpc(id);
+      const her = this.verzik(ctx);
+      if (crab && her) faceActorToward(crab, her);
       this.clip(ctx, id, "spawn");
       this.athanatos = { id, nextHealAt: this.now + p2.athanatosFirstHeal };
     });
@@ -759,18 +765,24 @@ export class VerzikEncounter {
       }
     }
   }
-  // WIKI: hit with poison or venom, it bursts and she takes up to 70. OBS: its last projectile to her, and gone 3 ticks on.
+  // WIKI: hit with poison or venom, it bursts and she takes up to 70. OBS (2 of 2): a graphic on it as the hit
+  // lands; its last projectile to her with a graphic on its tile, its death sequence the tick after, and it is gone
+  // 3 ticks after the projectile. (The projectile left 1 and 3 ticks after the hit: here, with the hit.)
   burstAthanatos(context, crab) {
     const npc = this.verzik(context);
     const state = this.athanatos;
     state.burst = true;
     crab.untargetable = true;
-    this.clip(context, crab.id, "death");
-    if (npc) {
-      this.show(context, { projectiles: [this.projectile(spotAnims.athanatosBurst, centreOf(crab.position, crab.size), buildActorVisualTarget(npc), 24, { startHeight: 20, endHeight: 280, slope: 2 })] });
-      this.wound(context, npc, rollBetween(this.random, [0, p2.athanatosBurst]));
-    }
-    this.later(3, (ctx) => {
+    const graphics = [this.onActor(spotAnims.athanatosPoisoned, crab, 0, 64), this.onTile(spotAnims.athanatosBurstTile, centreOf(crab.position, crab.size))];
+    const projectiles = npc ? [this.projectile(spotAnims.athanatosBurst, centreOf(crab.position, crab.size), buildActorVisualTarget(npc), 24, { startHeight: 20, endHeight: 280, slope: 2 })] : [];
+    this.show(context, { graphics, projectiles });
+    const damage = rollBetween(this.random, [0, p2.athanatosBurst]);
+    this.later(p2.athanatosDeathTicks, (ctx) => {
+      this.clip(ctx, state.id, "death");
+      const her = this.verzik(ctx);
+      if (her && this.phase === "p2") this.wound(ctx, her, damage);
+    });
+    this.later(p2.athanatosGoneTicks, (ctx) => {
       this.despawn(ctx, state.id);
       if (this.athanatos === state) this.athanatos = null;
     });

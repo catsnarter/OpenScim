@@ -28,6 +28,7 @@ async function ticksOf(name) {
         npcs: engine.worldState.getNpcs().map((npc) => npc.id),
         hp: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.vitals.hp])),
         position: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, [...npc.position]])),
+        facing: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.facing])),
         player: [...engine.player().position],
         weapon: engine.player().equipment.weapon,
         state: engine.getEncounterSnapshot().state,
@@ -136,10 +137,16 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const slammed = ticksWith(ticks, (tick) => tick.state.held.includes("player"))[0];
   assert.deepEqual(ticks[slammed - 1].player, [32, 24]);
   assert.deepEqual(ticks[slammed].player, [32, 21]);
-  // WIKI: hit with a poisoned weapon, the Athanatos bursts, and is gone 3 ticks on (OBS).
+  // OBS: it turns to her as it lands (she is north of it here: 1024 is north), with its rising sequence.
   const crab = ticks[18].npcs.find((id) => id.startsWith("verzik-athanatos"));
-  const burst = clipTicks(ticks, crab + ":death")[0];
-  assert.ok(burst > 18 && ticks[burst + 2].npcs.includes(crab) && !ticks[burst + 3].npcs.includes(crab));
+  assert.ok(ticks[18].clips.includes(crab + ":spawn"));
+  assert.ok(Math.abs(ticks[18].facing[crab] - 1024) <= 128, "it faces her: " + ticks[18].facing[crab]);
+  // WIKI: hit with a poisoned weapon, the Athanatos bursts. OBS: a graphic on it and one on its tile with its last
+  // projectile to her, its death sequence the tick after, and gone 3 ticks after the projectile.
+  const burst = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1588))[0];
+  assert.ok(burst > 18 && [1590, 184].every((id) => ticks[burst].graphics.includes(id)));
+  assert.deepEqual(clipTicks(ticks, crab + ":death"), [burst + 1]);
+  assert.ok(ticks[burst + 2].npcs.includes(crab) && !ticks[burst + 3].npcs.includes(crab));
   // WIKI: at 35% the Nylocas Matomenos come, one with a single player; OBS: no attack for 12 ticks.
   const reds = clipTicks(ticks, P2 + ":reds");
   assert.ok(reds[0] >= 60 && reds[0] <= 64, "the reds at her first attack under 35%: " + reds[0]);

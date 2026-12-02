@@ -52,7 +52,10 @@ export const seqIds = {
   p3Yellows: 8126, // OBS
   p3Webs: 8127, // OBS
   p3Death: 8128, // OBS
-  stances: { ischyros: 8002, toxobolos: 7993, hagios: 7988, athanatos: 8077, matomenos: 8095, tornado: 8100 }, // CACHE: the stances of 8381 to 8386
+  // OBS: the stance each stood in. CACHE lists two sequences an NPC, its stance and its walk, in no fixed order:
+  // the Athanatos's 8077 and the Matomenos's 8095 are their walks.
+  stances: { ischyros: 8002, toxobolos: 7993, hagios: 7988, athanatos: 8076, matomenos: 8096, tornado: 8100 },
+  walks: { ischyros: 8003, toxobolos: 7997, hagios: 7987, athanatos: 8077, matomenos: 8095 }, // OBS
   nylocasExplode: { ischyros: 8006, toxobolos: 8000, hagios: 7992 }, // OBS
   pillarFall: 8052, // OBS: the collapsing pillar
   pillarRubble: 8104, // OBS: its rubble, 4 ticks on
@@ -73,6 +76,8 @@ export const spotAnims = {
   purpleBurst: 1589, // on the tile it lands on
   athanatosHeal: 1587, // from the Athanatos to her
   athanatosBurst: 1588, // its last, as it bursts
+  athanatosPoisoned: 1590, // on the Athanatos as a poisoned hit lands on it
+  athanatosBurstTile: 184, // on its tile as its last projectile leaves
   blood: 1591,
   bloodHit: 1592, // on the player it lands on
   p3Magic: 1593,
