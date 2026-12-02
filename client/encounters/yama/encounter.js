@@ -15,6 +15,7 @@ import { YamaEncounter } from "./YamaEncounter.js";
 import { YamaFullEncounter, yamaFullControls, yamaFullKindOf, buildYamaFullControls } from "./YamaFullEncounter.js";
 import { yamaFullKind } from "./fullFightData.js";
 import { yamaFullLoadouts } from "./loadouts.js";
+import { yamaCombatAchievements } from "./combatAchievements.js";
 
 const definition = {
   kind: "yama_p3",
@@ -95,8 +96,14 @@ const fullDefinition = {
     loadouts: yamaFullLoadouts,
     variants: fullVariants,
     variantLabel: "Contract",
+    // His own judges of his combat achievements, in the whole fight (client/combatAchievements/tracker.js).
+    combatAchievements: yamaCombatAchievements,
   },
   controls: yamaFullControls,
+  // WIKI (Yama/Strategies): "Yama can be fought solo or with another player."
+  players: { min: 1, max: 2 },
+  // WIKI (Yama, Contracts): the sigil contracts, Forfeit Breath among them: "Challenger must be alone."
+  variantPlayers: Object.fromEntries(fullContracts.map((contract) => [yamaFullKindOf(contract), { min: 1, max: 1 }])),
   variantFactories: Object.fromEntries(fullContracts.map((contract) => [yamaFullKindOf(contract), () => new YamaFullEncounter(contract)])),
   variantControls: Object.fromEntries(fullContracts.map((contract) => [yamaFullKindOf(contract), buildYamaFullControls(contract)])),
 };

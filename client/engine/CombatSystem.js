@@ -1,5 +1,6 @@
+import { applyBulwarkBlock } from "./bulwark.js";
 import { logger } from "../util/logger.js";
-import { resolveRolledDamage, applyPrayerReduction, isCorrectProtectionPrayer } from "./damage.js";
+import { resolveRolledDamage, applyPrayerReduction, isCorrectProtectionPrayer, applyFlatArmour } from "./damage.js";
 import { scheduleNpcRetaliation } from "./npcRetaliation.js";
 import {
   isNpcAlive,
@@ -27,6 +28,12 @@ import {
 import { getWeaponCategoryDefinition } from "../data/weaponCategories.js";
 import { mitigateRondacheHit } from "./rondache.js";
 import { vengeanceRebound, vengeanceOverhead, vengeanceOverheadTicks } from "./vengeance.js";
+import { monsterByNpcTypeId } from "../data/monsters.js";
+
+// WIKI (Category:Monsters immune to recoil): a monster the ring of recoil's and Vengeance's rebounds do not hurt, by
+// its entry in the monster table (`immunities.recoil`). inferred: Vengeance stays up for the next hit, and nothing
+// is said, as nothing was rebounded.
+const isImmuneToRecoil = (npc) => monsterByNpcTypeId.get(npc.npcTypeId)?.immunities.recoil === true;
 // The attack animation and graphic of a player's attack that has its own: the attack's (the Ascension crossbows'
 // left and right shots, launch.js), else its weapon style's (the Obligator's Thrust and Smash, weaponCategories.js).
 // None for a special attack, whose animation is the special's, nor for a spell, whose animation and graphics are
@@ -133,6 +140,11 @@ var CombatSystem = class {
   }
   getNextAttackTick(actorId) {
     return this.nextAttackTickByActor.get(actorId);
+  }
+  // No attack before `tick` (Dinh's bulwark, Block to Pummel): the next attack comes then at the earliest.
+  holdAttackUntil(actorId, tick) {
+    const nextAttackTick = this.nextAttackTickByActor.get(actorId);
+    this.nextAttackTickByActor.set(actorId, Math.max(nextAttackTick ?? tick, tick));
   }
   reduceAttackDelay(actorId, reduceAttackDelayTicks, tick) {
     const nextAttackTick = this.nextAttackTickByActor.get(actorId);
@@ -553,6 +565,7 @@ var CombatSystem = class {
                 prayerCheckAt: pendingHit.prayerCheckAt,
                 weaponId: pendingHit.weaponId,
                 spellId: pendingHit.spellId,
+                ...(pendingHit.ignoresFlatArmour ? { ignoresFlatArmour: true } : {}),
                 ...(pendingHit.protectedByNpcPrayer === undefined ? {} : { protectedByNpcPrayer: pendingHit.protectedByNpcPrayer }),
               },
               {
@@ -818,6 +831,9 @@ var CombatSystem = class {
     ) {
       baseDamage = Math.max(0, Math.floor(baseDamage * combatContext.specDamageMultiplier));
     }
+    if ("standard" === damageMode && "player" === attacker.kind && this.isNpc(target)) {
+      baseDamage = applyFlatArmour(baseDamage, target, attack);
+    }
     // The encounter's say over a player's hit on one of its NPCs, at impact.
     if (combatContext.playerDamageOnNpc && "player" === attacker.kind && this.isNpc(target)) {
       baseDamage = Math.max(0, Math.floor(combatContext.playerDamageOnNpc(baseDamage, { attacker, target, attack })));
@@ -869,6 +885,7 @@ var CombatSystem = class {
       this.isNpc(attacker) &&
       this.isPlayer(target) &&
       attacker.alive &&
+      !isImmuneToRecoil(attacker) &&
       target.equipment?.ring !== undefined &&
       RECOIL_RING_ITEM_IDS.has(target.equipment.ring)
     ) {
@@ -897,6 +914,7 @@ var CombatSystem = class {
       this.isNpc(attacker) &&
       this.isPlayer(target) &&
       attacker.alive &&
+      !isImmuneToRecoil(attacker) &&
       target.combatTimers?.vengeanceActive === true
     ) {
       target.combatTimers = { ...target.combatTimers, vengeanceActive: false };
@@ -1108,12 +1126,14 @@ var CombatSystem = class {
     }
     const prayerReducedDamage = this.applyPrayerReduction(baseDamage, attackType, activePrayer, prayerReduction);
     const cappedDamage = undefined === damageCapAtCalculation ? prayerReducedDamage : Math.min(prayerReducedDamage, damageCapAtCalculation);
+    // Dinh's bulwark in Block: 20% off what an NPC deals (bulwark.js).
+    const bulwarkReducedDamage = this.isNpc(attacker) && this.isPlayer(target) ? applyBulwarkBlock(target, cappedDamage, tick) : cappedDamage;
     const shieldReducedDamage =
-      cappedDamage > 0 && this.isNpc(attacker) && this.isPlayer(target) && target.equipment.shield === 12817 // Elysian spirit shield
+      bulwarkReducedDamage > 0 && this.isNpc(attacker) && this.isPlayer(target) && target.equipment.shield === 12817 // Elysian spirit shield
         ? this.random() < 0.7
-          ? Math.floor(cappedDamage * 0.75)
-          : cappedDamage
-        : cappedDamage;
+          ? Math.floor(bulwarkReducedDamage * 0.75)
+          : bulwarkReducedDamage
+        : bulwarkReducedDamage;
     // The Rondache's flat armour, and the charges it gives (rondache.js).
     const rondacheReducedDamage =
       this.isNpc(attacker) && this.isPlayer(target) && attackType !== "typeless" ? mitigateRondacheHit(target, shieldReducedDamage, tick) : shieldReducedDamage;

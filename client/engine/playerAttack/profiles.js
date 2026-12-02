@@ -82,6 +82,10 @@ var RATIO_DOUBLE = {
   numerator: 2,
   denominator: 1,
 };
+var RATIO_6_OVER_5 = {
+  numerator: 6,
+  denominator: 5,
+};
 var slayerHelmetIdSet = new Set([
   11864, 19639, 19643, 19647, 21264, 21888, 23073, 24370, 25898, 25904, 25910,
   29816, 33066, 33338, 33340,
@@ -508,7 +512,24 @@ var saradominSwordSpecialProfile = {
   first: { accuracy: { kind: "standard" }, damage: { kind: "uniformToMaxHit" } },
   second: { accuracy: { kind: "guaranteed" }, damage: { kind: "uniform", minimumInclusive: 1, maximumInclusive: 16 } },
 };
+// Brutal Swing, the crimson kisten's special (WIKI: Crimson kisten): four accuracy rolls in one hit; with at least
+// one success it deals 70-110% of the max hit, and each further success raises both bounds by 20%: 90-130%,
+// 110-150%, 130-170%. Rounded down (inferred). Rolled against crush (specialAttackDefinitions.js) since the
+// 8 July 2026 update.
+var kistenBand = (minimumPercent) => ({
+  minimum: { ratio: { numerator: minimumPercent, denominator: 100 }, rounding: "floor" },
+  maximum: { ratio: { numerator: minimumPercent + 40, denominator: 100 }, rounding: "floor" },
+});
+var crimsonKistenSpecialProfile = {
+  kind: "singleHit",
+  maxHit: { kind: "base" },
+  hit: {
+    accuracy: { kind: "standard" },
+    damage: { kind: "bySuccessfulRolls", rolls: 4, bands: [kistenBand(70), kistenBand(90), kistenBand(110), kistenBand(130)] },
+  },
+};
 var specialAttackProfileByWeaponId = new Map([
+  [33631, crimsonKistenSpecialProfile], // Crimson kisten
   [1434, buildBoostedSingleHitProfile(RATIO_5_OVER_4, RATIO_3_OVER_2)], // Dragon mace, Shatter: +25% accuracy, +50% damage (WIKI)
   [1305, buildBoostedSingleHitProfile(RATIO_ONE, RATIO_5_OVER_4)], // Dragon longsword, Cleave: "raises the player's maximum hit by 25% for one hit" (WIKI)
   [21009, buildBoostedSingleHitProfile(RATIO_5_OVER_4, RATIO_5_OVER_4)], // Dragon sword (the wiki's Dragon shortsword), Wild Stab: +25%, +25% (WIKI)
@@ -517,6 +538,7 @@ var specialAttackProfileByWeaponId = new Map([
   [27679, accursedSceptreSpecialProfile], // Accursed sceptre (a)
   [27676, accursedSceptreSpecialProfile], // Accursed sceptre (au)
   [24425, defaultSingleHitProfile], // Eldritch nightmare staff: one magic hit, nothing raised
+  [22516, defaultSingleHitProfile], // Dawnbringer: one magic hit, nothing raised
   [
     27690, // Voidwaker
     {
@@ -572,6 +594,9 @@ var specialAttackProfileByWeaponId = new Map([
   [27100, elderMaulSpecialProfile], // Elder maul (or)
   [31113, weapon31113SpecialProfile], // Eye of Ayak
   [26219, osmumtensFangSpecialProfile], // Osmumten's fang
+  // Dinh's bulwark, Shield Bash: +20% accuracy, no damage modifier, two hits (WIKI). launch.js keeps one hit on the
+  // other targets, and on the target outside multicombat.
+  [21015, buildDoubleHitSpecialProfile(RATIO_6_OVER_5, RATIO_ONE)],
 ]);
 function buildSoulreaperProfile(soulreaperStacks) {
   const cappedStacks = Math.min(5, Math.max(0, Math.floor(soulreaperStacks)));
@@ -946,7 +971,25 @@ function selectPlayerAttackProfile(profileInput) {
   }
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
-  return applyChinchompaAccuracy(inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio), canonicalInput);
+  return applyRatBoneBonus(
+    applyChinchompaAccuracy(inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio), canonicalInput),
+    canonicalInput,
+  );
+}
+// WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
+// "effective against all types of rats by adding 10 damage to the player's
+// maximum hit": added to the max hit the rest of the formula gives
+// (plan.js, maxHitFlatBonus), against a target of the "rat" attribute.
+var ratBoneWeaponIdSet = new Set([28792, 28794, 28796]);
+var RAT_BONE_MAX_HIT_BONUS = 10;
+function isRatBoneWeapon(weaponId) {
+  return weaponId !== undefined && ratBoneWeaponIdSet.has(getBaseItemId(weaponId));
+}
+function applyRatBoneBonus(profile, canonicalInput) {
+  if (!isRatBoneWeapon(canonicalInput.weaponId) || canonicalInput.targetAttributes?.includes("rat") !== true) {
+    return profile;
+  }
+  return { ...profile, maxHitFlatBonus: RAT_BONE_MAX_HIT_BONUS };
 }
 var inquisitorCrushBonusByItemId = new Map([
   [24419, 5], // Inquisitor's great helm
@@ -1111,6 +1154,7 @@ function toFormulaStageInput(profileInput) {
     headId: profileInput.headId,
     bodyId: profileInput.bodyId,
     legsId: profileInput.legsId,
+    shieldId: profileInput.shieldId,
     resources: profileInput.resources,
     targetAttributes: profileInput.targetAttributes ?? [],
     targetMagicLevel: profileInput.targetMagicLevel ?? 0,
@@ -1546,4 +1590,4 @@ function scytheHitFractionsForTargetSize(targetSize) {
     return [RATIO_ONE, RATIO_HALF, RATIO_QUARTER];
   }
 }
-export { selectPlayerAttackProfile };
+export { selectPlayerAttackProfile, isRatBoneWeapon };

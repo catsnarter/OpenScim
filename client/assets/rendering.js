@@ -8046,8 +8046,75 @@ var xm = class e {
     return e.$h(t);
   }
 };
+// Two faces of a model in one plane, one over the other: the game paints a model's faces in its own order, those of a
+// higher priority last and, of one priority, each after the faces before it, so the later one shows. Here both pass the
+// depth test, tie, and flicker through each other as the camera moves (the Great Olm's sockets, head and claws: 29882,
+// 29888 and 29884 have such faces at one priority). The face painted later is drawn a little nearer, through its face
+// bias (the shader's depth offset, a_faceBias / 128 on z), a step for each face it lies over: the order the game shows.
+var COPLANAR_FACE_BIAS_STEP = -0.25;
+var coplanarFaceBiasByIndices = new WeakMap();
+function coplanarFaceBias(model) {
+  const key = model.indices1;
+  if (!key) return null;
+  if (coplanarFaceBiasByIndices.has(key)) return coplanarFaceBiasByIndices.get(key);
+  let bias = null;
+  const faces = model.faceCount;
+  const X = model.verticesX;
+  const Y = model.verticesY;
+  const Z = model.verticesZ;
+  const corners = (f) => [model.indices1[f], model.indices2[f], model.indices3[f]];
+  const priority = (f) => (model.faceRenderPriorities ? model.faceRenderPriorities[f] : (model.priority ?? 0));
+  // Each face's plane, grouped: a unit normal and its distance from the origin, rounded.
+  const groups = new Map();
+  const planes = new Array(faces);
+  for (let f = 0; f < faces; f++) {
+    const [a, b, c] = corners(f);
+    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a];
+    const vx = X[c] - X[a], vy = Y[c] - Y[a], vz = Z[c] - Z[a];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (!length) continue;
+    nx /= length; ny /= length; nz /= length;
+    const plane = [nx, ny, nz];
+    planes[f] = plane;
+    const groupKey = Math.round(nx * 200) + ":" + Math.round(ny * 200) + ":" + Math.round(nz * 200) + ":" + Math.round(nx * X[a] + ny * Y[a] + nz * Z[a]);
+    let group = groups.get(groupKey);
+    if (!group) groups.set(groupKey, (group = []));
+    group.push(f);
+  }
+  // Whether a point of the plane lies in face f, on the plane's two axes the normal leaves.
+  const inside = (f, px, py, pz) => {
+    const [nx, ny, nz] = planes[f];
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const [U, V, pu, pv] = ay >= ax && ay >= az ? [X, Z, px, pz] : ax >= az ? [Y, Z, py, pz] : [X, Y, px, py];
+    const [a, b, c] = corners(f);
+    const cross = (i, j) => (U[j] - U[i]) * (pv - V[i]) - (pu - U[i]) * (V[j] - V[i]);
+    const d1 = cross(a, b), d2 = cross(b, c), d3 = cross(c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+  const centre = (f) => {
+    const [a, b, c] = corners(f);
+    return [(X[a] + X[b] + X[c]) / 3, (Y[a] + Y[b] + Y[c]) / 3, (Z[a] + Z[b] + Z[c]) / 3];
+  };
+  for (const group of groups.values()) {
+    if (group.length < 2 || group.length > 512) continue;
+    for (let i = 0; i < group.length; i++) {
+      for (let j = i + 1; j < group.length; j++) {
+        const f = group[i];
+        const g = group[j];
+        if (!inside(g, ...centre(f)) && !inside(f, ...centre(g))) continue;
+        const later = priority(f) > priority(g) || (priority(f) === priority(g) && f > g) ? f : g;
+        bias ??= new Float32Array(faces);
+        bias[later] += COPLANAR_FACE_BIAS_STEP;
+      }
+    }
+  }
+  coplanarFaceBiasByIndices.set(key, bias);
+  return bias;
+}
 function Bm(e, a, t, n) {
   const faceCount2 = e.faceCount;
+  const coplanarBias = coplanarFaceBias(e);
   const r = n?.normals !== false;
   if (r) {
     e.calculateVertexNormals();
@@ -8064,7 +8131,7 @@ function Bm(e, a, t, n) {
   const d = r ? new Float32Array(l * 3) : undefined;
   const g = new Float32Array(l);
   const c = new Float32Array(l);
-  const m = e.faceBias ? new Float32Array(l) : undefined;
+  const m = e.faceBias || coplanarBias ? new Float32Array(l) : undefined;
   const h = e.contourVerticesY ?? e.verticesY;
   let f = false;
   const u = t !== undefined && Lm(e.faceTextures, faceCount2);
@@ -8102,7 +8169,7 @@ function Bm(e, a, t, n) {
     if (i === -1) {
       i = r = s;
     }
-    const l = e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0;
+    const l = (e.faceBias ? (e.faceBias[n] === -1 ? 0 : e.faceBias[n] & 255) : 0) + (coplanarBias ? coplanarBias[n] : 0);
     let u = 1;
     if (e.faceAlphas) {
       u = (255 - (e.faceAlphas[n] & 255)) / 255;
@@ -15147,6 +15214,20 @@ function iy(e) {
   e.atlas = null;
   e.built = false;
 }
+// A spot animation's rebuild and retirement check, outside ly: closures made
+// in ly would share its scope, and so keep its baked `animation.frames` (every
+// frame's geometry) alive for as long as the mesh source lives.
+function spotAnimRebuild(e, a) {
+  return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
+}
+function spotAnimRetirement(e) {
+  const { loader: loader, generation: generation } = e;
+  return {
+    scope: "loader",
+    owner: loader,
+    isRetired: () => e.released || loader.cacheGeneration !== generation,
+  };
+}
 function ly(e, a) {
   const t = {
     loader: e,
@@ -15176,17 +15257,8 @@ function ly(e, a) {
       ? new fe(
           `spotanim-${a}`,
           i,
-          (function (e, a) {
-            return () => Jb(sy(e, a).meshes.map((e) => Xb("", e)));
-          })(e, a),
-          (function (e) {
-            const { loader: loader, generation: generation } = e;
-            return {
-              scope: "loader",
-              owner: loader,
-              isRetired: () => e.released || loader.cacheGeneration !== generation,
-            };
-          })(t),
+          spotAnimRebuild(e, a),
+          spotAnimRetirement(t),
         )
       : undefined;
   const o = l
@@ -17185,7 +17257,7 @@ function scaleOverlayLayers(roots, k = 1) {
 function shownHealthRatio(state, hp, maxHp, hasHit = true) {
   if (state.shownRatioUntilTick !== state.healthBarVisibleUntilTick) {
     state.shownRatioUntilTick = hasHit ? state.healthBarVisibleUntilTick : undefined;
-    state.shownRatio = !(maxHp > 0) ? 1 : hp <= 0 ? 0 : Math.min(30, 1 + Math.floor((29 * hp) / maxHp)) / 30;
+    state.shownRatio = healthBarRatio(hp, maxHp);
   }
   return state.shownRatio;
 }
@@ -20689,6 +20761,8 @@ var Projection3D = class {
     if (!a) {
       return null;
     }
+    const maxX = this.terrainHeights ? this.terrainHeights.length - 2 : 63;
+    const maxY = this.terrainHeights ? (this.terrainHeights[0]?.length ?? 65) - 2 : 63;
     if (!this.terrainHeights) {
       if (a.direction.z >= 0) {
         return null;
@@ -20701,7 +20775,7 @@ var Projection3D = class {
       const n = a.origin.y + a.direction.y * e;
       const s = Math.floor(t);
       const r = Math.floor(n);
-      if (s < 0 || s > 63 || r < 0 || r > 63) {
+      if (s < 0 || s > maxX || r < 0 || r > maxY) {
         return null;
       } else {
         return {
@@ -20719,9 +20793,9 @@ var Projection3D = class {
       const l = Math.floor(s);
       if (
         !(i < 0) &&
-        !(i > 63) &&
+        !(i > maxX) &&
         !(l < 0) &&
-        !(l > 63) &&
+        !(l > maxY) &&
         r <= -this.FS(i, l) / 128
       ) {
         return {
@@ -29862,6 +29936,8 @@ var KL = {
     defend: -1,
     mainAttack: 426,
   },
+  // Ham joint: its attack and block are the entry's own 401 and 403 (CACHE: HUMAN_BLUNT_POUND, HUMAN_BLUNT_BLOCK);
+  // without a mainAttack it punched.
   23360: {
     idle: 808,
     walk: 819,
@@ -29876,8 +29952,8 @@ var KL = {
     attackStyle2: 401,
     attackStyle3: 1060,
     attackStyle4: 403,
-    defend: -1,
-    mainAttack: -1,
+    defend: 403,
+    mainAttack: 401,
   },
   23363: {
     idle: 813,
@@ -30916,14 +30992,18 @@ var KL = {
     defend: -1,
     mainAttack: 12397,
   },
-  // The Fractured Archive's weapons (CACHE: the TFA_HUMAN_* sequence names; the turns are the usual ones, inferred).
+  // The Fractured Archive's weapons (CACHE: the TFA_HUMAN_* sequence names; the movement sets as recorded, below).
   // The crossbows fire from the left and the right in turn (TFA_HUMAN_ASCENSION_CROSSBOW_FIRE_LEFT/RIGHT_PVN);
-  // only the left is drawn. The Obligator's styles have their own attack animations (weaponCategories.js).
+  // the hand is chosen in launch.js. The Obligator's styles have their own attack animations (weaponCategories.js).
+  // OBS (the crossbows'): their movement set as the Fractured Archive raids on outside.wiki record it (154 of 154):
+  // idle 15110, walk 15111, back 4227, run 15112, and the usual turns.
+  // OBS (the Obligator's): its movement set as the Fractured Archive raids on outside.wiki record it (80 of 80):
+  // idle 15118, turns on the spot 15119, walk 15119, back 15120, sideways 15119 and run 15121.
   34681: { // Ascension crossbows
     idle: 15110,
     walk: 15111,
     run: 15112,
-    walkBack: 15111,
+    walkBack: 4227,
     turnLeft: 821,
     turnRight: 822,
     turn180: 823,
@@ -30941,10 +31021,10 @@ var KL = {
     walk: 15119,
     run: 15121,
     walkBack: 15120,
-    turnLeft: 821,
-    turnRight: 822,
-    turn180: 823,
-    standTurn: 823,
+    turnLeft: 15119,
+    turnRight: 15119,
+    turn180: 15119,
+    standTurn: 15119,
     shuffle: -1,
     attackStyle1: -1,
     attackStyle2: -1,
@@ -30958,10 +31038,10 @@ var KL = {
     walk: 15119,
     run: 15121,
     walkBack: 15120,
-    turnLeft: 821,
-    turnRight: 822,
-    turn180: 823,
-    standTurn: 823,
+    turnLeft: 15119,
+    turnRight: 15119,
+    turn180: 15119,
+    standTurn: 15119,
     shuffle: -1,
     attackStyle1: -1,
     attackStyle2: -1,
@@ -30986,6 +31066,63 @@ var KL = {
     attackStyle4: 15141,
     defend: 15141,
     mainAttack: 15139,
+  },
+  // The Blood Moon Rises' and Wyrmscraig's weapons (CACHE: sequence names; the turns are the usual ones and walking
+  // back is the walk, inferred). The crimson kisten: HUMAN_WEAPONS_CRIMSON_KISTEN_READY01, _WALK_F, _RUN_F, _DEF; its
+  // attack is _ATTACK_ALT, the crush swing it got on 8 July 2026, and its first one, _ATTACK, stayed for its stab
+  // (WIKI: Crimson kisten); rD below.
+  33631: { // Crimson kisten
+    idle: 14251,
+    walk: 14252,
+    run: 14254,
+    walkBack: 14252,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14257,
+    defend: 14257,
+    mainAttack: 566,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_IDLE, _WALK, _RUN, _DEFEND, and _CHOP; rD below.
+  34027: { // Hallowfell
+    idle: 14465,
+    walk: 14466,
+    run: 14468,
+    walkBack: 14466,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 14472,
+    defend: 14472,
+    mainAttack: 14467,
+  },
+  // Blisterwood stakes: stand and throw as the knives do (inferred; 7617 is the knives' throw).
+  33716: { // Blisterwood stake
+    idle: 808,
+    walk: 819,
+    run: 824,
+    walkBack: 820,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: -1,
+    attackStyle4: 424,
+    defend: -1,
+    mainAttack: 7617,
   },
 };
 var qL = {
@@ -32075,6 +32212,20 @@ var qL = {
     hitSpotanim: 4429,
     hitSpotanimHeight: 124,
   },
+  // Blisterwood stakes: BLISTERWOOD_STAKE_LAUNCH and BLISTERWOOD_STAKE_TRAVEL (CACHE: spot animation names); the
+  // throw, heights and timing as the knives' (inferred).
+  33716: {
+    attackAnimation: 7617,
+    castSpotanim: 3989,
+    castSpotanimHeight: 96,
+    projectileId: 3987,
+    projectileStartHeight: 172,
+    projectileEndHeight: 144,
+    projectileSlope: 15,
+    projectileStartDelay: 32,
+    hitSpotanim: -1,
+    hitSpotanimHeight: 144,
+  },
 };
 var ZL = {
   idle: 808,
@@ -32317,6 +32468,18 @@ var rD = {
     melee_stab: 428,
     melee_slash: 440,
   },
+  // Crimson kisten: the crush swing of 8 July 2026 and the stab, its first attack (CACHE:
+  // HUMAN_WEAPONS_CRIMSON_KISTEN_ATTACK_ALT 566, _ATTACK 14253; WIKI: Crimson kisten).
+  33631: {
+    melee_crush: 566,
+    melee_stab: 14253,
+  },
+  // Hallowfell: HUMAN_HALLOWFELL_CHOP and _SMASH (CACHE). Its Slash style, slash too, shows the Chop: this table is by
+  // attack type; _SLASH (14470) is not drawn.
+  34027: {
+    melee_slash: 14467,
+    melee_crush: 14469,
+  },
 };
 function iD(e, a) {
   if (e !== undefined && a !== undefined) {
@@ -32478,7 +32641,7 @@ var DD = {
 for (const e of [
   732, 800, 801, 802, 803, 804, 805, 20849, 806, 807, 808, 809, 810, 811, 3093,
   11230, 25849, 825, 826, 827, 828, 829, 830, 19484, 21318, 863, 864, 865, 866,
-  867, 868, 869, 22804, 22808, 6522,
+  867, 868, 869, 22804, 22808, 6522, 33716,
 ]) {
   AD[e] = {
     ...DD,
@@ -35662,6 +35825,13 @@ var PlayerVisualTracker = class {
     }
   }
   enqueueSteps(e, a, forcedMoveCycles, forcedMoveSteps) {
+    // A forced move starts where the actor is drawn: the walk or run still to be drawn is dropped (the game's client
+    // clears an actor's route for a forced move). Left queued, a step of it could be held by an animation that blocks
+    // walking (priority 0, such as Ezekiel's roll, 14705), and the forced move behind it with it, until it ended.
+    if (forcedMoveCycles > 0 && e.length > 0 && this.pathLength > 0) {
+      this.pathQueue = this.pathQueue.slice(this.pathHead).filter((step) => step.forcedSpeed);
+      this.pathHead = 0;
+    }
     for (const [t, n] of e) {
       // A forced move (an encounter's optional `forcedMoveCycles`, Yama's stone jumps; OBS: solo 1 ticks
       // 274-279): the step is covered in that many client cycles, from the end of the route, in no walk or run.
@@ -36396,10 +36566,11 @@ var VoidFlareController = class {
   }
 };
 function KW(e) {
+  // "player:k": another player of a multi-player fight (Yama duo: an auto hits both, OBS), drawn on him.
   if (
     e.type !== "attack_started" ||
     e.sourceId !== "yama" ||
-    e.targetId !== "player"
+    (e.targetId !== "player" && !/^player:\d+$/.test(e.targetId ?? ""))
   ) {
     return;
   }
@@ -36420,6 +36591,7 @@ function KW(e) {
   }
   const n = e.tick * 30;
   return {
+    ...(e.targetId === "player" ? {} : { targetId: e.targetId }),
     npcCast: {
       spotAnimId: a,
       startCycle: n + 30,
@@ -36442,6 +36614,8 @@ var YamaAttackController = class {
     ce(this, "activeNpcCastEffect", null);
     ce(this, "activePlayerImpactEffect", null);
     ce(this, "terrainHeights", null);
+    // The impacts on the other players of a multi-player fight, by their ids (KW's targetId).
+    ce(this, "otherImpactEffects", new Map());
   }
   setTerrainHeights(e) {
     this.terrainHeights = e;
@@ -36456,9 +36630,22 @@ var YamaAttackController = class {
   }
   consumeDescriptor(e) {
     this.activeNpcCastEffect = e.npcCast;
-    this.activePlayerImpactEffect = e.playerImpact;
+    if (e.targetId) {
+      this.otherImpactEffects.set(e.targetId, e.playerImpact);
+    } else {
+      this.activePlayerImpactEffect = e.playerImpact;
+    }
   }
-  update(e, a, t, n, s, r, i) {
+  // `resolveOther(id)`: where another player is drawn ([x, y]), or null (SceneCompositor.remotePlayerTile).
+  update(e, a, t, n, s, r, i, resolveOther = null) {
+    for (const [id, effect] of this.otherImpactEffects) {
+      const tile = resolveOther?.(id);
+      const at = tile && [tile[0] + 0.5, tile[1] + 0.5, -Nb(this.terrainHeights, tile[0], tile[1]) / 128];
+      if (!at || !this.renderEffect(e, effect, t, "attack-player-impact-" + id, at, 71, i)) {
+        this.otherImpactEffects.delete(id);
+        e.despawn("attack-player-impact-" + id);
+      }
+    }
     const [l, o, d] = s;
     const g = n[0] + 0.5;
     const c = n[1] + 0.5;
@@ -36497,6 +36684,8 @@ var YamaAttackController = class {
     this.activePlayerImpactEffect = null;
     e.despawn("attack-npc-cast");
     e.despawn("attack-player-impact");
+    for (const id of this.otherImpactEffects.keys()) e.despawn("attack-player-impact-" + id);
+    this.otherImpactEffects.clear();
   }
   renderEffect(e, a, t, n, s, r, i) {
     if (!a) {
@@ -36644,6 +36833,7 @@ function SR(e) {
     const s = `event-${n.eventId}`;
     if (
       n.type === "spell_self_cast" &&
+      (n.actorId === undefined || n.actorId === "player") &&
       typeof n.spotAnimId == "number" &&
       n.spotAnimId >= 0 &&
       typeof n.animationId == "number"
@@ -36656,12 +36846,17 @@ function SR(e) {
         height: 0,
       };
     }
+    // Another player's (a fight of several): from where he is drawn (e.otherPlayerTile); his cast graphic is not
+    // ours, so it is not kept (t).
+    const otherTile = n.sourceId !== "player" ? (e.otherPlayerTile?.(n.sourceId) ?? null) : null;
     if (
       (!mB(n, "attack_started") && !mB(n, "spell_targeted")) ||
-      n.sourceId !== "player"
+      (n.sourceId !== "player" && !otherTile)
     ) {
       continue;
     }
+    const keptGraphic = t;
+    const sourceTile = otherTile ?? e.state.playerPosition;
     const r = e.state.npcs.find((e) => e.id === n.targetId);
     const i = {
       position: r?.position ?? e.state.primaryNpcPosition,
@@ -36674,7 +36869,7 @@ function SR(e) {
       if (l) {
         const r =
           l.impactTiming || mB(n, "spell_targeted") ? n.spellCast : undefined;
-        const o = r?.sourcePosition ?? e.state.playerPosition;
+        const o = r?.sourcePosition ?? sourceTile;
         const d = {
           ...i,
           position: r?.targetPosition ?? i.position,
@@ -36788,7 +36983,7 @@ function SR(e) {
             kind: "projectile",
             key: s,
             tick: n.tick,
-            source: e.state.playerPosition,
+            source: sourceTile,
             target: i,
             weaponId: n.weaponId ?? 0,
             visuals: d,
@@ -36836,6 +37031,9 @@ function SR(e) {
           });
         }
       }
+    }
+    if (otherTile) {
+      t = keptGraphic;
     }
   }
   for (const n of e.events) {
@@ -40323,6 +40521,24 @@ function l_(e) {
   }
 }
 var o_ = new Set();
+// How high an object's model stands over its placement, in tiles: the top of its highest vertex in any frame (model
+// units, 128 to a tile, up negative), with its animation's height offset; kept on the drawn object, whose geometry it
+// is. Undefined for one with no vertices, which Grid.js picks in its box of old.
+function menuObjectHeight(entry) {
+  if (entry.menuHeight === undefined) {
+    let top = -Infinity;
+    for (const frame of entry.frameCommands ?? []) {
+      for (const command of frame) {
+        const positions = command.positions ?? [];
+        for (let i = 1; i < positions.length; i += 3) {
+          top = Math.max(top, -positions[i]);
+        }
+      }
+    }
+    entry.menuHeight = Number.isFinite(top) ? Math.max(0, top + (entry.seqType?.heightOffset ?? 0)) / 128 : null;
+  }
+  return entry.menuHeight ?? undefined;
+}
 var SceneObjectRenderer = class {
   constructor(e) {
     ce(this, "locModelLoader", undefined);
@@ -40512,6 +40728,49 @@ var SceneObjectRenderer = class {
         e.commands.push(o[a]);
       }
     });
+  }
+  // The objects drawn now whose encounter gives them a menu: `data.menu` of a scene object spec, true for the
+  // name and options of the object in the cache, or { name?, actions? } of the encounter's own (either falling back
+  // to the cache's). Each with its footprint, as it is turned, the height of the ground under it and the height of
+  // its model above that, so that the menus of Grid.js pick it as they pick a map object, on whatever level it is
+  // drawn, and only as high as it stands. Opt-in: a spec without `menu` is not picked, as before.
+  menuObjects() {
+    const a = [];
+    this.objects.forEach((entry) => {
+      const spec = entry.spec;
+      const data = spec.data;
+      if (!data?.menu) {
+        return;
+      }
+      const locType = this.locModelLoader.loadLocType?.(data.locId);
+      const own = data.menu === true ? {} : data.menu;
+      const name = own.name ?? locType?.name;
+      if (!name || name === "null") {
+        return;
+      }
+      const { sizeX: sizeX, sizeY: sizeY } = this.resolveLoc(data);
+      const { sceneFootprint: sceneFootprint } = MP({
+        type: data.modelType,
+        rotation: uP(data.rotation),
+        sizeX: sizeX,
+        sizeY: sizeY,
+        boundaryDisplacement: mP,
+      });
+      a.push({
+        id: spec.id,
+        locId: data.locId,
+        name: name,
+        actions: [...(own.actions ?? locType?.actions ?? [])],
+        level: data.level ?? 0,
+        x: data.localX,
+        y: data.localY,
+        sizeX: sceneFootprint.sizeX,
+        sizeY: sceneFootprint.sizeY,
+        baseZ: Gb(this.terrainHeights, data.localX, data.localY, sceneFootprint.sizeX, sceneFootprint.sizeY),
+        height: menuObjectHeight(entry),
+      });
+    });
+    return a;
   }
   rw(e) {
     const a = [];
@@ -41101,15 +41360,14 @@ var NpcAnimationController = class e {
         currentFrameIndex: t,
       };
     }
-    const t = this.Nw(clip2, e.elapsedTicks, e.mode);
-    if (t === null) {
+    const n = this.frameIndexAt(clip2, e.elapsedTicks, e.mode);
+    if (n === null) {
       return null;
     }
-    const n = clip2.frameIds.indexOf(t);
     return {
       seqId: clip2.seqId,
       seqType: clip2.seqType,
-      currentFrameIndex: n >= 0 ? n : 0,
+      currentFrameIndex: n,
     };
   }
   consumeSignalQueue() {
@@ -41368,6 +41626,12 @@ var NpcAnimationController = class e {
     }
   }
   Nw(e, a, t) {
+    const n = this.frameIndexAt(e, a, t);
+    return n === null ? null : e.frameIds[n];
+  }
+  // The index of the frame a clip shows `a` ticks in. A sequence may show one frame at several indices (the Mad Angel's
+  // enraged smite plays frames 19 to 40 again for each strike), so the frame sounds are keyed by this, not by the frame.
+  frameIndexAt(e, a, t) {
     if (e.frameIds.length === 0) {
       return null;
     }
@@ -41382,10 +41646,10 @@ var NpcAnimationController = class e {
     for (let a = 0; a < e.frameIds.length; a++) {
       r += this.Yw(e, a);
       if (s < r) {
-        return e.frameIds[a];
+        return a;
       }
     }
-    return e.frameIds[e.frameIds.length - 1];
+    return e.frameIds.length - 1;
   }
   baseModeFor(e) {
     if (e === "idle") {
@@ -44034,7 +44298,8 @@ var UIOverlayRenderer = class e {
       level: -Nb(this.terrainHeights, s[0], s[1]) / 128 + ((posedModelHeight || playerLogicalHeight) + lift) / 128,
     });
   }
-  SL(a, t, n, s, posedModelHeight) {
+  // `key`: another player of a multi-player fight (SceneCompositor.drawRemotePlayers's extras), "player" by default.
+  SL(a, t, n, s, posedModelHeight, key = "player") {
     const r = e.bL(n);
     if (!r) {
       return;
@@ -44049,13 +44314,13 @@ var UIOverlayRenderer = class e {
       screenX: l.x,
       screenY: l.y - OSRS_OVERHEAD_ICON_SIZE2 / 2,
       iconPath: r,
-      key: "prayer-overhead-player",
+      key: "prayer-overhead-" + key,
       width: OSRS_OVERHEAD_ICON_SIZE2,
       height: OSRS_OVERHEAD_ICON_SIZE2,
     });
   }
-  yL(a, t, n, s, r) {
-    const i = this.actorHitsplatState.get("player");
+  yL(a, t, n, s, r, key = "player") {
+    const i = this.actorHitsplatState.get(key);
     if (!i) {
       return;
     }
@@ -44084,7 +44349,7 @@ var UIOverlayRenderer = class e {
           screenY: o.y + d.dy,
           amount: n.amount,
           type: n.type,
-          key: `hitsplat-slot-${t}`,
+          key: key === "player" ? `hitsplat-slot-${t}` : `${key}-hitsplat-slot-${t}`,
           progress: l,
           width: e.OSRS_HITSPLAT_SIZE,
           height: e.OSRS_HITSPLAT_SIZE,
@@ -44093,8 +44358,8 @@ var UIOverlayRenderer = class e {
       }
     }
   }
-  zL(a, t, n, s, r, posedModelHeight) {
-    const i = this.actorHitsplatState.get("player");
+  zL(a, t, n, s, r, posedModelHeight, key = "player") {
+    const i = this.actorHitsplatState.get(key);
     if (!i || r >= i.healthBarVisibleUntilTick) {
       return;
     }
@@ -44112,7 +44377,7 @@ var UIOverlayRenderer = class e {
       ratio: c,
       width: e.OSRS_HEALTHBAR_WIDTH,
       height: e.OSRS_HEALTHBAR_HEIGHT,
-      key: "player-healthbar",
+      key: key === "player" ? "player-healthbar" : key + "-healthbar",
       progress: g,
     });
   }
@@ -44464,7 +44729,8 @@ var UIOverlayRenderer = class e {
           s - (d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS);
         c = Math.min(a / e.HEALTHBAR_DURATION_TICKS, 1);
       }
-      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : 1;
+      // No hit yet (an always-shown bar): full, or its hitpoints where the encounter asks (healthBarShowsHitpoints).
+      const m = d ? shownHealthRatio(d, o.hp, o.maxHp, l >= d.healthBarVisibleUntilTick - e.HEALTHBAR_DURATION_TICKS) : unhitHealthBarRatio(o);
       a.healthBars ||= [];
       a.healthBars.push({
         screenX: g.x,
@@ -46510,6 +46776,10 @@ var SceneCompositor = class e {
   getAllGroundItemHitTestData() {
     return this.groundItemRenderer.getAllHitTestData();
   }
+  // The encounter's own scene objects drawn now that have a menu (SceneObjectRenderer.menuObjects), for Grid.js.
+  getSceneObjectMenus() {
+    return this.sceneObjectRenderer?.menuObjects() ?? [];
+  }
   setGroundItemLoaderSource(e) {
     this.groundItemLoaderSource = e;
   }
@@ -46823,6 +47093,27 @@ var SceneCompositor = class e {
     }
     return null;
   }
+  // What a player's attack_started plays on him: its spell's cast or its weapon's (special) attack.
+  playerAttackOf(e) {
+    const s = e.spellId !== undefined ? vB(e.spellId, e) : undefined;
+    if (e.spellId !== undefined && !s) {
+      return { kind: "spell", castAnimationId: 1162, fallbackAnimationId: undefined };
+    }
+    if (s) {
+      return { kind: "spell", castAnimationId: s.castAnimationId, fallbackAnimationId: s.fallbackAnimationId };
+    }
+    const a = e.weaponId;
+    const t = (
+      e.usingSpecialAttack === true && (e.specialAttackItemId ?? a) !== undefined ? getSpecialAttackDefinition(e.specialAttackItemId ?? a) : undefined
+    )?.animationId;
+    return {
+      kind: "weapon",
+      weaponId: a,
+      attackKind: e.attackKind,
+      ...(e.attackAnimationId !== undefined ? { attackAnimationId: e.attackAnimationId } : {}),
+      ...(t !== undefined ? { specAnimationId: t } : {}),
+    };
+  }
   _D() {
     if (!this.playerAnimController || !this.pendingPlayerAttack) {
       return;
@@ -47070,7 +47361,20 @@ var SceneCompositor = class e {
     this.npcInstanceManager.SA(o, d);
   }
   createActorVisualPositionResolver(e) {
-    return (a) => (a === "player" ? e : this.npcInstanceManager.VA(this.getNpcRenderInstanceId(a)));
+    return (a) => (a === "player" ? e : this.remotePlayerTile(a) ?? this.npcInstanceManager.VA(this.getNpcRenderInstanceId(a)));
+  }
+  // Another player of a multi-player fight by his engine id, "player:k" (the client of a player other than slot
+  // 0 has slot 0's events as "player:0"): where he is drawn this frame (drawRemotePlayers, id k + 1), or null.
+  // Another player's rig controller (his attack, block, consume sequences), found as remotePlayerTile finds him.
+  remoteControllerOf(actorId) {
+    const match = typeof actorId === "string" ? /^player:(\d+)$/.exec(actorId) : null;
+    if (!match) return null;
+    return this.drawnRemotePlayers?.find((drawn) => drawn.id === Number(match[1]) + 1)?.rig?.controller ?? null;
+  }
+  remotePlayerTile(actorId) {
+    const match = typeof actorId === "string" ? /^player:(\d+)$/.exec(actorId) : null;
+    if (!match) return null;
+    return this.drawnRemotePlayers?.find((drawn) => drawn.id === Number(match[1]) + 1)?.position ?? null;
   }
   eH(e, a) {
     return e;
@@ -47267,7 +47571,212 @@ var SceneCompositor = class e {
     sceneObjectRenderer2.sync(d, a);
     sceneObjectRenderer2.render(e, a, t, r);
   }
+  // Other players (client/net/remotePlayers.js): asked of the source each frame, none without one; the
+  // lobby's by default (LobbySceneCompositor), a fight's from its presentation (Yama duo). Each has its own
+  // rig, built as the local player's is (buildPlayerRig), its own mesh ids, tracker and model matrix, and is
+  // drawn and sorted as the local player is. A scene that calls it sets remotePlayerLoader first.
+  // `extras` (a fight's): drawn id -> { key, state, tick }, his hitsplats (the events' targetId `key`), health bar
+  // and overhead prayer from `state` ({ activePrayer, playerHP, maxHP, currentTick }), as the local player's.
+  drawRemotePlayers(n, e, a, source = getRemotePlayersSource(), extras = null) {
+    if (!source || !this.remotePlayerLoader || !this.playerAnimationSystem) {
+      this.remotePlayers?.clear();
+      return [];
+    }
+    this.remotePlayers ??= createRemotePlayers({
+      buildRig: (appearance, equipment, id) => this.buildRemotePlayerRig(appearance, equipment, id),
+      makeTracker: (x, y) => new PlayerVisualTracker(x, y),
+      isValidKit: (kit, bodyPart) => {
+        const k = this.remotePlayerLoader.identKitLoader.load(kit);
+        return !!k && k.bodyPartId >= 0 && k.bodyPartId % 7 === bodyPart && k.models.length > 0;
+      },
+      // A rig not drawn any more: its meshes are not pushed again, and the renderer frees their buffers when
+      // they go stale (its only release: no scene frees a mesh explicitly, NPC instances included).
+      releaseRig: (rig) => rig.release(),
+      now: () => performance.now(),
+      onError: (error, id) => logger.warn("Lobby", "A remote player could not be drawn" + (id === undefined ? "" : " (id " + id + ")"), error),
+    });
+    const deltaMs = e.frameDeltaMs ?? 0;
+    const local = this.playerModelMatrix;
+    const drawn = this.remotePlayers.update(source.list(), {
+      localPosition: e.simulationState.playerPosition,
+      deltaMs: deltaMs,
+      // For the remotes that keep facing us (Follow).
+      ownId: source.ownId ?? null,
+      localVisual: local ? [local[12] - 0.5, local[13] - 0.5] : null,
+    });
+    const camera = this.sorterCamera;
+    const uiCamera = overlayCamera(a, n, e.options?.overlayGameScale);
+    // The tiles a standing player was drawn on this frame, the local player's first.
+    const standingTiles = new Set();
+    if (local && Number.isInteger(local[12] - 0.5) && Number.isInteger(local[13] - 0.5)) {
+      standingTiles.add(local[12] - 0.5 + "," + (local[13] - 0.5));
+    }
+    for (const r of drawn) {
+      // One remote that fails is dropped (remotePlayers.js markBroken), never the frame.
+      try {
+        this.drawRemotePlayer(n, r, camera, uiCamera, deltaMs, standingTiles);
+        const extra = extras?.get(r.id);
+        // A player who died: his death sequence, once (the fight's extras say which).
+        if (extra?.deathSeqId !== undefined && r.deathSeqId !== extra.deathSeqId) {
+          const sequence = this.BD(extra.deathSeqId);
+          if (sequence) {
+            r.rig.controller?.triggerAttackWithSequence(sequence);
+            r.deathSeqId = extra.deathSeqId;
+          }
+        }
+        if (extra && uiCamera && !r.covered) {
+          const height = r.rig.controller?.posedModelHeight;
+          this.uiOverlayRenderer.SL(n, uiCamera, extra.state, r.position, height, extra.key);
+          this.uiOverlayRenderer.yL(n, uiCamera, extra.state, r.position, extra.tick, extra.key);
+          this.uiOverlayRenderer.zL(n, uiCamera, extra.state, r.position, extra.tick, height, extra.key);
+        }
+      } catch (error) {
+        this.remotePlayers.markBroken(r.id, error);
+      }
+    }
+    this.drawnRemotePlayers = drawn;
+    return drawn;
+  }
+  // The lobby's public chat above the speakers' heads (client/net/lobbyChat.js): ours and the drawn remote
+  // players', as the overlay's other overhead texts, each frame; none without the lobby's chat.
+  // `byName` (a fight of several): another player's text by his name (lobbyChatOverheadTextByName), his rig's
+  // id being his slot's, not his lobby id.
+  drawLobbyChat(n, e, a, drawn, { byName = false } = {}) {
+    const uiCamera = overlayCamera(a, n, e.options?.overlayGameScale);
+    if (!uiCamera) {
+      return;
+    }
+    const now = Date.now();
+    const push = (key, point, text) => {
+      if (!point || !text) {
+        return;
+      }
+      n.overheadTexts ||= [];
+      // OBS (the game's client, drawActor2d): the text's baseline is 2 px under the point of the model's top. The
+      // overlay hangs the bottom of a 16 px line (baseline 4 px above it) on its point, so the point is 6 px lower;
+      // whole pixels, so the letters and their shadow are not smeared.
+      // bitmap: drawn as the game's client draws it, 1-bit glyphs with a hard shadow (client/net/overheadBitmap.js).
+      // inferred: 10 game pixels higher than that rule puts it (the maintainer's, 2026-11-27: the text stood too
+      // close to the head against the game). Not measured: to be replaced by a distance taken from a recording.
+      n.overheadTexts.push({ screenX: Math.round(point.x), screenY: Math.round(point.y) + 6 - 10, ...text, fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE, key: key, bitmap: true });
+    };
+    // OBS (the game's client): the other players' texts first, then our own; a later one that overlaps is pushed up.
+    for (const r of drawn) {
+      push("lobby-chat-" + r.id, r.chatAnchor, byName ? lobbyChatOverheadTextByName(r.name, now) : lobbyChatOverheadText(r.id, now));
+    }
+    const own = lobbyChatOverheadText(null, now);
+    const center = this.lastPlayerVisualCenter;
+    if (own && center) {
+      push("lobby-chat-local", this.uiOverlayRenderer.playerChatAnchor(uiCamera, [center[0] - 0.5, center[1] - 0.5], this.playerAnimController?.posedModelHeight, this.xH() * 128), own);
+    }
+  }
+  drawRemotePlayer(n, r, camera, uiCamera, deltaMs, standingTiles) {
+    const { rig: rig, state: s } = r;
+    const ctrl = rig.controller;
+    const x = r.position[0] + 0.5;
+    const y = r.position[1] + 0.5;
+    const ground = -Nb(this.terrainHeights, x, y) / 128;
+    const angle = s?.facingAngle ?? r.facing;
+    if (ctrl) {
+      ctrl.stanceName = null;
+      ctrl.setSorterProjection(
+        camera
+          ? {
+              cameraX: camera.cameraX,
+              cameraY: camera.cameraY,
+              cameraZ: camera.cameraZ,
+              yawSin: camera.yawSin,
+              yawCos: camera.yawCos,
+              pitchSin: camera.pitchSin,
+              pitchCos: camera.pitchCos,
+              orientation: angle,
+              modelX: x * 128,
+              modelY: -(ground + (rig.minHeight + ctrl._w()) / 128) * 128,
+              modelZ: y * 128,
+            }
+          : null,
+      );
+      ctrl.updatePlayerAnimation({
+        deltaMs: deltaMs,
+        isMoving: !!s?.isVisuallyMoving,
+        simIsMoving: !!s?.simIsMoving,
+        isRunning: !!s?.isRunning,
+        locomotionState: s?.locomotionState ?? null,
+        visualAngle: angle,
+        targetAngle: s?.targetAngle ?? angle,
+        speedMultiplier: 1,
+        isTurning: !!s?.isTurning,
+      });
+    }
+    const z = ground + (rig.minHeight + (ctrl?._w() ?? 0)) / 128;
+    ctrl?.ZL(-z * 128);
+    this.createPlayerModelMatrix(1 / 128, x, y, z, angle, r.modelMatrix);
+    // OBS (the game's client, addPlayerToScene): a player standing on the middle of a tile is not drawn when another
+    // was drawn there this frame, the local player first; a player that is moving is always drawn. A player not
+    // drawn stays in the menu (its matrix and hit data are kept).
+    const standing = Number.isInteger(r.position[0]) && Number.isInteger(r.position[1]);
+    const key = r.position[0] + "," + r.position[1];
+    r.covered = standing && standingTiles.has(key);
+    if (standing) {
+      standingTiles.add(key);
+    }
+    if (!r.covered) {
+      for (const m of rig.meshCommands) {
+        n.commands.push(ME({ ...m, modelMatrix: r.modelMatrix }));
+      }
+    }
+    r.overheadAnchor = uiCamera
+      ? this.uiOverlayRenderer.playerOverheadBase(uiCamera, r.position, ctrl?.posedModelHeight)
+      : null;
+    r.chatAnchor = uiCamera ? this.uiOverlayRenderer.playerChatAnchor(uiCamera, r.position, ctrl?.posedModelHeight, rig.minHeight + (ctrl?._w() ?? 0)) : null;
+    // The screen point of the middle of the body (a pointer aimed at this player, as the tests aim).
+    r.screenCenter = uiCamera
+      ? uiCamera.tileToScreen({ x: x, y: y, level: ground + (ctrl?.posedModelHeight || 200) / 256 })
+      : null;
+  }
+  // One remote player's rig (buildPlayerRig with no controller to reuse), its meshes under its own ids.
+  buildRemotePlayerRig(appearance, equipment, id) {
+    const holder = { meshes: [], controller: null };
+    const rig = this.buildPlayerRig(
+      this.remotePlayerLoader,
+      appearance,
+      equipment,
+      null,
+      () => holder.controller?.buildPlayerAnimatedMesh() ?? null,
+      (e) => this.RD(e, holder.meshes),
+    );
+    if (!rig) {
+      return null;
+    }
+    this.remotePlayerMeshVersion = (this.remotePlayerMeshVersion ?? 0) + 1;
+    holder.meshes = this.PD(rig.meshData, `remote-player-${id}-v${this.remotePlayerMeshVersion}`);
+    holder.controller = rig.controller;
+    rig.controller?.applyInitialAnimationFrame();
+    const model = rig.modelData.mergedModel;
+    return {
+      meshCommands: holder.meshes,
+      controller: rig.controller,
+      minHeight: rig.minHeight,
+      // Nothing of this rig is uploaded or drawn again.
+      release: () => {
+        holder.controller = null;
+        holder.meshes = [];
+      },
+      hitModel: {
+        verticesX: model.verticesX,
+        verticesY: model.verticesY,
+        verticesZ: model.verticesZ,
+        verticesCount: model.verticesCount,
+        indices1: model.indices1,
+        indices2: model.indices2,
+        indices3: model.indices3,
+        faceCount: model.faceCount,
+        faceColors3: null,
+      },
+    };
+  }
   dispose() {
+    this.remotePlayers?.clear();
     this._disposed = true;
     this.unregisterSpotanimDiagnostics();
     this.replayEffectIndexes = new WeakMap();
@@ -47629,17 +48138,20 @@ var SceneCompositor = class e {
         this._introAnimPlaying = false;
         this._introAnimComplete = true;
       }
+      // `own`: the controller of the player an event is of, the local one's or another's (a fight of several).
+      const own = (id) => (id === undefined || id === "player" ? this.playerAnimController : this.remoteControllerOf(id));
       if (!replayHistory3 && e.type === "item_consumed") {
-        this.playerAnimController?.VL();
+        own(a.actorId)?.VL();
       }
       if (
         !replayHistory3 &&
         e.type === "hit_applied" &&
-        a.targetId === "player" &&
         // An encounter's hit the player does not raise his guard for (Yama's cavern shake, SimulationEngine.js).
         !a.noBlockAnimation
       ) {
-        this.playerAnimController?.KL();
+        // Ours, or another player's of a fight of several.
+        if (a.targetId === "player") this.playerAnimController?.KL();
+        else this.remoteControllerOf(a.targetId)?.KL();
       }
       const animationId2 = a.animationId;
       const spotAnimId2 = a.spotAnimId;
@@ -47651,49 +48163,25 @@ var SceneCompositor = class e {
       ) {
         const e = this.BD(animationId2);
         if (e) {
-          this.playerAnimController?.triggerAttackWithSequence(e);
+          own(a.actorId)?.triggerAttackWithSequence(e);
+        }
+      }
+      // Another player's attack (a fight of several): its sequence on his rig, as ours below.
+      if (!replayHistory3 && mB(e, "attack_started") && e.sourceId !== "player") {
+        const ctrl = this.remoteControllerOf(e.sourceId);
+        if (ctrl) {
+          const attack = this.playerAttackOf(e);
+          const sequence = this.createFirstAvailableSequence(CR(attack));
+          if (sequence) ctrl.triggerAttackWithSequence(sequence);
+          else if (attack.kind === "weapon") ctrl.triggerAttack();
         }
       }
       if (mB(e, "attack_started") && e.sourceId === "player") {
-        const targetId3 = e.targetId;
-        const spellId2 = e.spellId;
-        const weaponId2 = e.weaponId;
-        this.projectileTargetId = targetId3;
+        this.projectileTargetId = e.targetId;
         if (replayHistory3) {
           continue;
         }
-        const s = spellId2 !== undefined ? vB(spellId2, e) : undefined;
-        if (spellId2 !== undefined && !s) {
-          this.pendingPlayerAttack = {
-            kind: "spell",
-            castAnimationId: 1162,
-            fallbackAnimationId: undefined,
-          };
-          continue;
-        }
-        if (s) {
-          this.pendingPlayerAttack = {
-            kind: "spell",
-            castAnimationId: s.castAnimationId,
-            fallbackAnimationId: s.fallbackAnimationId,
-          };
-        } else {
-          const a = weaponId2;
-          const t = (
-            e.usingSpecialAttack === true && (e.specialAttackItemId ?? a) !== undefined ? getSpecialAttackDefinition(e.specialAttackItemId ?? a) : undefined
-          )?.animationId;
-          this.pendingPlayerAttack = {
-            kind: "weapon",
-            weaponId: a,
-            attackKind: e.attackKind,
-            ...(e.attackAnimationId !== undefined ? { attackAnimationId: e.attackAnimationId } : {}),
-            ...(t !== undefined
-              ? {
-                  specAnimationId: t,
-                }
-              : {}),
-          };
-        }
+        this.pendingPlayerAttack = this.playerAttackOf(e);
       }
     }
     if (
@@ -47738,6 +48226,7 @@ var SceneCompositor = class e {
       : SR({
           state: simulationState,
           events: A,
+          otherPlayerTile: (id) => this.remotePlayerTile(id),
         });
     for (const e of D) {
       switch (e.kind) {
@@ -48925,7 +49414,11 @@ var SceneCompositor = class e {
     if (t[0] === n[0] && t[1] === n[1]) {
       return;
     }
-    if (t[0] < 0 || t[0] >= 64 || t[1] < 0 || t[1] >= 64) {
+    const minX = this.terrainBounds?.minX ?? 0;
+    const maxX = this.terrainBounds?.maxX ?? 63;
+    const minY = this.terrainBounds?.minY ?? 0;
+    const maxY = this.terrainBounds?.maxY ?? 63;
+    if (t[0] < minX || t[0] > maxX || t[1] < minY || t[1] > maxY) {
       return;
     }
     const destinationTile2 = s.destinationTile;
@@ -48951,7 +49444,11 @@ var SceneCompositor = class e {
     }
   }
   PH(e, a, t, n, s, r, i) {
-    if (t[0] < 0 || t[0] >= 64 || t[1] < 0 || t[1] >= 64) {
+    const minX = this.terrainBounds?.minX ?? 0;
+    const maxX = this.terrainBounds?.maxX ?? 63;
+    const minY = this.terrainBounds?.minY ?? 0;
+    const maxY = this.terrainBounds?.maxY ?? 63;
+    if (t[0] < minX || t[0] > maxX || t[1] < minY || t[1] > maxY) {
       return;
     }
     if (s && t[0] === s[0] && t[1] === s[1]) {
@@ -49982,11 +50479,16 @@ var SceneCompositor = class e {
       e.commands.push(...this.cachedTileOutlines3DCommands);
     } else {
       const i = [];
+      const bounds = this.terrainBounds;
+      const minX = bounds?.minX ?? 0;
+      const maxX = bounds?.maxX ?? 63;
+      const minY = bounds?.minY ?? 0;
+      const maxY = bounds?.maxY ?? 63;
       if (
-        playerPosition2[0] >= 0 &&
-        playerPosition2[0] < 64 &&
-        playerPosition2[1] >= 0 &&
-        playerPosition2[1] < 64
+        playerPosition2[0] >= minX &&
+        playerPosition2[0] <= maxX &&
+        playerPosition2[1] >= minY &&
+        playerPosition2[1] <= maxY
       ) {
         const trueTile3 = s.trueTile;
         if (trueTile3.enabled) {
@@ -50045,10 +50547,10 @@ var SceneCompositor = class e {
       if (
         t &&
         (t[0] !== playerPosition2[0] || t[1] !== playerPosition2[1]) &&
-        t[0] >= 0 &&
-        t[0] < 64 &&
-        t[1] >= 0 &&
-        t[1] < 64
+        t[0] >= minX &&
+        t[0] <= maxX &&
+        t[1] >= minY &&
+        t[1] <= maxY
       ) {
         const destinationTile3 = s.destinationTile;
         if (destinationTile3.enabled) {
@@ -50078,10 +50580,10 @@ var SceneCompositor = class e {
         a &&
         (a[0] !== playerPosition2[0] || a[1] !== playerPosition2[1]) &&
         (!t || a[0] !== t[0] || a[1] !== t[1]) &&
-        a[0] >= 0 &&
-        a[0] < 64 &&
-        a[1] >= 0 &&
-        a[1] < 64
+        a[0] >= minX &&
+        a[0] <= maxX &&
+        a[1] >= minY &&
+        a[1] <= maxY
       ) {
         const hoverTile3 = s.hoverTile;
         if (hoverTile3.enabled) {
@@ -54635,7 +55137,6 @@ var LobbySceneCompositor = class extends SceneCompositor {
   }
   dispose() {
     super.dispose();
-    this.remotePlayers?.clear();
     this.forcedTerrain = null;
     this.celShadedCache.clear();
     this.footprintCache.clear();
@@ -54848,190 +55349,6 @@ var LobbySceneCompositor = class extends SceneCompositor {
       this.FH(n);
     }
     return n;
-  }
-  // The other players of the lobby (client/net/remotePlayers.js): asked of the source each frame, none
-  // without one. Each has its own rig, built as the local player's is (buildPlayerRig), its own mesh ids,
-  // tracker and model matrix, and is drawn and sorted as the local player is.
-  drawRemotePlayers(n, e, a) {
-    const source = getRemotePlayersSource();
-    if (!source || !this.remotePlayerLoader || !this.playerAnimationSystem) {
-      this.remotePlayers?.clear();
-      return [];
-    }
-    this.remotePlayers ??= createRemotePlayers({
-      buildRig: (appearance, equipment, id) => this.buildRemotePlayerRig(appearance, equipment, id),
-      makeTracker: (x, y) => new PlayerVisualTracker(x, y),
-      isValidKit: (kit, bodyPart) => {
-        const k = this.remotePlayerLoader.identKitLoader.load(kit);
-        return !!k && k.bodyPartId >= 0 && k.bodyPartId % 7 === bodyPart && k.models.length > 0;
-      },
-      // A rig not drawn any more: its meshes are not pushed again, and the renderer frees their buffers when
-      // they go stale (its only release: no scene frees a mesh explicitly, NPC instances included).
-      releaseRig: (rig) => rig.release(),
-      now: () => performance.now(),
-      onError: (error, id) => logger.warn("Lobby", "A remote player could not be drawn" + (id === undefined ? "" : " (id " + id + ")"), error),
-    });
-    const deltaMs = e.frameDeltaMs ?? 0;
-    const local = this.playerModelMatrix;
-    const drawn = this.remotePlayers.update(source.list(), {
-      localPosition: e.simulationState.playerPosition,
-      deltaMs: deltaMs,
-      // For the remotes that keep facing us (Follow).
-      ownId: source.ownId ?? null,
-      localVisual: local ? [local[12] - 0.5, local[13] - 0.5] : null,
-    });
-    const camera = this.sorterCamera;
-    const uiCamera = overlayCamera(a, n, e.options?.overlayGameScale);
-    // The tiles a standing player was drawn on this frame, the local player's first.
-    const standingTiles = new Set();
-    if (local && Number.isInteger(local[12] - 0.5) && Number.isInteger(local[13] - 0.5)) {
-      standingTiles.add(local[12] - 0.5 + "," + (local[13] - 0.5));
-    }
-    for (const r of drawn) {
-      // One remote that fails is dropped (remotePlayers.js markBroken), never the frame.
-      try {
-        this.drawRemotePlayer(n, r, camera, uiCamera, deltaMs, standingTiles);
-      } catch (error) {
-        this.remotePlayers.markBroken(r.id, error);
-      }
-    }
-    return drawn;
-  }
-  // The lobby's public chat above the speakers' heads (client/net/lobbyChat.js): ours and the drawn remote
-  // players', as the overlay's other overhead texts, each frame; none without the lobby's chat.
-  drawLobbyChat(n, e, a, drawn) {
-    const uiCamera = overlayCamera(a, n, e.options?.overlayGameScale);
-    if (!uiCamera) {
-      return;
-    }
-    const now = Date.now();
-    const push = (key, point, text) => {
-      if (!point || !text) {
-        return;
-      }
-      n.overheadTexts ||= [];
-      // OBS (the game's client, drawActor2d): the text's baseline is 2 px under the point of the model's top. The
-      // overlay hangs the bottom of a 16 px line (baseline 4 px above it) on its point, so the point is 6 px lower;
-      // whole pixels, so the letters and their shadow are not smeared.
-      // bitmap: drawn as the game's client draws it, 1-bit glyphs with a hard shadow (client/net/overheadBitmap.js).
-      // inferred: 10 game pixels higher than that rule puts it (the maintainer's, 2026-11-27: the text stood too
-      // close to the head against the game). Not measured: to be replaced by a distance taken from a recording.
-      n.overheadTexts.push({ screenX: Math.round(point.x), screenY: Math.round(point.y) + 6 - 10, ...text, fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE, key: key, bitmap: true });
-    };
-    // OBS (the game's client): the other players' texts first, then our own; a later one that overlaps is pushed up.
-    for (const r of drawn) {
-      push("lobby-chat-" + r.id, r.chatAnchor, lobbyChatOverheadText(r.id, now));
-    }
-    const own = lobbyChatOverheadText(null, now);
-    const center = this.lastPlayerVisualCenter;
-    if (own && center) {
-      push("lobby-chat-local", this.uiOverlayRenderer.playerChatAnchor(uiCamera, [center[0] - 0.5, center[1] - 0.5], this.playerAnimController?.posedModelHeight, this.xH() * 128), own);
-    }
-  }
-  drawRemotePlayer(n, r, camera, uiCamera, deltaMs, standingTiles) {
-    const { rig: rig, state: s } = r;
-    const ctrl = rig.controller;
-    const x = r.position[0] + 0.5;
-    const y = r.position[1] + 0.5;
-    const ground = -Nb(this.terrainHeights, x, y) / 128;
-    const angle = s?.facingAngle ?? r.facing;
-    if (ctrl) {
-      ctrl.stanceName = null;
-      ctrl.setSorterProjection(
-        camera
-          ? {
-              cameraX: camera.cameraX,
-              cameraY: camera.cameraY,
-              cameraZ: camera.cameraZ,
-              yawSin: camera.yawSin,
-              yawCos: camera.yawCos,
-              pitchSin: camera.pitchSin,
-              pitchCos: camera.pitchCos,
-              orientation: angle,
-              modelX: x * 128,
-              modelY: -(ground + (rig.minHeight + ctrl._w()) / 128) * 128,
-              modelZ: y * 128,
-            }
-          : null,
-      );
-      ctrl.updatePlayerAnimation({
-        deltaMs: deltaMs,
-        isMoving: !!s?.isVisuallyMoving,
-        simIsMoving: !!s?.simIsMoving,
-        isRunning: !!s?.isRunning,
-        locomotionState: s?.locomotionState ?? null,
-        visualAngle: angle,
-        targetAngle: s?.targetAngle ?? angle,
-        speedMultiplier: 1,
-        isTurning: !!s?.isTurning,
-      });
-    }
-    const z = ground + (rig.minHeight + (ctrl?._w() ?? 0)) / 128;
-    ctrl?.ZL(-z * 128);
-    this.createPlayerModelMatrix(1 / 128, x, y, z, angle, r.modelMatrix);
-    // OBS (the game's client, addPlayerToScene): a player standing on the middle of a tile is not drawn when another
-    // was drawn there this frame, the local player first; a player that is moving is always drawn. A player not
-    // drawn stays in the menu (its matrix and hit data are kept).
-    const standing = Number.isInteger(r.position[0]) && Number.isInteger(r.position[1]);
-    const key = r.position[0] + "," + r.position[1];
-    r.covered = standing && standingTiles.has(key);
-    if (standing) {
-      standingTiles.add(key);
-    }
-    if (!r.covered) {
-      for (const m of rig.meshCommands) {
-        n.commands.push(ME({ ...m, modelMatrix: r.modelMatrix }));
-      }
-    }
-    r.overheadAnchor = uiCamera
-      ? this.uiOverlayRenderer.playerOverheadBase(uiCamera, r.position, ctrl?.posedModelHeight)
-      : null;
-    r.chatAnchor = uiCamera ? this.uiOverlayRenderer.playerChatAnchor(uiCamera, r.position, ctrl?.posedModelHeight, rig.minHeight + (ctrl?._w() ?? 0)) : null;
-    // The screen point of the middle of the body (a pointer aimed at this player, as the tests aim).
-    r.screenCenter = uiCamera
-      ? uiCamera.tileToScreen({ x: x, y: y, level: ground + (ctrl?.posedModelHeight || 200) / 256 })
-      : null;
-  }
-  // One remote player's rig (buildPlayerRig with no controller to reuse), its meshes under its own ids.
-  buildRemotePlayerRig(appearance, equipment, id) {
-    const holder = { meshes: [], controller: null };
-    const rig = this.buildPlayerRig(
-      this.remotePlayerLoader,
-      appearance,
-      equipment,
-      null,
-      () => holder.controller?.buildPlayerAnimatedMesh() ?? null,
-      (e) => this.RD(e, holder.meshes),
-    );
-    if (!rig) {
-      return null;
-    }
-    this.remotePlayerMeshVersion = (this.remotePlayerMeshVersion ?? 0) + 1;
-    holder.meshes = this.PD(rig.meshData, `remote-player-${id}-v${this.remotePlayerMeshVersion}`);
-    holder.controller = rig.controller;
-    rig.controller?.applyInitialAnimationFrame();
-    const model = rig.modelData.mergedModel;
-    return {
-      meshCommands: holder.meshes,
-      controller: rig.controller,
-      minHeight: rig.minHeight,
-      // Nothing of this rig is uploaded or drawn again.
-      release: () => {
-        holder.controller = null;
-        holder.meshes = [];
-      },
-      hitModel: {
-        verticesX: model.verticesX,
-        verticesY: model.verticesY,
-        verticesZ: model.verticesZ,
-        verticesCount: model.verticesCount,
-        indices1: model.indices1,
-        indices2: model.indices2,
-        indices3: model.indices3,
-        faceCount: model.faceCount,
-        faceColors3: null,
-      },
-    };
   }
   getRemotePlayerHitTestData() {
     return this.remotePlayers?.hitTestData() ?? [];
@@ -56941,8 +57258,9 @@ var YamaSceneCompositor = class extends SceneCompositor {
     if (played) this.advanceNpcAnimationClock(cycle);
     // Their graphics, where an NPC or the player is drawn now (as Sol Heredit's scene finds them).
     this.visuals.render(cycle, this.terrainHeights, (actorId) => {
-      if (actorId === "player") {
-        const tile = this.otherVisualsPlayerTile;
+      const other = actorId === "player" ? null : this.remotePlayerTile(actorId);
+      if (actorId === "player" || other) {
+        const tile = other ?? this.otherVisualsPlayerTile;
         return tile ? { position: [tile[0] + 0.5, tile[1] + 0.5, -Nb(this.terrainHeights, tile[0] + 0.5, tile[1] + 0.5) / 128] } : null;
       }
       if (!e.npcs.some((npc) => npc.id === actorId && TR(npc, this.primaryCycle))) return null;
@@ -56969,6 +57287,7 @@ var YamaSceneCompositor = class extends SceneCompositor {
         this.DM(n),
         s,
         r,
+        (id) => this.remotePlayerTile(id),
       );
     }
   }
@@ -57278,6 +57597,9 @@ var YamaSceneBuilder = class {
   }
   getAllGroundItemHitTestData() {
     return this.compositor.getAllGroundItemHitTestData();
+  }
+  getSceneObjectMenus() {
+    return this.compositor.getSceneObjectMenus();
   }
   async loadNpcType(e, a, t, n) {
     await this.compositor.loadNpcType(e, a, t, n);
@@ -58450,7 +58772,7 @@ import { presentationBuilders } from "../encounters/presentations.js";
 import {scaleToaAccuracyRoll} from "/toa/zebak/rules.js";
 import {gatewayMeshes, gatewayPortals, gatewayCovers, gatewayFloor, extendLobbyArena, loadGatewayObjects, drawGatewayObjects} from "/lobby/gateways.js";
 import {createRemotePlayers, getRemotePlayersSource, localFaceAngle} from "/net/remotePlayers.js";
-import {lobbyChatOverheadText} from "/net/lobbyChat.js";
+import {lobbyChatOverheadText, lobbyChatOverheadTextByName} from "/net/lobbyChat.js";
 import {drawOverheadBitmapTexts} from "/net/overheadBitmap.js";
 import {toaFragmentShader} from "/toa/shader.js";
 import {getAttackRangeOverlay} from "/plugins/attackRanges.js";
@@ -58498,6 +58820,8 @@ import {
   isNpcBindImmuneAtTick,
   isNpcTargetableAtTick,
   canNpcShowHealthBarAtTick,
+  healthBarRatio,
+  unhitHealthBarRatio,
   isNpcAttackableAtTick,
   setNpcDefenceDrain,
   clearNpcBurn,
@@ -65054,6 +65378,9 @@ function PZ(e) {
 }
 export {
   PK,
+  // Yama's auto as the scene draws it, for test/test-yama-duo-autos.mjs.
+  KW as yamaAutoDescriptor,
+  YamaAttackController,
   isSupportedCombatSpell,
   Um,
   setNpcDefenceDrain,
