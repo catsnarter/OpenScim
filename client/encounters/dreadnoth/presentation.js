@@ -29,6 +29,8 @@ const bossClips = { attack: seqIds.attack, slam: seqIds.slam, jump: seqIds.jump 
 
 const renderConfig = {
   terrainMapSquare: dreadnothMapSquare,
+  // The whole room, not only what stands by the floor he is fought on. CACHE: all of the map square's objects are on level 0.
+  locRender: { bounds: null, levels: [0] },
   primaryNpc: { actorId: bossActorId, npcTypeId: npcTypeIds.boss, basePosition: bossStart, size: bossSize, deathSeqId: seqIds.death },
   createSceneObjectController: floorObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims))],
