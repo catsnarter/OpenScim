@@ -410,12 +410,65 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
     const [x, y] = engine.player().position;
     // A bolt thrown this tick down his column from the floor's last row has stepped on to row 51.
     const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.y === 51);
-    if (!born || x !== 32 || y !== 52 || state(engine).bound && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
+    // (Not while a bind still holds him, its last tick included: a bound player is not struck again.)
+    if (!born || x !== 32 || y !== 52 || engine.encounter.floor.boundUntil >= tick && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
     firstTiles++;
     if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) struck++;
   } });
   assert.ok(firstTiles >= 3, `bolts began on his tile: ${firstTiles}`);
   assert.equal(struck, firstTiles, "each struck him there");
+}
+
+// --- lightning reaches the doorway's row (34) in its columns (31 to 34), and never the tile (37, 52) ---
+{
+  const drawn = new Set();
+  let struckInDoorway = 0;
+  await runScenario({ kind: KIND, seed: 9, ticks: 900, mechanics: { infiniteHealth: true },
+    script(tick, api) {
+      const y = api.player().position[1];
+      if (y < 34) api.moveTo(32, 33);
+      else if (tick % 3 === 0) api.moveTo(32, 34);
+      if (tick > 60 && tick % 12 === 0) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "lightning" } });
+    } }, { onTick(tick, engine) {
+    const events = engine.getLastTickEvents();
+    for (const event of events) if (event.type === "inferno_visual" && event.olm) for (const graphic of event.graphics) if (graphic.spotAnimId === 1356) drawn.add(graphic.target.position.join(","));
+    const [x, y] = engine.player().position;
+    if (x === 32 && y === 34 && events.some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) struckInDoorway++;
+  } });
+  const rowsOf = (x) => [...drawn].map((tile) => tile.split(",").map(Number)).filter((tile) => tile[0] === x).map((tile) => tile[1]);
+  for (const x of [31, 32, 33, 34]) assert.equal(Math.min(...rowsOf(x)), 34, `column ${x}'s bolts run into the doorway's row`);
+  for (const x of [28, 30, 35, 37]) assert.equal(Math.min(...rowsOf(x)), 35, `column ${x}'s bolts stop at the floor's first row`);
+  assert.equal(Math.max(...rowsOf(37)), 51, "no bolt on (37, 52)");
+  assert.equal(Math.max(...rowsOf(36)), 52);
+  assert.ok(struckInDoorway >= 3, `a player in the doorway is struck: ${struckInDoorway}`);
+}
+
+// --- what the head throws leaves its mouth as it faces: on the west wall row 44, or 46 facing its left, 42 its right ---
+{
+  const thrown = [];
+  let facing = null;
+  await runScenario({ kind: KIND, seed: 4, ticks: 140, mechanics: { infiniteHealth: true },
+    script(tick, api) {
+      const y = api.player().position[1];
+      if (y < 34) api.moveTo(32, 33);
+      else if (tick % 4 === 1) api.moveTo(31, 50);
+      for (const [at, power] of [[90, "crystalBombs"], [100, "acidSpray"], [110, "flameWall"], [125, "lifeSiphon"]]) {
+        if (tick === at) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power } });
+      }
+    } }, { onTick(tick, engine) {
+    // A power thrown by a command comes with the tick's hazards, before the head's own step: it faces as it did a tick ago.
+    const faced = facing;
+    facing = state(engine).facing;
+    if (tick < 90) return;
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type !== "inferno_visual" || !event.olm) continue;
+      for (const shot of event.projectiles) if ([1357, 1354, 1347, 1355].includes(shot.spotAnimId) && shot.startHeight === 355) thrown.push({ id: shot.spotAnimId, from: shot.sourcePosition, faced });
+    }
+  } });
+  const row = { left: 46.5, mid: 44.5, right: 42.5 };
+  assert.deepEqual([...new Set(thrown.map((shot) => shot.id))].sort(), [1347, 1354, 1355, 1357], "bombs, acid, the flame wall and Life Siphon were thrown");
+  for (const shot of thrown) assert.deepEqual(shot.from, [27.5, row[shot.faced]], `${shot.id} leaves the mouth as it faces (${shot.faced})`);
+  assert.ok(thrown.some((shot) => shot.faced === "left"), "some of them with the head turned to its left");
 }
 
 // --- an orb in flight as the head dies: it may kill him, but he comes back down and the kill stands ---
