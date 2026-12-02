@@ -6,7 +6,7 @@
 // solo kills recorded with that RuneLite plugin (rev 243, 2026-11-26).
 export const npcTypeIds = {
   solo: 7222, // CACHE rat_boss_instance, 3x3; TABLE "Scurrius" (Solo), 500 hitpoints
-  public: 7221, // CACHE rat_boss_normal; TABLE "Scurrius" (Group), 1,500 hitpoints. Not fought here yet
+  public: 7221, // CACHE rat_boss_normal; TABLE "Scurrius" (Group), 1,500 hitpoints. The set-up's public lair (encounter.js)
   rat: 7223, // CACHE rat_boss_giant_rat, 2x2; TABLE "Giant rat", 15 hitpoints
 };
 

@@ -363,10 +363,12 @@ var consumableDefinitionByItemId = {
         amount: 14,
       },
       {
+        // WIKI (Cooked moonlight antelope): the delayed heal "also cures poison or reduces venom to poison".
         op: "delayed_heal",
         amount: 12,
         delayTicks: 7,
         group: "hunter_meat",
+        curesPoison: true,
       },
     ],
   },
@@ -682,6 +684,8 @@ var consumableDefinitionByItemId = {
     effects: [],
   },
   22081: { // Locator orb
+    // WIKI (Locator orb): its line on use.
+    useMessage: "The locator orb is unstable and hurts you as you use it.",
     consume: {
       type: "none",
     },
@@ -858,6 +862,14 @@ function isSurgeEffectBlocked(effects, playerState) {
   );
 }
 var VENOM_VARP_BASE = 1000000;
+// A cure that ends poison and turns venom into poison, with no immunity after (the delayed heal of the moonlight
+// antelope; inferred: the wiki names no immunity).
+function cureOrReduceVenom(poisonState) {
+  if (poisonState.poisonVarp >= VENOM_VARP_BASE) {
+    return { ...poisonState, poisonVarp: venomVarpToPoisonVarp(poisonState.poisonVarp) };
+  }
+  return poisonState.poisonVarp > 0 ? { ...poisonState, poisonVarp: 0 } : poisonState;
+}
 function venomVarpToPoisonVarp(poisonVarp) {
   return (
     (function (venomVarp) {
@@ -911,7 +923,7 @@ function applyHealFormula(playerState, baseAmount, scaleStat, healingMultiplier,
     playerHP: healedHp,
   };
 }
-function applyDelayedHeal(playerState, healAmount, delayTicks, group) {
+function applyDelayedHeal(playerState, healAmount, delayTicks, group, curesPoison) {
   const keptEffects = group
     ? playerState.activeEffects.filter((activeEffect) => activeEffect.data?.group !== group)
     : playerState.activeEffects;
@@ -924,6 +936,7 @@ function applyDelayedHeal(playerState, healAmount, delayTicks, group) {
     data: {
       amount: healAmount,
       group: group,
+      ...(curesPoison ? { curesPoison: true } : {}),
     },
   };
   return {
@@ -1117,7 +1130,7 @@ function applyConsumableEffect(effect, playerState, effectModifiers) {
       return addPlayerHpCapped(playerState, healAmount, effectModifiers?.blockOverheal ? playerState.maxHP : playerState.maxHP + healAmount);
     }
     case "delayed_heal":
-      return applyDelayedHeal(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.healing), effect.delayTicks, effect.group);
+      return applyDelayedHeal(playerState, scaleByOptionalMultiplier(effect.amount, effectModifiers?.healing), effect.delayTicks, effect.group, effect.curesPoison);
     case "boost_formula":
       return applyBoostFormula(playerState, effect.stat, scalePercentPlusFlat(playerState.stats[effect.scaleStat].max, effect.percent, effect.flat));
     case "divine_decay_lock":
@@ -1248,6 +1261,7 @@ function getDragonfireProtection(activeEffects) {
   return "none";
 }
 export {
+  cureOrReduceVenom,
   getDragonfireProtection,
   ATTACK_DELAY_TICKS_BY_CONSUMABLE_TRACK,
   consumableDefinitionByItemId,

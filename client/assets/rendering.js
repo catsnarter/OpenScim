@@ -44745,7 +44745,8 @@ var UIOverlayRenderer = class e {
   }
   // An NPC's overhead prayers and its charge bar (the Doom of Mokhaiotl's):
   // snapshot fields overheadPrayers (["magic", "range"]: one icon, the game's
-  // combined ones for two) and chargeBar ({ fromTick, toTick }). Observer
+  // combined ones for two) and chargeBar ({ fromTick, toTick }, filling; with
+  // drain: true emptying, npcState.js chargeBarRatio). Observer
   // crops, doom-20261123-192925: the 25 px icon's bottom 30 px above the bar
   // anchor; the 100 px charge bar (sprites 2479/2480) 2 px above the health
   // bar, and while shielded the 120 px shield bar (2445/2446) 2 px above
@@ -44771,10 +44772,9 @@ var UIOverlayRenderer = class e {
       }
       let y = o.y;
       if (l.chargeBar) {
-        const { fromTick, toTick } = l.chargeBar;
         y -= h + 2;
         a.timerBars ||= [];
-        a.timerBars.push({ screenX: o.x, screenY: y, ratio: toTick > fromTick ? Math.min(1, Math.max(0, (s - fromTick) / (toTick - fromTick))) : 1, width: 100, height: h, key: "npc-chargebar-" + l.id, frontImage: "/assets/ui/healthbar/charge_front_100px.png", backImage: "/assets/ui/healthbar/charge_back_100px.png" });
+        a.timerBars.push({ screenX: o.x, screenY: y, ratio: chargeBarRatio(l.chargeBar, s), width: 100, height: h, key: "npc-chargebar-" + l.id, frontImage: "/assets/ui/healthbar/charge_front_100px.png", backImage: "/assets/ui/healthbar/charge_back_100px.png" });
       }
       if (l.shieldBar) {
         y -= h + 2;
@@ -58820,6 +58820,7 @@ import {
   isNpcBindImmuneAtTick,
   isNpcTargetableAtTick,
   canNpcShowHealthBarAtTick,
+  chargeBarRatio,
   healthBarRatio,
   unhitHealthBarRatio,
   isNpcAttackableAtTick,
