@@ -71,7 +71,7 @@ export const presentation = (BaseScene) => ({
   renderConfig,
   sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
   // The player comes in from the south: the camera looks north, toward her throne. inferred: to adjust in the browser.
-  defaultCamera: { yaw: 0, pitch: -45, zoom: 300 },
+  defaultCamera: { yaw: 0, pitch: -30, zoom: 300 },
   presentation: {
     title: "Verzik Vitur",
     tagline: "Theatre of Blood",
