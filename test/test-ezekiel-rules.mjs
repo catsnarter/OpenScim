@@ -734,6 +734,26 @@ const watch = (engine, ticks) => {
   assert.equal(state(last).lightning.at, at + 11, "one beat, from the burst asked for");
   run(last, 11);
   assert.equal(state(last).lightning.at, at + 22);
+  // Asked for with a burst's bolts still due: they do not land, and the new burst's do, on their own ticks.
+  const again = fight({ seed: 15, mechanics: { ezekielStartAtLastPhase: true } });
+  while (!state(again).lightning) tick(again);
+  const old = state(again).lightning;
+  const middleTiles = [];
+  for (let x = 30; x <= 32; x++) for (let y = 30; y <= 32; y++) middleTiles.push([x, y]);
+  const everyBolt = (burst) => middleTiles.find((tile) => burst.strikes.every((strike) => strike.tiles.some((struck) => same(struck, tile))));
+  const stand = everyBolt(old);
+  while (again.worldState.tick < old.strikes[0].at - 1) tick(again, stand);
+  assert.ok(same(again.player().position, stand));
+  command(again, lightning);
+  for (let i = 0; i < 3; i++) tick(again, stand); // the ticks the old burst's bolts were due
+  assert.equal(hitsFrom(again, "Lightning").length, 0, "the dropped burst's bolts landed");
+  const fresh = state(again).lightning;
+  assert.notEqual(fresh.at, old.at);
+  const onFresh = everyBolt(fresh);
+  while (again.worldState.tick < fresh.strikes[2].at) tick(again, onFresh);
+  const landed = hitsFrom(again, "Lightning").map((entry) => entry.tick);
+  assert.equal(new Set(landed).size, landed.length, "two bolts on a tick");
+  assert.ok(landed.length >= 1 && landed.every((at) => fresh.strikes.some((strike) => strike.at === at)), String(landed));
 }
 {
   const presets = ezekielDefinition.descriptor.tileMarkerPresets;

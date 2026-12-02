@@ -832,7 +832,8 @@ class EzekielEncounter {
     context.tickEvents.emit({ type: "ezekiel_lightning", unstruck: [...unstruck], swords: Object.fromEntries(Object.entries(this.vee).map(([part, id]) => [part, [...(context.world.getNpc(id)?.position ?? [31, 31])]])), middle: [31, 31], boss: centreOf(boss.position) });
     unstruck.forEach((spared, slot) => {
       this.later(strikeTicks + slot, (ctx) => {
-        if (this.phase !== "last") return;
+        // A burst asked for now (the debug action) drops the one before it: its bolts still due do not land.
+        if (this.phase !== "last" || serial !== this.burstSerial) return;
         // WIKI: 5% special energy each, "when timed correctly": the dodge, from any tile, onto one it spares (OBS: the
         // dodge's note). Not dodged, it strikes where the player ends the tick (processPostTick).
         const struck = (tile) => this.struckTiles(spared).some((entry) => key(entry.tile) === key(tile));
