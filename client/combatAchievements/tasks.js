@@ -1,6 +1,6 @@
 // The combat achievement tasks of the bosses client/combatAchievements/bosses.js names (WIKI: Combat
 // Achievements/All tasks, its `combat_achievement` bucket), written by tools/fetch-combat-achievements.mjs from
-// tools/combat-achievements/tasks.json, which has every task: do not edit by hand. 152 of 655 tasks.
+// tools/combat-achievements/tasks.json, which has every task: do not edit by hand. 157 of 655 tasks.
 export const combatAchievementTasks = [
   {"gameId":98,"name":"Corrupted Gauntlet Veteran","monster":"Corrupted Hunllef","description":"Complete the Corrupted Gauntlet 5 times.","tier":"elite","type":"Kill Count"},
   {"gameId":99,"name":"Corrupted Gauntlet Master","monster":"Corrupted Hunllef","description":"Complete the Corrupted Gauntlet 10 times.","tier":"master","type":"Kill Count"},
@@ -85,6 +85,11 @@ export const combatAchievementTasks = [
   {"gameId":518,"name":"Perfect Duke Sucellus","monster":"Duke Sucellus","description":"Kill Duke Sucellus without taking any avoidable damage 5 times without leaving.","tier":"master","type":"Perfection"},
   {"gameId":519,"name":"Cold Feet","monster":"Duke Sucellus","description":"Kill Duke Sucellus without taking any avoidable damage, whilst also never running.","tier":"master","type":"Restriction"},
   {"gameId":520,"name":"Mirror Image","monster":"Duke Sucellus","description":"Kill Duke Sucellus whilst only attacking the boss on the same tick Duke attacks you.","tier":"grandmaster","type":"Restriction"},
+  {"gameId":521,"name":"Scurrius Novice","monster":"Scurrius","description":"Kill Scurrius once.","tier":"easy","type":"Kill Count"},
+  {"gameId":522,"name":"Scurrius Champion","monster":"Scurrius","description":"Kill Scurrius 10 times.","tier":"medium","type":"Kill Count"},
+  {"gameId":523,"name":"Sit Rat","monster":"Scurrius","description":"Finish off Scurrius with a ratbane weapon in a private instance.","tier":"easy","type":"Restriction"},
+  {"gameId":524,"name":"Perfect Scurrius","monster":"Scurrius","description":"Kill Scurrius in a private instance without taking damage from the following attacks: Tail Swipe and Falling Bricks. Pray correctly against the following attacks: Flying Fur and Bolts of Electricity.","tier":"medium","type":"Perfection"},
+  {"gameId":525,"name":"Efficient Pest Control","monster":"Scurrius","description":"Kill 6 Giant Rats within Scurrius' lair in 3 seconds.","tier":"medium","type":"Mechanical"},
   {"gameId":538,"name":"Sportsmanship","monster":"Fortis Colosseum","description":"Defeat Sol Heredit once.","tier":"master","type":"Kill Count"},
   {"gameId":539,"name":"Colosseum Grand Champion","monster":"Fortis Colosseum","description":"Defeat Sol Heredit 10 times.","tier":"grandmaster","type":"Kill Count"},
   {"gameId":540,"name":"I Brought Mine Too","monster":"Fortis Colosseum","description":"Defeat Sol Heredit using only a Spear, Hasta or Halberd.","tier":"master","type":"Restriction"},

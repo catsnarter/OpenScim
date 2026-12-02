@@ -86,6 +86,7 @@ import {
 import { resolveBaseEncounterKind } from "./encounterKinds.js";
 import {
   ATTACK_DELAY_TICKS_BY_CONSUMABLE_TRACK,
+  cureOrReduceVenom,
   consumableDefinitionByItemId,
   getConsumableDefinition,
   filterPrepotEffects,
@@ -4081,6 +4082,10 @@ var SimulationEngine = class {
       });
       this.selfDamageHitPending = true;
     }
+    // An item's own line on use (the Locator orb's).
+    if (consumable.useMessage !== undefined) {
+      this.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: consumable.useMessage }] });
+    }
     player.inventory = this.consumeInventoryItem(player.inventory, inputOp.inventoryIndex, consumable);
     if (hasCooldown) {
       player.cooldownTracks = withCooldownTrackDelay(
@@ -4216,6 +4221,9 @@ var SimulationEngine = class {
           const healedHp = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
           player.vitals.hp = Math.max(player.vitals.hp, healedHp);
           this.syncVitalsToStats();
+          if (effect.data.curesPoison) {
+            player.poisonState = cureOrReduceVenom(player.poisonState);
+          }
         }
       } else {
         if (
