@@ -456,6 +456,13 @@ export async function soundEffectResponse(cacheManager, id) {
   });
   if (state !== "LOADED") return new Response(null, { status: 503 });
   const file = fileFromCache(cacheManager, id);
+  // A first visit starts from a boot pack, which leaves most effects out; the
+  // whole cache follows (CacheManager.hydrate). An effect still on its way is
+  // answered 503, not 404: the audio engine takes a 404 as final for the life
+  // of the page, so it stayed silent until a reload, and asks again after a
+  // 503. Not waited for here: the loading screen waits on the preload, and the
+  // whole cache is only fetched once the world is up.
+  if (!file && cacheManager.awaitsWholeCache?.(4, id)) return new Response(null, { status: 503 });
   const wav = file && (await wavInWorker(file.data));
   return wav ? new Response(wav, { headers: { "Content-Type": "audio/wav" } }) : new Response(null, { status: 404 });
 }

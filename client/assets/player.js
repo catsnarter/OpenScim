@@ -325,6 +325,18 @@ var CacheDatabase = class {
         S(new Error("Failed to delete cache metadata: " + T.error?.message));
     });
   }
+  async deleteParsed(P) {
+    const Q = await this.openDatabase();
+    return new Promise((R, S) => {
+      const T = Q.transaction("parsed", "readwrite");
+      T.objectStore("parsed").delete(IDBKeyRange.bound([P], [P, []]));
+      T.oncomplete = () => R();
+      T.onerror = () =>
+        S(new Error("Failed to delete parsed data: " + T.error?.message));
+      T.onabort = () =>
+        S(new Error("Failed to delete parsed data: " + T.error?.message));
+    });
+  }
   async cC(P) {
     const R = await this.openDatabase();
     return new Promise((S, T) => {
@@ -1035,6 +1047,9 @@ var CacheManager = class {
   async storeFiles(P, Q, quiet = false) {
     try {
       await this.storage.deleteCacheMeta(P);
+      // What was kept from this cache's last disk.zip (the encounter
+      // picker's pictures, #312) goes with it.
+      await this.storage.deleteParsed(P);
       const S = [...Q.entries()];
       for (let T = 0; T < S.length; T++) {
         const [U, V] = S[T];
