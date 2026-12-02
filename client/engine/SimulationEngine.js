@@ -1,3 +1,4 @@
+import { BULWARK_DELAY_TICKS, isBulwark, isBlockToPummel } from "./bulwark.js";
 import { logger } from "../util/logger.js";
 import { packHsl } from "../util/packHsl.js";
 import {
@@ -3420,6 +3421,11 @@ var SimulationEngine = class {
   }
   setAttackStyleIndex(styleIndex) {
     const player = this.player();
+    // Dinh's bulwark from Block to Pummel: no attack for 8 ticks, whatever weapon is then held (bulwark.js). The
+    // change is an action, applied between ticks: it counts from the next tick.
+    if (isBlockToPummel(player.equipment.weapon, player.selectedAttackStyleIndex, styleIndex)) {
+      this.combatSystem.holdAttackUntil(player.id, this.worldState.tick + 1 + BULWARK_DELAY_TICKS);
+    }
     player.selectedAttackStyleIndex = styleIndex;
     const weaponCategory = getWeaponCategoryOrUnarmed(player.equipment.weapon);
     this._attackStylePerCategory[weaponCategory] = styleIndex;
@@ -3882,6 +3888,12 @@ var SimulationEngine = class {
       if (player.equipment.weapon !== weapon) {
         player.isSpecialAttackActive = false;
         this.syncSelectedAttackStyle();
+        // Dinh's bulwark blocks damage only from 8 ticks after it is put in hand (bulwark.js).
+        if (isBulwark(player.equipment.weapon)) {
+          player.bulwarkWieldedTick = this.worldState.tick;
+        } else {
+          delete player.bulwarkWieldedTick;
+        }
       }
       if (!("equip" !== inputOp.type) || !("equip_ammo" !== inputOp.type)) {
         if (attackTargetSetThisTick) {

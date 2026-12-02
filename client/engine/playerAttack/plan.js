@@ -1,6 +1,7 @@
 import { getRangedDefenceType, getPoweredStaffBaseMaxHit, getSalamanderBlazeMaxHit } from "../weapons.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
+import { getPummelStrengthBonus } from "../bulwark.js";
 import { combatSpells } from "../../data/combatSpells.js";
 import { getMonsterElementalWeakness } from "../monsterStats.js";
 import { getRequiredMagicLevel } from "../spells.js";
@@ -788,8 +789,11 @@ function buildPlayerAttackPlan(planInput) {
 }
 function adjustEquipmentStatsForAttack(planInput, unadjustedStats) {
   const weapon = planInput.player.equipment.weapon;
-  const equipmentStats =
+  const crushAdjustedStats =
     planInput.addedAttackCrush === undefined ? unadjustedStats : { ...unadjustedStats, attackCrush: unadjustedStats.attackCrush + planInput.addedAttackCrush };
+  // Dinh's bulwark in Pummel: a strength bonus from the player's defences (bulwark.js).
+  const pummelStrength = getPummelStrengthBonus(weapon, planInput.player.selectedAttackStyleIndex, crushAdjustedStats);
+  const equipmentStats = pummelStrength === 0 ? crushAdjustedStats : { ...crushAdjustedStats, meleeStrength: crushAdjustedStats.meleeStrength + pummelStrength };
   const quiverAdjustedStats =
     "ammo" === planInput.resources.kind &&
     planInput.player.equipment.cape !== undefined &&
