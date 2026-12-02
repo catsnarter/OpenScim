@@ -1,6 +1,7 @@
-import { getRangedDefenceType, getPoweredStaffBaseMaxHit } from "../weapons.js";
+import { getRangedDefenceType, getPoweredStaffBaseMaxHit, getSalamanderBlazeMaxHit } from "../weapons.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
+import { getPummelStrengthBonus } from "../bulwark.js";
 import { combatSpells } from "../../data/combatSpells.js";
 import { getMonsterElementalWeakness } from "../monsterStats.js";
 import { getRequiredMagicLevel } from "../spells.js";
@@ -269,6 +270,9 @@ function buildBranchedSplitHitsplat(profile, hitsplatIndex, attackContext) {
   };
 }
 function buildPlannedHit(hitSpec, gate, attackContext) {
+  if (hitSpec.damage.kind === "bySuccessfulRolls") {
+    return buildSuccessfulRollsHit(hitSpec, gate, attackContext);
+  }
   return {
     ...addImpactDelayOffset(attackContext.delivery, hitSpec.impactDelayOffsetTicks),
     gate: gate,
@@ -280,6 +284,46 @@ function buildPlannedHit(hitSpec, gate, attackContext) {
           proc: resolveBoltProcSpec(hitSpec.proc, attackContext.maxHit),
         }),
   };
+}
+// A hit that makes `rolls` accuracy rolls (the crimson kisten's Brutal Swing, profiles.js): it lands when one
+// succeeds, and the number that succeed picks the damage band, bands[k - 1] for k successes, each a fraction of the
+// max hit. A target the hit is sure against takes the last band, "as if all four rolls were successful" (WIKI:
+// Crimson kisten). As one accuracy roll, the chance that any succeeds, and weighted damage, the bands weighted by
+// the chance of exactly k of the rolls succeeding given that one does.
+function buildSuccessfulRollsHit(hitSpec, gate, attackContext) {
+  const perRoll = resolveAccuracySpec(hitSpec.accuracy, attackContext.accuracyRolls, attackContext.standardAccuracyMode);
+  const { anyChance, outcomes } = getSuccessfulRollsOutcomes(perRoll.kind === "roll" ? perRoll.chance : 1, hitSpec.damage, attackContext.maxHit);
+  return {
+    ...addImpactDelayOffset(attackContext.delivery, hitSpec.impactDelayOffsetTicks),
+    gate: gate,
+    accuracy: anyChance >= 1 ? { kind: "guaranteed" } : { kind: "roll", chance: anyChance },
+    damage: { kind: "weighted", outcomes },
+  };
+}
+// The chance that any of the rolls succeeds, and the damage when one does, given each roll's chance.
+function getSuccessfulRollsOutcomes(chance, { rolls, bands }, maxHit) {
+  if (bands.length !== rolls) {
+    throw new RangeError("A damage band is needed for each number of successful rolls");
+  }
+  const anyChance = chance >= 1 ? 1 : 1 - (1 - chance) ** rolls;
+  const outcomes = [];
+  for (let successes = 1; successes <= rolls; successes += 1) {
+    const exactChance =
+      chance >= 1 ? (successes === rolls ? 1 : 0) : binomial(rolls, successes) * chance ** successes * (1 - chance) ** (rolls - successes);
+    if (exactChance <= 0) continue;
+    const band = bands[successes - 1];
+    const minimum = resolveMaxHitFractionBound(maxHit, band.minimum);
+    const maximum = Math.max(minimum, resolveMaxHitFractionBound(maxHit, band.maximum));
+    for (let damage = minimum; damage <= maximum; damage += 1) {
+      outcomes.push({ damage, weight: exactChance / anyChance / (maximum - minimum + 1) });
+    }
+  }
+  return { anyChance, outcomes };
+}
+function binomial(n, k) {
+  let result = 1;
+  for (let i = 1; i <= k; i += 1) result = (result * (n - k + i)) / i;
+  return result;
 }
 // An enchanted bolt's effect (profiles.js getEnchantedBoltProc) as rolled:
 // `ignoresAccuracy`, `guaranteed`, `spotAnimId` and `effects` (applied to the
@@ -643,6 +687,8 @@ function getMagicBaseMaxHit(planInput) {
         null
       );
     case "ammo":
+      // A salamander's Blaze: a magic attack on its tar (attackResources.js).
+      return getSalamanderBlazeMaxHit(planInput.player.equipment.weapon, planInput.player.stats.magic.current) ?? null;
     case "unavailable":
       return null;
     default:
@@ -743,8 +789,11 @@ function buildPlayerAttackPlan(planInput) {
 }
 function adjustEquipmentStatsForAttack(planInput, unadjustedStats) {
   const weapon = planInput.player.equipment.weapon;
-  const equipmentStats =
+  const crushAdjustedStats =
     planInput.addedAttackCrush === undefined ? unadjustedStats : { ...unadjustedStats, attackCrush: unadjustedStats.attackCrush + planInput.addedAttackCrush };
+  // Dinh's bulwark in Pummel: a strength bonus from the player's defences (bulwark.js).
+  const pummelStrength = getPummelStrengthBonus(weapon, planInput.player.selectedAttackStyleIndex, crushAdjustedStats);
+  const equipmentStats = pummelStrength === 0 ? crushAdjustedStats : { ...crushAdjustedStats, meleeStrength: crushAdjustedStats.meleeStrength + pummelStrength };
   const quiverAdjustedStats =
     "ammo" === planInput.resources.kind &&
     planInput.player.equipment.cape !== undefined &&
@@ -811,4 +860,4 @@ function detectVoidSetKind(equipment) {
 function throwUnhandledAttackRuntimeValue(runtimeValue) {
   throw new TypeError("Unhandled attack runtime value: " + JSON.stringify(runtimeValue));
 }
-export { buildPlayerAttackPlan, resolveBoltProcSpec, getElementalWeaknessPercent, getStandardSpellMaxHit };
+export { buildPlayerAttackPlan, resolveBoltProcSpec, getSuccessfulRollsOutcomes, getElementalWeaknessPercent, getStandardSpellMaxHit };
