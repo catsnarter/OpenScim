@@ -65,6 +65,7 @@ const clockwiseOrder = ["southWest", "northWest", "northEast", "southEast"];
 const sides = { southWest: [-1, -1], northWest: [-1, 1], northEast: [1, 1], southEast: [1, -1] };
 // OBS (REC, 11 orange portals): 5 to 9 tiles from the middle across, 4 to 6 along.
 const portalReach = { across: [5, 9], along: [4, 6] };
+const portalBeside = 16 / 26; // OBS (REC): see openPortal()
 
 export const quadrantOf = ([x, y]) => (y < middle[1] ? (x < middle[0] ? "southWest" : "southEast") : x < middle[0] ? "northWest" : "northEast");
 
@@ -245,14 +246,25 @@ export class BladePhase {
     this.e.visual(context, { graphics: chosen.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
     this.e.poolsCome(chosen);
   }
-  // OBS (REC): an orange portal in the quadrant, 5 to 9 tiles across from the middle and 4 to 6 along.
+  // OBS (REC, 26 orange portals in 11 raids): in the quadrant, 5 to 9 tiles across from the middle and 4 to 6 along
+  // (23 of 26); beside a player, a tile off, in 16, and never on one's tile. inferred: beside the player as often,
+  // else anywhere in that reach.
   openPortal(context) {
     const quadrant = this.turnQuadrant;
     const [sx, sy] = sides[quadrant];
+    const player = context.world.getPlayer();
     let tile = null;
+    if (player.alive && quadrantOf(player.position) === quadrant && this.e.random() < portalBeside) {
+      const beside = [];
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const near = [player.position[0] + ox, player.position[1] + oy];
+        if ((ox || oy) && isFloor(near) && quadrantOf(near) === quadrant && near[0] !== middle[0] && near[1] !== middle[1]) beside.push(near);
+      }
+      if (beside.length) tile = beside[Math.floor(this.e.random() * beside.length)];
+    }
     for (let tries = 0; tries < 20 && !tile; tries++) {
       const candidate = [middle[0] + sx * this.e.randomInt(portalReach.across), middle[1] + sy * this.e.randomInt(portalReach.along)];
-      if (isFloor(candidate)) tile = candidate;
+      if (isFloor(candidate) && !(candidate[0] === player.position[0] && candidate[1] === player.position[1])) tile = candidate;
     }
     tile ??= [middle[0] + sx * 6, middle[1] + sy * 5];
     this.orangePortal = { tile, quadrant, closesAt: context.tick + script.portalOpenTicks };
