@@ -23,6 +23,8 @@ import { getMonsterElementalWeakness, getMonsterFormulaStats } from "../../engin
 import { createSeededRandom } from "../../engine/random.js";
 import { reviveNpc } from "../../engine/npcState.js";
 import { monsterByNpcTypeIdAndVersion } from "../../data/monsters.js";
+import { getSpellDefinition } from "../../data/combatSpells.js";
+import { getActiveSpell } from "../../data/weaponCategories.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { getNpcPursuitMoves } from "../shared/npcMovement.js";
@@ -196,12 +198,25 @@ const key = ([x, y]) => x + "," + y;
 const chebyshev = ([ax, ay], [bx, by]) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
 const middleOf = (npc) => [npc.position[0] + 1, npc.position[1] + 1];
 const tileTarget = (position) => ({ kind: "tile", position: [...position] });
-// Beside her footprint, not on a diagonal (RSPSApp: a Manhattan distance of 1).
+// Beside her footprint, not on a diagonal (RSPSApp: a Manhattan distance of 1), or under her (WIKI: "standing
+// next to or under her, she will utilise a melee attack").
 function isBeside(npc, [x, y]) {
   const [bx, by] = npc.position;
   const dx = Math.max(bx - x, x - (bx + npc.size - 1), 0);
   const dy = Math.max(by - y, y - (by + npc.size - 1), 0);
-  return dx + dy === 1;
+  return dx + dy <= 1;
+}
+const hasFragment = (player) => (player?.inventory ?? []).some((item) => item && (item.id === ids.fragment || item.id === ids.fragmentActive));
+// The spell of the player's next attack, a cast or the autocast (as Vorkath's), and whether it freezes: the four ice
+// spells. (The standard book's Bind, Snare and Entangle, which the wiki names too, are not spells of the engine's.)
+function freezingSpell(player) {
+  if (!player) return false;
+  const cast = player.manualCastSpell;
+  const name = cast ? (typeof cast === "string" ? cast : cast.name) : getActiveSpell({
+    weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex,
+    selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook ?? "standard",
+  })?.name;
+  return (name ? getSpellDefinition(name) : null)?.secondaryEffect?.kind === "freeze";
 }
 const inFootprint = (npc, [x, y]) => x >= npc.position[0] && x < npc.position[0] + npc.size && y >= npc.position[1] && y < npc.position[1] + npc.size;
 
@@ -286,6 +301,8 @@ class WhispererEncounter {
     this.bind = null; // { until, pursuitAt, impactTick }
     this.playerBoundUntil = 0;
     this.giveUpChase = false;
+    this.now = 0;
+    this.refused = false; // told that she is not to be disturbed without the fragment
     this.messages = []; // game messages for the next NPC turn to send
     this.prayerDrain = 0; // prayer the Shadow Realm has taken, for the next tick's start to take off
   }
@@ -342,6 +359,7 @@ class WhispererEncounter {
 
   // --- each tick, before the NPCs ---------------------------------------
   resolveHazards(context) {
+    this.now = context.tick;
     // The fragment, used this tick.
     for (const use of context.inputs?.itemUses ?? []) if (use.itemId === ids.fragment || use.itemId === ids.fragmentActive) this.useFragment(context);
     return [];
@@ -351,7 +369,12 @@ class WhispererEncounter {
     const hits = [];
     const player = context.world.getPlayer();
     const boss = context.world.getNpc(bossActorId);
-    if (this.phase === "asleep" && boss?.alive && player?.alive && player.attackTarget === boss.id && isBeside(boss, player.position)) this.disturb(boss, player, context);
+    if (this.phase === "asleep" && boss?.alive && player?.alive && player.attackTarget === boss.id && isBeside(boss, player.position)) {
+      // WIKI: without the fragment "the player will refuse to fight her".
+      if (hasFragment(player)) this.disturb(boss, player, context);
+      else if (!this.refused) this.say(context, messages.noFragment);
+      this.refused = !hasFragment(player);
+    } else this.refused = false;
     if (player?.alive && this.phase !== "asleep" && this.phase !== "dead") {
       this.stepSanity(player, hits);
       if (this.special?.kind === "seeds" && this.special.active) this.stompSeeds(player, context, hits);
@@ -444,7 +467,8 @@ class WhispererEncounter {
         turn.environmentalDamages.push(this.meleeHit(event.damage, player));
         return;
       case "bindLands":
-        if (this.bind && context.tick < this.bind.until) {
+        // RSPSApp: a bind in flight lands though she has reached the player and meleed; a freeze on her stops it.
+        if (context.tick < event.until && !this.frozen(boss, context.tick) && (this.phase === "fight")) {
           this.playerBoundUntil = context.tick + bindHoldTicks;
           this.say(context, messages.bind);
           this.play(context, sounds.bindImpact);
@@ -620,7 +644,7 @@ class WhispererEncounter {
     }
     for (const soul of this.special?.souls ?? []) {
       const npc = context.world.getNpc(soul.id);
-      if (npc) npc.npcTypeId = shadow ? ids.soulShadow : ids.soul;
+      if (npc) Object.assign(npc, { npcTypeId: shadow ? ids.soulShadow : ids.soul, untargetable: !shadow });
     }
   }
   // The fragment glows while it can be used (RSPSApp: its item changes to the active one).
@@ -654,6 +678,7 @@ class WhispererEncounter {
     this.special = { kind, age: 0, active: false, switchAllowed: false };
     this.bind = null;
     this.playerBoundUntil = 0;
+    this.events = this.events.filter((event) => event.type !== "bindLands"); // RSPSApp: the next special replaces the bind
     if (this.form === "binding") this.form = "boss";
     this.animate(context, bossActorId, "teleport");
   }
@@ -851,7 +876,7 @@ class WhispererEncounter {
     if (special.age === special.activeAge + 1) {
       for (const soul of special.souls) {
         context.spawnNpc(plainActor(soul.id, this.shadow ? ids.soulShadow : ids.soul, 1, soul.at, seqs.soulIdle,
-          { untargetable: false, vitals: { hp: 1, maxHp: 1 }, formulaStats: soulFormulaStats() }));
+          { untargetable: !this.shadow, vitals: { hp: 1, maxHp: 1 }, formulaStats: soulFormulaStats() }));
         soul.spawned = true;
       }
       this.animateMany(context, special.souls.map((soul) => soul.id), "spawn");
@@ -945,7 +970,7 @@ class WhispererEncounter {
     const cycles = bindCycles[distance] ?? bindCycles.far;
     this.bind = { until: context.tick + this.version.bindChaseTicks, pursuitAt: context.tick + this.version.bindPursuitTicks };
     this.play(context, sounds.bindCast);
-    this.events.push({ due: context.tick + Math.ceil(cycles / cyclesPerTick), type: "bindLands" });
+    this.events.push({ due: context.tick + Math.ceil(cycles / cyclesPerTick), type: "bindLands", until: this.bind.until });
     emitInfernoVisual(context.tickEvents, {
       animations: [{ actorId: boss.id, clipId: "bind", delayCycles: 0 }],
       graphics: [{ spotAnimId: spots.bindCast, target: buildActorVisualTarget(boss), height: 120, delayCycles: 0 }],
@@ -963,6 +988,7 @@ class WhispererEncounter {
     if (this.frozen(boss, context.tick)) {
       this.bind = null;
       this.playerBoundUntil = 0;
+      this.events = this.events.filter((event) => event.type !== "bindLands");
       this.form = "boss";
       return;
     }
@@ -1041,7 +1067,10 @@ class WhispererEncounter {
       },
       // The bind holds the player where they stand.
       playerMovementLocked: ({ tick }) => tick < this.playerBoundUntil,
-      // During a special she takes 70% less (60% in the Shadow Realm); a soul is hurt only from the Shadow Realm.
+      // WIKI: once the bind has hit the player, an ice spell "will successfully freeze her".
+      playerAlwaysAccurate: ({ player }, { target }) => target?.id === bossActorId && this.now < this.playerBoundUntil && freezingSpell(player),
+      // During a special she takes 70% less (60% in the Shadow Realm); a soul is hurt only from the Shadow Realm
+      // and can be attacked only from it: nor does a thrall, whose hits this rule does not see, reach one from outside.
       playerDamageOnNpc: (damage, { target }) => {
         if (target?.id === bossActorId && this.special) return Math.floor(damage * (this.shadow ? specialDamage.shadow : specialDamage.normal));
         if (target?.id?.startsWith("whisperer-soul-") && !this.shadow) return 0;

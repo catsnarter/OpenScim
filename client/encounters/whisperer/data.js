@@ -178,6 +178,7 @@ export const messages = {
   pulse: { text: "Your blackstone fragment pulses with dark energy...", color: "#ff289d" },
   deplete: { text: "Your blackstone fragment loses all its energy.", color: "#ff3045" },
   unresponsive: { text: "Your blackstone fragment seems unresponsive." },
+  noFragment: { text: "It would not be wise to proceed without a way to traverse the Shadow Realm." }, // RSPSApp: a message box in the game
   screech: { text: "The Whisperer prepares to let out a powerful screech...", color: "#a53fff" },
   seeds: { text: "Leeches begin to grow from the shadows...", color: "#a53fff" },
   seedsPerfect: { text: "You manage to deter all of the shadow leeches perfectly, regaining some sanity.", color: "#229628" },

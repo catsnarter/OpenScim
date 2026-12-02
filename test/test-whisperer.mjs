@@ -35,6 +35,9 @@ async function ticksOf(name) {
         souls: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive).length,
         wave: visuals.flatMap((event) => event.graphics).filter((graphic) => graphic.spotAnimId === spots.screechWater).map((graphic) => graphic.target.position),
         columnBars: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-column-")).map((actor) => actor.noHealthBar !== true),
+        // The souls that can be attacked, and whether a cast of this spell on her is sure to hit (her rule).
+        soulsOpen: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive && !actor.untargetable).length,
+        sure: boss ? ["Ice Barrage", "Fire Surge"].map((spell) => engine.encounter.getEngineRules().playerAlwaysAccurate({ player: { manualCastSpell: spell } }, { target: boss })) : null,
       };
     },
   });
@@ -137,6 +140,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const soulsEnd = when(ticks, (tick, m) => m > souls && !tick.state.special)[0];
   assert.ok(ticks[soulsEnd].heals.includes(100), "she heals 100 from the chant");
   assert.equal(ticks[souls + 4].souls, 12);
+  // A soul can be attacked from the Shadow Realm alone: so neither the player nor their thrall reaches one from outside.
+  for (let m = souls + 4; m < soulsEnd; m++) assert.equal(ticks[m].soulsOpen, ticks[m].state.shadow ? ticks[m].souls : 0, "the souls open on " + m);
+  assert.ok(ticks.slice(souls + 4, soulsEnd).some((tick) => tick.state.shadow) && ticks.slice(souls + 4, soulsEnd).some((tick) => !tick.state.shadow && tick.souls));
   // RSPSApp (3281): the bar from the tick after they appear, of 17; 3 ticks after the chant its result, and a
   // whisper of the sets left, in this order.
   assert.deepEqual(ticks[souls + 5].bar, [16, 17]);
@@ -155,6 +161,11 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     assert.deepEqual(ticks[n + 4].boss, ticks[n].boss);
     assert.equal(Math.max(...ticks[n + 5].boss.map((value, axis) => Math.abs(value - ticks[n].boss[axis]))), 1, "her first step on " + (n + 5));
   }
+  // WIKI: once the bind has hit the player, an ice spell is sure to freeze her; another spell, and an ice spell at
+  // another time, are rolled as ever.
+  const held = when(ticks, (tick, n) => n < tick.state.playerBoundUntil);
+  assert.ok(held.length >= 8);
+  ticks.forEach((tick, n) => tick?.sure && assert.deepEqual(tick.sure, [held.includes(n), false], "sure to hit on " + n));
   // The enrage: at 0 she heals to 140, pulls the player into the Shadow Realm 5 ticks later (RSPSApp), and fires
   // a shot every 2 ticks until she dies.
   const enraged = when(ticks, (tick) => tick.state.phase === "enraged")[0];
@@ -218,12 +229,38 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(binds.length >= 2);
   const moved = (from, to) => Math.max(...ticks[to].boss.map((value, axis) => Math.abs(value - ticks[from].boss[axis])));
   for (const n of binds) assert.equal(moved(n, n + 2), 0);
+  // RSPSApp: a bind in flight lands though she has reached the player and meleed first, as she does here (the
+  // first: cast, a melee 3 ticks later, and the bind after it).
+  for (const n of binds) {
+    const lands = n + Math.ceil(ticks[n].binds[0] / 30);
+    assert.ok(ticks[lands].messages.includes("The Whisperer binds you in place!"), `the bind cast on ${n} lands on ${lands}`);
+  }
+  assert.ok(binds.some((n) => ticks.slice(n, n + Math.ceil(ticks[n].binds[0] / 30)).some((tick) => tick.sounds.some(([id]) => id === sounds.melee[0][0]))), "a melee before a bind lands");
   // (One bind finds the player under her, and she only steps off them.)
   const far = binds.find((n) => moved(n, n + 6) >= 6);
   assert.ok(far, "a chase of 6 tiles");
   assert.deepEqual([moved(far + 2, far + 3), moved(far + 3, far + 4), moved(far + 4, far + 5), moved(far + 5, far + 6)], [2, 2, 1, 1]);
 }
 
+
+{
+  // WIKI: without the Blackstone fragment she is not fought: the Odd Figure is not disturbed, and the player is told
+  // once (RSPSApp's wording).
+  const ticks = await ticksOf("no-fragment");
+  assert.ok(ticks.every((tick) => tick.state.phase === "asleep"));
+  assert.deepEqual(ticks.flatMap((tick) => tick.messages), ["It would not be wise to proceed without a way to traverse the Shadow Realm."]);
+}
+
+{
+  // WIKI: a player under her is meleed as one beside her: two equal hits a tick apart, every 5 ticks, and no volley.
+  const ticks = await ticksOf("under-her");
+  const under = when(ticks, (tick) => String(tick.player) === "32,33" && String(tick.boss) === "31,32");
+  assert.ok(under.length > 30);
+  const melees = when(ticks, (tick, n) => n > under[0] && tick.sounds.some(([id]) => id === sounds.melee[0][0]));
+  assert.ok(melees.length >= 6 && gaps(melees).every((gap) => gap === 5), String(melees));
+  for (const n of melees) assert.equal(ticks[n].hits[0].damage, ticks[n + 1].hits[0].damage);
+  assert.equal(when(ticks, (tick, n) => n > melees[0] + 3 && tick.shots.length).length, 0, "no shot while the player is under her");
+}
 
 {
   // Her weakness (TABLE, WIKI): 60% to earth in both versions, on her own stats; a spell of another element gets

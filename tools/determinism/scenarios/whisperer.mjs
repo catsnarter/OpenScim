@@ -69,6 +69,7 @@ export const scenarios = [
     seed: 3,
     ticks: 90,
     mechanics: { infiniteHealth: true },
+    inventory: [fragment],
     script(tick, api) {
       if (tick === 1) disturb(api);
       if (tick === 20) api.moveTo(...api.player().position);
@@ -114,6 +115,7 @@ export const scenarios = [
     seed: 5,
     ticks: 60,
     mechanics: { infiniteHealth: true },
+    inventory: [fragment],
     script(tick, api) {
       if (tick === 1) disturb(api);
       if (tick === 2) protect(api, "ProtectMagic");
@@ -145,6 +147,31 @@ export const scenarios = [
       // Out of her melee once she has come up: four tiles north of her.
       const her = api.npcs().find((npc) => npc.id === BOSS);
       if (her && besideHer(her, api.player().position)) walk(api, [api.player().position[0], her.position[1] + her.size + 3]);
+    },
+  },
+  {
+    // Without the Blackstone fragment: the player walks up to the Odd Figure, and she is not disturbed.
+    name: "whisperer/no-fragment",
+    kind: KIND,
+    seed: 3,
+    ticks: 20,
+    mechanics: { infiniteHealth: true },
+    inventory: [],
+    script(tick, api) {
+      if (tick === 1) disturb(api);
+    },
+  },
+  {
+    // Under her: once she has risen the player walks onto her middle tile and stays.
+    name: "whisperer/under-her",
+    kind: KIND,
+    seed: 3,
+    ticks: 60,
+    mechanics: { infiniteHealth: true },
+    inventory: [fragment],
+    script(tick, api) {
+      if (tick === 1) disturb(api);
+      if (tick === 12) walk(api, [32, 33]);
     },
   },
 ];
