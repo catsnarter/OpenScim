@@ -15,6 +15,7 @@ import {
   getPrayerMultipliers,
 } from "../combatFormulas.js";
 import { applyGuaranteedHitOverrides } from "./roll.js";
+import { getSalveMagicDamageBonus } from "./profiles.js";
 function buildReadyAttackPlan(attackSetup, profile) {
   const weaknessPercent = attackSetup.elementalWeaknessPercent ?? 0;
   const accuracyRolls = applyElementalWeaknessToAccuracy(
@@ -728,6 +729,9 @@ function buildPlayerAttackPlan(planInput) {
       },
       stance: planInput.manualCast ? "Manual Cast" : getPlayerStance(planInput.player),
       voidSet: detectVoidSetKind(planInput.player.equipment),
+      ...(planInput.formulaStyle === "magic"
+        ? { salveMagicDamageBonus: getSalveMagicDamageBonus(planInput.player.equipment.amulet, planInput.target.formulaStats?.attributes) }
+        : {}),
       ...(isStrengthScaledRangedWeapon(planInput.player.equipment.weapon)
         ? {
             rangedStrengthLevel: planInput.player.stats.strength.current,

@@ -889,7 +889,44 @@ function applyDragonHunterCrossbowSlayerHelm(profile, slayerHelmRatio) {
     },
   };
 }
+// The salve amulets against the undead (WIKI: Salve amulet(ei), its comparison table): accuracy and damage up by
+// 16.67% (7/6) for melee with the plain amulet, 20% with (e); 16.67% for melee and ranged and 15% for magic with (i);
+// 20% for all three with (ei). They "do not stack with the black mask and slayer helmet's on-task bonuses": the
+// amulet's apply instead. For magic only the accuracy is a stage here: the damage is added to the magic damage bonus
+// (WIKI: Maximum magic hit, the salve's bonus in the sum with the equipment's and the void's; its DPS calculator the
+// same), by getSalveMagicDamageBonus, which the plan passes to the formula (plan.js, combatFormulas.js).
+var SALVE_RATIO_SIXTH = { numerator: 7, denominator: 6 };
+var SALVE_RATIO_FIFTH = { numerator: 6, denominator: 5 };
+var SALVE_RATIO_MAGIC_IMBUED = { numerator: 23, denominator: 20 };
+var salveKindByAmuletId = new Map([
+  [4081, "plain"], // Salve amulet
+  [10588, "e"], // Salve amulet (e)
+  [12017, "i"], [25250, "i"], [26763, "i"], // Salve amulet(i)
+  [12018, "ei"], [25278, "ei"], [26782, "ei"], // Salve amulet(ei)
+]);
+function getSalveRatio(canonicalInput) {
+  const kind = canonicalInput.amuletId === undefined ? undefined : salveKindByAmuletId.get(canonicalInput.amuletId);
+  const style = canonicalInput.formulaStyle;
+  if (kind === undefined || style === undefined || true !== canonicalInput.targetAttributes?.includes("undead")) return null;
+  const melee = style.startsWith("melee_");
+  if (kind === "plain") return melee ? SALVE_RATIO_SIXTH : null;
+  if (kind === "e") return melee ? SALVE_RATIO_FIFTH : null;
+  if (kind === "i") return melee || style === "ranged" ? SALVE_RATIO_SIXTH : style === "magic" ? SALVE_RATIO_MAGIC_IMBUED : null;
+  return SALVE_RATIO_FIFTH; // (ei)
+}
+// The salve's magic damage against the undead, in tenths of a percent, for the formula's magic damage sum: 150 with
+// (i), 200 with (ei) (WIKI: Salve amulet(ei), its comparison table), 0 otherwise.
+function getSalveMagicDamageBonus(amuletId, targetAttributes) {
+  const ratio = getSalveRatio({ amuletId, formulaStyle: "magic", targetAttributes });
+  return ratio === null ? 0 : Math.round((ratio.numerator * 1000) / ratio.denominator) - 1000;
+}
 function adjustProfileForSlayerHelm(profile, canonicalInput) {
+  const salveRatio = getSalveRatio(canonicalInput);
+  if (salveRatio !== null) {
+    const staged = prependProfileMultiplierStage(profile, salveRatio);
+    // Magic: the accuracy stage only; the damage is in the formula's magic damage sum.
+    return canonicalInput.formulaStyle === "magic" ? { ...staged, maxHit: profile.maxHit } : staged;
+  }
   const slayerHelmRatio = getSlayerHelmRatio(canonicalInput.headId, canonicalInput.formulaStyle, canonicalInput.weaponId);
   if (slayerHelmRatio === null) {
     return profile;
@@ -1596,4 +1633,4 @@ function scytheHitFractionsForTargetSize(targetSize) {
     return [RATIO_ONE, RATIO_HALF, RATIO_QUARTER];
   }
 }
-export { selectPlayerAttackProfile, isRatBoneWeapon };
+export { selectPlayerAttackProfile, isRatBoneWeapon, getSalveMagicDamageBonus };
