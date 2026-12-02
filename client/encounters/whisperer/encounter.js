@@ -235,10 +235,9 @@ function restore(player, stat, amount) {
   player.prayerState = { ...player.prayerState, points };
   player.stats = { ...player.stats, prayer: { ...player.stats.prayer, current: points } };
 }
-// A column's hitpoints bar: in the Shadow Realm alone (WIKI). There it is the engine's, shown once a screech has
-// hit the column: the engine's bar that is always shown is full until a hit, which would tell 60 of every column.
-// Until then the column's model tells (presentation.js).
-const columnBar = (shadow) => ({ noHealthBar: shadow ? undefined : true });
+// A column's hitpoints bar: in the Shadow Realm alone (WIKI), and there from the moment the column rises, at its
+// hitpoints (the engine's always-shown bar, told to show them before any hit).
+const columnBar = (shadow) => ({ alwaysShowHealthBar: shadow ? true : undefined, noHealthBar: shadow ? undefined : true });
 // A list of data.js's sounds, [id, delay in cycles], as the audio layer takes them.
 const heard = (list, delayCycles = 0) => list.map(([id, delay]) => ({ id, delayCycles: delay + delayCycles }));
 function plainActor(id, npcTypeId, size, position, idle, more = {}) {
@@ -705,7 +704,7 @@ class WhispererEncounter {
       special.columns = this.columnHitpoints().map((hp, index) => {
         const id = "whisperer-column-" + index;
         context.spawnNpc(plainActor(id, this.shadow ? ids.columnShadow : ids.column, 2, columnTiles[index], seqs.columnIdle,
-          { vitals: { hp, maxHp: Math.max(...this.version.columnHp) }, blocksNpcMovement: true, healthBarWhenUntargetable: true, ...columnBar(this.shadow) }));
+          { vitals: { hp, maxHp: Math.max(...this.version.columnHp) }, blocksNpcMovement: true, healthBarWhenUntargetable: true, healthBarShowsHitpoints: true, ...columnBar(this.shadow) }));
         return { id, index, at: columnTiles[index], hp, standing: true };
       });
       this.animate(context, bossActorId, "screechHold");
