@@ -44,8 +44,13 @@ const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or
 const bombReach = 4;
 const sprayPools = [7, 9]; // OBS: 7 to 9 pools (11 sprays)
 const poolTicks = 15; // OBS: 193 of 275 pools lasted 15 ticks (most of the rest went with the phase)
-const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; WIKI 3-6. WIKI's poison "starting at 2" was never seen
-// (no hit of 2 on a poison's beat in 1,700 ticks of acid): left out.
+const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; WIKI 3-6
+// WIKI: a pool poisons, "starting at 2". OBS (a three-player raid of 30 November 2026, 1 of 1): a pool's hit came with
+// "You have been poisoned!", then 2, 2, 2, 2, 2, 1, 1, 1, 1, 1 every 30 ticks: a severity of 10. The solo recorder, in a
+// Tanzanite helm, was never poisoned in 105 pool hits: a serpentine helm keeps it off (WIKI), which the engine does
+// not know of itself.
+const poolPoison = 10;
+const serpentineHelms = new Set([12931, 13197, 13199]); // Serpentine, Tanzanite and Magma helms
 const dripTicks = 22; // OBS: a pool under the player each tick for 22 ticks (10 drips)
 const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
 const wallFireTicks = 4; // and the fires that block and can be doused, 4
@@ -300,7 +305,9 @@ export const powers = {
     if (!player.alive) return;
     const pool = floor.pools.find((each) => sameTile(each.tile, player.position));
     if (pool) {
-      this.hurt("Acid", poolDamage, { hitsplatType: "poison", noBlockAnimation: true });
+      const immune = serpentineHelms.has(player.equipment?.head);
+      if (!immune && player.poisonState?.poisonVarp === 0) this.message(context, "You have been poisoned!");
+      this.hurt("Acid", poolDamage, { hitsplatType: "poison", noBlockAnimation: true, ...(immune ? {} : { applyPoison: poolPoison }) });
       // WIKI (Perfect Olm): damage "from the same acid pool back to back" is a failure.
       if (floor.lastAcid && floor.lastAcid.pool === pool && floor.lastAcid.tick === context.tick - 1) floor.acidBackToBack = true;
       floor.lastAcid = { pool, tick: context.tick };
