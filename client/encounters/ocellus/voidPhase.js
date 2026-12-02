@@ -439,9 +439,12 @@ export class VoidPhase {
   }
   untether(boss, context) {
     this.floatUntil = context.tick + untetherFloat[1];
+    // OBS (REC, 100 bursts in 11 raids): one of the pools where each player stands (290 of the 408 players then).
     const pools = (ctx) => {
       const tiles = [];
       const r = islands[this.quadrant];
+      const under = ctx.world.getPlayer();
+      if (this.onHisIsland(under) && isFloor(under.position)) tiles.push([...under.position]);
       for (let i = 0; i < 60 && tiles.length < 12; i++) {
         const tile = [r.minX + Math.floor(this.e.random() * (r.maxX - r.minX + 1)), r.minY + Math.floor(this.e.random() * (r.maxY - r.minY + 1))];
         if (isFloor(tile) && !tiles.some((t) => sameTile(t, tile))) tiles.push(tile);

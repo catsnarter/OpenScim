@@ -230,13 +230,17 @@ export class BladePhase {
       }
     }
   }
-  // OBS (REC): 13 pools across the quadrant.
+  // OBS (REC): 13 pools across the quadrant; one where each player stands (22 bursts in 11 raids: a pool on the
+  // tile of 55 of the 82 players then, where 13 tiles in a quadrant's 100 would be on 11).
   pools(context) {
     const quadrant = this.turnQuadrant;
+    const player = context.world.getPlayer();
     const tiles = [];
     for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) if (isFloor([x, y]) && quadrantOf([x, y]) === quadrant && x !== middle[0] && y !== middle[1] && Math.abs(x - middle[0]) <= 12 && Math.abs(y - middle[1]) <= 12) tiles.push([x, y]);
     const chosen = [];
-    for (let i = 0; i < poolsPerTurn && tiles.length; i++) chosen.push(tiles.splice(Math.floor(this.e.random() * tiles.length), 1)[0]);
+    const under = player.alive ? tiles.findIndex(([x, y]) => x === player.position[0] && y === player.position[1]) : -1;
+    if (under >= 0) chosen.push(tiles.splice(under, 1)[0]);
+    for (let i = chosen.length; i < poolsPerTurn && tiles.length; i++) chosen.push(tiles.splice(Math.floor(this.e.random() * tiles.length), 1)[0]);
     this.e.visual(context, { graphics: chosen.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
   }
   // OBS (REC): an orange portal in the quadrant, 5 to 9 tiles across from the middle and 4 to 6 along.
