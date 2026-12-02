@@ -156,7 +156,7 @@ function normalizeOptionalItemId(itemId) {
 function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, prayerState) {
   const spec = weapon === undefined ? undefined : getSpecialAttackDefinition(weapon);
   const effect = spec?.instantEffect;
-  if (effect !== "powerOfDeath" && effect !== "tumekensLight") return null;
+  if (effect !== "powerOfDeath" && effect !== "tumekensLight" && effect !== "rampage") return null;
   const costsPrayer = effect === "tumekensLight";
   const cost = Math.max(0, (spec.energyCost ?? 100) * multiplier);
   let message;
@@ -175,6 +175,22 @@ function previewInstantSpecial(weapon, specialAttack, multiplier, encounter, pra
     message,
   };
 }
+// The Dragon battleaxe's Rampage (WIKI: Dragon battleaxe): no attack; Attack, Defence, Ranged and Magic each drop by
+// 10% and Strength rises by "10 + (levels drained / 4), rounded down", the levels drained being all four's (the
+// wiki's example: 9 from each of the four gives 19). inferred: 10% of each current level, rounded down; the boost
+// is on the base Strength level, and leaves a higher one alone (a Strength potion's).
+function applyRampage(player) {
+  let drained = 0;
+  for (const name of ["attack", "defence", "ranged", "magic"]) {
+    const level = player.stats[name];
+    if (!level) continue;
+    const drain = Math.floor(level.current / 10);
+    drained += drain;
+    player.stats[name] = {...level, current: level.current - drain};
+  }
+  const strength = player.stats.strength;
+  player.stats.strength = {...strength, current: Math.max(strength.current, strength.max + 10 + Math.floor(drained / 4))};
+}
 function activateInstantSpecial(engine, player, tick, multiplier) {
   const result = previewInstantSpecial(player.equipment.weapon, player.specialAttack, multiplier, engine.encounter, player.prayerState);
   if (!result) return false;
@@ -187,6 +203,11 @@ function activateInstantSpecial(engine, player, tick, multiplier) {
   player.specialAttack = result.specialAttack;
   if (result.effect === "powerOfDeath") {
     player.powerOfDeathUntilTick = tick + 100;
+    return true;
+  }
+  if (result.effect === "rampage") {
+    applyRampage(player);
+    engine.tickEvents.emit({type: "player_special_animation", sequenceId: getSpecialAttackDefinition(player.equipment.weapon)?.animationId ?? 1056});
     return true;
   }
   player.prayerState = result.prayerState;
@@ -230,6 +251,7 @@ function applyOnHitSpecialEffects(attacker, target, damage, specialEffects, tick
 function isDamageIndependentSpecialEffect(specialEffect) {
   return (
     specialEffect.effect === "drain_attack" ||
+    specialEffect.effect === "drain_highest_offensive" || // "on a successful hit" (WIKI: Dinh's bulwark)
     "freeze" === specialEffect.effect ||
     specialEffect.effect === "weaken" ||
     specialEffect.effect === "condemn"
@@ -318,6 +340,25 @@ function applySpecialAttackEffects(attacker, target, damage, specialEffects, tic
         target.debuffs.magicDrain = (target.debuffs.magicDrain ?? 0) + extraMagicDrain;
         break;
       }
+      case "drain_highest_offensive": {
+        // WIKI (Dinh's bulwark): the "highest offensive stats" lose `percent`; on a tie, Attack and Strength go
+        // first, then Ranged, then Magic. Attack and Strength are taken together, the higher of the two counting,
+        // and both are drained (inferred from the wiki's "both Attack and Strength").
+        const levels = target.formulaStats?.levels;
+        if (!levels) {
+          break;
+        }
+        const current = (stat, drain) => (levels[stat] ?? 0) - (target.debuffs[drain] ?? 0);
+        const melee = Math.max(current("attack", "attackDrain"), current("strength", "strengthDrain"));
+        const ranged = current("ranged", "rangedDrain");
+        const magic = current("magic", "magicDrain");
+        const drained = melee >= ranged && melee >= magic ? [["attack", "attackDrain"], ["strength", "strengthDrain"]]
+          : ranged >= magic ? [["ranged", "rangedDrain"]] : [["magic", "magicDrain"]];
+        for (const [stat, drain] of drained) {
+          target.debuffs[drain] = (target.debuffs[drain] ?? 0) + computePercentLevelDrain(levels[stat] ?? 0, target.debuffs[drain] ?? 0, specialEffect.percent);
+        }
+        break;
+      }
       case "drain_attack":
         if (target.debuffs.attackDrain) {
           break;
@@ -347,6 +388,9 @@ function applySpecialAttackEffects(attacker, target, damage, specialEffects, tic
         }
         target.debuffs.boundFromTick = tick + 1;
         target.debuffs.boundUntilTick = tick + 1 + freezeTicks;
+        // A grasp spell's bind gives 2 ticks of immunity after it, not an ice spell's 5 (npcState.js).
+        if (specialEffect.immunityTicks !== undefined) target.debuffs.bindImmunityTicks = specialEffect.immunityTicks;
+        else delete target.debuffs.bindImmunityTicks;
         break;
       }
       case "bind": {
