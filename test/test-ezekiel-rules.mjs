@@ -309,7 +309,7 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   while (engine.worldState.tick < fliesAt) tick(engine, laneTile);
   const hit = hitsFrom(engine, "Animated Sword").filter((entry) => entry.tick === fliesAt);
   assert.ok(hit.length >= 1);
-  for (const { baseDamage } of hit) assert.ok(baseDamage <= 55);
+  for (const { baseDamage } of hit) assert.ok(baseDamage >= 28 && baseDamage <= 55, String(baseDamage));
   run(engine, 18, (e) => tick(e, laneTile) && false);
   for (const { baseDamage } of hitsFrom(engine, "Bleed")) assert.equal(baseDamage, 2);
   // OBS (16 of 16): 6, 11 and 16 ticks after the hit, and others from 2 to 15 by chance; none after 16.
@@ -317,6 +317,22 @@ const prayMelee = (engine) => engine.injectAction({ type: "protectionPrayer", pr
   const at = hitsFrom(engine, "Bleed").filter((entry) => entry.tick > first && entry.tick <= first + 18).map((entry) => entry.tick - first);
   for (const ticks of [6, 11, 16]) assert.ok(at.includes(ticks), String(at));
   for (const ticks of at) assert.ok(ticks >= 2 && ticks <= 16, String(at));
+}
+// A sword's hit on the player, uncharged: 28 to 55, the recorded range (OBS: 19 hits), over many swords; and both
+// halves of it come.
+{
+  const damages = [];
+  for (let seed = 20; seed < 60; seed++) {
+    const engine = fight({ seed });
+    while (state(engine).swords.length === 0) tick(engine);
+    const { lane, fliesAt } = state(engine).swords[0];
+    const laneTile = lane.axis === 0 ? [lane.low + 1, 28] : [28, lane.low + 1];
+    while (engine.worldState.tick < fliesAt) tick(engine, laneTile);
+    damages.push(...hitsFrom(engine, "Animated Sword").filter((entry) => entry.tick === fliesAt).map((entry) => entry.baseDamage));
+  }
+  assert.ok(damages.length >= 20, String(damages.length));
+  for (const damage of damages) assert.ok(damage >= 28 && damage <= 55, String(damage));
+  assert.ok(damages.some((damage) => damage <= 41) && damages.some((damage) => damage > 41), String(damages));
 }
 // A lane two swords share (a pair, flying at each other): one hit and one bleed, not two (OBS: 5 of 5, one splat).
 {
