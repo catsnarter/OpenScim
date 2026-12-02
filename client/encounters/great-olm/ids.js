@@ -86,9 +86,6 @@ export const spotAnims = {
   sphereMagic: 1341, // blue, "a sphere of magical power"
   sphereRanged: 1343, // green, "a sphere of accuracy and dexterity"
   sphereMelee: 1345, // red, "a sphere of aggression"
-  sphereMagicTrail: 2489, // OBS: each sphere is two projectiles, the second 2 ticks on
-  sphereRangedTrail: 2487,
-  sphereMeleeTrail: 2488,
   sphereMagicBlocked: 1342, // OBS: on the player as a sphere lands, prayed against or not (17 of 17 at 6 ticks)
   sphereRangedBlocked: 1344,
   sphereMeleeBlocked: 1346,

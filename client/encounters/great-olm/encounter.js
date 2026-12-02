@@ -115,14 +115,16 @@ const beat = ["E", "S", "X", "S"];
 // head, melee on the left claw, magic on the right. Not in the recording: its three casts on the left claw splashed.
 const offStyleLeaves = 0.34;
 const spheres = {
-  magic: { projectile: spotAnims.sphereMagic, trail: spotAnims.sphereMagicTrail, blocked: spotAnims.sphereMagicBlocked, prayer: "ProtectMagic",
+  magic: { projectile: spotAnims.sphereMagic, blocked: spotAnims.sphereMagicBlocked, prayer: "ProtectMagic",
     text: "The Great Olm fires a sphere of magical power your way.", colour: "0000ff" },
-  ranged: { projectile: spotAnims.sphereRanged, trail: spotAnims.sphereRangedTrail, blocked: spotAnims.sphereRangedBlocked, prayer: "ProtectRange",
+  ranged: { projectile: spotAnims.sphereRanged, blocked: spotAnims.sphereRangedBlocked, prayer: "ProtectRange",
     text: "The Great Olm fires a sphere of accuracy and dexterity your way.", colour: "00ff00" },
-  melee: { projectile: spotAnims.sphereMelee, trail: spotAnims.sphereMeleeTrail, blocked: spotAnims.sphereMeleeBlocked, prayer: "ProtectMelee",
+  melee: { projectile: spotAnims.sphereMelee, blocked: spotAnims.sphereMeleeBlocked, prayer: "ProtectMelee",
     text: "The Great Olm fires a sphere of aggression your way.", colour: "ff0000" },
 };
-const sphereFlightCycles = 180; // OBS: 32 to 180 cycles; the trail 2 ticks on, 0 to 148
+// OBS: 32 to 180 cycles. One projectile: the second the solo recording shows 2 ticks on (2487 to 2489) is a plugin's of
+// the recorder's, in none of five other players' raids (43 spheres).
+const sphereFlightCycles = 180;
 const protectionPrayers = new Set(["ProtectMagic", "ProtectRange", "ProtectMelee"]);
 
 const part = (id) => defineNpc({ id, move: false });
@@ -630,7 +632,6 @@ class GreatOlmEncounter {
     }
     this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
     const life = this.deaths; // a sphere in flight is for this life of his
-    this.later(2, (ctx) => this.deaths === life && this.animate(ctx, [], [], [this.shotVisual(sphere.trail, ctx.world.getPlayer(), sphereFlightCycles - 32, 0)]));
     // OBS (17 spheres): its graphic on the player 6 ticks on, prayed against or not; half his hitpoints the tick after
     // (28 to 14, 56 to 28, 72 to 36), unless he prays against it then.
     this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
