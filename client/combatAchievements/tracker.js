@@ -36,7 +36,7 @@ import { encounterRegistry } from "../encounters/registry.js";
 import { combatAchievementTasks } from "./tasks.js";
 import { bossOfKind } from "./bosses.js";
 import { sharedJudge } from "./judges.js";
-import { newRun, observeTick, judgeKill, taskKey, newlyFailed, newlyAssisted, noteAid as noteRunAid, tierOrder } from "./runs.js";
+import { newRun, continueRun, observeTick, judgeKill, taskKey, newlyFailed, newlyAssisted, noteAid as noteRunAid, tierOrder, runKillTicks } from "./runs.js";
 
 export * from "./runs.js";
 
@@ -135,12 +135,17 @@ export function createCombatAchievementsTracker({
     const tick = engine.getState().currentTick;
     watch(engine);
     if (!run || engine !== engineSeen || variant !== run.variant || tick <= run.lastTick) {
-      // A new boss, or a fight left before it ended (a restart part-way), breaks the streak as a death does: else a
-      // fight that went badly could be restarted to keep the kills in a row and the kills "without leaving".
-      if (variant !== streak.kind || (run && !run.ended)) streak = { kind: variant, count: 0, tasks: {}, killTicks: [] };
+      // A fight that goes on from the last one, the player carried (an outcome's next with carryPlayer: the Doom's
+      // delve 1 into the room below), of the same boss and not yet over, is the same run: what came before goes on
+      // with it (runs.js, continueRun).
+      const before = run && engine !== engineSeen && engine.carriedPlayer && !run.ended && run.kind === kind ? run : null;
+      // Else a new boss, or a fight left before it ended (a restart part-way), breaks the streak as a death does:
+      // else a fight that went badly could be restarted to keep the kills in a row and the kills "without leaving".
+      if (!before && (variant !== streak.kind || (run && !run.ended))) streak = { kind: variant, count: 0, tasks: {}, killTicks: [] };
       engineSeen = engine;
       run = newRun(kind, Math.max(0, tick - 1)); // the tick before the first seen: the fight's start
       run.variant = variant;
+      if (before) continueRun(run, before);
       // A fight taken over part-way (a replay's Take over) does not count.
       if (tick > 1) noteRunAid(run, "started part-way");
       onRunStart(run);
@@ -165,13 +170,15 @@ export function createCombatAchievementsTracker({
       return;
     }
     streak.count++;
-    streak.killTicks = [...streak.killTicks, run.killTick - run.startTick];
+    // A run carried over fights (the Doom's delve 1 and the room below) took the ticks of all of them (runKillTicks).
+    const ticks = runKillTicks(run);
+    streak.killTicks = [...streak.killTicks, ticks];
     for (const task of achievements.tasks) {
       if (!task.each) continue;
       const count = streak.tasks[task.id] ?? 0;
       streak.tasks[task.id] = task.each(run) ? count + 1 : task.keepOnMiss ? count : 0;
     }
-    const kills = store.recordKill(kind, run.killTick - run.startTick);
+    const kills = store.recordKill(kind, ticks);
     run.progress = { kills, streak: streak.count, taskStreaks: { ...streak.tasks }, killTicks: [...streak.killTicks], recentKills: [...(store.recentKillsOf?.(kind) ?? [])] };
     const done = judgeKill(run, achievements, run.progress, store.completedKeys());
     if (done.length) {

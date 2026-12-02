@@ -46,6 +46,7 @@ export const encounterCatalog = {
   maggot_king: { category: "boss", aliases: ["maggot"] },
   mad_angel: { category: "boss", aliases: ["angel", "golem", "ardeaglais", "wyrmscraig", "fallen from grace"] },
   vorkath: { category: "boss", aliases: ["vork", "dragon", "zombified spawn", "dragon slayer ii", "ungael"] },
+  zulrah: { category: "boss", aliases: ["zulrah", "snake", "profit snake", "tanzanite", "magma"] },
   brutus: { category: "boss", aliases: ["cow", "bull", "ides of milk", "lumbridge", "demonic brutus", "abyssal potato"] },
   general_graardor: { category: "gwd", aliases: ["gwd", "god wars", "bandos", "graardor", "bando", "strongstack", "steelwill", "grimspike"] },
   corrupted_hunllef: { category: "minigame", aliases: ["gauntlet", "cg", "hunllef", "corrupted gauntlet", "prifddinas"] },
