@@ -236,10 +236,13 @@ class OcellusEncounter {
   pick(list) {
     return list[Math.floor(this.random() * list.length)];
   }
-  pickShape() {
-    const total = Object.values(crackShapeWeights).reduce((sum, weight) => sum + weight, 0);
+  // OBS (REC, 39 quadrants in 11 raids): a crack is never where either of the two before it were (0 of 234 the one
+  // before, 0 of 195 the one before that).
+  pickShape(not = []) {
+    const shapes = crackShapes.filter((shape) => !not.includes(shape));
+    const total = shapes.reduce((sum, shape) => sum + crackShapeWeights[shape], 0);
     let roll = this.random() * total;
-    return crackShapes.find((shape) => (roll -= crackShapeWeights[shape]) < 0) ?? crackShapes[0];
+    return shapes.find((shape) => (roll -= crackShapeWeights[shape]) < 0) ?? shapes[0];
   }
   // `keep`: a task his shield's breaking and his death leave to run (a censer's effect, a void bomb's going).
   later(ticks, task, keep = false) {
@@ -489,9 +492,11 @@ class OcellusEncounter {
     this.lastQuadrant = this.heading;
     this.face(boss, quadrant.inward);
     this.visual(context, { animations: [[bossActorId, "gather"]] });
+    const shapes = [];
     for (let i = 0; i < cracksPerQuadrant; i++) {
       const telegraphAt = i * crackEveryTicks;
-      const crack = { ...quadrantCrack(boss.position, quadrant.inward, this.pickShape()), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
+      shapes.push(this.pickShape(shapes.slice(-2)));
+      const crack = { ...quadrantCrack(boss.position, quadrant.inward, shapes[i]), strikeAt: this.now + telegraphAt + quadrantStrikeTicks, withSlam: false };
       this.later(telegraphAt, (ctx) => this.telegraph(ctx, crack, telegraphDelay));
       this.later(telegraphAt + quadrantStrikeTicks, (ctx) => {
         this.strike(ctx, crack);
