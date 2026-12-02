@@ -10,7 +10,7 @@ function isNpcBoundAtTick(npc, tick) {
 }
 function isNpcBindImmuneAtTick(npc, tick) {
   const boundUntilTick = npc.debuffs?.boundUntilTick;
-  return boundUntilTick !== undefined && tick < boundUntilTick + 5;
+  return boundUntilTick !== undefined && tick < boundUntilTick + (npc.debuffs.bindImmunityTicks ?? 5);
 }
 function isNpcTargetableAtTick(npc, tick) {
   return (

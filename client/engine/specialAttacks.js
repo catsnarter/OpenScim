@@ -388,6 +388,9 @@ function applySpecialAttackEffects(attacker, target, damage, specialEffects, tic
         }
         target.debuffs.boundFromTick = tick + 1;
         target.debuffs.boundUntilTick = tick + 1 + freezeTicks;
+        // A grasp spell's bind gives 2 ticks of immunity after it, not an ice spell's 5 (npcState.js).
+        if (specialEffect.immunityTicks !== undefined) target.debuffs.bindImmunityTicks = specialEffect.immunityTicks;
+        else delete target.debuffs.bindImmunityTicks;
         break;
       }
       case "bind": {
