@@ -418,6 +418,9 @@ function buildPriorDamageFollowUpHit(followUp, attackContext) {
     gate: {
       kind: "ifPriorAccurate",
       priorHitIndex: followUp.referenceHitIndex,
+      // A follow-up that comes only some of the time (Karil's set with the amulet of the damned): when it does
+      // not come there is no hit at all, not a miss.
+      ...(followUp.chancePercent === undefined ? {} : { chance: followUp.chancePercent / 100 }),
     },
     accuracy: {
       kind: "guaranteed",

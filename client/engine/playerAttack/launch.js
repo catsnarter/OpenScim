@@ -464,7 +464,8 @@ function awardAttackXp(attack, hitGroups) {
   }
 }
 function launchPlayerAttack(attack) {
-  const [primaryHit, ...followUpHits] = attack.hits;
+  // A follow-up whose own chance did not come up is left out: no hit is made for it (roll.js, `omitted`).
+  const [primaryHit, ...followUpHits] = attack.hits.filter((hit, index) => index === 0 || hit.omitted !== true);
   const random = attack.deps.random ?? Math.random;
   const specialPostHitEffects = attack.isSpecialAttack
     ? attack.specialAttackDef?.postHitEffects

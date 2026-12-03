@@ -26,6 +26,21 @@
 // - On melee attacks only (the calculator's condition).
 // - Not modelled: the effect passing a monster's protection prayer.
 //
+// With the Amulet of the Damned (WIKI: Amulet of the Damned, Karil the Tainted's equipment, Ahrim the Blighted's
+// equipment), "in addition to the armours' set effects":
+// - Karil's: "25% chance of hitting twice with one attack. The second hit will deal half the damage of the first
+//   hit." Half of the first hit as rolled, rounded down, on a first hit that landed (the wiki's DPS calculator has
+//   the same); when the chance does not come up there is no second hit (profiles.js applyDamnedSets).
+// - Ahrim's: "a 25% chance for any combat spell to deal a hit with 30% increased damage": the hit as rolled x 13/10,
+//   rounded down (the calculator's), the accuracy roll made as ever.
+// - inferred: neither on a special attack; neither set's weapon has one.
+// - Dharok's: "a 25% chance per hit of recoiling 15% of the damage taken. This effect stacks with those of Vengeance
+//   and a Ring of recoil", each "individually calculated, and ... always rounded down" (WIKI: Dharok the Wretched's
+//   equipment). On the hits the ring of recoil answers, an NPC's that deal damage, and not to a monster immune to
+//   recoil (CombatSystem.applyHit). inferred: a recoil that rounds down to nothing makes no hit.
+// - Not modelled: Ahrim's staff autocasting Ancient Magicks with the amulet, and the second hit giving no
+//   experience.
+//
 // Each piece counts whole or degraded (100, 75, 50, 25); a broken one (0) cannot be worn in the game.
 
 // CACHE (item ids): the piece as bought, then its degraded states 100, 75, 50 and 25.
@@ -48,6 +63,21 @@ const veracSet = {
   body: new Set([4757, 4988, 4989, 4990, 4991]),
   legs: new Set([4759, 4994, 4995, 4996, 4997]),
 };
+const karilSet = {
+  head: new Set([4732, 4928, 4929, 4930, 4931]),
+  weapon: new Set([4734, 4934, 4935, 4936, 4937]),
+  body: new Set([4736, 4940, 4941, 4942, 4943]),
+  legs: new Set([4738, 4946, 4947, 4948, 4949]),
+};
+const ahrimSet = {
+  head: new Set([4708, 4856, 4857, 4858, 4859]),
+  weapon: new Set([4710, 4862, 4863, 4864, 4865]),
+  body: new Set([4712, 4868, 4869, 4870, 4871]),
+  legs: new Set([4714, 4874, 4875, 4876, 4877]),
+};
+export const DAMNED_EFFECT_CHANCE_PERCENT = 25;
+export const KARIL_SECOND_HIT_FRACTION = { numerator: 1, denominator: 2 };
+export const AHRIM_DAMAGE_RATIO = { numerator: 13, denominator: 10 };
 export const VERAC_EFFECT_CHANCE_PERCENT = 25;
 export const VERAC_EXTRA_DAMAGE = 1;
 const amuletOfTheDamnedIds = new Set([12851, 12853]); // full, and part used
@@ -75,6 +105,18 @@ export function getDharokDamageMultiplier(player, formulaStyle) {
 
 export const wearsGuthanSet = (equipment) => wearsSet(equipment, guthanSet);
 export const wearsVeracSet = (equipment) => wearsSet(equipment, veracSet);
+const wearsDamnedAmulet = (equipment) => amuletOfTheDamnedIds.has(equipment?.amulet);
+const DHAROK_RECOIL_CHANCE = 0.25;
+/**
+ * What Dharok's set with the amulet of the damned sends back of a hit of `damage` the player took: 0 without them,
+ * when the quarter chance does not come up, or when 15% rounds down to nothing. `roll` is drawn only for a wearer.
+ */
+export function rollDharokRecoil(player, damage, roll) {
+  if (damage <= 0 || !wearsDamnedAmulet(player.equipment) || !wearsDharokSet(player.equipment) || roll() >= DHAROK_RECOIL_CHANCE) return 0;
+  return Math.floor((damage * 15) / 100);
+}
+export const wearsDamnedKarilSet = (equipment) => wearsDamnedAmulet(equipment) && wearsSet(equipment, karilSet);
+export const wearsDamnedAhrimSet = (equipment) => wearsDamnedAmulet(equipment) && wearsSet(equipment, ahrimSet);
 
 /**
  * Infestation, for one landed melee hit of `damage`: the player's Hitpoints after it, or null when the set is not
