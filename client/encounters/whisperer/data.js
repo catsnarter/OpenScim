@@ -56,6 +56,7 @@ export const seqs = {
   soulChantSay: 5545,
   soulFade: 5542,
   knockback: 9799, // RSPSApp: the player flung back from the figure
+  reach: 827, // RSPSApp (1703): the player reaches down to the figure, the tick before
 };
 export const spots = {
   ranged: 2444, // CACHE proj_whisperer_01_ranged_01

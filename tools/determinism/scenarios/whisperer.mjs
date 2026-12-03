@@ -166,12 +166,12 @@ export const scenarios = [
     name: "whisperer/under-her",
     kind: KIND,
     seed: 3,
-    ticks: 60,
+    ticks: 62,
     mechanics: { infiniteHealth: true },
     inventory: [fragment],
     script(tick, api) {
       if (tick === 1) disturb(api);
-      if (tick === 12) walk(api, [32, 33]);
+      if (tick === 13) walk(api, [32, 33]);
     },
   },
 ];

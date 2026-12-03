@@ -93,6 +93,17 @@ const renderConfig = {
     },
   }),
 };
+// A sequence of the fight's on the player (encounter.js: the reach and the fling), once for the tick it names (as
+// Ezekiel's dodge, ezekiel/presentation.js).
+function playOnPlayer(compositor, animation) {
+  if (!animation || compositor.playedOnPlayer === animation.tick + ":" + animation.seqId) return;
+  const system = compositor.playerAnimationSystem;
+  const seqType = system?.loadSeqType(animation.seqId);
+  if (!seqType || !compositor.playerAnimController) return;
+  compositor.playedOnPlayer = animation.tick + ":" + animation.seqId;
+  const sequence = seqType.isSkeletalSeq() ? null : system.createSequenceFromSeqType(seqType);
+  if (sequence) compositor.playerAnimController.triggerAttackWithSequence(sequence);
+}
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 // The sounds of the fight that are in no animation (data.js, sounds): the game's server sends each, so here they
@@ -135,6 +146,7 @@ export const whispererPresentation = (BaseScene) => ({
         // Her actor is 12204 throughout; she is drawn as the form the fight says (encounter.js), and in the Shadow
         // Realm she, her tentacles and the columns as it shows them.
         const fight = state?.encounter?.state;
+        playOnPlayer(this, fight?.playerAnimation);
         const shadow = fight?.shadow === true;
         const form = fight?.form;
         const formType = form === "figure" ? ids.figure : shadow ? look(form === "binding" ? ids.melee : ids.boss) : form === "binding" ? ids.melee : ids.boss;

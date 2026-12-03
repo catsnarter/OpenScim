@@ -48,6 +48,7 @@ const cyclesPerTick = 30;
 const transformTicks = 4;
 const firstVolleyTicks = 7;
 const knockbackTiles = 3;
+const knockbackCycles = 30; // inferred: the fling drawn over one tick
 // RSPSApp (1703): a volley's shots a tick apart, from the tick after it; each lands 3 ticks after it is fired,
 // launched at cycle 30 and arriving at 90, from height 350 to 100 (the later recordings).
 const volleyTicks = 10; // WIKI: 6 seconds
@@ -296,6 +297,9 @@ class WhispererEncounter {
     // 12213 and 12205). Her actor keeps 12204, the scene draws the form (presentation.js).
     this.form = "figure"; // "figure", "boss", "binding"
     this.wakeTick = null;
+    this.reaching = null; // the tick the player reached down to the figure
+    this.playerAnimation = null; // { seqId, tick }: a sequence the scene plays on the player (presentation.js)
+    this.flung = null; // the tick the player was flung back
     this.sanity = 100;
     this.sanityClock = 0;
     this.insanity = 0;
@@ -385,10 +389,18 @@ class WhispererEncounter {
     const boss = context.world.getNpc(bossActorId);
     if (this.phase === "asleep" && boss?.alive && player?.alive && player.attackTarget === boss.id && isBeside(boss, player.position)) {
       // WIKI: without the fragment "the player will refuse to fight her".
-      if (hasFragment(player)) this.disturb(boss, player, context);
-      else if (!this.refused) this.say(context, messages.noFragment);
+      // RSPSApp (1703: 15841, 15842): the player reaches down to the figure, and she is disturbed the tick after.
+      if (!hasFragment(player)) {
+        if (!this.refused) this.say(context, messages.noFragment);
+      } else if (this.reaching === null) {
+        this.reaching = context.tick;
+        this.playerAnimation = { seqId: seqs.reach, tick: context.tick };
+      } else this.disturb(boss, player, context);
       this.refused = !hasFragment(player);
-    } else this.refused = false;
+    } else {
+      this.refused = false;
+      this.reaching = null;
+    }
     if (player?.alive && this.phase !== "asleep" && this.phase !== "dead") {
       this.stepSanity(player, hits);
       if (this.special?.kind === "seeds" && this.special.active) this.stompSeeds(player, context, hits);
@@ -456,7 +468,11 @@ class WhispererEncounter {
     const [bx, by] = boss.position;
     const along = x >= bx && x < bx + bossSize;
     const dy = along && y === by + bossSize ? knockbackTiles : along && y === by - 1 ? -knockbackTiles : 0;
-    if (dy) context.teleportPlayer?.([x, y + dy]);
+    if (!dy) return;
+    // RSPSApp (1703): the fling's sequence on the player, with her rise. Drawn as a forced move (getSnapshot).
+    context.teleportPlayer?.([x, y + dy]);
+    this.playerAnimation = { seqId: seqs.knockback, tick: context.tick };
+    this.flung = context.tick;
   }
 
   // --- what she does on later ticks --------------------------------------
@@ -1167,6 +1183,9 @@ class WhispererEncounter {
       state: {
         phase: this.phase,
         wakeTick: this.wakeTick,
+        playerAnimation: this.playerAnimation && { ...this.playerAnimation },
+        // The fling drawn as a forced move (as Ezekiel's dodge): the scene moves the player there over these cycles.
+        forcedMoveCycles: this.flung !== null && this.flung === this.now ? knockbackCycles : null,
         sanity: this.sanity,
         shadow: this.shadow,
         form: this.form,
