@@ -29,12 +29,12 @@ export const whispererLoadouts = {
     },
     inventory: [
       28357, 27610, 34725, 27281, // The Blackstone fragment, the Venator bow, Zorya's tome, the divine rune pouch
-      27641, 3024, 3024, 391, // A saturated heart, two super restores, a manta ray
+      27641, 3024, 3024, 13441, // A saturated heart, two super restores, an anglerfish
       3024, 3024, 2434, 2434, // Two more super restores, two prayer potions
-      6685, 6685, 391, 391, // Two Saradomin brews, manta rays
-      391, 391, 391, 391,
-      391, 391, 391, 391,
-      391, 391, 391, 391,
+      6685, 6685, 13441, 13441, // Two Saradomin brews, anglerfish
+      13441, 13441, 13441, 13441,
+      13441, 13441, 13441, 13441,
+      13441, 13441, 13441, 13441,
     ],
     supplies,
   },
