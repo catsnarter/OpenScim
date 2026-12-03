@@ -3,6 +3,7 @@
 import { buildScene } from "../shared/buildScene.js";
 import { verzikKind, verzikMapSquare } from "./encounter.js";
 import { npcTypeIds, locIds, seqIds, spotAnims } from "./ids.js";
+import { verzikAudio } from "./audio.js";
 
 // The pillars and the webs are map objects in the game (OBS: 32687, three tiles square, and 32734), which the
 // encounter places and takes away: they are drawn here from its snapshot. Their NPCs (the pillar's health bar, the
@@ -70,6 +71,7 @@ export const presentation = (BaseScene) => ({
   kind: verzikKind,
   renderConfig,
   sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
+  audio: verzikAudio,
   // The player comes in from the south: the camera looks north, toward her throne. inferred: to adjust in the browser.
   defaultCamera: { yaw: 0, pitch: -30, zoom: 300 },
   presentation: {

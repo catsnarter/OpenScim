@@ -2,7 +2,7 @@
 // client/combatAchievements/tracker.js). Her room is one of the Theatre's six, so its 24 tasks are listed with her
 // and only the two that are about her room alone are judged (bosses.js: `shared: false`):
 // - Pop It (WIKI: "Kill Verzik without any Nylocas being frozen and without anyone taking damage from the
-//   Nylocas"): no hit of a nylocas's burst on the player. Freezing a nylocas is not modelled, so none is frozen;
+//   Nylocas"): no nylocas frozen (the snapshot's `nylocasFrozen`) and no hit of a nylocas's burst on the player;
 // - Perfect Verzik (WIKI: "without anyone in the team taking damage from Verzik Vitur's attacks other than her
 //   spider form's correctly prayed against regular magical and ranged attacks"): no hit of any other attack of
 //   hers (their names, encounter.js), and none of phase 3's magic or ranged attacks off the prayer (the snapshot's
@@ -23,9 +23,13 @@ export const verzikCombatAchievements = {
   observe(state, facts) {
     if (state.startPhase !== "p1") facts.startedLate = true;
     if (state.unprayedAutos > 0) facts.unprayedAutos = true;
+    if (state.nylocasFrozen) facts.nylocasFrozen = true;
   },
   judges: {
-    "Pop It": unless((run) => Boolean(run.facts.startedLate) || took(run, nylocasHits), "You took damage from a nylocas, or did not start in phase 1."),
+    "Pop It": unless(
+      (run) => Boolean(run.facts.startedLate) || Boolean(run.facts.nylocasFrozen) || took(run, nylocasHits),
+      "You froze a nylocas or took damage from one, or did not start in phase 1.",
+    ),
     "Perfect Verzik": unless(
       (run) => Boolean(run.facts.startedLate) || Boolean(run.facts.unprayedAutos) || took(run, herHits),
       "You took damage from one of her attacks, or did not start in phase 1.",

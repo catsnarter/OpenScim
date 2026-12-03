@@ -12,16 +12,19 @@ const P1 = "verzik-p1";
 const P2 = "verzik-p2";
 const P3 = "verzik-p3";
 
-async function ticksOf(name) {
+async function ticksOf(name, each) {
   const ticks = [];
   await runScenario(scenarios.find((scenario) => scenario.name === "verzik/" + name), {
     onTick(tick, engine) {
+      each?.(tick, engine);
       const events = engine.getLastTickEvents();
       const visuals = events.filter((event) => event.type === "inferno_visual");
       ticks[tick] = {
         clips: visuals.flatMap((event) => (event.animations ?? []).map((a) => a.actorId + ":" + a.clipId)),
         projectiles: visuals.flatMap((event) => (event.projectiles ?? []).map((p) => ({ id: p.spotAnimId, to: p.target.kind === "actor" ? p.target.actorId : p.target.position }))),
         graphics: visuals.flatMap((event) => (event.graphics ?? []).map((g) => g.spotAnimId)),
+        sounds: visuals.flatMap((event) => (event.verzikSounds ?? []).map((sound) => sound.id)),
+        drain: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.debuffs?.defenceDrain ?? 0])),
         said: events.filter((event) => event.type === "overhead_text").map((event) => event.overheadText),
         messages: events.filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")),
         splats: events.filter((event) => event.type === "hitsplat_spawned").map((event) => ({ on: event.targetId, amount: event.amount, heal: event.hitsplatType === "heal" })),
@@ -52,6 +55,7 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(blasts.slice(0, 4), [20, 34, 48, 62]);
   assert.deepEqual(clipTicks(ticks, P1 + ":attack").slice(0, 3), [18, 32, 46]);
+  assert.deepEqual(ticks[20].sounds, [3887], "OBS: the sound of the blast landing, sent with it");
   // WIKI: up to 137, halved by Protect from Magic (he has it on from tick 1): no hit over 68.
   for (const tick of blasts.slice(0, 4)) assert.ok(hitsOn(ticks[tick + 1], "player").every((amount) => amount <= 68), "a prayed blast");
   // WIKI, OBS: the Dawnbringer's special deals 75 to 150 to her shield and never misses; its own attack up to 15 at Magic 99.
@@ -94,11 +98,28 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   // WIKI: up to 70 to whoever stands by it, as it comes down (OBS: 4 ticks on); gone 2 ticks after.
   const crush = hitsOn(ticks[fallen + 4], "player");
   assert.ok(crush.length === 1 && crush[0] <= 70, "the collapse: " + crush);
+  // WIKI: it pushes him a few tiles away and stuns him: south from 26,29, away from the pillar's middle, up to 3
+  // tiles: 2 here, as the next pillar stands on the third.
+  assert.deepEqual(ticks[fallen + 4].player, [26, 27]);
+  assert.ok(ticks[fallen + 4].state.held.includes("player"));
   assert.ok(!ticks[fallen + 6].npcs.includes("verzik-pillar-2-falling"));
   // With the pillar gone her next blast is his.
   const next = blasts.find((tick) => tick > fallen);
   assert.deepEqual(ticks[next].projectiles.map((p) => p.to), ["player"]);
   assert.equal(hitsOn(ticks[next + 1], "player").length, 1);
+}
+
+// --- Phase 1: no shot at her from behind a pillar -----------------------------------------------------------------
+{
+  const shots = [];
+  const ticks = await ticksOf("p1-pillar-bow", (tick, engine) => {
+    for (const event of engine.getLastTickEvents()) if (event.type === "attack_started" && event.sourceId === "player") shots.push([tick, [...engine.player().position]]);
+  });
+  // He stands on the hiding tile and is told to attack her on tick 10: nothing leaves from there.
+  assert.deepEqual(ticks[9].player, [26, 29]);
+  assert.ok(shots.length >= 2, "he does shoot, once he sees her");
+  assert.ok(shots.every(([, tile]) => !(tile[0] === 26 && tile[1] === 29)), "no shot from behind the pillar: " + JSON.stringify(shots[0]));
+  assert.deepEqual(shots[0], [10, [28, 29]], "he steps out to where he sees her, and shoots from there");
 }
 
 // --- Phase 1's shield ------------------------------------------------------------------------------------------
@@ -120,6 +141,8 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   // OBS: the first is the nylocas (one a player) and the purple projectile to a player's tile, which lands 15 ticks
   // on as the Nylocas Athanatos.
   assert.deepEqual(ticks[3].projectiles.map((p) => p.id), [1586]);
+  assert.deepEqual(ticks[3].sounds, [1514, 205], "OBS: her attack's sound and the purple cast's");
+  assert.deepEqual(ticks[18].sounds.slice(0, 2), [360, 684], "OBS: the purple landing and the Athanatos rising");
   assert.equal(ticks[3].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
   assert.ok(!ticks[17].npcs.some((id) => id.startsWith("verzik-athanatos")) && ticks[18].npcs.some((id) => id.startsWith("verzik-athanatos")));
   // OBS: four volleys of urns, then the ball of lightning, over and over. Standing by her he is slammed for some.
@@ -130,6 +153,7 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
     // An urn to his tile, its burst there 2 ticks on (OBS: 60 cycles).
     assert.deepEqual(ticks[tick].projectiles.filter((p) => p.id === 1583).map((p) => p.to), [ticks[tick - 1].player]);
     assert.ok(ticks[tick + 2].graphics.includes(1584));
+    assert.ok(ticks[tick].sounds.includes(1514) && ticks[tick + 2].sounds.includes(1021), "OBS: the urn's burst is heard");
   }
   // WIKI: alone, the lightning has no one to bounce to: up to 48.
   assert.ok(hitsOn(ticks[balls[0] + 2], "player").some((amount) => amount <= 48));
@@ -254,6 +278,53 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   assert.equal(ticks[enrage].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 2);
   assert.ok(ticks.some((tick) => tick?.splats.some((splat) => splat.on === "player:1" && !splat.heal && splat.amount > 0)), "the second player is hit too");
   assert.equal(ticks.at(-1).outcome, "victory");
+}
+
+// --- The practice actions of phase 2 ---------------------------------------------------------------------------
+{
+  const ticks = await ticksOf("p2-practice");
+  const count = (tick, name) => ticks[tick].npcs.filter((id) => id.startsWith("verzik-" + name)).length;
+  // "Nylocas now": a new one on the tick of the action.
+  const fresh = ticks[20].npcs.filter((id) => id.startsWith("verzik-nylocas") && !ticks[19].npcs.includes(id));
+  assert.equal(fresh.length, 1);
+  // "Nylocas Matomenos at her next attack": at full hitpoints.
+  const reds = clipTicks(ticks, P2 + ":reds")[0];
+  assert.ok(reds >= 30 && reds <= 34, "the reds: " + reds);
+  assert.equal(count(reds, "matomenos"), 1);
+  assert.ok(ticks[reds].hp[P2] > 2000);
+}
+
+// --- The practice actions, a frozen nylocas, her Defence ---------------------------------------------------------
+{
+  // The nylocas that comes with her first attack is frozen from here for 8 ticks, on tick 12, as an ice spell would.
+  let frozenAt = null;
+  const ticks = await ticksOf("p3-practice", (tick, engine) => {
+    const nylocas = engine.worldState.getNpcs().find((npc) => npc.id.startsWith("verzik-nylocas"));
+    if (tick === 12 && nylocas) {
+      nylocas.debuffs = { ...nylocas.debuffs, boundFromTick: 13, boundUntilTick: 21 };
+      frozenAt = [...nylocas.position];
+    }
+  });
+  // "Nylocas at her next attack": with her first, though four attacks have not passed; her rotation stays where it was.
+  assert.equal(ticks[5].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 0);
+  assert.equal(ticks[6].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
+  assert.equal(ticks[7].state.nextSpecial, "nylocas");
+  // WIKI: a frozen nylocas stands (it walked before and walks after), and Pop It is lost.
+  const nylocas = ticks[6].npcs.find((id) => id.startsWith("verzik-nylocas"));
+  assert.notDeepEqual(ticks[11].position[nylocas], ticks[12].position[nylocas], "it walks");
+  for (let tick = 14; tick <= 20; tick++) assert.deepEqual(ticks[tick].position[nylocas], frozenAt, "frozen on tick " + tick);
+  assert.equal(ticks[12].state.nylocasFrozen, false);
+  assert.equal(ticks[14].state.nylocasFrozen, true);
+  // "Green ball at her next attack": her first attack from tick 20 is the ball, and the rotation is still at the nylocas.
+  const ballAt = ticksWith(ticks, (tick) => tick.messages.includes("Verzik Vitur fires a powerful projectile in your direction..."))[0];
+  assert.ok(ballAt >= 20 && ballAt <= 27, "the ball: " + ballAt);
+  assert.equal(ticks[ballAt].state.nextSpecial, "nylocas");
+  // "Enrage now", at full hitpoints.
+  const enrage = ticksWith(ticks, (tick) => tick.said.includes("I'm not finished with you just yet!"))[0];
+  assert.ok(enrage === 60 || enrage === 61, "the enrage: " + enrage);
+  assert.ok(ticks[enrage].hp[P3] > 2000);
+  // WIKI: her Defence cannot be lowered: the Dragon warhammer's special, used on tick 1, drains nothing.
+  assert.ok(ticks.every((tick) => !tick || (tick.drain[P3] ?? 0) === 0));
 }
 
 console.log("ok: Verzik Vitur's three phases, alone and with a second player");

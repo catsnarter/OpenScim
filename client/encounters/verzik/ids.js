@@ -91,6 +91,28 @@ export const spotAnims = {
   tornadoHit: 1602, // on the player a tornado reaches
 };
 
+// OBS: the sounds of the room that are in no animation: the game's server sends each on a tile, heard to `range`
+// tiles. (Those of the animations' frames are in the cache with them, and the scene plays those.) Each is named by
+// what it came with in the recording, every time: [id, range].
+export const sounds = {
+  blastLands: [3887, 5], // phase 1's blast, on the player's tile or the pillar's, as it lands
+  p2Attack: [1514, 10], // every attack of phase 2, on her middle
+  urnBurst: [1021, 4], // on each urn's tile as it lands
+  lightningCast: [1715, 7], // on her middle, 21 cycles into the cast
+  lightningLands: [581, 7], // on the player it lands on
+  lightningOnHer: [1583, 8], // where the ball reaches her, with 581 again
+  purpleCast: [205, 7], // on her middle, 21 cycles in
+  purpleLands: [360, 10], // on its tile
+  crabRises: [684, 7], // the Athanatos as it lands, and each Matomenos
+  athanatosHeal: [167, 6], // on the Athanatos, each heal
+  athanatosBurst: [1930, 6], // on it as it bursts
+  athanatosBurstLate: [3423, 8], // and 20 cycles on
+  bloodCast: [106, 7], // on her middle, 21 cycles in
+  greenBallLands: [1418, 8], // on the player it lands on
+  tornadoHit: [860, 6], // on the player a tornado reaches
+  death: [4008, 15], // where she dies
+};
+
 export const mapSquare = { x: 49, y: 67 }; // CACHE, OBS: region 12611
 
 // OBS: the floor the players walked and the webs fell on (650 ticks): between the stands west and east (x 18, 19

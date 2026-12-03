@@ -22,12 +22,15 @@ import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monste
 import { createSeededRandom } from "../../engine/random.js";
 import { getArenaDefaultWalkable, isArenaTileWalkable, setArenaConfig } from "../../engine/arena.js";
 import { isCorrectProtectionPrayer } from "../../engine/damage.js";
+import { isNpcBoundAtTick } from "../../engine/npcState.js";
+import { CollisionFlag, createCollisionMap } from "../../engine/collision.js";
+import { hasLineOfSight } from "../../engine/attackRange.js";
 import { getEquipmentDefinition } from "../../data/equipment.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, faceActorToward, healNpc } from "../shared/npcHelpers.js";
 import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, sizes, spotAnims, mapSquare, floor, tiles, sameTile, edgeDistance, chebyshev, centreOf } from "./ids.js";
+import { npcTypeIds, sizes, spotAnims, sounds, mapSquare, floor, tiles, sameTile, edgeDistance, chebyshev, centreOf } from "./ids.js";
 import { verzikLoadouts } from "./loadouts.js";
 import { verzikCombatAchievements } from "./combatAchievements.js";
 
@@ -61,6 +64,9 @@ const p1 = {
   pillarCollapseTicks: 4, // OBS: the collapsing pillar (8377) becomes its rubble (8378) 4 ticks on
   pillarGoneTicks: 6, // OBS: and is gone 2 ticks after
   collapseMaxHit: 70, // WIKI: "up to 70 damage ... to anyone next to them"
+  // WIKI: "pushing them a few tiles away and stunning them". inferred: how far and how long, as her slam's.
+  collapseKnockback: 3,
+  collapseStunTicks: 5,
   // OBS, from the tick her shield breaks: her leaving form 4 ticks on, as the pillars start to fall; the Dawnbringer
   // "falls apart" 7 ticks on; she is in the middle, in phase 2's form, 17 ticks on, and attacks 3 ticks after.
   leaveTicks: 4,
@@ -219,6 +225,8 @@ export class VerzikEncounter {
     this.webs = new Map(); // "x,y" -> { id, position, until }
     this.pools = []; // the yellow pools' tiles
     this.tornadoes = new Map(); // actor id -> the player's id
+    this.nylocasFrozen = false; // a nylocas was frozen (combatAchievements.js: Pop It)
+    this.forced = { special: null, reds: false, enrage: false }; // the practice actions' requests, taken at her next attack
     this.unprayedAutos = 0; // phase 3's magic and ranged attacks that hit a player off his prayer (combatAchievements.js)
     this.refreshArena();
   }
@@ -235,12 +243,17 @@ export class VerzikEncounter {
     return null;
   }
   // The floor (ids.js), less the tiles of the pillars that stand. The map's own collision does not give it: the
-  // room's floor is made of objects, on tiles the map has no ground under.
+  // room's floor is made of objects, on tiles the map has no ground under. A standing pillar's tiles also stop
+  // projectiles, so that the engine's line of sight is the game's: a player behind a pillar cannot attack her from
+  // there (he walks to where he sees her), as her blast cannot reach him.
   getArenaConfig() {
-    const closed = new Set([...this.pillars.values()].filter((pillar) => pillar.standing).flatMap(({ position }) => footprintTiles(position, sizes.pillar).map(key)));
+    const closed = [...this.pillars.values()].filter((pillar) => pillar.standing).flatMap(({ position }) => footprintTiles(position, sizes.pillar));
+    const closedKeys = new Set(closed.map(key));
     const walkableTiles = new Set();
-    for (let x = floor.minX; x <= floor.maxX; x++) for (let y = floor.minY; y <= floor.maxY; y++) if (!closed.has(`${x},${y}`)) walkableTiles.add(`${x},${y}`);
-    return { bounds: { ...floor, width: floor.maxX - floor.minX + 1, height: floor.maxY - floor.minY + 1 }, collisionMap: null, walkableTiles };
+    for (let x = floor.minX; x <= floor.maxX; x++) for (let y = floor.minY; y <= floor.maxY; y++) if (!closedKeys.has(`${x},${y}`)) walkableTiles.add(`${x},${y}`);
+    const collisionMap = createCollisionMap(64, 64);
+    for (const [x, y] of closed) collisionMap.flag(x, y, CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER);
+    return { bounds: { ...floor, width: floor.maxX - floor.minX + 1, height: floor.maxY - floor.minY + 1 }, collisionMap, walkableTiles };
   }
   refreshArena() {
     if (this.arenaSet) setArenaConfig(this.getArenaConfig(), getArenaDefaultWalkable());
@@ -278,7 +291,9 @@ export class VerzikEncounter {
   boss(phase) {
     const form = { p1: ["phase1", npcTypeIds.phase1, sizes.phase1, tiles.phase1], p2: ["phase2", npcTypeIds.phase2, sizes.phase2, tiles.phase2], p3: ["phase3", npcTypeIds.phase3, sizes.phase3, tiles.phase3] }[phase];
     const [name, npcTypeId, size, position] = form;
-    return this.actor({ id: actorIds[name], role: "boss", npcTypeId, size, position, hp: scaled(npcTypeId), extra: { combat: {
+    // WIKI: "Her defence cannot be lowered", and she "will absorb any Defence-draining specials": the engine keeps a
+    // drain above an NPC's `defenceDrainFloor`, here her whole level.
+    return this.actor({ id: actorIds[name], role: "boss", npcTypeId, size, position, hp: scaled(npcTypeId), extra: { defenceDrainFloor: getMonsterFormulaStats(npcTypeId).levels.defence, combat: {
       attackSpeed: phase === "p1" ? p1.everyTicks : phase === "p2" ? p2.everyTicks : p3.everyTicks, attackRange: phase === "p3" ? 1 : 30,
       attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
       animations: { idle: null, walk: null, run: null, attack: null, death: null },
@@ -328,6 +343,11 @@ export class VerzikEncounter {
   }
   show(context, { animations = [], projectiles = [], graphics = [] }) {
     if (animations.length || projectiles.length || graphics.length) emitInfernoVisual(context.tickEvents, { animations, projectiles, graphics });
+  }
+  // A sound the server sends on a tile (ids.js, `sounds`), for the audio layer (audio.js).
+  sound(context, name, position, delayCycles = 0) {
+    const [id, range] = sounds[name];
+    emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [], verzikSounds: [{ id, range, position: [position[0], position[1]], delayCycles }] });
   }
   clip(context, actorId, clipId) {
     this.show(context, { animations: [{ actorId, clipId, delayCycles: 0 }] });
@@ -461,6 +481,7 @@ export class VerzikEncounter {
       this.phase = "dead";
       this.clearAdds(context);
       this.clip(context, actorIds.phase3, "death");
+      this.sound(context, "death", context.world.getNpc(actorIds.phase3)?.position ?? tiles.phase3);
       if (ownership !== "encounter-owned") return;
       this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + p3.deathTicks, primaryActorId: actorIds.phase3, completionActorIds: [actorIds.phase1, actorIds.phase2, actorIds.phase3] };
     } else if (this.webs.size && [...this.webs.values()].some((web) => web.id === defeat.npcId)) this.removeWeb(context, defeat.npcId);
@@ -485,11 +506,18 @@ export class VerzikEncounter {
   // --- phase 1 ------------------------------------------------------------------------
   // The pillar that stands between her and a tile, if any. OBS: one player hid south-west of the north-west pillar
   // (26, 29), and the projectile went to the pillar; the two in front of her (30, 34) were hit. inferred: the rule,
-  // a straight line from her middle to the player that crosses a standing pillar.
+  // no line of sight between the player and her past the standing pillars.
   pillarHiding(position) {
+    // Hidden is what the engine's line of sight says, from the player's tile to the nearest tile of hers: the same
+    // rule that stops him attacking her from there.
+    const clamp = (value, low) => Math.max(low, Math.min(low + sizes.phase1 - 1, value));
+    if (hasLineOfSight(position[0], position[1], clamp(position[0], tiles.phase1[0]), clamp(position[1], tiles.phase1[1]))) return null;
+    // Which pillar takes it: the one between her middle and him, or else the nearest that stands.
     const from = centreOf(tiles.phase1, sizes.phase1);
-    for (const [id, pillar] of this.pillars) if (pillar.standing && lineCrosses(from, position, pillar.position, sizes.pillar)) return id;
-    return null;
+    const standing = [...this.pillars].filter(([, pillar]) => pillar.standing);
+    const between = standing.find(([, pillar]) => lineCrosses(from, position, pillar.position, sizes.pillar));
+    const nearest = standing.sort(([, one], [, other]) => chebyshev(centreOf(one.position, sizes.pillar), position) - chebyshev(centreOf(other.position, sizes.pillar), position))[0];
+    return (between ?? nearest)?.[0] ?? null;
   }
   turnPhase1(npc, context) {
     if (this.now === this.nextAttackAt - p1.windupTicks) this.clip(context, npc.id, "attack");
@@ -508,6 +536,7 @@ export class VerzikEncounter {
       const rolled = rollBetween(this.random, [0, p1.maxHit]);
       const damage = isCorrectProtectionPrayer("magic", player.activePrayer) ? Math.floor(rolled * p1.prayedShare) : rolled;
       projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(player), p1.playerFlightCycles, { startHeight: 400, endHeight: 100, slope: 20 }));
+      this.sound(context, "blastLands", player.position, p1.playerFlightCycles);
       this.later(p1.hitTicks, (ctx) => {
         this.hurt(player, "Verzik Vitur's blast", damage);
         this.show(ctx, { graphics: [this.onActor(spotAnims.p1Hit, player)] });
@@ -516,6 +545,7 @@ export class VerzikEncounter {
     for (const pillarId of struck) {
       const actor = context.world.getNpc(pillarId);
       projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(actor), p1.pillarFlightCycles, { startHeight: 400, endHeight: 150, slope: 20 }));
+      this.sound(context, "blastLands", centreOf(actor.position, actor.size), p1.pillarFlightCycles);
       const damage = rollBetween(this.random, [0, p1.maxHit]);
       this.later(Math.ceil(p1.pillarFlightCycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
     }
@@ -544,7 +574,11 @@ export class VerzikEncounter {
       const falling = ctx.world.getNpc(fallingId);
       if (falling) falling.npcTypeId = npcTypeIds.rubble;
       this.clip(ctx, fallingId, "rubble");
-      for (const player of this.players(ctx)) if (inFootprint(position, sizes.collapsing, player.position)) this.hurt(player, "Collapsing pillar", [0, p1.collapseMaxHit]);
+      for (const player of this.players(ctx)) {
+        if (!inFootprint(position, sizes.collapsing, player.position)) continue;
+        this.hurt(player, "Collapsing pillar", [0, p1.collapseMaxHit]);
+        this.knockBack(ctx, { position: pillar.position, size: sizes.pillar }, player, p1.collapseKnockback, p1.collapseStunTicks);
+      }
     });
     this.later(p1.pillarGoneTicks, (ctx) => {
       this.despawn(ctx, fallingId);
@@ -592,12 +626,16 @@ export class VerzikEncounter {
     const players = this.players(context);
     const hpShare = npc.vitals.hp / npc.vitals.maxHp;
     if (!this.summoned) return this.summon(npc, context);
-    if (hpShare <= p2.redsShare && (this.redsAt === null || this.now >= this.redsAt + p2.redsAgainTicks)) return this.summonReds(npc, context);
+    if (this.forced.reds || (hpShare <= p2.redsShare && (this.redsAt === null || this.now >= this.redsAt + p2.redsAgainTicks))) {
+      this.forced.reds = false;
+      return this.summonReds(npc, context);
+    }
     if (this.resummon) {
       this.resummon = false;
       if (!this.athanatos) return this.summon(npc, context); // WIKI: none while an Athanatos is there
     }
     this.clip(context, npc.id, "attack");
+    this.sound(context, "p2Attack", centreOf(npc.position, npc.size));
     const under = players.filter((player) => inFootprint(npc.position, npc.size, player.position));
     if (under.length) return this.stomp(npc, context, under);
     const beside = players.filter((player) => edgeDistance(npc.position, npc.size, player.position) === 1);
@@ -622,6 +660,7 @@ export class VerzikEncounter {
     this.show(context, { projectiles: landings.map((tile) => this.projectile(spotAnims.bomb, from, this.toTile(tile), p2.bombFlightTicks * 30)) });
     this.later(p2.bombFlightTicks, (ctx) => {
       this.show(ctx, { graphics: landings.map((tile) => this.onTile(spotAnims.bombBurst, tile)) });
+      for (const tile of landings) this.sound(ctx, "urnBurst", tile);
       // WIKI: "The damage is calculated on impact", and so is the prayer.
       for (const player of this.players(ctx)) {
         if (landings.some((tile) => sameTile(tile, player.position))) this.hurt(player, "Verzik Vitur's urn", [0, p2.bombMaxHit], "range", { prayerReduction: { type: "reduce", value: p2.bombPrayedShare } });
@@ -649,12 +688,14 @@ export class VerzikEncounter {
   // The ball: it lands on a player, then goes on to another; she takes it if she is between them.
   lightning(npc, context, target) {
     this.show(context, { projectiles: [this.projectile(spotAnims.lightning, centreOf(npc.position, npc.size), buildActorVisualTarget(target), p2.lightningFlightTicks * 30, { endHeight: 96 })] });
+    this.sound(context, "lightningCast", centreOf(npc.position, npc.size), 21);
     this.later(p2.lightningFlightTicks, (ctx) => this.lightningLands(ctx, target.id, 1));
   }
   lightningLands(context, playerId, bounce) {
     const player = this.player(playerId, context);
     const npc = this.verzik(context);
     if (!player || !npc || this.phase !== "p2") return;
+    this.sound(context, "lightningLands", player.position);
     const others = this.players(context).filter((other) => other.id !== playerId);
     if (!others.length || bounce === p2.lightningBounces) {
       const boots = player.equipment?.boots === insulatedBootsId || player.equipment?.feet === insulatedBootsId;
@@ -664,6 +705,8 @@ export class VerzikEncounter {
     const next = pick(this.random, others);
     if (lineCrosses(player.position, next.position, npc.position, npc.size)) {
       this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, buildActorVisualTarget(npc), 30, { startHeight: 96, endHeight: 260, slope: 32 })] });
+      this.sound(context, "lightningOnHer", centreOf(npc.position, npc.size), 30);
+      this.sound(context, "lightningLands", centreOf(npc.position, npc.size), 30);
       return this.later(1, (ctx) => {
         const her = this.verzik(ctx);
         if (her && this.phase === "p2") this.wound(ctx, her, rollBetween(this.random, p2.lightningOnHer));
@@ -678,6 +721,8 @@ export class VerzikEncounter {
   summon(npc, context) {
     this.summoned = true;
     this.clip(context, npc.id, "attack");
+    this.sound(context, "p2Attack", centreOf(npc.position, npc.size));
+    this.sound(context, "purpleCast", centreOf(npc.position, npc.size), 21);
     this.spawnNylocas(context);
     const target = [...pick(this.random, this.players(context)).position];
     const flightTicks = p2.purpleFlightTicks[Math.min(this.summons++, p2.purpleFlightTicks.length - 1)];
@@ -685,6 +730,8 @@ export class VerzikEncounter {
     this.later(flightTicks, (ctx) => {
       if (this.phase !== "p2" || this.athanatos) return;
       this.show(ctx, { graphics: [this.onTile(spotAnims.purpleBurst, target)] });
+      this.sound(ctx, "purpleLands", target);
+      this.sound(ctx, "crabRises", target);
       for (const player of this.players(ctx)) if (sameTile(player.position, target)) this.hurt(player, "Verzik Vitur's purple bomb", [0, p2.purpleMaxHit]);
       const id = `verzik-athanatos-${this.nextId++}`;
       ctx.spawnNpc(this.actor({ id, npcTypeId: npcTypeIds.athanatos, size: sizes.athanatos, position: [target[0] - 1, target[1] - 1], hp: getMonsterHitpoints(npcTypeIds.athanatos), extra: { blocksNpcMovement: false, passThruNpcs: true } }));
@@ -710,6 +757,11 @@ export class VerzikEncounter {
     const state = this.nylocas.get(npc.id);
     const target = this.player(state.targetId, context) ?? this.players(context)[0];
     if (!npc.alive || state.burstAt !== null || this.now < state.moveFrom || !target) return [];
+    // WIKI: they can be frozen ("making Ice Barrage a viable option"): a bound one stands, its time running on.
+    if (isNpcBoundAtTick(npc, this.now)) {
+      this.nylocasFrozen = true;
+      return [];
+    }
     if (edgeDistance(npc.position, npc.size, target.position) <= 1) return [];
     return this.stepToward(npc, target.position);
   }
@@ -750,6 +802,7 @@ export class VerzikEncounter {
       if (!crab?.alive) this.athanatos = null;
       else {
         this.athanatos.nextHealAt = this.now + p2.athanatosHealEvery;
+        this.sound(context, "athanatosHeal", centreOf(crab.position, crab.size));
         this.show(context, { projectiles: [this.projectile(spotAnims.athanatosHeal, centreOf(crab.position, crab.size), buildActorVisualTarget(npc), 24, { startHeight: 20, endHeight: 280, slope: 2 })] });
         healNpc(npc, rollBetween(this.random, p2.athanatosHeal), context.tickEvents);
       }
@@ -776,6 +829,8 @@ export class VerzikEncounter {
     const graphics = [this.onActor(spotAnims.athanatosPoisoned, crab, 0, 64), this.onTile(spotAnims.athanatosBurstTile, centreOf(crab.position, crab.size))];
     const projectiles = npc ? [this.projectile(spotAnims.athanatosBurst, centreOf(crab.position, crab.size), buildActorVisualTarget(npc), 24, { startHeight: 20, endHeight: 280, slope: 2 })] : [];
     this.show(context, { graphics, projectiles });
+    this.sound(context, "athanatosBurst", centreOf(crab.position, crab.size));
+    this.sound(context, "athanatosBurstLate", centreOf(crab.position, crab.size), 20);
     const damage = rollBetween(this.random, [0, p2.athanatosBurst]);
     this.later(p2.athanatosDeathTicks, (ctx) => {
       this.clip(ctx, state.id, "death");
@@ -797,6 +852,7 @@ export class VerzikEncounter {
       const id = `verzik-matomenos-${this.nextId++}`;
       context.spawnNpc(this.actor({ id, npcTypeId: npcTypeIds.matomenos, size: sizes.matomenos, position, hp: getMonsterHitpoints(npcTypeIds.matomenos), extra: { blocksNpcMovement: false, passThruNpcs: true } }));
       this.clip(context, id, "spawn");
+      this.sound(context, "crabRises", position);
       this.matomenos.set(id, this.now + p2.redsAbsorbTicks);
     }
   }
@@ -810,6 +866,7 @@ export class VerzikEncounter {
       return { player, damage: prayed ? 0 : rolled, counted: prayed ? Math.floor(rolled / 2) : rolled };
     });
     this.show(context, { projectiles: [this.projectile(spotAnims.blood, centreOf(npc.position, npc.size), buildActorVisualTarget(target), p2.bloodFlightTicks * 30, { endHeight: 96, slope: 8 })] });
+    this.sound(context, "bloodCast", centreOf(npc.position, npc.size), 21);
     this.later(p2.bloodFlightTicks, (ctx) => {
       for (const { player, damage } of hits) {
         this.hurt(player, "Verzik Vitur's blood spell", damage);
@@ -856,15 +913,17 @@ export class VerzikEncounter {
   }
   turnPhase3(npc, context) {
     const tank = this.chooseTank(npc, context);
-    if (!this.enraged && npc.vitals.hp <= npc.vitals.maxHp * p3.enrageShare) this.enrage(npc, context);
+    if (!this.enraged && (this.forced.enrage || npc.vitals.hp <= npc.vitals.maxHp * p3.enrageShare)) this.enrage(npc, context);
     if (this.now < this.nextAttackAt) return;
     this.special = null;
     npc.untargetable = false;
     const every = this.enraged ? p3.enragedEveryTicks : p3.everyTicks;
     this.nextAttackAt = this.now + every;
-    if (this.autos === p3.autosBetweenSpecials) {
+    if (this.forced.special || this.autos === p3.autosBetweenSpecials) {
       this.autos = 0;
-      const name = p3.specials[this.specialIndex++ % p3.specials.length];
+      // A practice action's special comes now and leaves her rotation where it was.
+      const name = this.forced.special ?? p3.specials[this.specialIndex++ % p3.specials.length];
+      this.forced.special = null;
       // OBS: the nylocas come with her next attack; the others take its place.
       if (name === "nylocas") this.spawnNylocas(context);
       else return { webs: () => this.throwWebsSpecial(npc, context), yellows: () => this.yellows(npc, context), greenBall: () => this.greenBall(npc, context) }[name]();
@@ -1016,6 +1075,7 @@ export class VerzikEncounter {
       if (next) return this.throwGreenBall(ctx, player.position, next, [...had, next.id]);
       if (had.length > 1 && everyone.every((other) => had.includes(other.id))) return;
       this.show(ctx, { graphics: [this.onActor(spotAnims.greenBallHit, player)] });
+      this.sound(ctx, "greenBallLands", player.position);
       this.hurt(player, "Verzik Vitur's green ball", Math.floor((player.stats?.hitpoints?.level ?? player.vitals.maxHp) * p3.greenBallShare));
     });
   }
@@ -1045,6 +1105,7 @@ export class VerzikEncounter {
       this.hurt(player, "Verzik Vitur's tornado", damage);
       this.message(context, "Verzik Vitur saps your health and powers up!");
       this.show(context, { graphics: [this.onActor(spotAnims.tornadoHit, player)] });
+      this.sound(context, "tornadoHit", player.position);
       if (npc) healNpc(npc, damage * p3.tornadoHealTimes, context.tickEvents);
       const position = [...tornado.position];
       this.despawn(context, id);
@@ -1082,9 +1143,26 @@ export class VerzikEncounter {
         webs: [...this.webs.values()].map((web) => [...web.position]),
         held: [...this.held.keys()],
         unprayedAutos: this.unprayedAutos,
+        nylocasFrozen: this.nylocasFrozen,
       },
       visuals: {},
     };
+  }
+  // The practice actions (the definition's `debugActions`): a special or the reds at her next attack, the nylocas
+  // at once, the enrage on her next turn. Each answers only in the phase it belongs to.
+  executeCommand(command, context) {
+    if (command.encounter !== verzikKind) return null;
+    this.context = { ...this.context, ...context };
+    this.now = context.tick ?? this.now;
+    const npc = this.verzik(this.context);
+    if (!npc) return null;
+    const p3Special = { "special-webs": "webs", "special-yellows": "yellows", "special-green-ball": "greenBall", "special-nylocas": "nylocas" }[command.type];
+    if (p3Special && this.phase === "p3" && !this.special) this.forced.special = p3Special;
+    else if (command.type === "reds" && this.phase === "p2") this.forced.reds = true;
+    else if (command.type === "nylocas" && this.phase === "p2" && context.spawnNpc) this.spawnNylocas(this.context);
+    else if (command.type === "enrage" && this.phase === "p3" && !this.enraged) this.forced.enrage = true;
+    else return null;
+    return { gameEvents: [] };
   }
   getAutoMarkers() {
     const markers = [];
@@ -1132,6 +1210,20 @@ export const definition = {
     collision: { mode: "custom" },
     isWorkInProgress: true,
     loadouts: verzikLoadouts,
+    tileMarkerPresets: [
+      {
+        id: "verzik_p1_tiles",
+        name: "Phase 1 tiles",
+        description: "Where a pillar hides you from her blast, and where to stand to hit her",
+        link: "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies#Verzik_Vitur_-_phase_1",
+        markers: [
+          [26, 29, "#FF00FFFF", "Hide"], // OBS: a player hid here, behind the north-west pillar
+          [38, 29, "#FF00FFFF", "Hide"], // inferred: its mirror, behind the north-east pillar
+          [30, 34, "#FFFFFF00", "Melee"], // OBS: two players stood here to hit her
+          [34, 34, "#FFFFFF00", "Melee"], // inferred: its mirror
+        ],
+      },
+    ],
     // Its own judges of its combat achievements (client/combatAchievements/tracker.js).
     combatAchievements: verzikCombatAchievements,
     victory: { title: "VICTORY", narrative: "VERZIK VITUR DEFEATED", accent: "blood" },
@@ -1139,7 +1231,15 @@ export const definition = {
   controls: {
     defaultMechanicsConfig: { ...defaultMechanics },
     mechanicsToggles: [{ key: startPhaseKey, label: "Starting phase", setup: true, choices: startPhaseChoices }],
-    debugActions: [],
+    debugActions: [
+      { command: { encounter: verzikKind, type: "nylocas" }, label: "Phase 2: nylocas now" },
+      { command: { encounter: verzikKind, type: "reds" }, label: "Phase 2: Nylocas Matomenos at her next attack" },
+      { command: { encounter: verzikKind, type: "special-nylocas" }, label: "Phase 3: nylocas at her next attack" },
+      { command: { encounter: verzikKind, type: "special-webs" }, label: "Phase 3: webs at her next attack" },
+      { command: { encounter: verzikKind, type: "special-yellows" }, label: "Phase 3: yellow pools at her next attack" },
+      { command: { encounter: verzikKind, type: "special-green-ball" }, label: "Phase 3: green ball at her next attack" },
+      { command: { encounter: verzikKind, type: "enrage" }, label: "Phase 3: enrage now" },
+    ],
   },
 };
 export const order = 86;

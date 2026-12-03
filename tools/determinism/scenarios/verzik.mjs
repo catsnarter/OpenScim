@@ -2,7 +2,7 @@
 //
 // The room is map square 49,67: she sits at 30,35 (5 x 5), the pillars stand at x 25 and 37, and the player comes
 // in at 32,19. Infinite health carries the players through what they do not dodge.
-import { attack, boss, equip, item, meleeGear, protect, rangedGear, setBossHp, special } from "./common.mjs";
+import { attack, boss, command, equip, item, meleeGear, protect, rangedGear, setBossHp, special } from "./common.mjs";
 
 const KIND = "verzik";
 const second = "player:1";
@@ -59,6 +59,20 @@ export const scenarios = [
       if (tick === 1) api.moveTo(26, 29);
     },
   },
+  // Phase 1 behind the same pillar with a bow: told to attack her from the hiding tile, he has no line of sight
+  // and walks out to where he sees her before he shoots.
+  {
+    name: "verzik/p1-pillar-bow",
+    kind: KIND,
+    seed: 7,
+    ticks: 40,
+    mechanics: { infiniteHealth: true },
+    ...rangedGear,
+    script(tick, api) {
+      if (tick === 1) api.moveTo(26, 29);
+      if (tick >= 10) fight(api);
+    },
+  },
   // Phase 1 with a scythe alone: every hitsplat on her shield is capped at 10; he takes her blasts unprayed.
   {
     name: "verzik/p1-shield",
@@ -104,6 +118,39 @@ export const scenarios = [
       if (tick === 1) protect(api, "ProtectMagic");
       if (tick === 300) setBossHp(api, 500);
       if (tick === 380) setBossHp(api, 30);
+      fight(api);
+    },
+  },
+  // The practice actions in phase 2, from a distance with a bow: nylocas on tick 20, the reds at her next attack
+  // after tick 30, at full hitpoints.
+  {
+    name: "verzik/p2-practice",
+    kind: KIND,
+    seed: 31,
+    ticks: 60,
+    mechanics: { infiniteHealth: true, verzikStartPhase: "p2" },
+    ...rangedGear,
+    script(tick, api) {
+      const act = (type) => command(api, { encounter: KIND, type });
+      if (tick === 20) act("nylocas");
+      if (tick === 30) act("reds");
+    },
+  },
+  // The practice actions in phase 3, with a Dragon warhammer, whose special would drain her Defence: nylocas with
+  // her first attack (tick 6), the green ball at her next attack after tick 20, the enrage on tick 60.
+  {
+    name: "verzik/p3-practice",
+    kind: KIND,
+    seed: 29,
+    ticks: 100,
+    mechanics: { infiniteHealth: true, verzikStartPhase: "p3" },
+    ...meleeGear,
+    equipment: { ...meleeGear.equipment, weapon: 13576 /* Dragon warhammer */ },
+    script(tick, api) {
+      const act = (type) => command(api, { encounter: KIND, type });
+      if (tick === 1) (protect(api, "ProtectMagic"), special(api), act("special-nylocas"));
+      if (tick === 20) act("special-green-ball");
+      if (tick === 60) act("enrage");
       fight(api);
     },
   },
