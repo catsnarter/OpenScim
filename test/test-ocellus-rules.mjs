@@ -1346,6 +1346,12 @@ const toCurses = (seed = 3) => {
   const blade = fight({ startAt: "blade" });
   until(blade, (e) => e.worldState.actors.get("ocellus-blade") !== undefined, 20);
   assert.equal(blade.worldState.actors.get("ocellus-blade").formulaStats.demonbaneVulnerability, undefined);
+  // Named as the game names them where their hitpoints show (the name is read from the archetype): CACHE "The Blade",
+  // "Void Rift".
+  assert.equal(blade.worldState.actors.get("ocellus-blade").archetypeId, "the-blade");
+  const rifts = fight({ startAt: "curses" });
+  until(rifts, (e) => state(e).bombs.length > 0, 80);
+  assert.equal(rifts.worldState.actors.get(state(rifts).bombs[0].id).archetypeId, "void-rift");
 }
 {
   // WIKI: the Blade gives him half of what it stored, a quarter once he is at 90% of his hitpoints.
