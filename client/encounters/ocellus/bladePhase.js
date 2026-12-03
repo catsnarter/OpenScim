@@ -166,7 +166,7 @@ export class BladePhase {
     e.say(context, e.boss(context.world), "Your time... comes..."); // OBS (REC, 6 of 6)
     context.spawnNpc(bladeDefinition.createActor(
       {
-        id: bladeActorId, kind: "npc", role: "minion", npcTypeId: npcTypeIds.blade, archetypeId: "ocellus-blade", size: 3, alive: true,
+        id: bladeActorId, kind: "npc", role: "minion", npcTypeId: npcTypeIds.blade, archetypeId: "the-blade" /* its name over its hitpoints: CACHE "The Blade" */, size: 3, alive: true,
         position: [...centre], previousPosition: [...centre], facing: 0, history: new Map(), spawnTick: context.tick,
         vitals: { hp: bladeHitpoints, maxHp: bladeHitpoints },
         formulaStats: bladeStats(),

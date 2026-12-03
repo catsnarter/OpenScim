@@ -126,7 +126,7 @@ export class VoidBombs {
     const id = `ocellus-bomb-${this.count++}`;
     context.spawnNpc(bombDefinition.createActor(
       {
-        id, kind: "npc", role: "minion", npcTypeId: type.npcTypeId, archetypeId: "ocellus-bomb", size: 1, alive: true,
+        id, kind: "npc", role: "minion", npcTypeId: type.npcTypeId, archetypeId: type.name.toLowerCase().replace(/ /g, "-") /* its name over its hitpoints: CACHE "Void Rift" and the others */, size: 1, alive: true,
         position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick,
         vitals: { hp: bombHitpoints, maxHp: bombHitpoints },
         formulaStats: bombStats(type),
