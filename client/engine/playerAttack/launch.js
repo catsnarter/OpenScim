@@ -12,6 +12,7 @@ import { getCanonicalEquipmentId } from "../../data/equipment.js";
 import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
+import { getDharokDamageMultiplier } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -1231,7 +1232,9 @@ function performPlayerAutoAttack(player, deps) {
     player: player,
     world: deps.world,
   };
-  const outgoingDamageMultiplier = resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1;
+  // With the encounter's own multiplier goes Dharok's set's, taken as the attack is made (barrowsSets.js).
+  const outgoingDamageMultiplier =
+    (resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1) * getDharokDamageMultiplier(player, formulaStyle);
   const specialAttackDamageMultiplier = isSpecialAttack
     ? (resolveValueOrCallback(deps.encounterRules?.specialAttacks?.damageMultiplier, encounterContext) ?? 1)
     : 1;
