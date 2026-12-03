@@ -2,11 +2,13 @@
 // guide (The Whisperer/Strategies): magic, as it recommends, in its best set of each slot. The Blackstone fragment is
 // the one item she cannot be fought without; the Venator bow and its arrows are for the souls, Zorya's tome is the
 // guide's special attack weapon, and the rest of the inventory is its supplies. The Book of the Dead and the rune
-// pouch cast the Arceuus thralls and Death Charge. Ids are the cache's.
+// pouch cast the Arceuus thralls and Death Charge, and Mark of Darkness with Undead Grasp, the book's one sure way to
+// hold her after her bind (the guide). Ids are the cache's.
 const supplies = {
   equippedAmmo: { id: 21326, quantity: 500 }, // Amethyst arrows, for the Venator bow
   quiverAmmo: null,
-  runePouch: { kind: "divine", slots: [{ id: 560 }, { id: 566 }, { id: 565 }, { id: 30843 }] }, // Death, soul, blood, aether
+  // Death, fire, blood, aether (a cosmic and a soul rune in one): the thralls and Undead Grasp take fire.
+  runePouch: { kind: "divine", slots: [{ id: 560 }, { id: 554 }, { id: 565 }, { id: 30843 }] },
   blowpipe: null,
   selectedSpell: null,
   spellbook: "arceuus",
