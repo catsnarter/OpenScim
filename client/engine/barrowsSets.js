@@ -17,6 +17,15 @@
 //   (launch.js, applyBloodFuryHeal). inferred: on melee attacks only, as the set's weapon makes no other.
 // - Not shown: the effect's graphic on the target.
 //
+// Verac the Defiled's equipment, Defiler (WIKI: Verac the Defiled's equipment): "Attacks have a 25% chance of having
+// a guaranteed hit, ignoring accuracy. This includes monsters that make use of protection prayers. Further, when the
+// effect activates against monsters, the attack will do 1 extra damage."
+// - The hit that the effect makes is rolled as any hit, 0 to the max hit, and 1 is added: 1 to the max hit + 1 (the
+//   wiki's DPS calculator has the same). It is the attack's effect in profiles.js (applyVeracSet), rolled before the
+//   accuracy roll, which it replaces, as an enchanted bolt's effect that ignores accuracy is.
+// - On melee attacks only (the calculator's condition).
+// - Not modelled: the effect passing a monster's protection prayer.
+//
 // Each piece counts whole or degraded (100, 75, 50, 25); a broken one (0) cannot be worn in the game.
 
 // CACHE (item ids): the piece as bought, then its degraded states 100, 75, 50 and 25.
@@ -33,6 +42,14 @@ const guthanSet = {
   body: new Set([4728, 4916, 4917, 4918, 4919]),
   legs: new Set([4730, 4922, 4923, 4924, 4925]),
 };
+const veracSet = {
+  head: new Set([4753, 4976, 4977, 4978, 4979]),
+  weapon: new Set([4755, 4982, 4983, 4984, 4985]),
+  body: new Set([4757, 4988, 4989, 4990, 4991]),
+  legs: new Set([4759, 4994, 4995, 4996, 4997]),
+};
+export const VERAC_EFFECT_CHANCE_PERCENT = 25;
+export const VERAC_EXTRA_DAMAGE = 1;
 const amuletOfTheDamnedIds = new Set([12851, 12853]); // full, and part used
 const GUTHAN_HEAL_CHANCE = 0.25;
 const GUTHAN_DAMNED_OVERHEAL = 10;
@@ -57,6 +74,7 @@ export function getDharokDamageMultiplier(player, formulaStyle) {
 }
 
 export const wearsGuthanSet = (equipment) => wearsSet(equipment, guthanSet);
+export const wearsVeracSet = (equipment) => wearsSet(equipment, veracSet);
 
 /**
  * Infestation, for one landed melee hit of `damage`: the player's Hitpoints after it, or null when the set is not
