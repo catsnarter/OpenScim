@@ -58,6 +58,7 @@ const tentacleTicks = 5; // RSPSApp: a volley's tentacles rise 5 ticks after it
 // RSPSApp (recording 3285): a tentacle rises, lashes a tick later, its path shows on the next, and it hits on the
 // tick after that, then goes. One wave hits once, however many of its tentacles reach the player (WIKI).
 const tentacleAttackAge = 1;
+const tentacleLashDelay = 30;
 const tentaclePathAge = 2;
 const tentacleHitAge = 3;
 const tentacleGoneAge = 4;
@@ -216,8 +217,10 @@ function isBeside(npc, [x, y]) {
   return dx + dy <= 1;
 }
 const hasFragment = (player) => (player?.inventory ?? []).some((item) => item && (item.id === ids.fragment || item.id === ids.fragmentActive));
-// The spell of the player's next attack, a cast or the autocast (as Vorkath's), and whether it freezes: the four ice
-// spells. (The standard book's Bind, Snare and Entangle, which the wiki names too, are not spells of the engine's.)
+// The spell of the player's next attack, a cast or the autocast (as Vorkath's), and whether it is sure to hold her:
+// the four ice spells, and Undead Grasp under Mark of Darkness (WIKI: on the Arceuus book "the only guaranteed
+// bind"; the engine doubles a grasp's chance under the mark, Undead Grasp's 50% to all). (The standard book's Bind,
+// Snare and Entangle, which the wiki names too, are not spells of the engine's.)
 function freezingSpell(player) {
   if (!player) return false;
   const cast = player.manualCastSpell;
@@ -225,7 +228,9 @@ function freezingSpell(player) {
     weaponId: player.equipment?.weapon, selectedStyleIndex: player.selectedAttackStyleIndex,
     selectedSpell: player.combatSupplies?.selectedSpell, spellbook: player.combatSupplies?.spellbook ?? "standard",
   })?.name;
-  return (name ? getSpellDefinition(name) : null)?.secondaryEffect?.kind === "freeze";
+  const effect = (name ? getSpellDefinition(name) : null)?.secondaryEffect;
+  if (effect?.kind === "grasp") return effect.chancePercent >= 50 && (player.combatTimers?.markOfDarknessActiveTicks ?? 0) > 0;
+  return effect?.kind === "freeze";
 }
 const inFootprint = (npc, [x, y]) => x >= npc.position[0] && x < npc.position[0] + npc.size && y >= npc.position[1] && y < npc.position[1] + npc.size;
 
@@ -617,7 +622,10 @@ class WhispererEncounter {
       const [dx, dy] = [Math.sign(tentacle.target[0] - tentacle.at[0]), Math.sign(tentacle.target[1] - tentacle.at[1])];
       const path = [1, 2, 3, 4].map((step) => [tentacle.at[0] + dx * step, tentacle.at[1] + dy * step]);
       if (age === tentacleAttackAge) {
-        animations.push({ actorId: tentacle.id, clipId: "attack", delayCycles: 0 });
+        // CACHE: its rise, its lash and its stand are 60 cycles each. inferred: the lash waits half a tick, so the
+        // rise is seen whole, the lash meets its path's graphics a tick later and ends as the tentacle goes; with
+        // no wait it ended a tick early, and the tentacle stood there (catsnarter, from play: it does not).
+        animations.push({ actorId: tentacle.id, clipId: "attack", delayCycles: tentacleLashDelay });
         graphics.push({ spotAnimId: spots.tentacleAttack, target: tileTarget(tentacle.at), height: 0, delayCycles: 0 });
         if (!lashing.has(tentacle.wave)) heardNow.push(...heard(sounds.tentacleAttack));
         lashing.add(tentacle.wave);

@@ -49,6 +49,10 @@ async function ticksOf(name) {
         // The souls that can be attacked, and whether a cast of this spell on her is sure to hit (her rule).
         soulsOpen: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive && !actor.untargetable).length,
         sure: boss ? ["Ice Barrage", "Fire Surge"].map((spell) => engine.encounter.getEngineRules().playerAlwaysAccurate({ player: { manualCastSpell: spell } }, { target: boss })) : null,
+        // Undead Grasp, with and without Mark of Darkness, and Skeletal Grasp with it.
+        grasps: boss ? [["Undead Grasp", 10], ["Undead Grasp", 0], ["Skeletal Grasp", 10]].map(([spell, mark]) => engine.encounter.getEngineRules().playerAlwaysAccurate({ player: { manualCastSpell: spell, combatTimers: { markOfDarknessActiveTicks: mark } } }, { target: boss })) : null,
+        lashes: visuals.flatMap((event) => event.animations).filter((animation) => animation.clipId === "attack" && animation.actorId.startsWith("whisperer-tentacle-")).map((animation) => animation.delayCycles),
+        specialsDone: engine.getEncounterSnapshot().state.specialsDone,
       };
     },
   });
@@ -208,6 +212,16 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const held = when(ticks, (tick, n) => n < tick.state.playerBoundUntil);
   assert.ok(held.length >= 8);
   ticks.forEach((tick, n) => tick?.sure && assert.deepEqual(tick.sure, [held.includes(n), false], "sure to hit on " + n));
+  // WIKI: on the Arceuus book Undead Grasp under Mark of Darkness is sure too, and no other grasp.
+  ticks.forEach((tick, n) => tick?.grasps && assert.deepEqual(tick.grasps, [held.includes(n), false, false], "a grasp on " + n));
+  // WIKI: the "+" comes after her second special; until then every wave is an X.
+  const diagonal = (n) => ticks[n].tentacles.every(([x, y]) => [ticks[n].player, ticks[n - 1].player].some(([px, py]) => Math.abs(x - px) === 4 && Math.abs(y - py) === 4));
+  const risen = when(ticks, (tick, n) => tick.tentacles.length && !ticks[n - 1].tentacles.length);
+  const early = risen.filter((n) => ticks[n].specialsDone < 2 && ticks[n].state.phase === "fight");
+  assert.ok(early.length >= 5 && early.every(diagonal), "an X before the second special");
+  assert.ok(risen.some((n) => ticks[n].specialsDone >= 2 && ticks[n].state.phase === "fight" && !diagonal(n)), "a + after it");
+  // A tentacle's lash starts half a tick after its tick (the tick after it rises), and so ends as it goes.
+  assert.ok(ticks.flatMap((tick) => tick?.lashes ?? []).length > 20 && ticks.every((tick) => (tick?.lashes ?? []).every((delay) => delay === 30)));
   // The enrage: at 0 she heals to 140, pulls the player into the Shadow Realm 5 ticks later (RSPSApp), and fires
   // a shot every 2 ticks until she dies.
   const enraged = when(ticks, (tick) => tick.state.phase === "enraged")[0];
