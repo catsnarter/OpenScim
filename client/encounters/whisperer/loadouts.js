@@ -1,17 +1,16 @@
 // The Whisperer's default loadouts (the descriptor's `loadouts`, encounters/registry.js), from the wiki's strategy
 // guide (The Whisperer/Strategies): magic, as it recommends, in its best set of each slot. The Blackstone fragment is
 // the one item she cannot be fought without; the Venator bow and its arrows are for the souls, Zorya's tome is the
-// guide's special attack weapon, and the rest of the inventory is its supplies. The Book of the Dead and the rune
-// pouch cast the Arceuus thralls and Death Charge, and Mark of Darkness with Undead Grasp, the book's one sure way to
-// hold her after her bind (the guide). Ids are the cache's.
+// guide's special attack weapon, and the rest of the inventory is its supplies. The spellbook is the Ancient one,
+// which the guide gives the less experienced "to simply freeze" her after her bind: the rune pouch casts Ice Barrage
+// and Ice Blitz (and the blood spells). Ids are the cache's.
 const supplies = {
   equippedAmmo: { id: 21326, quantity: 500 }, // Amethyst arrows, for the Venator bow
   quiverAmmo: null,
-  // Death, fire, blood, aether (a cosmic and a soul rune in one): the thralls and Undead Grasp take fire.
-  runePouch: { kind: "divine", slots: [{ id: 560 }, { id: 554 }, { id: 565 }, { id: 30843 }] },
+  runePouch: { kind: "divine", slots: [{ id: 560 }, { id: 565 }, { id: 555 }, { id: 566 }] }, // Death, blood, water, soul
   blowpipe: null,
   selectedSpell: null,
-  spellbook: "arceuus",
+  spellbook: "ancient",
 };
 export const whispererLoadouts = {
   max: {
@@ -29,8 +28,8 @@ export const whispererLoadouts = {
       ring: 28313, // Magus ring
     },
     inventory: [
-      28357, 27610, 34725, 25818, // The Blackstone fragment, the Venator bow, Zorya's tome, the Book of the Dead
-      27281, 27641, 3024, 3024, // The divine rune pouch, a saturated heart, two super restores
+      28357, 27610, 34725, 27281, // The Blackstone fragment, the Venator bow, Zorya's tome, the divine rune pouch
+      27641, 3024, 3024, 391, // A saturated heart, two super restores, a manta ray
       3024, 3024, 2434, 2434, // Two more super restores, two prayer potions
       6685, 6685, 391, 391, // Two Saradomin brews, manta rays
       391, 391, 391, 391,
