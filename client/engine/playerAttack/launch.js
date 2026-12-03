@@ -12,7 +12,7 @@ import { getCanonicalEquipmentId } from "../../data/equipment.js";
 import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
-import { getDharokDamageMultiplier, rollGuthanHeal } from "../barrowsSets.js";
+import { getDharokDamageMultiplier, rollGuthanHeal, wearsVeracSet } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -760,7 +760,9 @@ function healPlayerFromDamageDealt(attack, launchHeal, damage) {
 function isAttackRejectedByEncounter(attack, target, hit) {
   const rules = attack.deps.encounterRules;
   // A special that hits through an NPC's protection prayer (the Ancient mace's) is never protected.
-  if (rules?.isPlayerAttackProtected && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
+  // Nor is a hit made by Verac's set's effect (barrowsSets.js), the only effect a melee attack in the set has.
+  const veracHit = hit.procActivated === true && hit.style === "melee" && wearsVeracSet(attack.player.equipment);
+  if (rules?.isPlayerAttackProtected && !veracHit && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
     hit.protectedByNpcPrayer = rules.isPlayerAttackProtected(hit.style, target, {
       tick: attack.deps.world.tick,
       player: attack.player,

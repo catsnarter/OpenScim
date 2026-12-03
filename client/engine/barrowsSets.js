@@ -24,7 +24,7 @@
 //   wiki's DPS calculator has the same). It is the attack's effect in profiles.js (applyVeracSet), rolled before the
 //   accuracy roll, which it replaces, as an enchanted bolt's effect that ignores accuracy is.
 // - On melee attacks only (the calculator's condition).
-// - Not modelled: the effect passing a monster's protection prayer.
+// - Such a hit is not stopped by a monster's protection prayer (launch.js isAttackRejectedByEncounter).
 //
 // With the Amulet of the Damned (WIKI: Amulet of the Damned, Karil the Tainted's equipment, Ahrim the Blighted's
 // equipment), "in addition to the armours' set effects":
