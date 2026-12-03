@@ -383,6 +383,7 @@ class WhispererEncounter {
   }
   // A Floating Column stands in the player's way as in an NPC's (WIKI: "clipping inside a pillar does not count",
   // of a player who was there as it rose): its four tiles are closed while it stands (as Ezekiel's middle is).
+  // And in the way of what the player sees (catsnarter, from play): no line of sight across them.
   columnTilesClosed() {
     return new Set((this.special?.columns ?? []).filter((column) => !column.removed).flatMap(({ at: [x, y] }) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].map(key)));
   }
@@ -390,7 +391,7 @@ class WhispererEncounter {
     const base = this.arenaBase;
     if (!base?.collisionMap || closed.size === 0) return base;
     const map = base.collisionMap;
-    const getFlag = (x, y) => (closed.has(x + "," + y) && map.getFlag(x, y) !== -1 ? map.getFlag(x, y) | CollisionFlag.OBJECT : map.getFlag(x, y));
+    const getFlag = (x, y) => (closed.has(x + "," + y) && map.getFlag(x, y) !== -1 ? map.getFlag(x, y) | CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER : map.getFlag(x, y));
     return {
       bounds: base.bounds,
       walkableTiles: base.walkableTiles ? new Set([...base.walkableTiles].filter((tile) => !closed.has(tile))) : null,

@@ -7,6 +7,7 @@ import { scenarios } from "../tools/determinism/scenarios/whisperer.mjs";
 import { seedLayout, sounds } from "../client/encounters/whisperer/data.js";
 import { chargeBarRatio } from "../client/engine/npcState.js";
 import { isArenaTileWalkable } from "../client/engine/arena.js";
+import { hasLineOfSight } from "../client/engine/attackRange.js";
 
 const BOSS = "whisperer";
 const spots = { ranged: 2444, magic: 2445, bind: 2467, screechWater: 2451 };
@@ -171,7 +172,9 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const [cx, cy] = ticks[screech + 5].state.special.columns[0].at;
   assert.ok(ticks[screechEnd + 1].columnTiles.length === 0);
   await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/kill"), { onTick(tick) {
-    if (tick === screechEnd + 1) assert.ok(isArenaTileWalkable(cx, cy), "open once the columns are gone");
+    // catsnarter, from play: no line of sight across a column that stands.
+    if (tick === screech + 6) assert.equal(hasLineOfSight(cx, cy - 1, cx, cy + 2), false, "no line of sight across a column");
+    if (tick === screechEnd + 1) assert.ok(isArenaTileWalkable(cx, cy) && hasLineOfSight(cx, cy - 1, cx, cy + 2), "open once the columns are gone");
   } });
   // OBS: once a special is done a wave of tentacles stays 5 ticks, not 4; and one that has risen stays its ticks
   // through the start of the next special (part 3: risen on 60, the souls on 63, gone on 65).
