@@ -23,8 +23,8 @@
 // solo kills (outside.wiki, rev 243, 306 and 331 ticks); CACHE ids.js. Numbers no source gives are marked inferred.
 //
 // Not yet (the pull request lists them): a second player; the wiki's "magic attack bonus + 30%" chance to hit an
-// elemental below +70 (the formula's roll stands in); Void Knight mage's part in it; the Twinflame staff choosing its
-// spell by the target; sounds other than those in the animations.
+// elemental below +70 (the formula's roll stands in: the engine has no rule for a set chance); Void Knight mage's
+// part in it. The sounds the server sends are in audio.js; those of the animations' frames come from the cache.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
@@ -319,8 +319,9 @@ class RoyalTitansEncounter {
     const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
     return index < 0 ? null : this.tasks.splice(index, 1)[0];
   }
-  visual(context, { animations: clips = [], graphics = [] }) {
-    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles: [], graphics });
+  // `marks`: what audio.js hears a moment by, beyond its graphics and animations.
+  visual(context, { animations: clips = [], graphics = [] }, marks = {}) {
+    emitInfernoVisual(context.tickEvents, { animations: clips.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles: [], graphics, ...marks });
   }
   say(context, actorId, text) {
     context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId }, overheadText: text, overheadCycle: 5 });
@@ -578,10 +579,10 @@ class RoyalTitansEncounter {
       if (this.phase === "done" || !this.actor(ctx.world, titan.key)?.alive) return;
       const x = this.randomInt([platform.minX, platform.maxX]);
       const first = (this.phase === "one" ? elementalRows.early : elementalRows.late)[kind];
-      for (let n = 0; n < elementalsPerCall; n++) this.spawnElemental(kind, [x, first + n], ctx);
+      for (let n = 0; n < elementalsPerCall; n++) this.spawnElemental(kind, [x, first + n], ctx, n === 0);
     });
   }
-  spawnElemental(kind, position, context) {
+  spawnElemental(kind, position, context, firstOfCall = false) {
     const npcTypeId = kind === "fire" ? npcTypeIds.fireElemental : npcTypeIds.iceElemental;
     const id = `royal-titans-${kind}-elemental-${++this.elementalCount}`;
     const hp = getMonsterHitpoints(npcTypeId); // TABLE: 40
@@ -595,7 +596,8 @@ class RoyalTitansEncounter {
       },
       {},
     ));
-    this.visual(context, { animations: [[id, "appear"]], graphics: [onTile(kind === "fire" ? spotAnims.fireElementalAppear : spotAnims.iceElementalAppear, position)] });
+    // royalTitansCall: the call's sound is heard once, from the first of the three (audio.js).
+    this.visual(context, { animations: [[id, "appear"]], graphics: [onTile(kind === "fire" ? spotAnims.fireElementalAppear : spotAnims.iceElementalAppear, position)] }, firstOfCall ? { royalTitansCall: true } : {});
     this.elementals.push({ id, kind, cameAt: this.now, blowsAt: this.now + this.randomInt(elementalFuse), blowing: false });
   }
   elementalOf(npc) {
@@ -796,7 +798,8 @@ class RoyalTitansEncounter {
     const since = this.now - this.blast.chargedAt;
     const living = this.living(context.world);
     if (since === blastReleaseTicks) {
-      for (const titan of living) this.visual(context, { animations: [[titan.id, "blast"]], graphics: titan.key === "branda" ? [onActor(spotAnims.brandaBlast, this.actor(context.world, titan.key))] : [] });
+      // royalTitansBlast: the bursts' sounds are heard once, however many titans release it (audio.js).
+      for (const [n, titan] of living.entries()) this.visual(context, { animations: [[titan.id, "blast"]], graphics: titan.key === "branda" ? [onActor(spotAnims.brandaBlast, this.actor(context.world, titan.key))] : [] }, n === 0 ? { royalTitansBlast: true } : {});
     }
     if (blastHitTicks.includes(since) && living.length > 0) {
       const graphics = [];

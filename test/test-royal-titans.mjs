@@ -1,8 +1,8 @@
 // The Royal Titans load on their route and are drawn from the trimmed cache (their cave's map square and the squares
-// beside it, both titans); with one at 35% they leap onto the strip and charge the
-// Elemental Blast, its safe tile on the strip; a titan killed kneels as its other type; both killed is the victory
-// screen. The mechanics themselves are digested by the determinism harness
-// (tools/determinism/scenarios/royal-titans.mjs) and checked in test-royal-titans-rules.mjs.
+// beside it, both titans); with one at 35% they leap onto the strip and charge the Elemental Blast, its safe tile on
+// the strip, and its bursts are heard; a titan killed kneels as its other type, and the health bar goes to the
+// other; a hit on a titan is heard; both killed is the victory screen. The mechanics themselves are digested by the
+// determinism harness (tools/determinism/scenarios/royal-titans.mjs) and checked in test-royal-titans-rules.mjs.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { browserOptions } from "../tools/browser.mjs";
@@ -16,7 +16,18 @@ try {
   page.on("pageerror", (error) => errors.push(error.stack));
   // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
   page.on("console", (message) => message.text().includes("Empty container") && errors.push(message.text()));
+  // The sounds it plays, by id (as test-ezekiel.mjs hears them).
+  await page.addInitScript(() => {
+    window.soundIds = new WeakMap();
+    window.playedSounds = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      playedSounds.push(soundIds.get(this.buffer));
+      return start.apply(this, args);
+    };
+  });
   for (const [path, marker, probe] of [
+    ["**/application.js*", "this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
     ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'royal_titans') window.engine = this;"],
     // The first scene built is the fight's (a second, which draws nothing, follows it).
     ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
@@ -33,6 +44,8 @@ try {
   await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
   assert.equal(new URL(page.url()).pathname, "/royal-titans/");
+  // A click lets the page's audio start, as a player's would.
+  await page.mouse.click(640, 700);
 
   // The player starts in the first of the setups (loadouts.js, the wiki's strategies page), Melee (low level): the
   // dual macuahuitl worn, the Twinflame staff first in a full inventory.
@@ -56,6 +69,9 @@ try {
   assert.equal(late.phase, "two");
   assert.deepEqual(late.landed, [true, true]);
   assert.ok(late.safe && late.safe[0] >= 29 && late.safe[0] <= 33 && late.safe[1] >= 28 && late.safe[1] <= 34, JSON.stringify(late.safe));
+  // The application's own loop releases it 6 ticks after the charge, and its bursts are heard (audio.js: to the
+  // player wherever he stands, as the walls' sounds are not).
+  await page.waitForFunction(() => playedSounds.includes(10155), null, { timeout: 30000, polling: 100 });
 
   // Branda killed: she kneels as her other type (14148), drawn in place of the one she fought as.
   await page.evaluate(() => engine.setBossHp(0));
@@ -73,8 +89,10 @@ try {
     }, 200);
   });
   await page.waitForFunction(() => engine.getEncounterOutcome().phase === "victory" && document.body.innerText.includes("THE ROYAL TITANS DEFEATED"), null, { timeout: 180000 });
+  // The player's hit on Eldric was heard (audio.js).
+  assert.ok(await page.evaluate(() => playedSounds.includes(10139)));
   assert.deepEqual(errors, []);
-  console.log("The Royal Titans loaded on /royal-titans/, leapt onto the strip, charged the Elemental Blast, knelt, and were won");
+  console.log("The Royal Titans loaded on /royal-titans/, were heard, leapt onto the strip, charged the Elemental Blast, knelt, and were won");
 } finally {
   await browser.close();
 }

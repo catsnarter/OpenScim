@@ -4,6 +4,7 @@
 // the sides of a titan that has landed on the strip. The ids are the game cache's (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { royalTitansKind, royalTitansMapSquare, brandaId } from "./encounter.js";
+import { royalTitansAudio } from "./audio.js";
 import { npcTypeIds, seqIds, spotAnims, locIds, places, titanSize, platform, lateArena } from "./ids.js";
 
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -98,6 +99,7 @@ export const presentation = (BaseScene) => ({
   },
   // The player comes out of the tunnel at the strip's north end: the camera looks south down it, a titan on each side.
   defaultCamera: { yaw: 180, pitch: -68, zoom: 260 },
+  audio: royalTitansAudio,
   presentation: {
     title: "Royal Titans",
     tagline: "Asgarnian Ice Dungeon",
