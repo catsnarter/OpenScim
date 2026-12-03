@@ -24,6 +24,7 @@ async function ticksOf(name) {
         type: boss?.npcTypeId, boss: boss && [...boss.position], hp: boss?.vitals.hp, maxHp: boss?.vitals.maxHp,
         player: [...engine.player().position], inventory: engine.player().inventory.map((item) => item?.id ?? null),
         state: structuredClone(engine.getEncounterSnapshot().state),
+        projectiles: visuals.flatMap((event) => event.projectiles),
         shots: visuals.flatMap((event) => event.projectiles).filter((p) => p.spotAnimId === spots.ranged || p.spotAnimId === spots.magic).map((p) => (p.spotAnimId === spots.magic ? "magic" : "ranged")),
         binds: visuals.flatMap((event) => event.projectiles).filter((p) => p.spotAnimId === spots.bind).map((p) => p.endDelayCycles),
         tentacles: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-tentacle-")).map((actor) => [actor.position[0] + 1, actor.position[1] + 1]),
@@ -112,6 +113,10 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     assert.ok(ticks[n].inventory.includes(28357), "and not before");
     assert.ok(ticks[pulse].messages.includes("Your blackstone fragment pulses with dark energy..."));
   }
+  // The scene draws no event with a number that is not whole and not negative: each projectile's are.
+  for (const tick of ticks) for (const projectile of tick?.projectiles ?? [])
+    for (const field of ["spotAnimId", "startDelayCycles", "endDelayCycles", "slope", "startOffset", "startHeight", "endHeight"])
+      assert.ok(Number.isInteger(projectile[field]) && projectile[field] >= 0, `${field} of ${JSON.stringify(projectile)}`);
   // The seeds: one of the four layouts, all their light seeds stomped.
   const seeds = starts.find((n) => ticks[n].state.special.kind === "seeds");
   const seedsOut = when(ticks, (tick, m) => m > seeds && tick.state.special?.active)[0];

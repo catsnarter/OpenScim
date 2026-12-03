@@ -52,7 +52,8 @@ const knockbackTiles = 3;
 // launched at cycle 30 and arriving at 90, from height 350 to 100 (the later recordings).
 const volleyTicks = 10; // WIKI: 6 seconds
 const shotImpactTicks = 3;
-const shotProjectile = { startDelayCycles: 30, endDelayCycles: 90, slope: 254 / 16, startHeight: 350, endHeight: 100 };
+// Its slope is 254 sixteenths there: 16 here, for the scene draws no event whose numbers are not whole.
+const shotProjectile = { startDelayCycles: 30, endDelayCycles: 90, slope: 16, startHeight: 350, endHeight: 100 };
 const tentacleTicks = 5; // RSPSApp: a volley's tentacles rise 5 ticks after it
 // RSPSApp (recording 3285): a tentacle rises, lashes a tick later, its path shows on the next, and it hits on the
 // tick after that, then goes. One wave hits once, however many of its tentacles reach the player (WIKI).
