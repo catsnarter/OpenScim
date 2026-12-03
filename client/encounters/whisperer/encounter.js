@@ -48,7 +48,8 @@ const cyclesPerTick = 30;
 const transformTicks = 4;
 const firstVolleyTicks = 7;
 const knockbackTiles = 3;
-const knockbackCycles = 30; // inferred: the fling drawn over one tick
+// The fling carries the player a tile a tick (catsnarter, from play), each drawn over that tick.
+const knockbackCycles = 30;
 // RSPSApp (1703): a volley's shots a tick apart, from the tick after it; each lands 3 ticks after it is fired,
 // launched at cycle 30 and arriving at 90, from height 350 to 100 (the later recordings).
 const volleyTicks = 10; // WIKI: 6 seconds
@@ -299,7 +300,8 @@ class WhispererEncounter {
     this.wakeTick = null;
     this.reaching = null; // the tick the player reached down to the figure
     this.playerAnimation = null; // { seqId, tick }: a sequence the scene plays on the player (presentation.js)
-    this.flung = null; // the tick the player was flung back
+    this.fling = null; // { from, dy, left }: the player being flung back, the tick it began and the tiles still to go
+    this.flungAt = null; // the tick the player was last carried a tile of it
     this.sanity = 100;
     this.sanityClock = 0;
     this.insanity = 0;
@@ -395,8 +397,11 @@ class WhispererEncounter {
       } else if (this.reaching === null) {
         this.reaching = context.tick;
         this.playerAnimation = { seqId: seqs.reach, tick: context.tick };
-      } else this.disturb(boss, player, context);
+      } else this.disturb(boss, context);
       this.refused = !hasFragment(player);
+    } else if (this.phase === "asleep" && this.fling?.from === context.tick && boss?.alive) {
+      // Flung this tick (moveDisplacedPlayer), and so no longer beside her: she is disturbed all the same.
+      this.disturb(boss, context);
     } else {
       this.refused = false;
       this.reaching = null;
@@ -456,7 +461,7 @@ class WhispererEncounter {
   // --- the start --------------------------------------------------------
   // Disturbed from beside her: the figure rises, flings a player on her north or south side back, and is her 4 ticks
   // later. She can be attacked from then (inferred).
-  disturb(boss, player, context) {
+  disturb(boss, context) {
     this.phase = "waking";
     this.wakeTick = context.tick;
     boss.attackBlockedUntilTick = context.tick + transformTicks;
@@ -464,15 +469,28 @@ class WhispererEncounter {
     this.events.push({ due: context.tick + transformTicks, type: "transform" });
     this.animate(context, bossActorId, "spawn");
     this.play(context, sounds.disturb);
-    const [x, y] = player.position;
-    const [bx, by] = boss.position;
-    const along = x >= bx && x < bx + bossSize;
-    const dy = along && y === by + bossSize ? knockbackTiles : along && y === by - 1 ? -knockbackTiles : 0;
-    if (!dy) return;
-    // RSPSApp (1703): the fling's sequence on the player, with her rise. Drawn as a forced move (getSnapshot).
-    context.teleportPlayer?.([x, y + dy]);
-    this.playerAnimation = { seqId: seqs.knockback, tick: context.tick };
-    this.flung = context.tick;
+  }
+  // The fling, in the player's own move of the tick (the engine's moveDisplacedPlayer): the tick after they reached
+  // down beside her north or south side they are carried away from her, a tile a tick for three (RSPSApp: three
+  // tiles, of 1703 and the normal recordings; no fling from her east or west side is recorded, and none is made).
+  // RSPSApp (1703): the fling's sequence on the player, with her rise.
+  moveDisplacedPlayer(player, targetTile, place) {
+    if (!this.fling && this.phase === "asleep" && this.reaching !== null && this.reaching === this.now - 1 && player.attackTarget === bossActorId && hasFragment(player)) {
+      const [x, y] = player.position;
+      const [bx, by] = bossSite; // she has not moved: she is asleep
+      const along = x >= bx && x < bx + bossSize;
+      const dy = along && y === by + bossSize ? 1 : along && y === by - 1 ? -1 : 0;
+      if (dy) {
+        this.fling = { from: this.now, dy, left: knockbackTiles };
+        this.playerAnimation = { seqId: seqs.knockback, tick: this.now };
+      }
+    }
+    if (!this.fling?.left) return undefined;
+    this.fling.left--;
+    this.flungAt = this.now;
+    place([player.position[0], player.position[1] + this.fling.dy], player.facing);
+    player.isRunning = false;
+    return true;
   }
 
   // --- what she does on later ticks --------------------------------------
@@ -1184,8 +1202,9 @@ class WhispererEncounter {
         phase: this.phase,
         wakeTick: this.wakeTick,
         playerAnimation: this.playerAnimation && { ...this.playerAnimation },
-        // The fling drawn as a forced move (as Ezekiel's dodge): the scene moves the player there over these cycles.
-        forcedMoveCycles: this.flung !== null && this.flung === this.now ? knockbackCycles : null,
+        // Each tile of the fling drawn as a forced move (as Ezekiel's dodge): the scene carries the player to it
+        // over these cycles, with no walk or run of theirs.
+        forcedMoveCycles: this.flungAt !== null && this.flungAt === this.now ? knockbackCycles : null,
         sanity: this.sanity,
         shadow: this.shadow,
         form: this.form,

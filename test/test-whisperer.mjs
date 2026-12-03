@@ -68,14 +68,15 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const ticks = await ticksOf("standing");
   const disturbed = when(ticks, (tick) => tick.state.phase === "waking")[0];
   assert.ok(disturbed > 0, "she is disturbed");
-  assert.deepEqual(ticks[disturbed].player, [32, 38], "flung 3 tiles north of her north side (35)");
+  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].player[1]), [36, 37, 38, 38], "flung 3 tiles north of her north side (35), a tile a tick");
+  assert.ok([0, 1, 2, 3].every((n) => ticks[disturbed + n].player[0] === 32));
   // RSPSApp (1703): the player reaches down beside her the tick before (827), and is flung with its own sequence
-  // (9799) as she rises; the scene draws the fling as a move over that tick.
+  // (9799) as she rises, a tile a tick for three, each drawn as a move over its tick.
   assert.deepEqual(ticks[disturbed - 1].player, [32, 35]);
   assert.deepEqual([ticks[disturbed - 1].state.phase, ticks[disturbed - 1].state.playerAnimation], ["asleep", { seqId: 827, tick: disturbed - 1 }]);
   assert.deepEqual(ticks[disturbed - 2].state.playerAnimation, null);
-  assert.deepEqual([ticks[disturbed].state.playerAnimation, ticks[disturbed].state.forcedMoveCycles], [{ seqId: 9799, tick: disturbed }, 30]);
-  assert.equal(ticks[disturbed + 1].state.forcedMoveCycles, null);
+  assert.deepEqual(ticks[disturbed].state.playerAnimation, { seqId: 9799, tick: disturbed });
+  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].state.forcedMoveCycles), [30, 30, 30, null]);
   assert.equal(ticks[disturbed + 3].state.form, "figure", "the Odd Figure for 4 ticks");
   assert.equal(ticks[disturbed + 4].state.form, "boss");
   const shots = when(ticks, (tick) => tick.shots.length);
