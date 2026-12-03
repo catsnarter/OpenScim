@@ -25,6 +25,8 @@ import { reviveNpc } from "../../engine/npcState.js";
 import { monsterByNpcTypeIdAndVersion } from "../../data/monsters.js";
 import { getSpellDefinition } from "../../data/combatSpells.js";
 import { getActiveSpell } from "../../data/weaponCategories.js";
+import { CollisionFlag } from "../../engine/collision.js";
+import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { getNpcPursuitMoves } from "../shared/npcMovement.js";
@@ -311,6 +313,7 @@ class WhispererEncounter {
     // WIKI, RSPSApp: one of two orders, for the whole fight (the awakened eight go round it).
     this.rotation = this.random() < 0.5 ? ["screech", "souls", "seeds"] : ["seeds", "screech", "souls"];
     this.special = null;
+    this.syncColumnTiles();
     this.nextAttack = Infinity;
     this.attacks = 0;
     this.transitionUntil = 0;
@@ -344,7 +347,34 @@ class WhispererEncounter {
   // The arena's open tiles, for the tentacles. Kept out of the state: the arena's, not the fight's.
   refineArenaConfig(arena) {
     Object.defineProperty(this, "walkable", { value: arena.walkableTiles ?? null, configurable: true, enumerable: false });
-    return arena;
+    Object.defineProperty(this, "arenaBase", { value: arena, configurable: true, enumerable: false });
+    Object.defineProperty(this, "columnsClosed", { value: "", configurable: true, enumerable: false, writable: true });
+    return this.arenaWithColumns(this.columnTilesClosed());
+  }
+  // A Floating Column stands in the player's way as in an NPC's (WIKI: "clipping inside a pillar does not count",
+  // of a player who was there as it rose): its four tiles are closed while it stands (as Ezekiel's middle is).
+  columnTilesClosed() {
+    return new Set((this.special?.columns ?? []).filter((column) => !column.removed).flatMap(({ at: [x, y] }) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].map(key)));
+  }
+  arenaWithColumns(closed) {
+    const base = this.arenaBase;
+    if (!base?.collisionMap || closed.size === 0) return base;
+    const map = base.collisionMap;
+    const getFlag = (x, y) => (closed.has(x + "," + y) && map.getFlag(x, y) !== -1 ? map.getFlag(x, y) | CollisionFlag.OBJECT : map.getFlag(x, y));
+    return {
+      bounds: base.bounds,
+      walkableTiles: base.walkableTiles ? new Set([...base.walkableTiles].filter((tile) => !closed.has(tile))) : null,
+      collisionMap: { sizeX: map.sizeX, sizeY: map.sizeY, getFlag, hasFlag: (x, y, mask) => { const flag = getFlag(x, y); return flag !== -1 && (flag & mask) !== 0; } },
+    };
+  }
+  // Each tick, and when the fight starts over: the arena follows the columns that stand.
+  syncColumnTiles() {
+    if (!this.arenaBase) return;
+    const closed = this.columnTilesClosed();
+    const now = [...closed].sort().join(" ");
+    if (now === this.columnsClosed) return;
+    this.columnsClosed = now;
+    setArenaConfig(this.arenaWithColumns(closed), getArenaDefaultWalkable());
   }
   createNpcs() {
     const { maxHp } = this.version;
@@ -386,6 +416,7 @@ class WhispererEncounter {
   }
   // --- each tick, after the player -------------------------------------
   processPostTick(context) {
+    this.syncColumnTiles();
     const hits = [];
     const player = context.world.getPlayer();
     const boss = context.world.getNpc(bossActorId);

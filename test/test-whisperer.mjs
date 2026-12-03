@@ -6,6 +6,7 @@ import { runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/whisperer.mjs";
 import { seedLayout, sounds } from "../client/encounters/whisperer/data.js";
 import { chargeBarRatio } from "../client/engine/npcState.js";
+import { isArenaTileWalkable } from "../client/engine/arena.js";
 
 const BOSS = "whisperer";
 const spots = { ranged: 2444, magic: 2445, bind: 2467, screechWater: 2451 };
@@ -44,6 +45,8 @@ async function ticksOf(name) {
         sounds: visuals.flatMap((event) => event.whispererSounds ?? []).map((sound) => [sound.id, sound.delayCycles]),
         souls: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-soul-") && actor.alive).length,
         wave: visuals.flatMap((event) => event.graphics).filter((graphic) => graphic.spotAnimId === spots.screechWater).map((graphic) => graphic.target.position),
+        // Each column of the fight's state that still stands or is shown, and whether its four tiles are closed.
+        columnTiles: (engine.getEncounterSnapshot().state.special?.columns ?? []).map(({ at: [x, y] }) => [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].map(([tx, ty]) => isArenaTileWalkable(tx, ty))),
         columnSplats: events.filter((event) => event.type === "hitsplat_spawned" && event.targetId.startsWith("whisperer-column-")).length,
         columnBars: [...engine.worldState.actors.values()].filter((actor) => actor.id.startsWith("whisperer-column-")).map((actor) => actor.noHealthBar !== true),
         // The souls that can be attacked, and whether a cast of this spell on her is sure to hit (her rule).
@@ -160,6 +163,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.equal(columns[(columns.indexOf(60) + 1) % 8], 40);
   assert.ok(columns.every((hp) => [20, 40, 60].includes(hp)) && columns.filter((hp) => hp === 40).length <= 3);
   const screechEnd = when(ticks, (tick, m) => m > screech && !tick.state.special)[0];
+  // A column's four tiles are closed to the player while it stands, and open again once it is gone.
+  const columnTicks = when(ticks, (tick) => tick.columnTiles.length);
+  assert.ok(columnTicks.length > 15 && columnTicks.every((n) => ticks[n].columnTiles.flat().every((open) => open === false)), "the columns' tiles are closed");
+  const [cx, cy] = ticks[screech + 5].state.special.columns[0].at;
+  assert.ok(ticks[screechEnd + 1].columnTiles.length === 0);
+  await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/kill"), { onTick(tick) { if (tick === screechEnd + 1) assert.ok(isArenaTileWalkable(cx, cy), "open once the columns are gone"); } });
   assert.equal(ticks.slice(screech, screechEnd + 1).flatMap((tick) => tick.hits).filter((hit) => hit.kind === "typeless" && hit.damage === 45).length, 0, "hidden from all three");
   // RSPSApp (3281): the bar over her counts the 11 ticks to the first blast, from the tick after the fragment
   // pulses, and is gone with that blast. Each blast is heard, and crosses the water but for the columns standing
