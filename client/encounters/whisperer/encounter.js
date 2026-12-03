@@ -783,14 +783,11 @@ class WhispererEncounter {
     }
     return hp;
   }
-  // The tiles the player stood on this tick: where they are, and the one they ran through (RSPSApp).
+  // The tile the player ends the tick on: a seed run over is left as it is (catsnarter, from play; RSPSApp's notes
+  // have the tile run through stomped too).
   stompSeeds(player, context, hits) {
     const special = this.special;
-    const [x, y] = player.position;
-    const [px, py] = player.previousPosition ?? player.position;
-    const tiles = [[x, y]];
-    if (Math.max(Math.abs(x - px), Math.abs(y - py)) === 2) tiles.unshift([px + Math.sign(x - px), py + Math.sign(y - py)]);
-    for (const tile of tiles) {
+    for (const tile of [player.position]) {
       const seed = special.seeds.find((s) => s.standing && key(s.at) === key(tile));
       if (!seed) continue;
       seed.standing = false;

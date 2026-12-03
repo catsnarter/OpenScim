@@ -122,6 +122,16 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const seedsOut = when(ticks, (tick, m) => m > seeds && tick.state.special?.active)[0];
   assert.ok([0, 1, 2, 3].map((pattern) => seedLayout(pattern).length).includes(ticks[seedsOut].state.special.seeds.length));
   assert.ok(when(ticks, (tick) => tick.messages.some((text) => text.startsWith("You manage to deter all of the shadow leeches"))).length === 1);
+  // A seed goes under the tile the player ends a tick on, one at most a tick; a seed run over stays.
+  let ranOver = 0;
+  for (let m = seedsOut + 1; ticks[m].state.special?.seeds?.length; m++) {
+    const at = (tick) => tick.state.special.seeds.map((seed) => String(seed.at));
+    const gone = at(ticks[m - 1]).filter((tile) => !at(ticks[m]).includes(tile));
+    assert.deepEqual(gone, gone.length ? [String(ticks[m].player)] : [], "the seed gone on " + m);
+    const [from, to] = [ticks[m - 1].player, ticks[m].player];
+    if (Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])) === 2 && at(ticks[m]).includes(String([from[0] + Math.sign(to[0] - from[0]), from[1] + Math.sign(to[1] - from[1])]))) ranOver++;
+  }
+  assert.ok(ranOver > 0, "a seed run over in the scenario");
   // The screech: eight columns, one of 60 beside one of 40, the rest 20 or 40; three blasts 6 ticks apart, each
   // taking 20 from every column; the player behind a column each time takes none.
   const screech = starts.find((n) => ticks[n].state.special.kind === "screech");
