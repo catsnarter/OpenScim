@@ -12,7 +12,7 @@ import { getCanonicalEquipmentId } from "../../data/equipment.js";
 import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
-import { getDharokDamageMultiplier } from "../barrowsSets.js";
+import { getDharokDamageMultiplier, rollGuthanHeal } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -218,6 +218,20 @@ function getSpellLaunchHeal(spellId) {
     };
   } else {
     return undefined;
+  }
+}
+// Guthan's set (barrowsSets.js): each landed melee hit may heal the damage it was rolled for.
+function applyGuthanHeal(attack, launchedHits) {
+  const random = attack.deps.random ?? Math.random;
+  for (const { hit: hit, landed: landed } of launchedHits) {
+    if (!landed) {
+      continue;
+    }
+    const healed = rollGuthanHeal(attack.player, hit.style, applyOutgoingDamageMultipliers(attack, hit.damage), random);
+    if (healed !== null) {
+      attack.player.vitals.hp = healed;
+      attack.player.stats.hitpoints.current = healed;
+    }
   }
 }
 function applyBloodFuryHeal(attack, launchedHits) {
@@ -562,7 +576,7 @@ function launchPlayerAttack(attack) {
       if (sanguinestiHeals) {
         healPlayerFromDamageDealt(attack, { percentOfDamage: 50, minimumHeal: 0 }, primaryHit.damage);
       }
-      applyBloodFuryHeal(attack, [
+      const launchedHits = [
         {
           hit: primaryHit,
           landed: primaryLanded,
@@ -571,7 +585,9 @@ function launchPlayerAttack(attack) {
           hit: followUpHit,
           landed: !forcedMiss && followUpHit.accurate,
         })),
-      ]);
+      ];
+      applyBloodFuryHeal(attack, launchedHits);
+      applyGuthanHeal(attack, launchedHits);
       if (attack.onLaunchEffects && attack.onLaunchEffects.length > 0) {
         const player = attack.player;
         const target = attack.target;
