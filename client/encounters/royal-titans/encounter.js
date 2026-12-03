@@ -249,6 +249,8 @@ class RoyalTitansEncounter {
       return titanDefinition.createActor(
         {
           id: key, kind: "npc", role: "boss", npcTypeId, archetypeId: "royal-titan-" + key, size: titanSize, alive: true,
+          // A dead titan stays, kneeling, though it is no longer the boss (onNpcDefeated).
+          retainAfterDeath: true,
           // OBS: each faces the strip as it appears.
           position: [...places[key].start], previousPosition: [...places[key].start], facing: key === "branda" ? 1536 : 512, history: new Map(),
           vitals: { hp, maxHp: hp }, formulaStats: structuredClone(getMonsterFormulaStats(npcTypeId)),
@@ -881,6 +883,10 @@ class RoyalTitansEncounter {
     });
     const survivor = this.living(context.world)[0];
     if (survivor) {
+      // The boss is the one left: the health bar, and the set-up's boss health, go to it (the bar shows the first
+      // NPC whose role is "boss", dead or not, when the player's target is dead).
+      const dead = context.world.getNpc(titan.id);
+      if (dead) dead.role = "defeated";
       survivor.enraged = true; // WIKI
       this.armLate(context.world);
       return;

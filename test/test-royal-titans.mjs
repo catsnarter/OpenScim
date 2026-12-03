@@ -60,6 +60,8 @@ try {
   // Branda killed: she kneels as her other type (14148), drawn in place of the one she fought as.
   await page.evaluate(() => engine.setBossHp(0));
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("branda"))?.npcTypeId === 14148, null, { timeout: 60000, polling: 100 });
+  // The health bar goes to Eldric, the one left.
+  await page.waitForFunction(() => document.querySelector(".boss-hp__name")?.textContent.includes("Eldric"), null, { timeout: 30000, polling: 100 });
 
   // Eldric at 1, and the player's own attack kills him; the application's own loop ends the fight.
   await page.evaluate(() => {
