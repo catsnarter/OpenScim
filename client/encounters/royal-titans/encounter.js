@@ -256,6 +256,9 @@ class RoyalTitansEncounter {
           id: key, kind: "npc", role: "boss", npcTypeId, archetypeId: "royal-titan-" + key, size: titanSize, alive: true,
           // A dead titan stays, kneeling, though it is no longer the boss (onNpcDefeated).
           retainAfterDeath: true,
+          // OBS: a titan walking faces its steps (the recordings give it no target to turn to); standing, it turns to
+          // the player as it casts, and faces the strip as it stomps from beside it (19 of 22 stomps).
+          facesStepsWhileMoving: true,
           // OBS: each faces the strip as it appears.
           position: [...places[key].start], previousPosition: [...places[key].start], facing: key === "branda" ? 1536 : 512, history: new Map(),
           vitals: { hp, maxHp: hp }, formulaStats: structuredClone(getMonsterFormulaStats(npcTypeId)),
