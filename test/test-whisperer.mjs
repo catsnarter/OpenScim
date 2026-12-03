@@ -13,10 +13,17 @@ const spots = { ranged: 2444, magic: 2445, bind: 2467, screechWater: 2451 };
 // Each tick: her type, place and hitpoints, the player's tile and inventory, the snapshot, the shots she fired, the
 // tentacles standing, the hits on the player, the messages; the bar over her as [what is left, of how many], the
 // sounds her audio layer is handed, the souls standing, the tiles of a screech's wave, the columns' bars.
+// What Protect from Melee leaves of a melee of this damage, in a version (the encounter's own rule).
+let encounter = null; // the last run's
+async function versionsHit(version, damage) {
+  const { versions } = await import("../client/encounters/whisperer/encounter.js");
+  return Object.getPrototypeOf(encounter).meleeHit.call({ version: versions[version] }, damage, { position: [0, 0] }).prayerReduction;
+}
 async function ticksOf(name) {
   const ticks = [];
   await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/" + name), {
     onTick(tick, engine) {
+      encounter = engine.encounter;
       const events = engine.getLastTickEvents();
       const visuals = events.filter((event) => event.type === "inferno_visual");
       const boss = engine.worldState.getNpc(BOSS);
@@ -236,7 +243,8 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const around = ([px, py]) => [-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dy) => [px + dx, py + dy])).filter(([x, y]) => x !== px || y !== py).map(String);
   for (const n of risen.slice(0, 4)) {
     assert.ok([6, 7].includes(ticks[n].tentacles.length), ticks[n].tentacles.length + " tentacles");
-    assert.ok(ticks[n].tentacles.every((tile) => around(ticks[n].player).includes(String(tile))));
+    // Around the tile the player was on as they rose: this tick's, or the one before for a player who moved since.
+    assert.ok([ticks[n].player, ticks[n - 1].player].some((from) => ticks[n].tentacles.every((tile) => around(from).includes(String(tile)))));
   }
   assert.ok(risen.slice(0, 4).some((n) => ticks[n].tentacles.length === 7));
   assert.equal(ticks[risen[0] + 3].state.sanity - ticks[risen[0] + 2].state.sanity, -30);
@@ -254,13 +262,13 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const screechEnd = when(ticks, (tick, m) => m > of("screech") && !tick.state.special)[0];
   assert.equal(when(ticks, (tick, m) => m > of("screech") && m <= screechEnd && tick.sounds.some(([id]) => id === sounds.screechBlast[0][0])).length, 5);
   // WIKI: sixteen souls, and 35 ticks; with any soul left the chant lands whole, she healing 100 and the player
-  // taking 50.
+  // taking 75 (WIKI, her infobox).
   const souls = of("souls");
   const soulsEnd = when(ticks, (tick, m) => m > souls && !tick.state.special)[0];
   assert.equal(ticks[souls + 4].souls, 16);
   assert.deepEqual(ticks[souls + 5].bar, [33, 34]);
   assert.ok(ticks[soulsEnd - 1].souls > 0 && ticks[soulsEnd - 1].souls < 16, "some souls killed, not all");
-  assert.ok(ticks[soulsEnd].heals.includes(100) && ticks[soulsEnd].hits.some((hit) => hit.damage === 50));
+  assert.ok(ticks[soulsEnd].heals.includes(100) && ticks[soulsEnd].hits.some((hit) => hit.damage === 75));
   assert.ok(ticks[soulsEnd + 3].messages.includes("You fail to disrupt the Whisperer's chant."));
   // RSPSApp (3285, 3299): her first step 3 ticks after the bind's cast; WIKI: 2 ticks run, then walked.
   const binds = when(ticks, (tick) => tick.binds.length);
@@ -272,7 +280,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   for (const n of binds) {
     const lands = n + Math.ceil(ticks[n].binds[0] / 30);
     assert.ok(ticks[lands].messages.includes("The Whisperer binds you in place!"), `the bind cast on ${n} lands on ${lands}`);
+    // WIKI: the bind "lasts for ~8 seconds": 13 ticks from its cast.
+    assert.equal(ticks[lands].state.playerBoundUntil, n + 13);
   }
+  // WIKI: awakened, 50 to 72 and 37 to 52 through prayer; post-quest a share of it.
+  assert.deepEqual(await Promise.all([50, 61, 72].map((damage) => versionsHit("awakened", damage))), [{ type: "cap", value: 37 }, { type: "cap", value: 45 }, { type: "cap", value: 52 }]);
+  assert.deepEqual(await versionsHit("postQuest", 42), { type: "reduce", value: 0.67 });
   assert.ok(binds.some((n) => ticks.slice(n, n + Math.ceil(ticks[n].binds[0] / 30)).some((tick) => tick.sounds.some(([id]) => id === sounds.melee[0][0]))), "a melee before a bind lands");
   // (One bind finds the player under her, and she only steps off them.)
   const far = binds.find((n) => moved(n, n + 6) >= 6);
@@ -296,6 +309,11 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(under.length > 30);
   const melees = when(ticks, (tick, n) => n > under[0] && tick.sounds.some(([id]) => id === sounds.melee[0][0]));
   assert.ok(melees.length >= 6 && gaps(melees).every((gap) => gap === 5), String(melees));
+  // WIKI: a player who comes into her melee in the middle of a volley is meleed at once, the rest of it dropped:
+  // here after its first shot, the other two never fired.
+  const volley = when(ticks, (tick) => tick.shots.length);
+  const firstMelee = when(ticks, (tick) => tick.sounds.some(([id]) => id === sounds.melee[0][0]))[0];
+  assert.deepEqual([volley.length, firstMelee - volley[0]], [1, 1]);
   for (const n of melees) assert.equal(ticks[n].hits[0].damage, ticks[n + 1].hits[0].damage);
   assert.equal(when(ticks, (tick, n) => n > melees[0] + 3 && tick.shots.length).length, 0, "no shot while the player is under her");
 }
