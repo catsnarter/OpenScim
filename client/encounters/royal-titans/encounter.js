@@ -44,6 +44,11 @@ export const royalTitansKind = "royal_titans";
 export const royalTitansMapSquare = mapSquare;
 export const brandaId = "branda";
 export const eldricId = "eldric";
+// Debug actions for practice: a titan's wall now (on the player's row, where walls come), a call of elementals now
+// (each titan standing), and the Elemental Blast now (in the second phase, between blasts).
+export const wallNowCommand = { encounter: royalTitansKind, type: "royal-titans-wall-now" };
+export const elementalsNowCommand = { encounter: royalTitansKind, type: "royal-titans-elementals-now" };
+export const blastNowCommand = { encounter: royalTitansKind, type: "royal-titans-blast-now" };
 
 // --- the titans --------------------------------------------------------------------------------------------------
 const firstCycleTick = { branda: 4, eldric: 6 }; // OBS (2 of 2): Branda walks off on tick 4, Eldric on 6
@@ -489,9 +494,10 @@ class RoyalTitansEncounter {
   }
 
   // --- walls ----------------------------------------------------------------------------------------------------------
-  castWall(titan, context) {
+  // `onRow`: a practice wall's row (executeCommand); a titan's own comes on any of the rows walls come on.
+  castWall(titan, context, onRow = null) {
     const kind = elementOf[titan.key];
-    const row = this.randomInt(wallRows);
+    const row = onRow ?? this.randomInt(wallRows);
     const actor = this.actor(context.world, titan.key);
     this.visual(context, {
       animations: [[titan.id, "wall"]],
@@ -852,6 +858,40 @@ class RoyalTitansEncounter {
     };
   }
 
+  // --- debug actions ---------------------------------------------------------------------------------------------------
+  // Run at the start of the next tick, as a task of resolveHazards (which has the tick's events); null when it does not
+  // apply now.
+  executeCommand(command, context) {
+    if (command?.encounter !== royalTitansKind) return null;
+    const living = this.living(context.world);
+    if (living.length === 0) return null;
+    const now = (task) => {
+      this.tasks.push({ tick: context.tick, task });
+      return { gameEvents: [] };
+    };
+    if (command.type === wallNowCommand.type) {
+      // Walls come in the first phase alone (OBS). Branda's fire, or Eldric's icicles if she is down.
+      if (this.phase !== "one") return null;
+      const titan = living.find((each) => each.key === (command.titan ?? "branda")) ?? living[0];
+      const [, y] = context.playerPos;
+      const row = y >= wallRows[0] && y <= wallRows[1] ? y : null;
+      return now((ctx) => this.phase === "one" && this.castWall(titan, ctx, row));
+    }
+    if (command.type === elementalsNowCommand.type) {
+      if (this.phase !== "one" && this.phase !== "two") return null;
+      return now((ctx) => {
+        for (const titan of this.living(ctx.world)) this.summon(titan, ctx);
+      });
+    }
+    if (command.type === blastNowCommand.type) {
+      if (this.phase !== "two" || this.blast || this.late?.kind === "blast") return null;
+      return now(() => {
+        if (this.phase === "two" && !this.blast) this.late = { at: this.now, kind: "blast", left: 0 };
+      });
+    }
+    return null;
+  }
+
   onNpcDefeated(defeat, context, completionOwnership) {
     const wall = this.walls.find((entry) => entry.id === defeat.npcId);
     if (wall) {
@@ -958,11 +998,39 @@ export const royalTitansDefinition = {
     isWorkInProgress: true,
     loadouts: royalTitansLoadouts,
     combatAchievements: royalTitansCombatAchievements,
+    // The second phase's strip (rows 28 to 34 between the landed titans): the rows the Elemental Blast's safe tile
+    // is on while both stand, and the row it is on when one is left.
+    tileMarkerPresets: [
+      {
+        id: "royal_titans_safe_rows", name: "Blast safe rows", description: "With both titans standing, the Elemental Blast's safe tile was always in the strip's three middle rows (OBS: 9 of 9)",
+        link: "https://oldschool.runescape.wiki/w/Royal_Titans/Strategies",
+        markers: [30, 31, 32].flatMap((y) => rowTiles(y).map(([x]) => [x, y, "#6630C0FF"])),
+      },
+      {
+        id: "royal_titans_enraged_rows", name: "Enraged safe rows", description: "With one titan left, the safe tile is in the row furthest from it (WIKI, OBS)",
+        link: "https://oldschool.runescape.wiki/w/Royal_Titans",
+        markers: [
+          ...rowTiles(lateArena.minY).map(([x, y]) => [x, y, "#66FF8030", ...(x === platform.minX ? ["Branda alone"] : [])]),
+          ...rowTiles(lateArena.maxY).map(([x, y]) => [x, y, "#6630D0FF", ...(x === platform.minX ? ["Eldric alone"] : [])]),
+        ],
+      },
+    ],
   },
   controls: {
     defaultMechanicsConfig: {},
+    // The boss hitpoints control's presets (Branda's): the second phase begins at 35% of either (210 of 600).
+    bossHpPresets: [
+      { label: "Full", hp: 600, hint: "The first phase: stomps, walls and elementals." },
+      { label: "Just above 35%", hp: 215, hint: "A hit or two from the second phase." },
+      { label: "Second phase (34%)", hp: 204, hint: "Both leap onto the strip, then the Elemental Blast." },
+    ],
     mechanicsToggles: [],
-    debugActions: [],
+    debugActions: [
+      { command: { ...wallNowCommand, titan: "branda" }, label: "Branda's wall now" },
+      { command: { ...wallNowCommand, titan: "eldric" }, label: "Eldric's icicles now" },
+      { command: elementalsNowCommand, label: "Elementals now" },
+      { command: blastNowCommand, label: "Elemental Blast now" },
+    ],
   },
 };
 export { royalTitansDefinition as definition };

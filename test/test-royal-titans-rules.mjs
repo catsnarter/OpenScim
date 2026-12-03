@@ -7,7 +7,8 @@
 // most and strike the ones beside; their blowing up; a wall killing the other element's; the second phase at 35%: the
 // leap, the landing and its throw, the rows it takes; the Elemental Blast's safe tile and its three bursts; the
 // enraged survivor; the kneeling titan; the ranged defence of a titan that is away; the kill; the setups
-// (loadouts.js) and the judges of the combat achievements. Plain Node with the harness's module hooks and the
+// (loadouts.js); the practice actions, boss hitpoints presets and tile markers; and the judges of the combat
+// achievements. Plain Node with the harness's module hooks and the
 // trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
@@ -432,6 +433,55 @@ const setHp = (engine, id, hp) => {
   assert.equal(actor(engine, "branda").formulaStats.defensive.magic, 700);
 }
 
+// --- practice: the debug actions and the presets ---------------------------------------------
+{
+  const { debugActions, bossHpPresets } = royalTitansDefinition.controls;
+  const command = (label) => debugActions.find((action) => action.label === label).command;
+  // Presets about the second phase's threshold (35% of 600 is 210).
+  assert.deepEqual(bossHpPresets.map(({ hp }) => hp), [600, 215, 204]);
+
+  // A wall on the player's row, warned of at once, and the icicles' on his row too.
+  const engine = fight({ seed: 4 });
+  tick(engine);
+  place(engine, [31, 33]);
+  assert.equal(engine.queueEncounterCommand(command("Branda's wall now")), true);
+  tick(engine);
+  assert.deepEqual(state(engine).warnings.map(({ kind, row }) => [kind, row]).filter(([, row]) => row === 33), [["fire", 33]]);
+  engine.queueEncounterCommand(command("Eldric's icicles now"));
+  tick(engine);
+  assert.ok(state(engine).warnings.some(({ kind, row }) => kind === "ice" && row === 33));
+  // No blast in the first phase.
+  engine.queueEncounterCommand(command("Elemental Blast now"));
+  tick(engine);
+  assert.equal(state(engine).blast, null);
+
+  // Elementals now: three from each titan, 2 ticks on.
+  engine.queueEncounterCommand(command("Elementals now"));
+  run(engine, 3);
+  assert.equal(npcs(engine, FIRE_ELEMENTAL).length, 3);
+  assert.equal(npcs(engine, ICE_ELEMENTAL).length, 3);
+
+  // The second phase: the blast now, between blasts; walls no more.
+  const late = fight({ seed: 5 });
+  setHp(late, "branda", 204);
+  until(late, (each) => state(each).phase === "two" && !state(each).blast && state(each).nextTurn?.kind === "turn");
+  late.queueEncounterCommand(command("Elemental Blast now"));
+  run(late, 2);
+  assert.ok(state(late).blast);
+  const walls = state(late).warnings.length;
+  late.queueEncounterCommand(command("Branda's wall now"));
+  tick(late);
+  assert.equal(state(late).warnings.length, walls);
+}
+
+// --- the tile markers -------------------------------------------------------------------------
+{
+  const [safeRows, enragedRows] = royalTitansDefinition.descriptor.tileMarkerPresets;
+  assert.deepEqual([...new Set(safeRows.markers.map(([, y]) => y))], [30, 31, 32]);
+  assert.equal(safeRows.markers.length, 15);
+  assert.deepEqual([...new Set(enragedRows.markers.map(([, y]) => y))], [28, 34]);
+}
+
 // --- the judges of the combat achievements --------------------------------------------------
 {
   const { judges, observe } = royalTitansCombatAchievements;
@@ -461,4 +511,4 @@ const setHp = (engine, id, hp) => {
   assert.equal(facts.attackedElemental, true);
 }
 
-console.log("royal titans rules: the first phase's beat, stomps, walls, elementals, the second phase, the blast, the enraged survivor, the kill, ranged defence and the judges");
+console.log("royal titans rules: the first phase's beat, stomps, walls, elementals, the second phase, the blast, the enraged survivor, the kill, ranged defence, the practice actions and the judges");
