@@ -54,6 +54,8 @@ async function ticksOf(name) {
         sure: boss ? ["Ice Barrage", "Fire Surge"].map((spell) => engine.encounter.getEngineRules().playerAlwaysAccurate({ player: { manualCastSpell: spell } }, { target: boss })) : null,
         // Undead Grasp, with and without Mark of Darkness, and Skeletal Grasp with it.
         grasps: boss ? [["Undead Grasp", 10], ["Undead Grasp", 0], ["Skeletal Grasp", 10]].map(([spell, mark]) => engine.encounter.getEngineRules().playerAlwaysAccurate({ player: { manualCastSpell: spell, combatTimers: { markOfDarknessActiveTicks: mark } } }, { target: boss })) : null,
+        clips: visuals.flatMap((event) => event.animations).filter((animation) => animation.actorId === BOSS).map((animation) => animation.clipId),
+        graphics: visuals.flatMap((event) => event.graphics).map((graphic) => graphic.spotAnimId),
         lashes: visuals.flatMap((event) => event.animations).filter((animation) => animation.clipId === "attack" && animation.actorId.startsWith("whisperer-tentacle-")).map((animation) => animation.delayCycles),
         specialsDone: engine.getEncounterSnapshot().state.specialsDone,
       };
@@ -71,15 +73,15 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const ticks = await ticksOf("standing");
   const disturbed = when(ticks, (tick) => tick.state.phase === "waking")[0];
   assert.ok(disturbed > 0, "she is disturbed");
-  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].player[1]), [36, 37, 38, 38], "flung 3 tiles north of her north side (35), a tile a tick");
+  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].player[1]), [38, 38, 38, 38], "flung 3 tiles north of her north side (35), at once (OBS)");
   assert.ok([0, 1, 2, 3].every((n) => ticks[disturbed + n].player[0] === 32));
   // RSPSApp (1703): the player reaches down beside her the tick before (827), and is flung with its own sequence
-  // (9799) as she rises, a tile a tick for three, each drawn as a move over its tick.
+  // (9799) as she rises. OBS: three tiles at once, drawn as one move over two ticks.
   assert.deepEqual(ticks[disturbed - 1].player, [32, 35]);
   assert.deepEqual([ticks[disturbed - 1].state.phase, ticks[disturbed - 1].state.playerAnimation], ["asleep", { seqId: 827, tick: disturbed - 1 }]);
   assert.deepEqual(ticks[disturbed - 2].state.playerAnimation, null);
   assert.deepEqual(ticks[disturbed].state.playerAnimation, { seqId: 9799, tick: disturbed });
-  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].state.forcedMoveCycles), [30, 30, 30, null]);
+  assert.deepEqual([0, 1, 2, 3].map((n) => ticks[disturbed + n].state.forcedMoveCycles), [60, null, null, null]);
   assert.equal(ticks[disturbed + 3].state.form, "figure", "the Odd Figure for 4 ticks");
   assert.equal(ticks[disturbed + 4].state.form, "boss");
   const shots = when(ticks, (tick) => tick.shots.length);
@@ -224,6 +226,17 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
     assert.deepEqual(ticks[n + 4].boss, ticks[n].boss);
     assert.equal(Math.max(...ticks[n + 5].boss.map((value, axis) => Math.abs(value - ticks[n].boss[axis]))), 1, "her first step on " + (n + 5));
   }
+  // OBS: the bind 4 ticks after the seeds end.
+  const seedsEnd = when(ticks, (tick) => tick.messages.some((text) => text.startsWith("You manage to deter all of the shadow leeches")))[0];
+  assert.ok(binds.includes(seedsEnd + 4), `a bind 4 ticks after the seeds end on ${seedsEnd}: ${binds}`);
+  // A seed stomped in the Shadow Realm has its graphic of that realm (RSPSApp); the other is OBS's, outside it.
+  const stomps = when(ticks, (tick) => tick.graphics.includes(2463) || tick.graphics.includes(2460));
+  assert.ok(stomps.length >= 8 && stomps.every((n) => ticks[n].graphics.includes(ticks[n].state.shadow ? 2463 : 2460)));
+  // OBS: her volleys 10 ticks apart until her second special is done, and 8 from then.
+  const firstShots = when(ticks, (tick, n) => tick.shots.length && tick.state.phase === "fight" && !ticks[n - 1].shots.length && !ticks[n - 2].shots.length);
+  const paces = firstShots.slice(1).map((n, index) => [ticks[firstShots[index]].specialsDone, ticks[n].specialsDone, n - firstShots[index]]).filter(([before, after]) => before === after);
+  assert.ok(paces.filter(([done, , gap]) => done < 2 && gap === 10).length >= 3 && paces.filter(([done, , gap]) => done >= 2 && gap === 8).length >= 3, JSON.stringify(paces));
+  assert.ok(paces.every(([done, , gap]) => gap <= (done < 2 ? 10 : 8)), JSON.stringify(paces));
   // WIKI: once the bind has hit the player, an ice spell is sure to freeze her; another spell, and an ice spell at
   // another time, are rolled as ever.
   const held = when(ticks, (tick, n) => n < tick.state.playerBoundUntil);
@@ -239,12 +252,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(risen.some((n) => ticks[n].specialsDone >= 2 && ticks[n].state.phase === "fight" && !diagonal(n)), "a + after it");
   // A tentacle's lash starts half a tick after its tick (the tick after it rises), and so ends as it goes.
   assert.ok(ticks.flatMap((tick) => tick?.lashes ?? []).length > 20 && ticks.every((tick) => (tick?.lashes ?? []).every((delay) => delay === 30)));
-  // The enrage: at 0 she heals to 140, pulls the player into the Shadow Realm 5 ticks later (RSPSApp), and fires
+  // The enrage: at 0 she heals to 140, pulls the player into the Shadow Realm 4 ticks later (OBS), and fires
   // a shot every 2 ticks until she dies.
   const enraged = when(ticks, (tick) => tick.state.phase === "enraged")[0];
   assert.deepEqual([ticks[enraged].hp, ticks[enraged].maxHp, ticks[enraged].heals], [140, 140, [140]]);
   const pulled = when(ticks, (tick, m) => m > enraged && tick.state.shadow)[0];
-  assert.equal(pulled - enraged, 5);
+  assert.equal(pulled - enraged, 4);
   assert.ok(ticks[pulled].messages.includes("The Whisperer pulls you into the Shadow Realm..."));
   const enragedShots = when(ticks, (tick, m) => m > enraged && tick.shots.length && tick.state.phase === "enraged");
   assert.equal(enragedShots[0] - enraged, 7);
@@ -347,6 +360,41 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.deepEqual([volley.length, firstMelee - volley[0]], [1, 1]);
   for (const n of melees) assert.equal(ticks[n].hits[0].damage, ticks[n + 1].hits[0].damage);
   assert.equal(when(ticks, (tick, n) => n > melees[0] + 3 && tick.shots.length).length, 0, "no shot while the player is under her");
+}
+
+{
+  // OBS (the kill of 3 December 2026), on its player's walk: beside her as a volley's first shot is fired, the
+  // rest of it is a melee, twice the same hit a tick apart and no tentacles; her next volley begins on the first
+  // tick she finds the player away, its first shot 2 ticks after they left (5 after the cut volley's).
+  const ticks = await ticksOf("recorded");
+  const woke = when(ticks, (tick) => tick.state.phase === "waking")[0];
+  const shots = when(ticks, (tick) => tick.shots.length);
+  const melees = when(ticks, (tick) => tick.sounds.some(([id]) => id === sounds.melee[0][0]));
+  assert.deepEqual(shots.slice(0, 10).map((n) => n - woke), [8, 9, 10, 18, 19, 20, 28, 33, 34, 35]);
+  assert.equal(melees[0] - woke, 29);
+  assert.deepEqual([ticks[woke + 28].player, ticks[woke + 30].player, ticks[woke + 31].player].map(String), ["32,35", "32,35", "32,37"]);
+  assert.deepEqual([ticks[woke + 29].hits.length, ticks[woke + 30].hits.length], [1, 1]);
+  assert.equal(ticks[woke + 29].hits[0].damage, ticks[woke + 30].hits[0].damage);
+  assert.ok(ticks[woke + 29].hits[0].damage >= 26 && ticks[woke + 29].hits[0].damage <= 42);
+  assert.deepEqual(ticks.slice(woke + 29, woke + 37).map((tick) => tick.tentacles.length), Array(8).fill(0), "no tentacles after a volley cut short");
+  assert.equal(ticks[woke + 37].tentacles.length, 4, "and four after the next");
+  // OBS: a shot's projectile as the game sends it, and the shot's graphic on the player at its height.
+  const shot = ticks[woke + 8].projectiles[0];
+  assert.deepEqual([shot.startDelayCycles, shot.endDelayCycles, shot.slope, shot.startOffset, shot.startHeight, shot.endHeight], [30, 90, 254, 128, 350, 100]);
+  // OBS: the bind 10 ticks after the last screech, 4 after she plays its sequence with nothing cast. From the cast
+  // she stands 5 ticks, walks ten steps, is herself again on the 15th and fires on the 17th; no step more.
+  const blasts = when(ticks, (tick) => tick.sounds.some(([id]) => id === sounds.screechBlast[0][0]));
+  const cast = when(ticks, (tick) => tick.binds.length)[0];
+  assert.equal(blasts.length, 3);
+  assert.equal(cast - blasts[2], 10);
+  assert.deepEqual(when(ticks, (tick, n) => n > blasts[2] && tick.clips.includes("bind")), [blasts[2] + 4, cast]);
+  const [bind] = ticks[cast].projectiles;
+  assert.deepEqual([bind.startDelayCycles, bind.endDelayCycles, bind.slope, bind.startOffset, bind.startHeight, bind.endHeight], [80, 170, 16, 150, 580, 0]);
+  const steps = when(ticks, (tick, n) => n >= cast && String(tick.boss) !== String(ticks[n - 1].boss));
+  assert.deepEqual(steps, Array.from({ length: 10 }, (_, n) => cast + 5 + n));
+  assert.deepEqual([ticks[cast + 14].state.form, ticks[cast + 15].state.form], ["binding", "boss"]);
+  assert.equal(when(ticks, (tick, n) => n > cast && tick.shots.length)[0], cast + 17);
+  assert.equal(when(ticks, (tick, n) => n > cast && tick.sounds.some(([id]) => id === sounds.melee[0][0])).length, 0, "she does not reach a player 12 tiles off");
 }
 
 {

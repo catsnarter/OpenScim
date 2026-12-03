@@ -3,9 +3,11 @@
 //
 // She waits in the sunken cathedral as the Odd Figure, until the player disturbs her from beside her. Then:
 // - every 10 ticks a volley of three projectiles, a tick apart, each ranged or magic and each checked against the
-//   player's prayer as it lands; the mix of the two grows with each special she has done. Five ticks after each
-//   volley, four tentacles rise four tiles from the player and lash at the tile they stood on;
-// - a player beside her is hit twice instead, a tick apart, through part of Protect from Melee;
+//   player's prayer as it lands; the mix of the two grows with each special she has done, and from the second the
+//   volleys are 8 ticks apart. Five ticks after each volley, four tentacles rise four tiles from the player and
+//   lash at the tile they stood on;
+// - a player beside her is hit twice instead, a tick apart, through part of Protect from Melee, and shot at again
+//   as soon as they are no longer beside her;
 // - at 720, 495 and 270 hitpoints a special: Corrupted Seeds, Screech and Soul Siphon, in one of two orders. Each is
 //   met in the Shadow Realm, which the Blackstone fragment takes the player into and out of while it glows. The
 //   Shadow Realm drains sanity and prayer; the normal realm gives sanity back. With none left, the player is hurt,
@@ -18,7 +20,7 @@
 //   tentacle every two ticks until she dies.
 //
 // Sources, beside the usual: RSPSApp (data.js says what it is). Its timings are from recordings; where it says it
-// chose without one, inferred is written here.
+// chose without one, inferred is written here. OBS is the kill of 3 December 2026 (data.js), in ticks of its parts.
 import { getMonsterElementalWeakness, getMonsterFormulaStats } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { reviveNpc } from "../../engine/npcState.js";
@@ -44,20 +46,23 @@ export const bossActorId = "whisperer";
 export const bossSize = 3; // CACHE, WIKI
 
 const cyclesPerTick = 30;
-// RSPSApp (recording 1703): the figure is disturbed, transforms 4 ticks later, and her first volley is 7 ticks after
-// the disturbance (its shots on 8, 9 and 10). A player disturbing her from her north or south side is flung 3 tiles
-// back that way; from another side, not (RSPSApp: only those two are recorded).
+// RSPSApp (recording 1703), OBS (part 1, 23 to 33): the figure is disturbed, transforms 4 ticks later, and her first
+// volley is 7 ticks after the disturbance (its shots on 8, 9 and 10). A player disturbing her from her north or
+// south side is flung 3 tiles back that way; from another side, not (RSPSApp: only those two are recorded).
 const transformTicks = 4;
 const firstVolleyTicks = 7;
 const knockbackTiles = 3;
-// The fling carries the player a tile a tick (catsnarter, from play), each drawn over that tick.
-const knockbackCycles = 30;
-// RSPSApp (1703): a volley's shots a tick apart, from the tick after it; each lands 3 ticks after it is fired,
-// launched at cycle 30 and arriving at 90, from height 350 to 100 (the later recordings).
-const volleyTicks = 10; // WIKI: 6 seconds
+// OBS (part 1, 23 to 25): the player's tile is the third at once, as she rises, and they are drawn there over two
+// ticks (1.3 tiles of the way after 30 cycles, all of it after 60). inferred: they stand for the second of the two.
+const knockbackCycles = 60;
+const knockbackHoldTicks = 1;
+// RSPSApp (1703), OBS: a volley's shots a tick apart, from the tick after it; each lands 3 ticks after it is fired,
+// launched at cycle 30 and arriving at 90, from height 350 to 100, half a tile out from her middle, with the
+// game's slope of 254 (of 256 to the full turn: a little under level).
+const volleyTicks = 10; // WIKI: 6 seconds. OBS: 10 before her first special and after it (versions, volleyEvery)
 const shotImpactTicks = 3;
-// Its slope is 254 sixteenths there: 16 here, for the scene draws no event whose numbers are not whole.
-const shotProjectile = { startDelayCycles: 30, endDelayCycles: 90, slope: 16, startHeight: 350, endHeight: 100 };
+const shotProjectile = { startDelayCycles: 30, endDelayCycles: 90, slope: 254, startOffset: 128, startHeight: 350, endHeight: 100 };
+const shotImpactHeight = 100; // OBS: the magic shot's impact on the player
 const tentacleTicks = 5; // RSPSApp: a volley's tentacles rise 5 ticks after it
 // RSPSApp (recording 3285): a tentacle rises, lashes a tick later, its path shows on the next, and it hits on the
 // tick after that, then goes. One wave hits once, however many of its tentacles reach the player (WIKI).
@@ -67,15 +72,27 @@ const tentaclePathAge = 2;
 const tentacleHitAge = 3;
 const tentacleGoneAge = 4;
 const tentacleReach = 4; // WIKI: four tiles from the player
-const meleeTicks = 5; // RSPSApp: her next attack 5 ticks after a melee (inferred)
+// OBS (part 1): four melees, at 52, 58, 80 and 92, each the tick after the player came beside her. Her next volley
+// began on the first tick she found them no longer beside her (its shots from 56, 61, 83 and 94: the player left
+// on 54, 59, 81 and 92), the tick after the melee at the soonest. A player who stays is not meleed again for a
+// while: none on the two ticks after the one at 52. RSPSApp: 5 ticks (inferred).
+const meleeTicks = 5;
 // Thresholds of the specials, and the tick a special takes from her teleport. RSPSApp (3281): the fragment pulses
 // on +6 for the seeds, +5 for the screech and +3 for the souls, with the announcement a tick after the teleport.
 const activation = { seeds: 6, screech: 5, souls: 3 };
 // RSPSApp: she takes 70% less damage during a special outside the Shadow Realm, 60% in it (WIKI).
 const specialDamage = { normal: 0.3, shadow: 0.4 };
-const resumeTicks = 15; // RSPSApp: her next attack 15 ticks after a special (inferred)
+// OBS (three binds: part 2 at 17, part 3 at 23, part 4 at 0): her next volley's first shot 17 ticks after she
+// casts the bind, 2 after she is herself again.
+const resumeTicks = 16;
 // RSPSApp (3281): the player is held in the Shadow Realm for a while after a special, as its end plays there.
 const shadowExitTicks = { seeds: 2, souls: 7 };
+// OBS: she casts the bind 2 ticks after the special has let go of the player (the game's varbit 15065): 4 after the
+// seeds end (part 2: 13, 15, 17), 10 after the last screech (part 3: 13, 21, 23). Before that, 4 after the last
+// screech, she plays the bind's sequence with nothing cast (part 3, 17). Not seen after the souls: as it was.
+const bindAfterExitTicks = 2;
+const screechEndTicks = 8;
+const screechEndSequenceTicks = 4;
 const screechFirstTicks = 12; // RSPSApp (3285): the blasts at +17, +23 and +29 from the teleport
 const screechEveryTicks = 6;
 const screechHitTicks = 2; // RSPSApp, and the wiki's clip: the columns are hit 2 ticks after the screech
@@ -85,17 +102,21 @@ const soulsLeaveTicks = 3;
 // The bind. RSPSApp (22 casts in recordings 3281, 3285 and 3299): its projectile arrives after 200 cycles from 3
 // tiles, 180 from 4 and 170 from further; it walks after the player from 5 ticks after the cast. WIKI: the bind
 // "lasts for ~8 seconds", 13 ticks, counted here from the cast (inferred; RSPSApp has, of footage and not settled,
-// 8 or 9 ticks from its landing, a tick or two later). WIKI (awakened): she runs 2 ticks and walks 6 "instead of
-// walking for the entire duration": 8 ticks of chase from her first step, in both versions (versions).
+// 8 or 9 ticks from its landing, a tick or two later). OBS: a player bound on the 6th tick after the cast first
+// moved on the 13th (part 2: 17, 23, 30). OBS (the three binds): she walks a tile a tick on the 5th to the 14th
+// tick after the cast, ten steps, and is herself again on the 15th. WIKI (awakened): she runs 2 ticks and walks 6
+// "instead of walking for the entire duration": 8 ticks of chase from her first step there (versions).
+// OBS: the projectile from 580 to the ground, a little more than a tile out from her middle, with a slope of 16.
 const bindCycles = { 3: 200, 4: 180, far: 170 };
-const bindProjectile = { startDelayCycles: 80, startHeight: 580, endHeight: 0, slope: 1 };
+const bindProjectile = { startDelayCycles: 80, startHeight: 580, endHeight: 0, slope: 16, startOffset: 150 };
+const bindImpactHeight = 100; // OBS
 const bindTicks = 13;
-const bindChaseMoves = 8;
 const bindGiveUpHp = 100; // WIKI: after the third special, below 100 she gives up the chase
 // RSPSApp (a normal recording): at the enrage, her hitpoints are restored, she shows again 4 ticks later, the player
-// is pulled into the Shadow Realm on 5 and her first shot is on 7.
+// is pulled into the Shadow Realm on 5 and her first shot is on 7. OBS (part 4: 33, 37): the heal with the hit that
+// takes her last hitpoint; 4 ticks later she shows again, the message is sent and the realm is the Shadow Realm's.
 const enrageAppearTicks = 4;
-const enrageShadowTicks = 5;
+const enrageShadowTicks = 4;
 const enrageFirstShotTicks = 7;
 const enrageAttackTicks = 2; // WIKI
 const deathTicks = 4; // inferred: as the other bosses of Desert Treasure II
@@ -126,10 +147,15 @@ export const versions = {
     thresholds: [720, 495, 270], // WIKI
     rangedMaxHit: 40, // WIKI
     magicMaxHit: 36, // WIKI
-    // WIKI: 42 each, partly through Protect from Melee. The least is RSPSApp's (inferred), and so is the
-    // prayed share: the "roughly one-third" mitigation of the wiki's Tentacular page.
-    meleeHit: [28, 42],
+    // WIKI: 42 each, partly through Protect from Melee. OBS (part 1): pairs of 32 and of 26 with no prayer, of 21
+    // and of 22 through Protect from Melee. The least is the least seen (inferred; RSPSApp had 28), and the prayed
+    // share RSPSApp's (inferred): the "roughly one-third" mitigation of the wiki's Tentacular page.
+    meleeHit: [26, 42],
     meleePrayed: 0.67,
+    // OBS: the volleys' first shots 10 ticks apart before her first special (part 1: 31, 41, 51) and after it
+    // (part 2: 34, 44), 8 after her second (part 3: 40, 48, 56, and the third special on 63) and her third (part 4:
+    // 17, 25). The tentacles still 5 ticks after the volley.
+    volleyEvery: (completed) => (completed >= 2 ? 8 : volleyTicks),
     // WIKI: three, all one style; after one or two specials two of one and one of the other; after three, the
     // other in the middle.
     volley: (completed) => (completed >= 3 ? [0, 1, 0] : completed > 0 ? [0, 0, 1] : [0, 0, 0]),
@@ -153,9 +179,9 @@ export const versions = {
     sanityRegained: true,
     shadowDrain: 3, // WIKI
     bind: true,
-    bindPursuitTicks: 5, // RSPSApp: 17 of 17 casts that were followed by a step
+    bindPursuitTicks: 5, // RSPSApp: 17 of 17 casts that were followed by a step; OBS: 3 of 3
     bindRunTicks: 0,
-    bindChaseTicks: 5 + bindChaseMoves, // WIKI
+    bindChaseTicks: 5 + 10, // OBS: ten steps
     moreSouls: 0,
     everySoul: false,
     drainImmune: false,
@@ -171,6 +197,7 @@ export const versions = {
     // WIKI: 50 to 72; 37 to 52 through prayer. inferred: evenly between the two ends.
     meleeHit: [50, 72],
     meleePrayedHit: [37, 52],
+    volleyEvery: () => volleyTicks, // WIKI: an attack speed of 10; inferred: all through (no recording of it)
     // WIKI: five, two of one style and three of the other; from the second special the middle three turned over;
     // after the seventh, the style every shot.
     volley: (completed) => (completed >= 7 ? [0, 1, 0, 1, 0] : completed >= 2 ? [0, 1, 1, 0, 0] : [0, 0, 0, 1, 1]),
@@ -200,7 +227,7 @@ export const versions = {
     // for 1.2 seconds (2 ticks) prior to walking 3.6 seconds (6 ticks)".
     bindPursuitTicks: 3,
     bindRunTicks: 2,
-    bindChaseTicks: 3 + bindChaseMoves,
+    bindChaseTicks: 3 + 8, // WIKI
     moreSouls: 1, // WIKI: one more soul in each set, sixteen
     everySoul: true, // WIKI: with a soul left the chant lands whole; the sets killed still give theirs
     drainImmune: true, // WIKI: "immune to stat drains"
@@ -296,14 +323,14 @@ class WhispererEncounter {
     this.random = createSeededRandom(this.seed);
     this.outcome = { phase: "active" };
     this.phase = "asleep"; // "asleep", "waking", "fight", "enraged", "dead"
-    // How she looks: the Odd Figure until she has risen, her binding form while she chases (RSPSApp: NPC types
-    // 12213 and 12205). Her actor keeps 12204, the scene draws the form (presentation.js).
+    // How she looks: the Odd Figure until she has risen, her binding form while she chases (OBS: NPC types
+    // 12203 and 12205). Her actor keeps 12204, the scene draws the form (presentation.js).
     this.form = "figure"; // "figure", "boss", "binding"
     this.wakeTick = null;
     this.reaching = null; // the tick the player reached down to the figure
     this.playerAnimation = null; // { seqId, tick }: a sequence the scene plays on the player (presentation.js)
-    this.fling = null; // { from, dy, left }: the player being flung back, the tick it began and the tiles still to go
-    this.flungAt = null; // the tick the player was last carried a tile of it
+    this.fling = null; // { from }: the tick the player was flung back
+    this.flungAt = null; // the same, for the scene (getSnapshot)
     this.sanity = 100;
     this.sanityClock = 0;
     this.insanity = 0;
@@ -315,6 +342,7 @@ class WhispererEncounter {
     this.special = null;
     this.syncColumnTiles();
     this.nextAttack = Infinity;
+    this.nextMelee = 0; // the tick she can melee again
     this.attacks = 0;
     this.transitionUntil = 0;
     this.events = []; // { due, type, ... }: what she does on a later tick
@@ -389,12 +417,15 @@ class WhispererEncounter {
         animations: { idle: seqs.idle, walk: seqs.walk, run: seqs.walk, attack: seqs.magic, death: seqs.death } },
     }];
   }
-  // She stands, except to chase a player she has bound, or one who has gone more than 10 tiles off (RSPSApp).
+  // She stands, except to chase a player she has bound, or one who has gone more than 10 tiles off (RSPSApp). OBS
+  // (the three binds, the player 11 to 15 tiles from her): from the cast to her first step she stands for them too.
   moveNpc(npc, context) {
-    if (npc.id !== bossActorId || !(this.phase === "fight" || this.phase === "enraged") || this.special || this.transitionUntil > context.tick) return [];
+    if (npc.id !== bossActorId || !(this.phase === "fight" || this.phase === "enraged") || this.special || this.transitionUntil >= context.tick) return [];
     const player = context.world.getPlayer();
     if (!player?.alive || isBeside(npc, player.position)) return [];
-    const chasing = this.bind && !this.giveUpChase && context.tick >= this.bind.pursuitAt && !this.frozen(npc, context.tick);
+    const binding = this.bind && !this.giveUpChase;
+    const chasing = binding && context.tick >= this.bind.pursuitAt && context.tick < this.bind.until && !this.frozen(npc, context.tick);
+    if (binding && !chasing) return [];
     if (!chasing && chebyshev(middleOf(npc), player.position) <= 10) return [];
     const pursuit = { ...context, random: this.random };
     const moves = getNpcPursuitMoves(npc, pursuit);
@@ -481,7 +512,7 @@ class WhispererEncounter {
     if (this.form === "binding" && !this.bind) this.form = "boss";
     if (this.bind && this.phase === "fight" && !this.giveUpChase) return turn;
     if (isBeside(npc, player.position)) {
-      if (context.tick >= this.nextAttack) this.melee(npc, player, context, turn);
+      if (context.tick >= this.nextAttack && context.tick >= this.nextMelee) this.melee(npc, player, context, turn);
       return turn;
     }
     if (chebyshev(middleOf(npc), player.position) > 10) return turn;
@@ -502,9 +533,10 @@ class WhispererEncounter {
     this.play(context, sounds.disturb);
   }
   // The fling, in the player's own move of the tick (the engine's moveDisplacedPlayer): the tick after they reached
-  // down beside her north or south side they are carried away from her, a tile a tick for three (RSPSApp: three
-  // tiles, of 1703 and the normal recordings; no fling from her east or west side is recorded, and none is made).
-  // RSPSApp (1703): the fling's sequence on the player, with her rise.
+  // down beside her north or south side they are put three tiles from her, and stand the tick after as the scene
+  // still draws them on their way (RSPSApp: three tiles, of 1703 and the normal recordings; OBS; no fling from her
+  // east or west side is recorded, and none is made). RSPSApp (1703), OBS: the fling's sequence on the player, with
+  // her rise.
   moveDisplacedPlayer(player, targetTile, place) {
     if (!this.fling && this.phase === "asleep" && this.reaching !== null && this.reaching === this.now - 1 && player.attackTarget === bossActorId && hasFragment(player)) {
       const [x, y] = player.position;
@@ -512,16 +544,20 @@ class WhispererEncounter {
       const along = x >= bx && x < bx + bossSize;
       const dy = along && y === by + bossSize ? 1 : along && y === by - 1 ? -1 : 0;
       if (dy) {
-        this.fling = { from: this.now, dy, left: knockbackTiles };
+        this.fling = { from: this.now };
+        this.flungAt = this.now;
         this.playerAnimation = { seqId: seqs.knockback, tick: this.now };
+        place([x, y + dy * knockbackTiles], player.facing);
+        player.isRunning = false;
+        return true;
       }
     }
-    if (!this.fling?.left) return undefined;
-    this.fling.left--;
-    this.flungAt = this.now;
-    place([player.position[0], player.position[1] + this.fling.dy], player.facing);
+    if (!this.fling || this.now > this.fling.from + knockbackHoldTicks) return undefined;
+    player.previousPosition = [...player.position];
+    player.movementPath = [];
+    player.isMoving = false;
     player.isRunning = false;
-    return true;
+    return false;
   }
 
   // --- what she does on later ticks --------------------------------------
@@ -533,8 +569,8 @@ class WhispererEncounter {
         return;
       case "shot":
         // A player who has come beside her is meleed instead, and the rest of the volley goes (RSPSApp; WIKI: "she
-        // will immediately cancel it for a melee attack").
-        if (isBeside(boss, player.position)) {
+        // will immediately cancel it for a melee attack"; OBS: part 1, 52 and 58).
+        if (isBeside(boss, player.position) && context.tick >= this.nextMelee) {
           this.events = this.events.filter((other) => other.type !== "shot");
           this.melee(boss, player, context, turn);
           return;
@@ -554,8 +590,11 @@ class WhispererEncounter {
           this.playerBoundUntil = event.held;
           this.say(context, messages.bind);
           this.play(context, sounds.bindImpact);
-          emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.bindImpact, target: buildActorVisualTarget(player), height: 0, delayCycles: 0 }] });
+          emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.bindImpact, target: buildActorVisualTarget(player), height: bindImpactHeight, delayCycles: 0 }] });
         }
+        return;
+      case "leaveShadow":
+        this.setShadow(false, context);
         return;
       case "resume":
         this.resume(boss, context);
@@ -592,7 +631,7 @@ class WhispererEncounter {
     this.version.volley(this.completed).forEach((other, index) =>
       this.events.push({ due: context.tick + 1 + index, type: "shot", style: styles[other ? 1 - first : first], hand: index % 2, attack }));
     this.events.push({ due: context.tick + tentacleTicks, type: "tentacles" });
-    this.nextAttack = context.tick + volleyTicks;
+    this.nextAttack = context.tick + this.version.volleyEvery(this.completed);
   }
   shoot(boss, player, context, turn, style, hand) {
     const magic = style === "magic";
@@ -607,17 +646,20 @@ class WhispererEncounter {
     emitInfernoVisual(context.tickEvents, {
       animations: [{ actorId: boss.id, clipId: style + (hand ? "Alt" : ""), delayCycles: 0 }],
       projectiles: [{ spotAnimId: magic ? spots.magic : spots.ranged, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5],
-        target: buildActorVisualTarget(player), startOffset: 0, ...shotProjectile }],
-      graphics: magic ? [{ spotAnimId: spots.magicImpact, target: buildActorVisualTarget(player), height: 0, delayCycles: shotProjectile.endDelayCycles }] : [],
+        target: buildActorVisualTarget(player), ...shotProjectile }],
+      graphics: magic ? [{ spotAnimId: spots.magicImpact, target: buildActorVisualTarget(player), height: shotImpactHeight, delayCycles: shotProjectile.endDelayCycles }] : [],
     });
     this.play(context, magic ? sounds.magicImpact : sounds.rangedImpact, shotProjectile.endDelayCycles);
     turn.npcAttacks.push(attack);
   }
-  // Two hits a tick apart of one roll, part of each through Protect from Melee (versions). The shots still to come
-  // go, and her next attack is 5 ticks later.
+  // Two hits a tick apart of one roll, part of each through Protect from Melee (versions), the second wherever the
+  // player has gone (OBS: part 1, 81 and 93). The shots still to come go, and the volley's tentacles (OBS: none
+  // after the two volleys a melee cut short); her next volley is for the first tick the player is not beside her,
+  // her next melee 5 ticks later.
   melee(boss, player, context, turn) {
     this.events = this.events.filter((event) => event.type !== "shot" && event.type !== "tentacles");
-    this.nextAttack = context.tick + meleeTicks;
+    this.nextAttack = context.tick + 1;
+    this.nextMelee = context.tick + meleeTicks;
     boss.combat.lastAttackTick = context.tick;
     const [least, most] = this.version.meleeHit;
     const damage = least + Math.floor(this.random() * (most - least + 1));
@@ -802,7 +844,7 @@ class WhispererEncounter {
     if (--special.left <= 0) {
       turn.environmentalDamages.push({ source: "The Whisperer's leeches", attackType: "typeless", baseDamage: this.version.seedsFailHit, playerPosition: [...player.position] });
       this.endSeeds(context, null);
-      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds);
+      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds, shadowExitTicks.seeds + bindAfterExitTicks);
     }
   }
   activate(boss, context) {
@@ -848,7 +890,7 @@ class WhispererEncounter {
       special.souls = tiles.map((at, index) => ({ id: "whisperer-soul-" + index, at, group: groups[index], dead: false, spawned: false }));
       emitInfernoVisual(context.tickEvents, { animations: [], graphics: [],
         projectiles: special.souls.map((soul) => ({ spotAnimId: spots.soulSpawn, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5],
-          target: tileTarget(soul.at), startOffset: 0, startDelayCycles: 0, endDelayCycles: 60, slope: 1, startHeight: 125, endHeight: 0 })) });
+          target: tileTarget(soul.at), startOffset: 128, startDelayCycles: 0, endDelayCycles: 60, slope: 127, startHeight: 500, endHeight: 0 })) }); // OBS (part 3, 66)
     }
   }
   // WIKI: one column of the most, the next most beside it, a few more of 40, the rest 20.
@@ -867,7 +909,8 @@ class WhispererEncounter {
   }
   // The tile the player ends the tick on: a seed run over is left as it is (catsnarter, from play; WIKI: "with a
   // N-tick weapon, players can destroy N-1 seeds between attacks", one a tick. RSPSApp's notes have the tile run
-  // through stomped too).
+  // through stomped too). OBS (part 2, 6 to 13): the player ran over a dark seed between two light ones, took no
+  // hit, and it vanished with the other dark ones at the end.
   stompSeeds(player, context, hits) {
     const special = this.special;
     for (const tile of [player.position]) {
@@ -875,7 +918,7 @@ class WhispererEncounter {
       if (!seed) continue;
       seed.standing = false;
       const last = seed.light && special.seeds.every((s) => !s.light || !s.standing);
-      if (!last) emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: spots.seedStomp, target: tileTarget(seed.at), height: 0, delayCycles: 0 }], whispererSounds: heard(sounds.seedStomp) });
+      if (!last) emitInfernoVisual(context.tickEvents, { animations: [], projectiles: [], graphics: [{ spotAnimId: this.shadow ? spots.seedStompShadow : spots.seedStomp, target: tileTarget(seed.at), height: 0, delayCycles: 0 }], whispererSounds: heard(sounds.seedStomp) });
       if (!seed.light) {
         special.clean = false;
         const [least, most] = this.version.darkSeedHit;
@@ -885,7 +928,7 @@ class WhispererEncounter {
         if (special.clean) this.changeSanity(15); // WIKI
         const boss = context.world.getNpc(bossActorId);
         this.endSeeds(context, seed);
-        this.finish(boss, context, special.clean ? "seedsPerfect" : "seedsDone", shadowExitTicks.seeds);
+        this.finish(boss, context, special.clean ? "seedsPerfect" : "seedsDone", shadowExitTicks.seeds, shadowExitTicks.seeds + bindAfterExitTicks);
         return;
       }
     }
@@ -905,7 +948,7 @@ class WhispererEncounter {
         ...hatch.map((seed) => ({ spotAnimId: this.shadow ? spots.seedHatchShadow : spots.seedHatch, target: tileTarget(seed.at), height: 0, delayCycles: 0 })),
       ],
       projectiles: player ? hatch.map((seed) => ({ spotAnimId: spots.leech, sourcePosition: [seed.at[0] + 0.5, seed.at[1] + 0.5], target: buildActorVisualTarget(player),
-        startOffset: 0, startDelayCycles: 30, endDelayCycles: 100, slope: 1, startHeight: 0, endHeight: 0 })) : [],
+        startOffset: 0, startDelayCycles: 30, endDelayCycles: 70, slope: 255, startHeight: 0, endHeight: 0 })) : [], // OBS (part 2, 13)
     });
     for (const seed of special.seeds) seed.standing = false;
   }
@@ -925,7 +968,8 @@ class WhispererEncounter {
         column.removed = true;
       }
     }
-    if (special.finishAt === special.age) return this.finish(boss, context, null, 0);
+    if (special.endSequenceAt === special.age) this.animate(context, bossActorId, "bind");
+    if (special.finishAt === special.age) return this.finish(boss, context, null, 0, bindAfterExitTicks);
     const pending = special.pendingBlast;
     if (pending && special.age === pending.age + screechHitTicks) {
       if (!pending.cover) turn.environmentalDamages.push({ source: "The Whisperer's screech", attackType: "typeless", baseDamage: this.version.screechHit, playerPosition: [...player.position] });
@@ -944,15 +988,20 @@ class WhispererEncounter {
       }
       special.removeAt = special.age + 1;
       special.pendingBlast = null;
-      if (!special.blasts) special.finishAt = special.age + 1;
+      if (!special.blasts) {
+        special.endSequenceAt = pending.age + screechEndSequenceTicks;
+        special.finishAt = pending.age + screechEndTicks;
+      }
     }
     if (--special.left > 0) return;
     this.animate(context, bossActorId, "screechBlast");
     const cover = special.columns.find((c) => c.standing && player.position[0] >= c.at[0] && player.position[0] < c.at[0] + 2 && player.position[1] >= c.at[1] + 2 && player.position[1] < c.at[1] + 4);
     this.play(context, sounds.screechBlast);
-    emitInfernoVisual(context.tickEvents, { animations: [], graphics: [{ spotAnimId: spots.screech, target: buildActorVisualTarget(boss), height: 0, delayCycles: 0 }, ...this.screechWave(boss, special)],
+    // OBS (part 3: 1, 7, 13): the blast's graphic on her at height 125; the tick after, a projectile to the column
+    // that covered the player, 40 cycles from 400 to 40.
+    emitInfernoVisual(context.tickEvents, { animations: [], graphics: [{ spotAnimId: spots.screech, target: buildActorVisualTarget(boss), height: 125, delayCycles: 0 }, ...this.screechWave(boss, special)],
       projectiles: cover ? [{ spotAnimId: spots.screechProjectile, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5], target: tileTarget(cover.at),
-        startOffset: 0, startDelayCycles: 30, endDelayCycles: 70, slope: 1, startHeight: 100, endHeight: 10 }] : [] });
+        startOffset: 128, startDelayCycles: 30, endDelayCycles: 70, slope: 127, startHeight: 400, endHeight: 40 }] : [] });
     special.pendingBlast = { age: special.age, cover: cover?.id ?? null };
     special.left = --special.blasts ? screechEveryTicks : Infinity;
   }
@@ -1004,7 +1053,9 @@ class WhispererEncounter {
     this.events.push({ due: context.tick + soulsLeaveTicks, type: "soulsLeave", ids: left.map((soul) => soul.id), result: landed ? "soulsFailed" : "soulsPartial",
       whisper: unfinished.length ? whisper.from + ": " + unfinished.join(" ") + "." : null });
     special.souls = special.souls.filter((soul) => !left.includes(soul));
-    this.finish(boss, context, null, shadowExitTicks.souls);
+    // A player outside the Shadow Realm is bound at once (inferred: as it was before the recording).
+    const wait = this.shadow ? shadowExitTicks.souls : 0;
+    this.finish(boss, context, null, wait, wait);
   }
   // A soul killed: a whole set gives its reward, all of them 25 more damage to her and the end of the special.
   soulKilled(npcId, context) {
@@ -1023,19 +1074,21 @@ class WhispererEncounter {
     if (special.souls.every((s) => s.dead)) {
       this.hurt(boss, context, 25);
       this.say(context, messages.soulsFull);
-      this.finish(boss, context, null, 0);
+      this.finish(boss, context, null, 0, 0);
     }
   }
-  // The end of a special. The player is let out of the Shadow Realm (some ticks later after some), and she binds
-  // them, unless her hitpoints have already reached the next special.
-  finish(boss, context, result, exitTicks) {
+  // The end of a special. The player is let out of the Shadow Realm (`exitTicks` later after some), and she binds
+  // them `bindTicksAfter` ticks later, unless her hitpoints have already reached the next special.
+  finish(boss, context, result, exitTicks, bindTicksAfter) {
     if (!this.special.depleted) this.say(context, messages.deplete);
     if (result) this.say(context, messages[result]);
     this.clearSpecial(context);
     this.completed++;
-    if (exitTicks > 0 && this.shadow) {
-      this.transitionUntil = context.tick + exitTicks;
-      this.events.push({ due: context.tick + exitTicks, type: "resume" });
+    if (bindTicksAfter > 0) {
+      if (exitTicks <= 0) this.setShadow(false, context);
+      else if (this.shadow && exitTicks < bindTicksAfter) this.events.push({ due: context.tick + exitTicks, type: "leaveShadow" });
+      this.transitionUntil = context.tick + bindTicksAfter;
+      this.events.push({ due: context.tick + bindTicksAfter, type: "resume" });
       return;
     }
     this.resume(boss, context);
@@ -1074,7 +1127,7 @@ class WhispererEncounter {
       animations: [{ actorId: boss.id, clipId: "bind", delayCycles: 0 }],
       graphics: [{ spotAnimId: spots.bindCast, target: buildActorVisualTarget(boss), height: 120, delayCycles: 0 }],
       projectiles: [{ spotAnimId: spots.bind, sourcePosition: [middleOf(boss)[0] + 0.5, middleOf(boss)[1] + 0.5], target: buildActorVisualTarget(player),
-        startOffset: 0, ...bindProjectile, endDelayCycles: cycles }],
+        ...bindProjectile, endDelayCycles: cycles }],
     });
   }
   frozen(boss, tick) {
@@ -1233,8 +1286,8 @@ class WhispererEncounter {
         phase: this.phase,
         wakeTick: this.wakeTick,
         playerAnimation: this.playerAnimation && { ...this.playerAnimation },
-        // Each tile of the fling drawn as a forced move (as Ezekiel's dodge): the scene carries the player to it
-        // over these cycles, with no walk or run of theirs.
+        // The fling drawn as a forced move (as Ezekiel's dodge): the scene carries the player to their tile over
+        // these cycles, with no walk or run of theirs.
         forcedMoveCycles: this.flungAt !== null && this.flungAt === this.now ? knockbackCycles : null,
         sanity: this.sanity,
         shadow: this.shadow,

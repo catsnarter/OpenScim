@@ -4,6 +4,8 @@
 // docs/whisperer.md and server/plugins/bosses/data/whisperer.json, which read the fight from rsprox recordings
 // 1703, 3281, 3285 and 3299 (one quest fight and three of a Grid Master world). Its world tiles are turned into
 // this map square's here (`local`). What it calls provisional is marked inferred.
+// OBS is a post-quest kill on a normal world, recorded on 3 December 2026 (Im Imppu, in five parts: the recorder
+// stops while the player is in the Shadow Realm).
 // Ids are the cache's; their names are from its gameval index.
 
 // CACHE: the sunken cathedral of the Lassar Undercity, region 10595 (WIKI: her pin, 2656,6369).
@@ -13,7 +15,7 @@ const base = [mapSquare.x * 64, mapSquare.y * 64];
 export const local = ([x, y]) => [x - base[0], y - base[1]];
 
 export const ids = {
-  figure: 12213, // CACHE: the Odd Figure, as she waits to be disturbed
+  figure: 12203, // OBS; CACHE: the Odd Figure with "Disturb", as she waits (12213 is one with nothing to do to it)
   boss: 12204, // CACHE whisperer
   melee: 12205, // CACHE: her form as she binds the player and walks after them (RSPSApp: recorded)
   tentacle: 12208, // CACHE
@@ -71,7 +73,8 @@ export const spots = {
   seedSpawn: 2459,
   seedVanishShadow: 2461,
   seedHatchShadow: 2462,
-  seedStomp: 2463,
+  seedStomp: 2460, // OBS: a seed stomped outside the Shadow Realm (seven of them, each with sound 7263)
+  seedStompShadow: 2463, // RSPSApp (3281, 3285)
   seedVanish: 2464,
   seedHatch: 2465,
   bindImpact: 2466, // CACHE whisperer_entangle_impact

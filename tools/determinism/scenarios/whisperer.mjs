@@ -174,4 +174,25 @@ export const scenarios = [
       if (tick === 13) walk(api, [32, 33]);
     },
   },
+  {
+    // The walk of the kill recorded on 3 December 2026 (OBS; data.js): beside her as her third volley begins, and
+    // away 3 ticks later. Then her hitpoints are taken under 720 and the player waits 12 tiles west of her middle,
+    // through the special, her bind and her chase.
+    name: "whisperer/recorded",
+    kind: KIND,
+    seed: 3,
+    ticks: 150,
+    mechanics: { infiniteHealth: true },
+    inventory: [fragment],
+    script(tick, api) {
+      if (tick === 1) disturb(api);
+      const state = fight(api);
+      if (state.phase === "asleep") return;
+      const since = tick - state.wakeTick;
+      if (since === 27) walk(api, [32, 35]);
+      if (since === 31) walk(api, [32, 37]);
+      if (since === 40) setBossHp(api, 700);
+      if (since === 41) walk(api, [20, 34]);
+    },
+  },
 ];
