@@ -770,7 +770,12 @@ class GreatOlmEncounter {
     return Object.keys(outcome).length ? outcome : null;
   }
   playerDamage(damage, target, attack) {
-    if (this.floor.fires.includes(target.id)) return this.isDousing(attack) ? target.vitals.hp : 0;
+    if (this.floor.fires.includes(target.id)) {
+      if (this.isDousing(attack)) return target.vitals.hp;
+      // OBS: what the game says to a player who goes at a fire with no water spell (9 times in 4 raids).
+      this.message(this.context, "The magical fire doesn't seem likely to be affected by anything you're carrying.");
+      return 0;
+    }
     const own = { [headActorId]: "range", [leftClawActorId]: "melee", [rightClawActorId]: "magic" }[target.id];
     if (own && attack?.style && attack.style !== own) damage = Math.floor(damage * offStyleLeaves);
     if (target.id === leftClawActorId) {

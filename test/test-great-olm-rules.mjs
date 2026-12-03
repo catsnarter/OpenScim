@@ -205,6 +205,30 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.ok(doused !== null, "a Water Wave puts a fire out");
 }
 
+// --- a fire gone at with no water spell: the game says so, and the fire stays (OBS: 9 times in 4 raids) ---
+{
+  let told = 0;
+  let put = false;
+  let fires = 0;
+  await run({
+    ticks: 60,
+    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(31, 43);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
+      const fire = api.npcs().find((npc) => npc.id.startsWith("great-olm-fire") && npc.position[0] === 31 && npc.position[1] === 44);
+      if (fire && tick >= 31 && api.player().attackTarget !== fire.id) api.act({ type: "attackTarget", targetId: fire.id });
+    },
+  }, (tick, engine) => {
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /magical fire doesn.t seem likely to be affected by anything you.re carrying/.test(event.segments[0].text))) told++;
+    fires = Math.max(fires, engine.worldState.getNpcs().filter((npc) => npc.id.startsWith("great-olm-fire") && npc.alive).length);
+    if (engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId.startsWith("great-olm-fire"))) put = true;
+  });
+  assert.equal(fires, 20, "the walls came");
+  assert.ok(told > 0, "a weapon on a fire: the game says it does nothing");
+  assert.equal(put, false, "and no fire is put out");
+}
+
 // --- a death is not the end: he comes back down the rope outside the barrier, whole, and the Olm fights on ---
 // --- he is gone the 12 ticks of the death and the climb (OBS 24 of 24), and steps the tick after ---
 {
