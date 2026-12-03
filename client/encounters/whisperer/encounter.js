@@ -70,7 +70,9 @@ const tentacleAttackAge = 1;
 const tentacleLashDelay = 30;
 const tentaclePathAge = 2;
 const tentacleHitAge = 3;
-const tentacleGoneAge = 4;
+// OBS (14 waves, no exception): gone 4 ticks after rising before her first special and 5 once one is done, with
+// nothing sent to them in the tick more.
+const tentacleGoneAge = (completed) => (completed >= 1 ? 5 : 4);
 const tentacleReach = 4; // WIKI: four tiles from the player
 // OBS (part 1): four melees, at 52, 58, 80 and 92, each the tick after the player came beside her. Her next volley
 // began on the first tick she found them no longer beside her (its shots from 56, 61, 83 and 94: the player left
@@ -503,7 +505,8 @@ class WhispererEncounter {
     }
     const { thresholds } = this.version;
     if (this.phase === "fight" && this.started < thresholds.length && context.tick >= this.nextAttack && npc.vitals.hp <= thresholds[this.started]) {
-      this.clearTentacles(context);
+      // OBS (part 3: 60 to 65): the tentacles that have risen stay their ticks through a special's start.
+      this.events = this.events.filter((event) => event.type !== "tentacles");
       this.startSpecial(npc, context, this.rotation[this.started % this.rotation.length]);
       this.started++;
       return turn;
@@ -707,7 +710,7 @@ class WhispererEncounter {
       if (!this.tentacleTileOpen(at, boss, context)) continue;
       const id = "whisperer-tentacle-" + ++this.serial;
       context.spawnNpc(plainActor(id, ids.tentacle, 3, [at[0] - 1, at[1] - 1], seqs.tentacleIdle));
-      this.tentacles.push({ id, at, target, spawned: context.tick, wave });
+      this.tentacles.push({ id, at, target, spawned: context.tick, wave, gone: tentacleGoneAge(this.completed) });
       animations.push({ actorId: id, clipId: "spawn", delayCycles: 0 });
       graphics.push({ spotAnimId: spots.tentacleSpawn, target: tileTarget(at), height: 0, delayCycles: 0 });
     }
@@ -745,7 +748,7 @@ class WhispererEncounter {
         this.waveHit.push(tentacle.wave);
         turn.environmentalDamages.push({ source: "The Whisperer's tentacle", attackType: "typeless", baseDamage: this.version.tentacleDamage, playerPosition: [...player.position] });
       }
-      if (age >= tentacleGoneAge) {
+      if (age >= tentacle.gone) {
         context.despawnNpc(tentacle.id);
         this.tentacles.splice(this.tentacles.indexOf(tentacle), 1);
       }

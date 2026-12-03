@@ -170,7 +170,19 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(columnTicks.length > 15 && columnTicks.every((n) => ticks[n].columnTiles.flat().every((open) => open === false)), "the columns' tiles are closed");
   const [cx, cy] = ticks[screech + 5].state.special.columns[0].at;
   assert.ok(ticks[screechEnd + 1].columnTiles.length === 0);
-  await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/kill"), { onTick(tick) { if (tick === screechEnd + 1) assert.ok(isArenaTileWalkable(cx, cy), "open once the columns are gone"); } });
+  await runScenario(scenarios.find((scenario) => scenario.name === "whisperer/kill"), { onTick(tick) {
+    if (tick === screechEnd + 1) assert.ok(isArenaTileWalkable(cx, cy), "open once the columns are gone");
+  } });
+  // OBS: once a special is done a wave of tentacles stays 5 ticks, not 4; and one that has risen stays its ticks
+  // through the start of the next special (part 3: risen on 60, the souls on 63, gone on 65).
+  const waves = when(ticks, (tick, n) => n > 0 && tick.tentacles.length && !ticks[n - 1].tentacles.length && ticks[n + 5]?.state.phase === "fight" && tick.state.phase === "fight");
+  const late = waves.filter((n) => ticks[n].state.specialsDone >= 1);
+  assert.ok(late.length >= 3 && waves.length > late.length, "waves before and after the first special");
+  for (const n of waves) {
+    const stays = ticks[n].state.specialsDone >= 1 ? 5 : 4;
+    assert.deepEqual([ticks[n + stays - 1].tentacles.length > 0, ticks[n + stays].tentacles.length], [true, 0], "the wave of " + n + " stays " + stays);
+  }
+  assert.ok(starts.some((n) => ticks[n].tentacles.length > 0), "tentacles stand as a special starts");
   assert.equal(ticks.slice(screech, screechEnd + 1).flatMap((tick) => tick.hits).filter((hit) => hit.kind === "typeless" && hit.damage === 45).length, 0, "hidden from all three");
   // RSPSApp (3281): the bar over her counts the 11 ticks to the first blast, from the tick after the fragment
   // pulses, and is gone with that blast. Each blast is heard, and crosses the water but for the columns standing
