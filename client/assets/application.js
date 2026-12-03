@@ -8214,6 +8214,7 @@ var CONSUMABLE_ITEM_NAMES = {
   6689: "Saradomin brew(2)",
   6691: "Saradomin brew(1)",
   7510: "Dwarven rock cake",
+  7946: "Monkfish",
   10925: "Sanfew serum(4)",
   10927: "Sanfew serum(3)",
   10929: "Sanfew serum(2)",

@@ -337,6 +337,12 @@ var consumableDefinitionByItemId = {
     consume: { type: "remove" },
     effects: [{ op: "heal", amount: 16 }],
   },
+  7946: { // CACHE: Monkfish. WIKI (Monkfish): heals 16 Hitpoints.
+    track: "food",
+    delayTicks: 3,
+    consume: { type: "remove" },
+    effects: [{ op: "heal", amount: 16 }],
+  },
   13441: { // Anglerfish
     track: "food",
     delayTicks: 3,

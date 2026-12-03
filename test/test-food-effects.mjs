@@ -57,6 +57,14 @@ test("the anglerfish heals 22 at 99 Hitpoints and overheals to 121 at most", { s
   assert.equal(await hpAfter([ANGLER], [0], 99), 121);
   assert.equal(await hpAfter([ANGLER], [0], 110), 121);
 });
+// WIKI (Monkfish): heals 16, never over the player's Hitpoints level; ordinary food, so a karambwan goes with it.
+test("the monkfish heals 16, to 99 at most, and a karambwan after it on the tick", { skip }, async () => {
+  const MONKFISH = 7946;
+  assert.equal(await hpAfter([MONKFISH], [0], 20), 36);
+  assert.equal(await hpAfter([MONKFISH], [0], 90), 99);
+  assert.equal(await hpAfter([MONKFISH, KARAMBWAN], [0, 1], 20), 54);
+  assert.equal(await hpAfter([MONKFISH, ANGLER], [0, 1], 20), 36);
+});
 test("food, a brew and a karambwan on one tick; a karambwan first blocks the food", { skip }, async () => {
   assert.equal(await hpAfter([ANGLER, BREW, KARAMBWAN], [0, 1, 2], 20), 20 + 22 + 16 + 18);
   assert.equal(await hpAfter([KARAMBWAN, ANGLER], [0, 1], 20), 38);
