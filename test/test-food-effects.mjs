@@ -122,3 +122,58 @@ test("eating adds to a running attack timer: 3 for food, 2 for a karambwan, none
   // The whip attacks on tick 2, so its next attack is due on tick 6.
   assert.deepEqual([await nextAttack([0], 3), await nextAttack([1], 3), await nextAttack([0, 1], 3), await nextAttack([2], 3), await nextAttack([0], 6)], [9, 8, 11, 6, 6]);
 });
+// Food eaten in bites (WIKI: each item's page for the heals and what is left, Food/Fast foods for the waits). Every
+// tick from 3 on the first item still held is eaten; what the player has after each tick.
+async function eatEachTick(inventory, ticks, before = () => {}) {
+  const seen = {};
+  await runScenario({ name: "food-bites", kind: "yama_p3", seed: 3, ticks, startHp: 20, mechanics: quiet, inventory,
+    script(tick, api) {
+      if (tick === 1) before(api.player());
+      const slot = api.player().inventory.findIndex((item) => item !== null && item.id !== 2313 && item.id !== 1935);
+      if (tick >= 3 && slot !== -1) api.act({ type: "itemAction", inventoryIndex: slot, option: "default" });
+    } },
+    { onTick(tick, engine) { const player = engine.player(); seen[tick] = { hp: player.vitals.hp, items: player.inventory.slice(0, inventory.length).map((item) => item?.id ?? null), ranged: player.stats.ranged.current, attack: player.stats.attack.current, run: player.runEnergy.energy }; } });
+  return seen;
+}
+const hps = (seen, from, to) => Array.from({ length: to - from + 1 }, (_, index) => seen[from + index].hp);
+test("a cake is three bites of 4, 3 ticks apart; a chocolate cake's are 5", { skip }, async () => {
+  const cake = await eatEachTick([1891], 10);
+  assert.deepEqual(hps(cake, 3, 9), [24, 24, 24, 28, 28, 28, 32]);
+  assert.deepEqual([cake[3].items, cake[6].items, cake[9].items], [[1893], [1895], [null]]);
+  const chocolate = await eatEachTick([1897], 10);
+  assert.deepEqual([chocolate[3], chocolate[6], chocolate[9]].map((at) => [at.hp, at.items[0]]), [[25, 1899], [30, 1901], [35, null]]);
+});
+test("a pizza's first half waits 1 tick and its second 2; the four heal 7, 8, 9 and 11 a bite", { skip }, async () => {
+  const anchovy = await eatEachTick([2297, 2297], 8);
+  assert.deepEqual(hps(anchovy, 3, 7), [29, 38, 38, 47, 56]);
+  assert.deepEqual([anchovy[3].items, anchovy[4].items, anchovy[7].items], [[2299, 2297], [null, 2297], [null, null]]);
+  for (const [whole, half, heal] of [[2289, 2291, 7], [2293, 2295, 8], [2301, 2303, 11]]) {
+    const pizza = await eatEachTick([whole], 5);
+    assert.deepEqual([pizza[3].hp, pizza[3].items[0], pizza[4].hp, pizza[4].items[0]], [20 + heal, half, 20 + 2 * heal, null], String(whole));
+  }
+});
+test("the apple pie waits as a pizza and leaves its dish; a members' pie waits 1 tick after either half", { skip }, async () => {
+  const apple = await eatEachTick([2323, 2323], 8);
+  assert.deepEqual(hps(apple, 3, 7), [27, 34, 34, 41, 48]);
+  assert.deepEqual(apple[7].items, [2313, 2313]);
+  const wild = await eatEachTick([7208, 7208], 7);
+  assert.deepEqual(hps(wild, 3, 6), [31, 42, 53, 64]);
+  assert.deepEqual([wild[3].items, wild[6].items, wild[3].ranged], [[7210, 7208], [2313, 2313], 103]);
+  for (const [whole, half, heal] of [[2325, 2333, 5], [2327, 2331, 6], [7178, 7180, 6], [7188, 7190, 6], [19662, 19659, 7], [21690, 21687, 8], [7198, 7200, 8], [22795, 22792, 10], [7218, 7220, 11]]) {
+    const pie = await eatEachTick([whole], 5);
+    assert.deepEqual([pie[3].hp, pie[3].items[0], pie[4].hp, pie[4].items[0]], [20 + heal, half, 20 + 2 * heal, 2313], String(whole));
+  }
+});
+test("a summer pie's bite restores 10% run energy; wine heals 11, takes 2 Attack and leaves its jug", { skip }, async () => {
+  const tired = (player) => { player.runEnergy = { ...player.runEnergy, energy: 1000 }; };
+  const summer = await eatEachTick([7218], 5, tired), garden = await eatEachTick([7178], 5, tired);
+  assert.deepEqual([summer[3].run - garden[3].run, summer[4].run - garden[4].run], [1000, 2000]);
+  const wine = await eatEachTick([1993], 4);
+  assert.deepEqual([wine[3].hp, wine[3].attack, wine[3].items[0]], [31, 97, 1935]);
+});
+test("the dashing kebbit heals 13, and 7 ticks on 10 more with 10% run energy", { skip }, async () => {
+  const tired = (player) => { player.runEnergy = { ...player.runEnergy, energy: 1000 }; };
+  const kebbit = await eatEachTick([29134], 12, tired), antelope = await eatEachTick([29140], 12, tired);
+  assert.deepEqual([kebbit[3].hp, kebbit[9].hp, kebbit[10].hp], [33, 33, 43]);
+  assert.deepEqual([kebbit[9].run - antelope[9].run, kebbit[10].run - antelope[10].run], [0, 1000]);
+});
