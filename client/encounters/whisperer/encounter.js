@@ -68,6 +68,7 @@ const tentacleTicks = 5; // RSPSApp: a volley's tentacles rise 5 ticks after it
 // tick after that, then goes. One wave hits once, however many of its tentacles reach the player (WIKI).
 const tentacleAttackAge = 1;
 const tentacleLashDelay = 30;
+const tentacleLashCycles = 60; // CACHE
 const tentaclePathAge = 2;
 const tentacleHitAge = 3;
 // OBS (14 waves, no exception): gone 4 ticks after rising before her first special and 5 once one is done, with
@@ -736,7 +737,10 @@ class WhispererEncounter {
         // CACHE: its rise, its lash and its stand are 60 cycles each. inferred: the lash waits half a tick, so the
         // rise is seen whole, the lash meets its path's graphics a tick later and ends as the tentacle goes; with
         // no wait it ended a tick early, and the tentacle stood there (catsnarter, from play: it does not).
-        animations.push({ actorId: tentacle.id, clipId: "attack", delayCycles: tentacleLashDelay });
+        // A tentacle that stays a tick more holds its lash's last frame for it (the scene's `durationCycles`), not
+        // standing again before it goes.
+        const held = (tentacle.gone - tentacleGoneAge(0)) * 30;
+        animations.push({ actorId: tentacle.id, clipId: "attack", delayCycles: tentacleLashDelay, ...(held > 0 ? { durationCycles: tentacleLashCycles + held } : {}) });
         graphics.push({ spotAnimId: spots.tentacleAttack, target: tileTarget(tentacle.at), height: 0, delayCycles: 0 });
         if (!lashing.has(tentacle.wave)) heardNow.push(...heard(sounds.tentacleAttack));
         lashing.add(tentacle.wave);

@@ -58,6 +58,7 @@ async function ticksOf(name) {
         clips: visuals.flatMap((event) => event.animations).filter((animation) => animation.actorId === BOSS).map((animation) => animation.clipId),
         graphics: visuals.flatMap((event) => event.graphics).map((graphic) => graphic.spotAnimId),
         lashes: visuals.flatMap((event) => event.animations).filter((animation) => animation.clipId === "attack" && animation.actorId.startsWith("whisperer-tentacle-")).map((animation) => animation.delayCycles),
+        lashHolds: visuals.flatMap((event) => event.animations).filter((animation) => animation.clipId === "attack" && animation.actorId.startsWith("whisperer-tentacle-")).map((animation) => animation.durationCycles ?? null),
         specialsDone: engine.getEncounterSnapshot().state.specialsDone,
       };
     },
@@ -184,6 +185,8 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   for (const n of waves) {
     const stays = ticks[n].state.specialsDone >= 1 ? 5 : 4;
     assert.deepEqual([ticks[n + stays - 1].tentacles.length > 0, ticks[n + stays].tentacles.length], [true, 0], "the wave of " + n + " stays " + stays);
+    // Its lash (60 cycles, from 30 cycles into the next tick) ends as it goes: held on its last frame for the tick more.
+    assert.deepEqual([...new Set(ticks[n + 1].lashHolds)], [stays === 5 ? 90 : null], "the lash of " + n);
   }
   assert.ok(starts.some((n) => ticks[n].tentacles.length > 0), "tentacles stand as a special starts");
   assert.equal(ticks.slice(screech, screechEnd + 1).flatMap((tick) => tick.hits).filter((hit) => hit.kind === "typeless" && hit.damage === 45).length, 0, "hidden from all three");
