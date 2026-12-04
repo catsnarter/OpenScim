@@ -21,7 +21,7 @@ import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier } from
 const burstGrowTicks = 4; // OBS (6 of 6): the crystals grow 4 ticks after they are planted
 const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
 const lightningBolts = { normal: 4, final: 5 }; // OBS: 4 bolts in the first two phases (6 of 6), 5 in the last (4 of 5)
-const lightningDamage = [10, 15]; // OBS: 11, 11 and 15 (3 strikes); WIKI "moderate damage"
+const lightningDamage = [5, 15]; // OBS: 11, 11, 15, 15 and 5 (5 strikes; the 5 at 79 hitpoints, so not cut short); WIKI "moderate damage"
 const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
 const lightningPrayerTicks = 6; // inferred: as the bind; WIKI "can't use protection prayers"
 const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
