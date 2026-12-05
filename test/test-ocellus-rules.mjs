@@ -538,14 +538,28 @@ const toVoid = (engine, stand = [40, 49]) => {
   toVoid(engine, [34, 46]);
   walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [34, 46]);
   let ended = false;
+  // OBS (REC, 5 of 5): "Ocellus turns to <name>." 18 ticks after each Obliteration starts, but the third's.
+  const turns = [];
+  const starts = [];
+  const note = (e) => {
+    for (const event of e.getLastTickEvents()) {
+      if (event.type === "game_message" && event.segments.map(({ text }) => text).join("") === "Ocellus turns to you.") turns.push(e.worldState.tick);
+    }
+    // The state gives the ticks to the quadrant's going, 11 after the start (voidPhase.js, obliteration.destroy).
+    const obliterating = VOID(e).obliterating;
+    const startedAt = obliterating ? e.worldState.tick + obliterating.destroyInTicks - 11 : undefined;
+    if (startedAt !== undefined && !starts.includes(startedAt)) starts.push(startedAt);
+  };
   // North-east to north-west (the north arm), to south-west (the west arm), to south-east (the south arm).
   for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
     boss(engine).vitals = { ...boss(engine).vitals, hp };
-    walkUntil(engine, (e) => VOID(e).obliterating !== null, 40, (e) => e.player().position);
-    walkUntil(engine, (e) => (ended ||= said(e, "End...")) || VOID(e).obliterating === null, 30, (e) => nextClick(e.player().position, next));
+    walkUntil(engine, (e) => (note(e), VOID(e).obliterating !== null), 40, (e) => e.player().position);
+    walkUntil(engine, (e) => (note(e), (ended ||= said(e, "End...")) || VOID(e).obliterating === null), 30, (e) => nextClick(e.player().position, next));
   }
-  walkUntil(engine, (e) => (ended ||= said(e, "End...")), 3, (e) => e.player().position);
+  walkUntil(engine, (e) => (note(e), (ended ||= said(e, "End..."))), 3, (e) => e.player().position);
   assert.ok(ended);
+  assert.equal(starts.length, 3, JSON.stringify(starts));
+  assert.deepEqual(turns.map((at, i) => at - starts[i]), [18, 18], JSON.stringify({ turns, starts }));
   assert.deepEqual(VOID(engine).destroyed, ["northEast", "northWest", "southWest"]);
   assert.equal(hits(engine, "The void").length, 0);
   assert.equal(state(engine).phase, "curses");
@@ -771,8 +785,11 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.equal(flicked.hits("Void Spin").filter(({ effectiveDamage }) => effectiveDamage > 0).length, 0);
   let down = false;
   const rubbleTicks = [];
+  const severed = [];
   const kept = specialFight("spin", (e, t) => {
     if (t === 5 && e.player().activePrayer === null) down = true;
+    // OBS (REC, 3 of 3): "Ocellus disrupts your concentration, severing your prayer!", in red, as it is taken down.
+    for (const event of e.getLastTickEvents()) if (event.type === "game_message" && event.segments[0].text.startsWith("Ocellus disrupts")) severed.push([t, event.segments[0].color]);
     // OBS (REC, 6 raids): the rubble's sound (12619, range 1) on its tile with its graphic.
     const fell = playedGraphics(e).filter(({ id }) => id === 4346).map(({ on }) => on);
     const heard = e.getLastTickEvents().filter((event) => event.type === "ocellus_rubble").map((event) => event.tile.join());
@@ -784,6 +801,8 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
   assert.ok(spin[0].effectiveDamage >= 14 && spin[0].effectiveDamage <= 27);
   assert.equal(spin[0].tick - kept.started, 5);
   assert.ok(down);
+  assert.equal(severed.length, 1, JSON.stringify(severed));
+  assert.equal(severed[0][1], "#ff3045");
   // Rubble falls on the player's tile 3 ticks in and lands 5 later: standing there, a hit of 14 to 20, then debris.
   const rubble = kept.hits("Rubble");
   assert.ok(rubble.length === 1 && rubble[0].effectiveDamage >= 14 && rubble[0].effectiveDamage <= 20, JSON.stringify(rubble));

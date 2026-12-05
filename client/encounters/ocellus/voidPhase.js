@@ -88,6 +88,15 @@ const crackTicks = 16; // OBS (REC, 21 of 21)
 // WIKI: at 75%, 50% and 25%; OBS (REC, 18 of 18): his bar at 74 to 76, 49 to 52, 25 to 26.
 const thresholds = [0.75, 0.5, 0.25];
 const obliterationLines = ["Obliteration...", "Run... It matters not..."]; // OBS (REC: 10 and 8)
+// The game's messages, in its red (mes_hl_red; inferred: the "#ff3045" the other fights' red messages use). OBS (REC:
+// sendtherapy's raids of 2026-12-04, outside.wiki/sendtherapy/fight/-xkmXF03kQ9UM3KBAkYIuA and m9lNSrj2gfJYIzkFZsDwtQ):
+// "Ocellus disrupts your concentration, severing your prayer!" on the tick a Void Spin takes the prayer down (3 of 3,
+// the hit a tick on), all of it red; "Ocellus turns to <name>." 18 ticks after an Obliteration starts, as he moves on
+// (5 of 5), the name alone red: the player's when it is them ("SendTherapy"), else "a player". inferred: "you" here, as
+// the engine has no name for the player and he always turns to them.
+const messageRed = "#ff3045";
+const severMessage = "Ocellus disrupts your concentration, severing your prayer!";
+const turnsToTicks = 18;
 const destructionLines = ["You can't... escape... the end...", "This end... comes...", "Everything... ends..."]; // OBS (REC)
 // OBS (REC, 16 of 18 in 6 raids, to the tick; never on a later Spin): as his first Void Spin with each count of
 // quadrants destroyed ends (9, 12 or 15 ticks in), one of these (7, 5 and 4 times).
@@ -413,6 +422,7 @@ export class VoidPhase {
         if (!ctx.world.getPlayer().activePrayer) return;
         this.penalised.add(ctx.tick + 1);
         ctx.setProtectionPrayer?.(null); // WIKI: he disables the player's prayers
+        ctx.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: severMessage, color: messageRed }] });
       });
       this.during(at, (ctx) => {
         const kept = this.penalised.delete(ctx.tick);
@@ -557,6 +567,10 @@ export class VoidPhase {
       this.obliterating = null;
       this.lastActionAt = ctx.tick;
       this.nextOther = "insolence";
+    });
+    e.later(turnsToTicks, (ctx) => {
+      if (this.thresholdsPassed >= thresholds.length || !this.e.boss(ctx.world)?.alive) return; // the last: he ends the phase instead
+      ctx.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Ocellus turns to " }, { text: "you", color: messageRed }, { text: "." }] });
     });
     e.later(obliteration.rocksFall, () => {
       for (const [name, arm] of Object.entries(arms)) if ((arm.inner === quadrant || arm.outer === quadrant) && !this.fallenArms.includes(name)) this.fallingArms.push({ name, at: this.e.now });
