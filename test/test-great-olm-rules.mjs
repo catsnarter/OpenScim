@@ -37,7 +37,7 @@ const throughBarrier = (script) => {
     return result;
   };
 };
-const run = (scenario, onTick) => runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ...scenario, script: throughBarrier(scenario.script) }, { onTick });
+const run = (scenario, onTick) => runScenario({ kind: KIND, seed: 4, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true }, ...scenario, script: throughBarrier(scenario.script) }, { onTick });
 // A part brought to 1 hitpoint with no defence, so that the next hit on it kills it.
 const weaken = (npc) => {
   npc.vitals.hp = 1;
@@ -124,7 +124,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let sphereAt = null;
   let hpBefore = null;
   let hpAfter = null;
-  await run({ ticks: 600, mechanics: {}, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+  await run({ ticks: 600, mechanics: { greatOlmFirstWall: "west" }, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 43) }, (tick, engine) => {
     const text = engine.getLastTickEvents().filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")).join("|");
     if (sphereAt === null && /fires a sphere/.test(text)) {
       sphereAt = tick;
@@ -166,7 +166,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let died = null;
   await run({
     ticks: 110,
-    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    mechanics: { greatOlmFirstWall: "west", infiniteHealth: true, greatOlmStartPhase: "final" },
     equipment: { weapon: 20997 }, supplies: { equippedAmmo: { id: 11212 } },
     script: (tick, api) => {
       if (tick === 1) api.moveTo(31, 41);
@@ -187,7 +187,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let doused = null;
   await run({
     ticks: 80,
-    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    mechanics: { greatOlmFirstWall: "west", infiniteHealth: true, greatOlmStartPhase: "final" },
     equipment: { weapon: 1381 }, // Staff of air
     supplies: { runePouch: { kind: "standard", slots: [{ id: 555 }, { id: 556 }, { id: 565 }] }, spellbook: "standard" }, // water, air, blood
     script: (tick, api) => {
@@ -212,7 +212,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let fires = 0;
   await run({
     ticks: 60,
-    mechanics: { infiniteHealth: true, greatOlmStartPhase: "final" },
+    mechanics: { greatOlmFirstWall: "west", infiniteHealth: true, greatOlmStartPhase: "final" },
     script: (tick, api) => {
       if (tick === 1) api.moveTo(31, 43);
       if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
@@ -235,7 +235,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let respawned = null;
   let after = null;
   let movedAt = null;
-  const result = await run({ ticks: 110, mechanics: {}, startHp: 1, script: (tick, api) => (tick === 1 || (respawned !== null && tick > respawned)) && api.moveTo(31, 43) }, (tick, engine) => {
+  const result = await run({ ticks: 110, mechanics: { greatOlmFirstWall: "west" }, startHp: 1, script: (tick, api) => (tick === 1 || (respawned !== null && tick > respawned)) && api.moveTo(31, 43) }, (tick, engine) => {
     const at = engine.player().position;
     if (respawned !== null && movedAt === null && (at[0] !== 32 || at[1] !== 23)) movedAt = tick;
     const event = engine.getLastTickEvents().find((each) => each.type === "player_respawned");
@@ -258,7 +258,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   let taken = false;
   let hitAfter = 0;
   await run({
-    ticks: 70, mechanics: {},
+    ticks: 70, mechanics: { greatOlmFirstWall: "west" },
     script: (tick, api) => {
       if (tick === 1) api.moveTo(31, 43);
       if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "teleport" } });
@@ -281,7 +281,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
 // --- tile in front, two tiles in a tick, and out again the same way (OBS: [32, 32] at 2102, [32, 34] at 2103) ---
 {
   const at = {};
-  await runScenario({ kind: KIND, seed: 4, mechanics: { infiniteHealth: true }, ticks: 34, script: (tick, api) => {
+  await runScenario({ kind: KIND, seed: 4, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true }, ticks: 34, script: (tick, api) => {
     if (tick === 1) api.moveTo(32, 36); // a tile past it, three rows in
     if (tick === 10) api.moveTo(32, 33); // the barrier
     if (tick === 16) api.moveTo(33, 37);
@@ -403,7 +403,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   let inside = null;
   let outside = null;
   let back = null;
-  await runScenario({ kind: KIND, seed: 3, ticks: 110, mechanics: { infiniteHealth: true },
+  await runScenario({ kind: KIND, seed: 3, ticks: 110, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
       const y = api.player().position[1];
       if (tick < 40) api.moveTo(33, y < 34 ? 33 : 36);
@@ -424,7 +424,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
 {
   let firstTiles = 0;
   let struck = 0;
-  await runScenario({ kind: KIND, seed: 9, ticks: 700, mechanics: { infiniteHealth: true },
+  await runScenario({ kind: KIND, seed: 9, ticks: 700, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
       const y = api.player().position[1];
       if (y < 34) api.moveTo(32, 33);
@@ -447,7 +447,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
 {
   const drawn = new Set();
   let struckInDoorway = 0;
-  await runScenario({ kind: KIND, seed: 9, ticks: 900, mechanics: { infiniteHealth: true },
+  await runScenario({ kind: KIND, seed: 9, ticks: 900, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
       const y = api.player().position[1];
       if (y < 34) api.moveTo(32, 33);
@@ -471,7 +471,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
 {
   const thrown = [];
   let facing = null;
-  await runScenario({ kind: KIND, seed: 4, ticks: 140, mechanics: { infiniteHealth: true },
+  await runScenario({ kind: KIND, seed: 4, ticks: 140, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
       const y = api.player().position[1];
       if (y < 34) api.moveTo(32, 33);
@@ -501,7 +501,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
     let severity = 0;
     let said = 0;
     const pulses = [];
-    await runScenario({ kind: KIND, seed: 4, ticks: 260, mechanics: { infiniteHealth: true }, ...(equipment ? { equipment } : {}),
+    await runScenario({ kind: KIND, seed: 4, ticks: 260, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true }, ...(equipment ? { equipment } : {}),
       script(tick, api) {
         const y = api.player().position[1];
         if (y < 34) api.moveTo(32, 33);
@@ -533,7 +533,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   let step = 0;
   let respawned = false;
   let outcome = null;
-  await runScenario({ kind: KIND, seed: 1, ticks: 120, mechanics: { greatOlmStartPhase: "final" },
+  await runScenario({ kind: KIND, seed: 1, ticks: 120, mechanics: { greatOlmFirstWall: "west", greatOlmStartPhase: "final" },
     script: (tick, api) => (api.player().position[1] < 34 && tick < 5 ? api.moveTo(32, 33) : tick === 12 && api.moveTo(33, 44)) }, { onTick(tick, engine) {
     const olm = engine.encounter;
     const player = engine.player();
@@ -558,5 +558,67 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   assert.equal(outcome, "victory", "the kill stands");
 }
 
-console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall and its escape, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, and a thrall's hit counted for a forced turn all hold");
+// --- the wall of each phase: the first differs by run, then the other in turn (OBS) ---
+{
+  const { registry } = await loadEnvironment();
+  const wallsOf = (seed, mechanics) => {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: seed });
+    olm.configureRunStart(mechanics, null);
+    return { walls: [0, 1, 2].map((index) => olm.sideOf(index)), side: olm.side };
+  };
+  const drawn = Array.from({ length: 40 }, (_, seed) => wallsOf(seed + 1, {}).walls);
+  for (const walls of drawn) assert.ok(walls[0] !== walls[1] && walls[0] === walls[2], "the walls in turn: " + walls);
+  assert.deepEqual([...new Set(drawn.map((walls) => walls[0]))].sort(), ["east", "west"], "either wall first, by the run's seed");
+  assert.deepEqual(wallsOf(7, {}).walls, wallsOf(7, {}).walls, "the same seed, the same wall");
+  assert.deepEqual(wallsOf(1, { greatOlmFirstWall: "east" }).walls, ["east", "west", "east"]);
+  assert.deepEqual(wallsOf(1, { greatOlmFirstWall: "west" }).walls, ["west", "east", "west"]);
+  assert.equal(wallsOf(1, { greatOlmFirstWall: "east", greatOlmStartPhase: "second" }).side, "west", "a run started at the second phase is on the other wall");
+}
+
+// --- its claws are his to attack 6 ticks after it rises, their fighting locs a tick after (OBS) ---
+{
+  let rose = null;
+  let open = null;
+  let drawn = null;
+  await run({ ticks: 40, script: (tick, api) => tick === 1 && api.moveTo(31, 41) }, (tick, engine) => {
+    if (rose === null && engine.getLastTickEvents().some((event) => event.type === "game_message" && /rises with the power/.test(event.segments[0].text))) rose = tick;
+    if (open === null && engine.worldState.getNpc(LEFT)?.untargetable === false) open = tick;
+    if (drawn === null && state(engine).looks.leftClaw?.stage === "active") drawn = tick;
+  });
+  assert.equal(open - rose, 6, "a claw can be attacked 6 ticks after it rises");
+  assert.equal(drawn - rose, 7, "its fighting loc 7 ticks after");
+}
+
+// --- the left claw's special is skipped on a step where the head turns to find him, and the rotation moves on (OBS) ---
+{
+  const rotation = [7356, 7358, 7359]; // crystal burst, lightning, teleport (ids.js)
+  let rose = null;
+  let faced = null;
+  const turned = new Set();
+  const fired = new Map();
+  await run({
+    ticks: 700,
+    // To and fro between the north and the south of the floor, so that the head keeps losing him.
+    script: (tick, api) => tick % 22 === 1 && api.moveTo(31, Math.floor(tick / 22) % 2 === 0 ? 50 : 37),
+  }, (tick, engine) => {
+    if (rose === null && engine.getLastTickEvents().some((event) => event.type === "game_message" && /rises with the power/.test(event.segments[0].text))) rose = tick;
+    const now = state(engine);
+    if (faced !== null && now.facing !== faced) turned.add(tick);
+    faced = now.facing;
+    const look = now.looks.leftClaw;
+    if (look && rotation.includes(look.seqId) && !fired.has(look.start)) fired.set(look.start, look.seqId);
+  });
+  // Its special steps: the first 19 ticks after it rises, then every 16.
+  const steps = Array.from({ length: Math.floor((700 - rose - 19) / 16) + 1 }, (_, n) => rose + 19 + 16 * n);
+  assert.deepEqual([...fired.keys()].filter((tick) => !steps.includes(tick)), [], "specials only on their steps");
+  const skipped = steps.filter((tick) => !fired.has(tick));
+  assert.ok(skipped.length >= 3 && fired.size >= 3, `some skipped, some not: ${skipped.length} and ${fired.size}`);
+  for (const [n, tick] of steps.entries()) {
+    assert.equal(fired.has(tick), !turned.has(tick), "a special comes on its step unless the head turns on it: " + tick);
+    if (fired.has(tick)) assert.equal(fired.get(tick), rotation[n % rotation.length], "the rotation moves on over a skipped step: " + tick);
+  }
+}
+
+console.log("Great Olm: its views and turns, its beat, a sphere, the side it rises on, the claw that grows back, the flame wall and its escape, a death sent back outside the barrier, nothing of his last life following him, the barrier passed only by a click on it, the clench, the third of an off-style hit, a shunt that holds, a thrall's hit counted for a forced turn, the wall of each phase, the claws his to attack 6 ticks after it rises, and the special skipped as the head turns all hold");
 process.exit(0);

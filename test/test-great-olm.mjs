@@ -38,7 +38,7 @@ try {
   const setup = await page.evaluate(() => ({ weapon: engine.player().equipment.weapon, ammo: engine.player().combatSupplies.equippedAmmo.id }));
   assert.deepEqual(setup, { weapon: 20997, ammo: 11212 });
 
-  // Risen, its parts are the game's locs in the west wall; acid and the flame wall are drawn where they lie.
+  // Risen, its parts are the game's locs in one wall; acid and the flame wall are drawn where they lie.
   const drawn = await page.evaluate(() => {
     engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true });
     const draw = () => {

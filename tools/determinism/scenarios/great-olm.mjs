@@ -1,6 +1,6 @@
 // The Great Olm (client/encounters/great-olm/). Its chamber's floor is x 28 to
-// 37, y 35 to 52; the parts are in the west wall in the first and last
-// phases, in the east wall in the second. The snapshot tells what a player
+// 37, y 35 to 52; the parts are in one wall in the first and last
+// phases, in the other in the second (the first by the seed). The snapshot tells what a player
 // watches for: the phase and side, where the head faces, the claws, the floor's
 // acid, bombs, crystals, bolts, portal, flame wall and siphon pools. Each
 // script decides from it and the tick alone.
@@ -87,7 +87,7 @@ const switches = { ...magicGear, inventory: [22978, item.avernicDefender, item.t
 export const scenarios = [
   {
     // The whole fight, switching to each part's weakest style: the right claw,
-    // the left, both again on the east wall, then the last phase to its final
+    // the left, both again on the other wall, then the last phase to its final
     // stand and the head. Infinite health.
     name: "great-olm/kill",
     kind: KIND,
