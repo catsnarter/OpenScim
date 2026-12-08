@@ -1,5 +1,5 @@
 // The Royal Titans (https://oldschool.runescape.wiki/w/Royal_Titans): Branda the Fire Queen and Eldric the Ice King,
-// fought together from a strip of floor five tiles wide between them, alone.
+// fought together from a strip of floor five tiles wide between them, alone or by two.
 //
 // - First phase: each titan stands beside the strip and stomps (melee, up to 26, its three rows of the strip) every
 //   7 ticks, four or five times; then it walks off, makes a wall or calls elementals, walks along its side, does the other,
@@ -22,7 +22,11 @@
 // elementals' pages; TABLE the four monsters' stats (client/data/monsters.js); OBS two Encounter Recorder captures of
 // solo kills (outside.wiki, rev 243, 306 and 331 ticks) and, where "duo" is said, 48 of duo kills (ziron_zillr's); CACHE ids.js. Numbers no source gives are marked inferred.
 //
-// Not yet (the pull request lists them): a second player; the wiki's "magic attack bonus + 30%" chance to hit an
+// Two players (OBS, 48 duo kills): the titans have the same 600 hitpoints, a call is the same three elementals, all
+// for one of the two, a stomp strikes whoever is in its rows, a returning titan takes either's rows, and the blast
+// has one safe tile for both.
+//
+// Not yet (the pull request lists them): the wiki's "magic attack bonus + 30%" chance to hit an
 // elemental below +70 (the formula's roll stands in: the engine has no rule for a set chance); Void Knight mage's
 // part in it. The sounds the server sends are in audio.js; those of the animations' frames come from the cache.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
@@ -218,6 +222,15 @@ class RoyalTitansEncounter {
   later(ticks, task) {
     this.tasks.push({ tick: this.now + ticks, task });
   }
+  // A run with two players has `context.players`; a solo run's context has none.
+  players(context) {
+    return (context.players ?? [context.world.getPlayer()]).filter((player) => player?.alive);
+  }
+  // One of them: the only one without a roll, so that a solo fight's rolls are what they were.
+  anyPlayer(context) {
+    const players = this.players(context);
+    return players.length > 1 ? this.pick(players) : (players[0] ?? null);
+  }
   actor(world, key) {
     return world.getNpc(this.titans[key].id);
   }
@@ -339,9 +352,8 @@ class RoyalTitansEncounter {
   say(context, actorId, text) {
     context.tickEvents.emit({ type: "overhead_text", anchor: { kind: "actor", actorId }, overheadText: text, overheadCycle: 5 });
   }
-  hurt(context, baseDamage, source) {
-    const player = context.world.getPlayer();
-    if (player?.alive) this.pending.push({ baseDamage, attackType: "typeless", source, playerPosition: [...player.position] });
+  hurt(context, baseDamage, source, player = context.world.getPlayer()) {
+    if (player?.alive) this.pending.push({ baseDamage, attackType: "typeless", source, playerPosition: [...player.position], ...(context.players ? { targetPlayerId: player.id } : {}) });
   }
   // WIKI: six times the ranged accuracy on a titan away from the strip (until it "turns around to re-engage in Melee
   // combat") and as it charges and releases a blast.
@@ -356,7 +368,7 @@ class RoyalTitansEncounter {
   // --- the first phase: a titan's round ---------------------------------------------------------------------------
   titanStep(titan, context) {
     const actor = this.actor(context.world, titan.key);
-    const player = context.world.getPlayer();
+    const players = this.players(context);
     const arrived = titan.walk !== null && sameTile(actor.position, titan.walk);
     if (arrived) titan.walk = null;
     switch (titan.state) {
@@ -402,7 +414,8 @@ class RoyalTitansEncounter {
         titan.at = this.now + returnAfterTicks;
         titan.returnRow = null;
         this.later(returnAimTicks, (ctx) => {
-          if (titan.state === "away") titan.returnRow = ctx.world.getPlayer().position[1];
+          // OBS (duo): the rows of either player (of two on different rows, each titan's own choice).
+          if (titan.state === "away") titan.returnRow = this.anyPlayer(ctx)?.position[1] ?? null;
         });
         this.later(returnLineTicks, (ctx) => {
           if (titan.state === "away") this.say(ctx, titan.id, this.pick(lines.back[titan.key]));
@@ -411,7 +424,7 @@ class RoyalTitansEncounter {
       case "away":
         if (this.now < titan.at) return;
         // Its middle row on the player's.
-        titan.walk = [places[titan.key].meleeX, clamp((titan.returnRow ?? player.position[1]) - 1, titanRows.minY, titanRows.maxY)];
+        titan.walk = [places[titan.key].meleeX, clamp((titan.returnRow ?? this.anyPlayer(context)?.position[1] ?? actor.position[1] + 1) - 1, titanRows.minY, titanRows.maxY)];
         titan.state = "returning";
         return;
       case "returning":
@@ -423,8 +436,8 @@ class RoyalTitansEncounter {
         return;
       case "stomping": {
         if (this.now < titan.at) return;
-        const inRows = player.position[1] >= actor.position[1] && player.position[1] <= actor.position[1] + titanSize - 1;
-        // OBS (2 of 2): back to rows the player has left, it makes a wall instead and goes.
+        const inRows = players.some((player) => player.position[1] >= actor.position[1] && player.position[1] <= actor.position[1] + titanSize - 1);
+        // OBS (2 of 2): back to rows the player has left, it makes a wall instead and goes. With two: rows neither is in.
         if (titan.firstStomp && !inRows) {
           this.act(titan, "wall", context);
           titan.stompsLeft = 0;
@@ -478,21 +491,25 @@ class RoyalTitansEncounter {
   // (`hits`). WIKI: melee, up to 26. inferred: crush, the formula's roll against the player's defence.
   stomp(titan, context, hits) {
     const actor = this.actor(context.world, titan.key);
-    const player = context.world.getPlayer();
     titan.lastActionAt = this.now;
     const rows = this.stompRows(titan, actor, context.world);
     // OBS: the wave leaves the titan and crosses the strip, each column 2 cycles after the one before.
     const column = (x) => (this.phase === "two" ? 0 : titan.key === "branda" ? x - platform.minX : platform.maxX - x);
     this.visual(context, { animations: [[titan.id, "stomp"]], graphics: rows.flatMap((y) => rowTiles(y).map((tile) => onTile(spotAnims.stomp, tile, column(tile[0]) * 2))) });
-    if (!hits || !player.alive) return;
-    const attack = rollNpcAttack({
-      attacker: actor,
-      target: player,
-      plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: stompMaxHit, impactDelayTicks: stompLandTicks, sourceDeathPolicy: "cancel-before-impact" },
-      random: this.random,
-    });
-    if (!attack) throw new TypeError("Missing formula stats for a Royal Titan");
-    titan.queued.push(titan.enraged ? { ...attack, prayerReduction: enragedThroughPrayer } : attack);
+    if (!hits) return;
+    // Every player it strikes: in its own three rows in the first phase, anywhere on the strip in the second.
+    const own = [0, 1, 2].map((n) => actor.position[1] + n);
+    for (const player of this.players(context)) {
+      if (this.phase !== "two" && !own.includes(player.position[1])) continue;
+      const attack = rollNpcAttack({
+        attacker: actor,
+        target: player,
+        plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: stompMaxHit, impactDelayTicks: stompLandTicks, sourceDeathPolicy: "cancel-before-impact" },
+        random: this.random,
+      });
+      if (!attack) throw new TypeError("Missing formula stats for a Royal Titan");
+      titan.queued.push(titan.enraged ? { ...attack, prayerReduction: enragedThroughPrayer } : attack);
+    }
   }
   // First phase: its own three rows. Second (WIKI: the whole strip): OBS the wave on the four rows nearest it with
   // both alive, on all seven with one.
@@ -517,14 +534,15 @@ class RoyalTitansEncounter {
     this.warnings.push({ kind, row, formsAt: this.now + wallFormTicks, by: titan.key });
   }
   tendWalls(context) {
-    const player = context.world.getPlayer();
+    const players = this.players(context);
     let changed = false;
     for (const warning of this.warnings.filter((entry) => entry.formsAt <= this.now)) {
       // The second phase has begun since: nothing forms on rows a titan has taken.
       for (const tile of rowTiles(warning.row)) {
         if (this.blockedByTitan(tile)) continue;
-        if (player.alive && sameTile(player.position, tile)) {
-          this.hurt(context, wallDamage, warning.kind === "fire" ? "Fire" : "Icicles"); // WIKI: and no wall forms there
+        const onIt = players.filter((player) => sameTile(player.position, tile));
+        if (onIt.length) {
+          for (const player of onIt) this.hurt(context, wallDamage, warning.kind === "fire" ? "Fire" : "Icicles", player); // WIKI: and no wall forms there
           continue;
         }
         const there = this.walls.find((wall) => sameTile(wall.tile, tile));
@@ -596,10 +614,12 @@ class RoyalTitansEncounter {
       if (this.phase === "done" || !this.actor(ctx.world, titan.key)?.alive) return;
       const x = this.randomInt([platform.minX, platform.maxX]);
       const first = (this.phase === "one" ? elementalRows.early : elementalRows.late)[kind];
-      for (let n = 0; n < elementalsPerCall; n++) this.spawnElemental(kind, [x, first + n], ctx, n === 0);
+      // OBS (duo): a call's three all go for one player, either as often (180 calls and 186).
+      const targetId = this.anyPlayer(ctx)?.id ?? "player";
+      for (let n = 0; n < elementalsPerCall; n++) this.spawnElemental(kind, [x, first + n], ctx, n === 0, targetId);
     });
   }
-  spawnElemental(kind, position, context, firstOfCall = false) {
+  spawnElemental(kind, position, context, firstOfCall = false, targetId = "player") {
     const npcTypeId = kind === "fire" ? npcTypeIds.fireElemental : npcTypeIds.iceElemental;
     const id = `royal-titans-${kind}-elemental-${++this.elementalCount}`;
     const hp = getMonsterHitpoints(npcTypeId); // TABLE: 40
@@ -609,7 +629,7 @@ class RoyalTitansEncounter {
         position: [...position], previousPosition: [...position], facing: 0, history: new Map(), spawnTick: context.tick,
         passThruNpcs: true, blocksNpcMovement: false, // WIKI: "can stack on each other"
         vitals: { hp, maxHp: hp }, formulaStats: structuredClone(getMonsterFormulaStats(npcTypeId)),
-        combat: { attackSpeed: elementalSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick + elementalWakeTicks + 1, targetId: "player", lastAttackTick: null, animations: { ...animations } },
+        combat: { attackSpeed: elementalSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: context.tick + elementalWakeTicks + 1, targetId, lastAttackTick: null, animations: { ...animations } },
       },
       {},
     ));
@@ -628,8 +648,11 @@ class RoyalTitansEncounter {
   elementalTurn(npc, context) {
     const idle = { environmentalDamages: [] };
     const elemental = this.elementalOf(npc);
-    const player = context.world.getPlayer();
-    if (!elemental || !npc.alive || elemental.blowing || !player.alive || context.tick < npc.combat.nextActionTick) return idle;
+    // The player it came for; the other, once he is dead.
+    const players = this.players(context);
+    const player = players.find((each) => each.id === npc.combat.targetId) ?? players[0];
+    if (player && npc.combat.targetId !== player.id) npc.combat.targetId = player.id;
+    if (!elemental || !npc.alive || elemental.blowing || !player || context.tick < npc.combat.nextActionTick) return idle;
     if (!isNpcInAttackRange(npc, player, 1)) return idle;
     const attack = rollNpcAttack({
       attacker: npc,
@@ -653,9 +676,10 @@ class RoyalTitansEncounter {
         elemental.blowing = true;
         this.visual(context, { animations: [[elemental.id, "explode"]], graphics: [onTile(elemental.kind === "fire" ? spotAnims.fireElementalExplode : spotAnims.iceElementalExplode, npc.position)] });
       } else if (elemental.blowing && this.now === elemental.blowsAt + 1) {
-        const player = context.world.getPlayer();
-        if (Math.max(Math.abs(player.position[0] - npc.position[0]), Math.abs(player.position[1] - npc.position[1])) <= 1) {
-          this.hurt(context, elementalBlast, elemental.kind === "fire" ? "Fire elemental" : "Ice elemental");
+        for (const player of this.players(context)) {
+          if (Math.max(Math.abs(player.position[0] - npc.position[0]), Math.abs(player.position[1] - npc.position[1])) <= 1) {
+            this.hurt(context, elementalBlast, elemental.kind === "fire" ? "Fire elemental" : "Ice elemental", player);
+          }
         }
       } else if (elemental.blowing && this.now >= elemental.blowsAt + 2) {
         this.elementals = this.elementals.filter((other) => other !== elemental);
@@ -744,10 +768,10 @@ class RoyalTitansEncounter {
     titan.landed = true;
     this.visual(context, { animations: [[titan.id, "appear"]], graphics: fire ? [onActor(spotAnims.brandaLand, actor)] : [] });
     // WIKI: a player where it lands takes 15 to 30 and is thrown clear. inferred: to the nearest row left.
-    const player = context.world.getPlayer();
-    if (player.alive && this.landingTiles(titan.key).some((tile) => sameTile(tile, player.position))) {
-      this.hurt(context, leapDamage, fire ? "Branda the Fire Queen" : "Eldric the Ice King");
-      context.teleportPlayer([player.position[0], fire ? lateArena.maxY : lateArena.minY], player.facing);
+    for (const player of this.players(context)) {
+      if (!this.landingTiles(titan.key).some((tile) => sameTile(tile, player.position))) continue;
+      this.hurt(context, leapDamage, fire ? "Branda the Fire Queen" : "Eldric the Ice King", player);
+      context.teleportPlayer([player.position[0], fire ? lateArena.maxY : lateArena.minY], player.facing, context.players ? player.id : undefined);
     }
     this.updateArena();
     this.armLate(context.world);
@@ -827,9 +851,8 @@ class RoyalTitansEncounter {
         }
       }
       this.visual(context, { graphics });
-      const player = context.world.getPlayer();
-      const kind = player.alive ? this.blastElement(player.position, context.world) : null;
-      if (kind) this.hurt(context, blastDamage, "Elemental Blast");
+      // OBS (duo): one safe tile for both.
+      for (const player of this.players(context)) if (this.blastElement(player.position, context.world)) this.hurt(context, blastDamage, "Elemental Blast", player);
     }
     if (since >= safeTileGoneTicks) this.blast = null;
   }
@@ -919,7 +942,7 @@ class RoyalTitansEncounter {
       if (npc) this.visual(context, { graphics: [onTile(elemental.kind === "fire" ? spotAnims.fireElementalDeath : spotAnims.iceElementalDeath, npc.position)] });
       // WIKI: each elemental the player kills takes a tick off the wait for his next attack.
       if (elemental.byWall) this.elementalsKilledByWalls++;
-      else context.grantNextAttackSpeedup?.("player", 1);
+      else context.grantNextAttackSpeedup?.("player", 1); // with two players: the first's, whoever killed it (the kill names no one)
       return;
     }
     const titan = this.titans[defeat.npcId];
@@ -997,6 +1020,7 @@ class RoyalTitansEncounter {
 export const royalTitansDefinition = {
   kind: royalTitansKind,
   factory: () => new RoyalTitansEncounter(),
+  players: { min: 1, max: 2 },
   descriptor: {
     kind: royalTitansKind,
     displayName: "Royal Titans",

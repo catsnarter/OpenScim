@@ -16,6 +16,8 @@ const caster = {
   supplies: { runePouch: { kind: "divine", slots: [{ id: 560 }, { id: 556 }, { id: 565 }, null] }, spellbook: "standard", selectedSpell: null },
 };
 
+const second = "player:1";
+const as = (api, playerId) => ({ ...api, act: (action) => api.act(action, playerId), moveTo: (x, y) => api.moveTo(x, y, playerId), player: () => api.player(playerId) });
 const state = (api) => api.engine.getEncounterSnapshot().state;
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const npc = (api, id) => api.engine.worldState.getNpc(id);
@@ -202,6 +204,25 @@ export const scenarios = [
       pray(api);
       if (dodgeWall(api)) return;
       if (tick % 10 === 1) castOn(api, tick % 20 === 1 ? BRANDA : ELDRIC, tick % 20 === 1 ? "Water Wave" : "Fire Wave");
+    },
+  },
+  {
+    // Two players, the whole fight: both with a melee weapon and Protect from Melee, each hitting the titan in his
+    // reach, off the walls and onto the one safe tile for every blast. Infinite health.
+    name: "royal-titans/duo",
+    kind: KIND,
+    seed: 6,
+    ticks: 700,
+    mechanics: { infiniteHealth: true, infinitePrayer: true },
+    ...meleeGear,
+    players: [{ id: second, start: [31, 35], ...meleeGear }],
+    script(tick, api) {
+      for (const each of [api, as(api, second)]) {
+        pray(each);
+        if (dodgeBlast(each, tick) || dodgeWall(each)) continue;
+        const target = titanInReach(each);
+        if (target) fight(each, target);
+      }
     },
   },
 ];
