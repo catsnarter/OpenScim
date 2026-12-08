@@ -1,7 +1,9 @@
 // Brutus (client/encounters/brutus/). He stands with his south-west tile at 61,23 (3 x 3) in the north-east corner of
-// the cow field; the player comes in at 57,24, west of him. Most scenarios start the player south of him, at 62,16.
-// The snapshot tells the special running (its name, a stomp's tiles, a charge's direction) and the next. Each script
-// decides from it and the tick alone.
+// the cow field; the player comes in at 57,24, west of him, under the plant at 57,25. He dashes to the edge of his
+// area (54..65 by 21..29) and the plant blocks his walk, so a charge west along its row leaves him behind it till the
+// player comes to him (OBS). Most scenarios start the player at 58,27, north-west of the plant, where he walks back
+// freely. The snapshot tells the special running (its name, a stomp's tiles, a charge's direction) and the next. Each
+// script decides from it and the tick alone.
 import { attack, protect, toggleRun } from "./common.mjs";
 
 const KIND = "brutus";
@@ -39,6 +41,9 @@ function dodge(api) {
   }
   return true;
 }
+// Back to the tile he started on, once a special is over: a player who keeps to his area.
+const HOME = [58, 27];
+const home = (api) => !sameTile(api.player().position, HOME) && api.moveTo(...HOME);
 // Running, as a player dodging would (a charge leaves 3 ticks to cross his 3-tile lane).
 const run = (api, tick) => tick === 1 && !api.player().isRunning && toggleRun(api);
 
@@ -56,7 +61,7 @@ export const scenarios = [
     name: "brutus/standing",
     kind: KIND,
     seed: 3,
-    start: [62, 16],
+    start: HOME,
     ticks: 160,
     mechanics: { infiniteHealth: true },
     ...bare,
@@ -68,14 +73,14 @@ export const scenarios = [
     name: "brutus/dodged",
     kind: KIND,
     seed: 3,
-    start: [62, 16],
+    start: HOME,
     ticks: 160,
     mechanics: { infiniteHealth: true, infinitePrayer: true },
     ...bare,
     script(tick, api) {
       run(api, tick);
       if (api.player().activePrayer !== "ProtectMelee") protect(api, "ProtectMelee");
-      dodge(api);
+      if (!dodge(api)) home(api);
     },
   },
   {
@@ -89,11 +94,11 @@ export const scenarios = [
     script() {},
   },
   {
-    // Charges only, the player standing south of him: he dashes south through him.
+    // Charges only, the player standing still: he dashes west through him, then east, from edge to edge of his area.
     name: "brutus/charges-only",
     kind: KIND,
     seed: 7,
-    start: [62, 16],
+    start: HOME,
     ticks: 120,
     mechanics: { infiniteHealth: true, brutusStomp: false },
     ...bare,

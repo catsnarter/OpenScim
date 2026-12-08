@@ -18,6 +18,7 @@ async function ticksOf(name) {
         texts: events.filter((event) => event.type === "overhead_text").map((event) => event.overheadText),
         butts: events.filter((event) => event.type === "hit_applied" && event.targetId === "player" && event.attackKind === "melee_crush").map((event) => event.damage),
         specials: events.filter((event) => event.type === "hit_applied" && event.targetId === "player" && event.attackKind === "typeless").map((event) => event.damage),
+        marked: events.flatMap((event) => (event.graphics ?? event.visual?.graphics ?? []).filter((graphic) => graphic.target?.kind === "tile").map((graphic) => graphic.target.position.join(","))),
         outcome: engine.getEncounterOutcome().phase,
       };
     },
@@ -49,11 +50,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   // The charge: toward the player on his furthest axis.
   assert.equal(chargeDirection([10, 10], [5, 11]), "W");
   assert.equal(chargeDirection([10, 10], [11, 20]), "N");
+  assert.equal(chargeDirection([61, 23], [62, 24]), "W", "west with the player on his middle tile (OBS: one dash)");
 }
 {
   // Standing still, undefended: his butts 5 ticks apart (TABLE, OBS), none above 3 (WIKI); his first special after two
   // butts, then four between (OBS); three snorts 8 ticks apart, each stomp landing 4 ticks on (OBS); a growl, his
-  // charge landing 4 ticks on (OBS) after a dash of up to 7 tiles in two ticks (OBS); the specials in turn (WIKI, OBS); each
+  // charge landing 4 ticks on (OBS) as he dashes to the edge of his area, 4 tiles or more, in that tick (OBS); the specials in turn (WIKI, OBS); each
   // special 15 to 19 (WIKI).
   const ticks = await ticksOf("standing");
   const butts = when(ticks, (tick) => tick.butts.length > 0);
@@ -68,9 +70,12 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(growls.length >= 2);
   for (const growl of growls) {
     assert.ok(specials.includes(growl + 4), "a charge lands 4 ticks after its growl: " + growl);
-    const [from, to] = [ticks[growl].boss, ticks[growl + 5].boss];
+    assert.deepEqual(ticks[growl + 3].boss, ticks[growl].boss, "he stands till his dash sets off");
+    const [from, to] = [ticks[growl].boss, ticks[growl + 4].boss];
     const dash = Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]);
-    assert.ok(dash >= 4 && dash <= 7, `a dash of 4 to 7 tiles (OBS): ${dash}`);
+    assert.ok(dash >= 4, `a dash of 4 tiles or more (OBS): ${dash}`);
+    // OBS: every recorded dash ends on the edge of his area, 54..65 by 21..29 (his south-west tile 54..63 by 21..27).
+    assert.ok(to[0] === 54 || to[0] === 63 || to[1] === 21 || to[1] === 27, "the dash ends on his area's edge: " + to);
     // His next butt no sooner than 8 ticks after the growl (OBS).
     assert.ok(butts.filter((n) => n > growl)[0] >= growl + 8, "his next butt 8 ticks after the growl or later: " + growl);
   }
@@ -93,6 +98,14 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
 {
   // The setup's switches: one special off, only the other.
   const stomps = await ticksOf("stomps-only");
+  // The plant at 57,25 (OBS): a stomp whose L covers its tile draws four graphics, none on it, and he never stands over it.
+  const drawn = stomps.filter((tick) => tick?.marked.length > 0);
+  assert.ok(drawn.length > 0 && drawn.every((tick) => tick.marked.length === 4 && !tick.marked.includes("57,25")));
+  for (const name of ["stomps-only", "standing", "dodged", "f2p-kill"]) {
+    for (const tick of await ticksOf(name)) {
+      if (tick?.boss) assert.ok(!(tick.boss[0] <= 57 && tick.boss[0] + 2 >= 57 && tick.boss[1] <= 25 && tick.boss[1] + 2 >= 25), name + ": he stands over the plant");
+    }
+  }
   assert.ok(when(stomps, (tick) => tick.texts.includes("*snorts*")).length > 0);
   assert.equal(when(stomps, (tick) => tick.texts.includes("*growls*")).length, 0);
   const charges = await ticksOf("charges-only");

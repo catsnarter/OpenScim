@@ -100,7 +100,7 @@ export const scenarios = [
     },
   },
   {
-    // A player who stands on the field's start tile (57, 24): a slam leaves him at a corner of the player, from where he
+    // A player who stands on the field's start tile (57, 24), under the plant at 57,25: a slam leaves him at a corner of the player, from where he
     // steps beside him to butt (he can't from a corner).
     name: "brutus_demonic/start-tile",
     kind: KIND,

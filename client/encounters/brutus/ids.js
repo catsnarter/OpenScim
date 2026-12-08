@@ -65,14 +65,15 @@ export const bossSize = 3; // CACHE, TABLE
 export const bossStart = [61, 23];
 export const playerStart = [57, 24];
 
-// Scenery that isn't in the fight's copy of the field (local tiles of map square 50,51). OBS: the plant at 57,25, beside
-// the player's start. The two others share its id, which collision leaves out by (encounter.js), on the field's west
-// edge: they aren't drawn either, so nothing is drawn where the player can walk.
-export const removedLocs = [
-  { localX: 57, localY: 25, locId: 1393 }, // CACHE: "Plant"
-  { localX: 49, localY: 14, locId: 1393 },
-  { localX: 51, localY: 10, locId: 1393 },
-];
+// The plant at 57,25 (CACHE: scenery 1393), beside the player's start, is in the fight's copy of the field and blocks
+// its tile. OBS, 18 recorded kills (2026-11-27): each lists it in its scene and flags the tile in its collision map; he
+// never stands over it (658 ticks); a stomp draws no graphic on it (3 of 3 whose shape covers it); and after a charge
+// that left him west of it he waited 8 ticks, the player 3 tiles east of him, till the player came to him.
+//
+// His area (local tiles): OBS, in the 17 kills fought where he appears his south-west tile stays within 54..63 by
+// 21..27, and each of his six dashes ends on its edge (encounter.js). Its north and east sides are the field's fences;
+// nothing stands on its west and south sides (OBS: the recorded collision map).
+export const area = { minX: 54, maxX: 65, minY: 21, maxY: 29 };
 
 export const sameTile = (a, b) => a[0] === b[0] && a[1] === b[1];
 // Edge to edge, Chebyshev: 0 under him, 1 beside him (diagonally too).

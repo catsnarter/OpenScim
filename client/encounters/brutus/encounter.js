@@ -9,9 +9,11 @@
 //   after its snort on the tiles beside him toward the player (three along
 //   an edge, or an L of five round a corner) and on his own. Step back a tile
 //   to dodge.
-// - charge ("*growls*"): he dashes in a straight line toward the player, up
-//   to 7 tiles, 4 ticks after the growl, hitting him if he's in its lane.
-//   Step to the side.
+// - charge ("*growls*"): he dashes in a straight line toward the player, to
+//   the edge of his area, 4 ticks after the growl, hitting him if he's in
+//   its lane. Step to the side.
+// A plant stands in his area (ids.js): he dashes over it but can't walk
+// through it, so a charge can leave him behind it till the player comes.
 // Each lands on the tile the player stands on as its tick starts: a step
 // taken on that tick is too late (OBS).
 // Both specials hit for 15 to 19 and ignore prayer.
@@ -21,9 +23,9 @@
 // version, is the picker's other "Version" (demonic.js).
 //
 // Sources: WIKI Brutus and Brutus/Strategies; TABLE his stats
-// (client/data/monsters.js, 15626); CACHE his ids (ids.js); OBS six kills
-// recorded with Outside (2026-11-27), only one of which (62 s) let him use his
-// specials: three stomps and a charge. Numbers no source gives are marked
+// (client/data/monsters.js, 15626); CACHE his ids (ids.js); OBS 18 kills
+// recorded with Outside (2026-11-27): 72 butts, 20 snorts (17 stomps landed)
+// and 8 growls (6 dashes). Numbers no source gives are marked
 // inferred.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
@@ -33,7 +35,7 @@ import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { brutusPursuitMoves, besideHim } from "./movement.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
-import { npcTypeIds, spotAnims, soundIds, mapSquare, mapSquareOffsets, bossSize, bossStart, playerStart, removedLocs } from "./ids.js";
+import { npcTypeIds, spotAnims, soundIds, mapSquare, mapSquareOffsets, bossSize, bossStart, playerStart, area } from "./ids.js";
 import { brutusLoadouts } from "./loadouts.js";
 import { stompTiles } from "./stomp.js";
 import { demonicBrutusKind, demonicBrutusFactory, demonicBrutusControls } from "./demonic.js";
@@ -43,7 +45,6 @@ export { stompTiles };
 export const brutusKind = "brutus";
 export const brutusMapSquare = mapSquare;
 export const brutusMapSquareOffsets = mapSquareOffsets;
-export const removedLocIds = new Set(removedLocs.map((loc) => loc.locId));
 export const bossActorId = "brutus";
 
 const attackSpeed = 5; // TABLE, WIKI, OBS: his attacks 5 ticks apart
@@ -61,12 +62,13 @@ const stomp = {
 };
 const charge = {
   setOffTicks: 4, // OBS: the growl, and the hit 4 ticks on, in all 5 charges recorded; WIKI: "a 3 tick (1.8s) window"
-  // OBS: 7 tiles where there was room (two charges), 6, 5 and 4 where a fence stopped him; WIKI: "Dash forward 4 Tiles".
-  tiles: 7,
+  // OBS: he dashes to the edge of his area (ids.js), over the plant in it: all six recorded dashes, of 7, 7, 6 and 5
+  // tiles west (each to x 54), 4 south (to y 21) and 6 north (his north row on y 29). None had more than 7 tiles of
+  // room, so a dash longer than 7 is inferred. WIKI: "Dash forward 4 Tiles".
   // He charges only with room for 4 or more (inferred: OBS the shortest, 4; WIKI: "the attack is not used if the charge
   // would hit a wall").
   minTiles: 4,
-  tilesPerTick: 4, // inferred: the 7 tiles in two ticks (OBS: still at t54, 7 tiles on by t60)
+  // OBS: his tile is the dash's last on the tick it sets off, in all six (the run is drawn over two ticks).
   nextTurnTicks: 8, // OBS: his next butt 8 ticks after the growl where he ended beside the player (t94, t102); later where he walked back
 };
 const specialOrder = ["stomp", "charge"];
@@ -80,15 +82,18 @@ const specialToggles = [
 
 const directions = { N: [0, 1], E: [1, 0], S: [0, -1], W: [-1, 0] };
 const key = ([x, y]) => x + "," + y;
+// His 3x3 within his area, from this south-west tile.
+const inArea = ([x, y]) => x >= area.minX && x + bossSize - 1 <= area.maxX && y >= area.minY && y + bossSize - 1 <= area.maxY;
 const inFootprint = (corner, [x, y]) => x >= corner[0] && x < corner[0] + bossSize && y >= corner[1] && y < corner[1] + bossSize;
 
-// The way he charges: toward the player, along the axis he's furthest on (inferred: OBS one charge, straight west at a
-// player beside him on the west).
+// The way he charges: toward the player, along the axis he's furthest on (OBS: five of the six recorded dashes, west,
+// south and north). With the player on his middle tile, west (OBS: the sixth, from his first tiles; the rule for that
+// tile is inferred from the one).
 export function chargeDirection(corner, player) {
   const middle = [corner[0] + (bossSize >> 1), corner[1] + (bossSize >> 1)];
   const dx = player[0] - middle[0];
   const dy = player[1] - middle[1];
-  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "W" : "E";
+  if (Math.abs(dx) >= Math.abs(dy)) return dx <= 0 ? "W" : "E";
   return dy < 0 ? "S" : "N";
 }
 
@@ -231,9 +236,8 @@ class BrutusEncounter {
     const special = this.special;
     if (!special) return brutusPursuitMoves(boss, context);
     if (special.name !== "charge" || context.tick < special.setsOffAt || special.travelled >= special.path.length) return [];
-    const path = special.path.slice(special.travelled, special.travelled + charge.tilesPerTick);
-    special.travelled += path.length;
-    return [{ npcId: boss.id, path }];
+    special.travelled = special.path.length;
+    return [{ npcId: boss.id, path: special.path }];
   }
   bossTurn(boss, context) {
     this.now = context.tick;
@@ -316,20 +320,20 @@ class BrutusEncounter {
     this.later(stomp.landTicks, (ctx) => {
       const now = this.boss(ctx.world);
       if (!now?.alive || this.phase !== "fighting") return;
-      this.animate(ctx, null, [...tiles.outside.map((tile) => onTile(spotAnims.stompTile, tile)), onActor(spotAnims.stompBoss, now)]);
+      // OBS: no graphic on a tile scenery blocks (the plant's, 3 of 3).
+      const drawn = tiles.outside.filter((tile) => isArenaFootprintWalkable(tile, 1));
+      this.animate(ctx, null, [...drawn.map((tile) => onTile(spotAnims.stompTile, tile)), onActor(spotAnims.stompBoss, now)]);
       const at = key(ctx.world.getPlayer().position);
       if (tiles.all.some((tile) => key(tile) === at)) this.hurt("Brutus's stomp");
     });
   }
-  // The charge, as far as 7 tiles till an obstacle stops him, if there's room for 4: false if not.
+  // The charge, to the edge of his area, if there's room for 4: false if not.
   startCharge(boss, player, context) {
     const direction = chargeDirection(boss.position, player.position);
     const [dx, dy] = directions[direction];
     const path = [];
     let at = boss.position;
-    for (let step = 0; step < charge.tiles; step++) {
-      const next = [at[0] + dx, at[1] + dy];
-      if (!isArenaFootprintWalkable(next, bossSize)) break;
+    for (let next = [at[0] + dx, at[1] + dy]; inArea(next); next = [at[0] + dx, at[1] + dy]) {
       path.push(next);
       at = next;
     }
@@ -406,9 +410,7 @@ export const brutusDefinition = {
     mapSquareOffsets: brutusMapSquareOffsets,
     playerStart,
     loadsMapLocs: true,
-    // The plant at 57,25 is gone in the fight's copy of the field (OBS). Collision leaves scenery out only by id: so too
-    // the two plants of that id on the field's west edge (49,14 and 51,10), which presentation.js doesn't draw either.
-    collision: { mode: "auto", seed: playerStart, excludedStaticLocIds: removedLocIds },
+    collision: { mode: "auto", seed: playerStart },
     victory: { title: "VICTORY", narrative: "BRUTUS DEFEATED", accent: "gold" },
     isWorkInProgress: true,
     // Demonic Brutus is a variant kind with an encounter of its own (demonic.js), in the same field, with the same setups.
