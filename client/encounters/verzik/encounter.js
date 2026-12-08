@@ -15,9 +15,9 @@
 // player.
 //
 // Sources: WIKI Verzik Vitur and Theatre of Blood/Strategies (the hitpoints, max hits and rules of Normal Mode);
-// TABLE the stats (client/data/monsters.js, 8370 to 8385); CACHE the ids (ids.js); OBS the one recording there is
-// of the room (ids.js: Entry Mode, three players), which gives the ticks, the tiles and the order of things. A
-// number no source gives says "inferred".
+// TABLE the stats (client/data/monsters.js, 8370 to 8385); CACHE the ids (ids.js); OBS the recordings of the room (ids.js: one in Entry
+// Mode with three players, which gives the ticks, the tiles and the order of things, and three in Normal Mode with
+// four, named where a number is theirs). A number no source gives says "inferred".
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { getArenaDefaultWalkable, isArenaTileWalkable, setArenaConfig } from "../../engine/arena.js";
@@ -59,8 +59,10 @@ const p1 = {
   pulsate: [75, 150], // WIKI, OBS
   meleeCap: 10, // WIKI (Mod Ash): the shield caps a melee hitsplat at 10
   otherCap: 3, // WIKI: a ranged or magic one at 3
-  pillarHitpoints: 185, // OBS: the hitpoints in the pillar's definition as the recorder read it
-  // inferred: a pillar takes what a player in the open would, unprayed. WIKI: it collapses "after several attacks".
+  // OBS (Normal Mode, four players, 3 fights): a pillar stood with 205, 239 and 241 taken and fell at 254, 280 and
+  // 291. inferred: the number between. (Its definition, as the recorder read it, says 185.)
+  pillarHitpoints: 250,
+  pillarHit: [40, 60], // OBS: all 29 hits on a pillar (Normal Mode), and Entry Mode's two (44, 54)
   pillarCollapseTicks: 4, // OBS: the collapsing pillar (8377) becomes its rubble (8378) 4 ticks on
   pillarGoneTicks: 6, // OBS: and is gone 2 ticks after
   collapseMaxHit: 70, // WIKI: "up to 70 damage ... to anyone next to them"
@@ -80,9 +82,10 @@ const p2 = {
   bombFlightTicks: 2, // OBS: 60 cycles for 55 of the urns; the first few after a wave of nylocas took 3 to 5 (not modelled)
   bombMaxHit: 44, // WIKI
   bombPrayedShare: 0.5, // WIKI: Protect from Missiles as it lands
-  // WIKI: with a player in melee range "there is a very high chance for her to do a body slam instead". OBS (Entry
-  // Mode): none in 60 attacks with a player beside her. inferred: the chance.
-  slamChance: 0.9,
+  // WIKI: with a player in melee range "there is a very high chance for her to do a body slam instead". OBS (Normal
+  // Mode, four players): 17 slams in 121 attacks with a player beside her; Entry Mode: none in 60. inferred: the
+  // chance, from Normal Mode's count.
+  slamChance: 0.14,
   slamMaxHit: 45, // WIKI: rolls against crush defence; Protect from Melee does nothing
   slamKnockback: 3, // WIKI
   slamStunTicks: 5, // WIKI "3 seconds"
@@ -91,14 +94,13 @@ const p2 = {
   lightningBounces: 4, // WIKI
   lightningMaxHit: 48, // WIKI: with no one to bounce to, or on the fourth bounce
   lightningInsulatedMaxHit: 25, // WIKI: wearing insulated boots
-  // inferred: OBS has 4 to 6 on each player it passed in Entry Mode, whose full hit is 16 to Normal's 48.
-  lightningBounceHit: [12, 18],
+  lightningBounceHit: [3, 7], // OBS: all 27 hits on a player it went on from (Normal Mode); Entry Mode's were 4 to 6
   lightningOnHer: [15, 20], // WIKI (Mod Ash)
   // OBS: the first wave with her first attack, the second in the slot after the fifth ball. WIKI: "after every third
   // lightning ball, there is a 25% chance". inferred, to fit both: from the third ball on, 25% after each.
   resummonFromBall: 3,
   resummonChance: 0.25,
-  purpleFlightTicks: [15, 6], // OBS: 450 cycles the first, 180 the second
+  purpleFlightTicks: 6, // OBS (Normal Mode): 180 cycles, all six; Entry Mode's first took 450
   purpleMaxHit: 78, // WIKI: on its tile as it lands
   athanatosFirstHeal: 1, // OBS: lands 126, heals from 127
   athanatosHealEvery: 4, // OBS
@@ -114,7 +116,7 @@ const p2 = {
   redsShare: 0.35, // WIKI
   redsPauseTicks: 12, // OBS: 259 to 271, 311 to 323
   redsHealTicks: 5, // WIKI: "During the first three seconds after she summons them, any damage inflicted will heal her"
-  redsAgainTicks: 52, // OBS: 259 and 311
+  redsAgainTicks: 44, // OBS (Normal Mode): 4 of 4; Entry Mode's one was 52
   redsAbsorbTicks: 50, // inferred: WIKI "she will kill off if they persist too long", healed by what they have left
   bloodChance: 0.75, // WIKI (Mod Ash); OBS 15 of 18 after the reds
   bloodMaxHit: 45, // WIKI: everyone within a tile of its target; Protect from Magic stops it
@@ -134,7 +136,7 @@ const p3 = {
   enragedMaxHit: 34, // WIKI
   prayedShare: 0.5, // WIKI
   meleeMaxHit: 63, // WIKI: everyone beside her, no prayer
-  meleeChance: 0.5, // inferred: WIKI "there is a chance"; OBS 3 swings in 24 attacks
+  meleeChance: 0.05, // inferred: WIKI "there is a chance"; OBS 1 swing in 62 attacks with a player beside her (Normal Mode), 3 in 24 (Entry Mode)
   // OBS: a projectile's flight in cycles is about this plus 15 a tile (107 at 3 tiles, 122 at 4, 152 at 6).
   magicFlightBase: 62,
   rangedFlightBase: 53,
@@ -207,7 +209,6 @@ export class VerzikEncounter {
     this.held = new Map(); // a player's id -> { until, web? }: stunned, or bound in a web
     // Phase 2.
     this.summoned = this.startPhase !== "p2" ? true : false;
-    this.summons = 0;
     this.resummon = false;
     this.bombs = 0;
     this.balls = 0;
@@ -546,7 +547,7 @@ export class VerzikEncounter {
       const actor = context.world.getNpc(pillarId);
       projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(actor), p1.pillarFlightCycles, { startHeight: 400, endHeight: 150, slope: 20 }));
       this.sound(context, "blastLands", centreOf(actor.position, actor.size), p1.pillarFlightCycles);
-      const damage = rollBetween(this.random, [0, p1.maxHit]);
+      const damage = rollBetween(this.random, p1.pillarHit);
       this.later(Math.ceil(p1.pillarFlightCycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
     }
     this.show(context, { projectiles });
@@ -725,7 +726,7 @@ export class VerzikEncounter {
     this.sound(context, "purpleCast", centreOf(npc.position, npc.size), 21);
     this.spawnNylocas(context);
     const target = [...pick(this.random, this.players(context)).position];
-    const flightTicks = p2.purpleFlightTicks[Math.min(this.summons++, p2.purpleFlightTicks.length - 1)];
+    const flightTicks = p2.purpleFlightTicks;
     this.show(context, { projectiles: [this.projectile(spotAnims.purple, centreOf(npc.position, npc.size), this.toTile(target), flightTicks * 30, { endHeight: 5, slope: 0 })] });
     this.later(flightTicks, (ctx) => {
       if (this.phase !== "p2" || this.athanatos) return;

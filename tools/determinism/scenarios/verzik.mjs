@@ -101,7 +101,8 @@ export const scenarios = [
       if (tick === 1) protect(api, "ProtectRange");
       if (tick === 60) setBossHp(api, 900);
       if (tick === 110) setBossHp(api, 600);
-      if (tick === 150) setBossHp(api, 5);
+      // Held at 5 until a hit ends the phase: a slam or the reds may leave him unable to hit her on tick 150.
+      if (tick >= 150 && phase(api) === "p2") setBossHp(api, 5);
       fightPhase2(api);
     },
   },

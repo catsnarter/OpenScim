@@ -90,8 +90,10 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(ticks[blasts[0]].projectiles.map((p) => p.to), ["verzik-pillar-2"]);
   assert.deepEqual(hitsOn(ticks[blasts[0] + 1], "player"), []);
-  // The pillar takes it 4 ticks on (OBS: 110 cycles), and falls when its 185 hitpoints are gone.
+  // The pillar takes it 4 ticks on (OBS: 110 cycles), and falls when its 250 hitpoints are gone.
   assert.equal(hitsOn(ticks[blasts[0] + 4], "verzik-pillar-2").length, 1);
+  // OBS: 40 to 60 each (31 hits).
+  assert.ok(ticks.flatMap((tick) => (tick ? hitsOn(tick, "verzik-pillar-2") : [])).every((amount) => amount >= 40 && amount <= 60), "what a pillar takes");
   const fallen = ticksWith(ticks, (tick) => tick.state.pillars.length === 5)[0];
   assert.ok(fallen > blasts[0], "it falls");
   assert.ok(ticks[fallen].npcs.includes("verzik-pillar-2-falling") && !ticks[fallen].npcs.includes("verzik-pillar-2"));
@@ -138,13 +140,13 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const attacks = clipTicks(ticks, P2 + ":attack");
   assert.equal(attacks[0], 3);
   assert.ok(gaps(attacks.slice(0, 12)).every((gap) => gap === 4), "every 4 ticks: " + attacks.slice(0, 12));
-  // OBS: the first is the nylocas (one a player) and the purple projectile to a player's tile, which lands 15 ticks
+  // OBS: the first is the nylocas (one a player) and the purple projectile to a player's tile, which lands 6 ticks
   // on as the Nylocas Athanatos.
   assert.deepEqual(ticks[3].projectiles.map((p) => p.id), [1586]);
   assert.deepEqual(ticks[3].sounds, [1514, 205], "OBS: her attack's sound and the purple cast's");
-  assert.deepEqual(ticks[18].sounds.slice(0, 2), [360, 684], "OBS: the purple landing and the Athanatos rising");
+  assert.deepEqual(ticks[9].sounds.slice(0, 2), [360, 684], "OBS: the purple landing and the Athanatos rising");
   assert.equal(ticks[3].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
-  assert.ok(!ticks[17].npcs.some((id) => id.startsWith("verzik-athanatos")) && ticks[18].npcs.some((id) => id.startsWith("verzik-athanatos")));
+  assert.ok(!ticks[8].npcs.some((id) => id.startsWith("verzik-athanatos")) && ticks[9].npcs.some((id) => id.startsWith("verzik-athanatos")));
   // OBS: four volleys of urns, then the ball of lightning, over and over. Standing by her he is slammed for some.
   const urns = projectileTicks(ticks, 1583);
   const balls = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1585 && p.to === "player"));
@@ -162,13 +164,13 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   assert.deepEqual(ticks[slammed - 1].player, [32, 24]);
   assert.deepEqual(ticks[slammed].player, [32, 21]);
   // OBS: it turns to her as it lands (she is north of it here: 1024 is north), with its rising sequence.
-  const crab = ticks[18].npcs.find((id) => id.startsWith("verzik-athanatos"));
-  assert.ok(ticks[18].clips.includes(crab + ":spawn"));
-  assert.ok(Math.abs(ticks[18].facing[crab] - 1024) <= 128, "it faces her: " + ticks[18].facing[crab]);
+  const crab = ticks[9].npcs.find((id) => id.startsWith("verzik-athanatos"));
+  assert.ok(ticks[9].clips.includes(crab + ":spawn"));
+  assert.ok(Math.abs(ticks[9].facing[crab] - 1024) <= 128, "it faces her: " + ticks[9].facing[crab]);
   // WIKI: hit with a poisoned weapon, the Athanatos bursts. OBS: a graphic on it and one on its tile with its last
   // projectile to her, its death sequence the tick after, and gone 3 ticks after the projectile.
   const burst = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1588))[0];
-  assert.ok(burst > 18 && [1590, 184].every((id) => ticks[burst].graphics.includes(id)));
+  assert.ok(burst > 9 && [1590, 184].every((id) => ticks[burst].graphics.includes(id)));
   assert.deepEqual(clipTicks(ticks, crab + ":death"), [burst + 1]);
   assert.ok(ticks[burst + 2].npcs.includes(crab) && !ticks[burst + 3].npcs.includes(crab));
   // WIKI: at 35% the Nylocas Matomenos come, one with a single player; OBS: no attack for 12 ticks.
@@ -179,10 +181,10 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   // WIKI: for 3 seconds a hit on her heals her instead.
   const early = ticks.slice(reds[0], reds[0] + 5);
   assert.ok(early.every((tick) => hitsOn(tick, P2).every((amount) => amount === 0)));
-  // OBS: after the reds the blood spell (1591) and urns, and no lightning; the reds again 52 ticks on.
+  // OBS: after the reds the blood spell (1591) and urns, and no lightning; the reds again 44 ticks on (Normal Mode).
   assert.ok(projectileTicks(ticks, 1591).length >= 3);
   assert.ok(!balls.some((tick) => tick > reds[0]));
-  assert.equal(reds[1], reds[0] + 52);
+  assert.equal(reds[1], reds[0] + 44);
   // OBS: from her death: the changing form 2 ticks on, phase 3 and "Behold my true nature!" 6 ticks on.
   const died = ticksWith(ticks, (tick) => tick.state.phase === "rising")[0];
   assert.ok(ticks[died + 2].npcs.includes("verzik-rising") && !ticks[died + 2].npcs.includes(P2));

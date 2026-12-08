@@ -2,8 +2,10 @@
 //
 // OBS is one recorded kill: SendTherapy's Theatre of Blood of 2026-11-30 (outside.wiki, Encounter Recorder format 6,
 // revision 243), Entry Mode, three players of whom one died early in phase 2; Verzik's room is its ticks 1693 to
-// 2342. It is the only recording of the room there is: it gives the ids, the tiles and the ticks, which the wiki
-// does not tell apart by mode. The NPC ids below are Normal Mode's (WIKI, TABLE); the recording's are Entry Mode's
+// 2342. It gives the ids, the tiles and the ticks, which the wiki does not tell apart by mode. Three more are Normal
+// Mode with four players, SendTherapy's of 2026-12-07 (`nvYOabbSYtlzu366T4ABgw`, `R7kaC1GkL0dHZI8UX3ArLg`,
+// `9OTfDCkCJKtNC-Krsr8Uog`; her room from their ticks 1851, 1786 and 1743): the ticks agree, and encounter.js names
+// them where a number is theirs. None is of one player or two. The NPC ids below are Normal Mode's (WIKI, TABLE); the recording's are Entry Mode's
 // (10830 to 10846), which the cache gives the same models and sequences.
 // Tiles are local to map square 49,67 (region 12611): a local tile is the world one minus (3136, 4288).
 export const npcTypeIds = {
