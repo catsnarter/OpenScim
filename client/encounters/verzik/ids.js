@@ -5,8 +5,11 @@
 // 2342. It gives the ids, the tiles and the ticks, which the wiki does not tell apart by mode. Three more are Normal
 // Mode with four players, SendTherapy's of 2026-12-07 (`nvYOabbSYtlzu366T4ABgw`, `R7kaC1GkL0dHZI8UX3ArLg`,
 // `9OTfDCkCJKtNC-Krsr8Uog`; her room from their ticks 1851, 1786 and 1743): the ticks agree, and encounter.js names
-// them where a number is theirs. None is of one player or two. The NPC ids below are Normal Mode's (WIKI, TABLE); the recording's are Entry Mode's
+// them where a number is theirs. The NPC ids below are Normal Mode's (WIKI, TABLE); the recording's are Entry Mode's
 // (10830 to 10846), which the cache gives the same models and sequences.
+// "18 raids" in a comment is every recording of her room read on 2026-12-08 (outside.wiki; SendTherapy, vaerric,
+// frog_ntoad, im_anfoone): the four above, eleven more of Normal Mode with three or four players, one more of Entry
+// Mode with three, and two of Entry Mode alone. None is Normal Mode with one player or two.
 // Tiles are local to map square 49,67 (region 12611): a local tile is the world one minus (3136, 4288).
 export const npcTypeIds = {
   // WIKI, TABLE (client/data/monsters.js): 8369 on her throne before the fight, 8370 phase 1, 8371 leaving the
@@ -42,15 +45,19 @@ export const seqIds = {
   p1Attack: 8109, // OBS: 2 ticks before each phase-1 projectile
   p1End: 8111, // OBS: as her shield breaks
   p2Idle: 8113, // OBS: her stance in phase 2
-  p2Attack: 8114, // OBS: every phase-2 attack
+  p2Attack: 8114, // OBS: every phase-2 attack but the slam
+  p2Slam: 8116, // OBS (18 raids): the body slam, 102 of 102
   p2Reds: 8117, // OBS: as the Nylocas Matomenos come
   p2Death: 8118, // OBS: the end of phase 2
   p3Rise: 8119, // OBS: the changing form
   p3Idle: 8120, // CACHE: the stance of 8374
   p3Walk: 8121, // CACHE: the walk of 8374
   p3Melee: 8123, // OBS
-  p3Ranged: 8124, // OBS: with projectile 1594
-  p3Magic: 8125, // OBS: with projectile 1593, and the green ball
+  // OBS (18 raids): 8124 comes with projectile 1594 (207 times) and 8125 with 1593 (242), and with the green ball.
+  // Which is magic: the recording players pray Protect from Magic as a 1594 lands (262 of 275) and Protect from
+  // Missiles as a 1593 does (299 of 321), and the only hits over half of 33 are 1594s met with the other prayer (18, 24).
+  p3Magic: 8124,
+  p3Ranged: 8125,
   p3Yellows: 8126, // OBS
   p3Webs: 8127, // OBS
   p3Death: 8128, // OBS
@@ -82,8 +89,8 @@ export const spotAnims = {
   athanatosBurstTile: 184, // on its tile as its last projectile leaves
   blood: 1591,
   bloodHit: 1592, // on the player it lands on
-  p3Magic: 1593,
-  p3Ranged: 1594,
+  p3Ranged: 1593, // see seqIds.p3Ranged
+  p3Magic: 1594,
   yellowPool: 1595, // on each safe tile
   yellowBlast: 1596, // to each player
   yellowSafe: 1597, // on a player a pool protected
@@ -91,6 +98,7 @@ export const spotAnims = {
   greenBallHit: 1600,
   web: 1601, // to a tile
   tornadoHit: 1602, // on the player a tornado reaches
+  slamStun: 245, // OBS (18 raids, 102 of 102): on the slammed player, 124 up, the tick after the slam's sequence
 };
 
 // OBS: the sounds of the room that are in no animation: the game's server sends each on a tile, heard to `range`
@@ -99,6 +107,10 @@ export const spotAnims = {
 export const sounds = {
   blastLands: [3887, 5], // phase 1's blast, on the player's tile or the pillar's, as it lands
   p2Attack: [1514, 10], // every attack of phase 2, on her middle
+  // OBS (18 raids, 102 of 102 slams): 25 cycles into the slam's sequence, and two as the player is thrown a tick on.
+  slamSwing: [1021, 10],
+  slamLands: [3201, 10],
+  slamThrown: [3997, 15],
   urnBurst: [1021, 4], // on each urn's tile as it lands
   lightningCast: [1715, 7], // on her middle, 21 cycles into the cast
   lightningLands: [581, 7], // on the player it lands on
@@ -117,9 +129,10 @@ export const sounds = {
 
 export const mapSquare = { x: 49, y: 67 }; // CACHE, OBS: region 12611
 
-// OBS: the floor the players walked and the webs fell on (650 ticks): between the stands west and east (x 18, 19
-// and 47, 48), the barrier south (y 14) and the steps of her throne north (y 35).
-export const floor = { minX: 20, maxX: 46, minY: 15, maxY: 34 };
+// OBS: the floor between the barrier south (y 14) and the steps of her throne north (y 35). West and east it is the
+// recording's own collision map for phases 2 and 3 (open from x 18 to x 46), and players stood on x 18 and 19 for 88
+// of the 18 raids' player-ticks, on x 47 for none.
+export const floor = { minX: 18, maxX: 46, minY: 15, maxY: 34 };
 
 // OBS: the south-west tile of each form.
 export const tiles = {
@@ -129,12 +142,13 @@ export const tiles = {
   webs: [29, 21], // inferred from her middle (32, 24) as she throws them
   // OBS: the six pillars, west and east, south to north.
   pillars: [[25, 18], [25, 24], [25, 30], [37, 18], [37, 24], [37, 30]],
-  // OBS: where nylocas came in (7 spawns).
-  nylocasSpawns: [[41, 31], [43, 22], [21, 27], [31, 32]],
-  // OBS: the two Nylocas Matomenos, east and west of her.
-  matomenos: [[35, 26], [27, 26]],
-  // OBS: the first two tornadoes.
-  tornadoes: [[31, 29], [31, 26]],
+  // OBS (18 raids): where phase 2's nylocas came in, and all but 5 of phase 3's 49.
+  nylocasSpawns: [[41, 31], [43, 22], [21, 27], [31, 32], [40, 27]],
+  // OBS (Entry Mode alone, both phases): 16 of the 17 nylocas of a lone player came in here.
+  loneNylocasSpawn: [31, 32],
+  // OBS (18 raids): the two Nylocas Matomenos, west and east of her; a lone player's is the west one (20 of 20, Entry
+  // Mode alone).
+  matomenos: [[27, 26], [35, 26]],
   // OBS: where the recording's player stood as the fight began (the barrier is the row y 14, south of it).
   playerStart: [32, 19],
   secondPlayerStart: [30, 19], // inferred: beside the first

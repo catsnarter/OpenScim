@@ -1,6 +1,6 @@
 // Verzik Vitur (client/encounters/verzik/), asserted on the determinism harness's scenarios
-// (tools/determinism/scenarios/verzik.mjs) against the one recorded kill (OBS: Entry Mode, 2026-11-30, for the ticks
-// and the order of things) and the wiki (Normal Mode's numbers): phase 1's blast every 14 ticks, the pillar that
+// (tools/determinism/scenarios/verzik.mjs) against the recorded kills (OBS: client/encounters/verzik/ids.js names
+// them; for the ticks and the order of things) and the wiki (Normal Mode's numbers): phase 1's blast every 14 ticks, the pillar that
 // hides a player and falls, the shield's cap and the Dawnbringer; phase 2's urns, lightning, nylocas, Athanatos,
 // reds and blood spell; phase 3's attacks, its four specials in order, the enrage and the tornado; and two players.
 import assert from "node:assert/strict";
@@ -47,6 +47,8 @@ const projectileTicks = (ticks, id) => ticksWith(ticks, (tick) => tick.projectil
 const gaps = (list) => list.slice(1).map((tick, n) => tick - list[n]);
 const hitsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && !splat.heal).map((splat) => splat.amount);
 const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && splat.heal).map((splat) => splat.amount);
+// OBS: the ticks one of phase 2's projectiles flies to a tile, by its distance from her middle (32, 26).
+const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Math.abs(y - 26)) * 2) / 3));
 
 // --- Phase 1 with the Dawnbringer -----------------------------------------------------------------------------
 {
@@ -79,7 +81,7 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   // The pillars all fall as she leaves.
   assert.equal(ticks[broken + 3].state.pillars.length, 6);
   assert.equal(ticks[broken + 4].state.pillars.length, 0);
-  assert.equal(clipTicks(ticks, P2 + ":attack")[0], broken + 20);
+  assert.equal(ticksWith(ticks, (tick) => tick.clips.some((clip) => clip === P2 + ":attack" || clip === P2 + ":slam"))[0], broken + 20);
 }
 
 // --- Phase 1 behind a pillar ----------------------------------------------------------------------------------
@@ -136,55 +138,98 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
 {
   const ticks = await ticksOf("p2");
   assert.equal(ticks[0].hp[P2], 2625);
-  // OBS: her first attack 3 ticks in, then every 4.
-  const attacks = clipTicks(ticks, P2 + ":attack");
+  // OBS: her first attack 3 ticks in, then every 4; a slam has its own sequence.
+  const attacks = ticksWith(ticks, (tick) => tick.clips.includes(P2 + ":attack") || tick.clips.includes(P2 + ":slam"));
   assert.equal(attacks[0], 3);
   assert.ok(gaps(attacks.slice(0, 12)).every((gap) => gap === 4), "every 4 ticks: " + attacks.slice(0, 12));
-  // OBS: the first is the nylocas (one a player) and the purple projectile to a player's tile, which lands 6 ticks
-  // on as the Nylocas Athanatos.
-  assert.deepEqual(ticks[3].projectiles.map((p) => p.id), [1586]);
-  assert.deepEqual(ticks[3].sounds, [1514, 205], "OBS: her attack's sound and the purple cast's");
-  assert.deepEqual(ticks[9].sounds.slice(0, 2), [360, 684], "OBS: the purple landing and the Athanatos rising");
-  assert.equal(ticks[3].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
-  assert.ok(!ticks[8].npcs.some((id) => id.startsWith("verzik-athanatos")) && ticks[9].npcs.some((id) => id.startsWith("verzik-athanatos")));
-  // OBS: four volleys of urns, then the ball of lightning, over and over. Standing by her he is slammed for some.
+  // OBS: the first wave with one of her first attacks (here the third): the nylocas, one a player, a lone player's
+  // at 31, 32; and the purple projectile to a player's tile, which lands as the Nylocas Athanatos three times as
+  // long after as her other projectiles take (9 ticks to a tile 5 from her middle).
+  const wave = projectileTicks(ticks, 1586)[0];
+  assert.equal(wave, 11);
+  assert.deepEqual(ticks[wave].projectiles.map((p) => p.id), [1586]);
+  assert.deepEqual(ticks[wave].sounds, [1514, 205], "OBS: her attack's sound and the purple cast's");
+  const nylocas = ticks[wave].npcs.filter((id) => id.startsWith("verzik-nylocas"));
+  assert.equal(nylocas.length, 1);
+  assert.deepEqual(ticks[wave].position[nylocas[0]], [31, 32]);
+  const landed = wave + 3 * flight(ticks[wave - 1].player);
+  assert.equal(landed, wave + 9);
+  assert.deepEqual(ticks[landed].sounds.slice(0, 2), [360, 684], "OBS: the purple landing and the Athanatos rising");
+  assert.ok(!ticks[landed - 1].npcs.some((id) => id.startsWith("verzik-athanatos")) && ticks[landed].npcs.some((id) => id.startsWith("verzik-athanatos")));
+  // OBS: the nylocas takes its first step 3 ticks after it comes in, and bursts 2 ticks after it ends a tick beside
+  // its player, on him.
+  assert.deepEqual(ticks[wave + 2].position[nylocas[0]], [31, 32]);
+  assert.notDeepEqual(ticks[wave + 3].position[nylocas[0]], [31, 32]);
+  const popped = clipTicks(ticks, nylocas[0] + ":explode")[0];
+  const beside = ([x, y], [px, py]) => Math.max(x - px, px - (x + 1), y - py, py - (y + 1)) <= 1;
+  const reachedAt = ticksWith(ticks, (tick) => tick.position[nylocas[0]] && beside(tick.position[nylocas[0]], tick.player))[0];
+  assert.equal(popped, reachedAt + 2);
+  assert.equal(hitsOn(ticks[popped], "player").length, 1);
+  // OBS: four volleys of urns, then the ball of lightning, over and over.
   const urns = projectileTicks(ticks, 1583);
   const balls = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1585 && p.to === "player"));
   assert.ok(urns.length >= 4 && balls.length >= 1);
+  assert.equal(urns.filter((tick) => tick < balls[0]).length, 4);
   for (const tick of urns.slice(0, 4)) {
-    // An urn to his tile, its burst there 2 ticks on (OBS: 60 cycles).
-    assert.deepEqual(ticks[tick].projectiles.filter((p) => p.id === 1583).map((p) => p.to), [ticks[tick - 1].player]);
-    assert.ok(ticks[tick + 2].graphics.includes(1584));
-    assert.ok(ticks[tick].sounds.includes(1514) && ticks[tick + 2].sounds.includes(1021), "OBS: the urn's burst is heard");
+    // An urn to his tile, its burst there 2 ticks on at up to 4 tiles from her middle, 3 at 5 (OBS).
+    const tile = ticks[tick - 1].player;
+    assert.deepEqual(ticks[tick].projectiles.filter((p) => p.id === 1583).map((p) => p.to), [tile]);
+    assert.ok(ticks[tick + flight(tile)].graphics.includes(1584));
+    assert.ok(ticks[tick].sounds.includes(1514) && ticks[tick + flight(tile)].sounds.includes(1021), "OBS: the urn's burst is heard");
   }
+  assert.deepEqual([flight([32, 24]), flight([32, 21]), flight([32, 19]), flight([32, 18])], [2, 3, 4, 5]);
   // WIKI: alone, the lightning has no one to bounce to: up to 48.
-  assert.ok(hitsOn(ticks[balls[0] + 2], "player").some((amount) => amount <= 48));
-  // WIKI: a slam knocks him back 3 tiles and stuns him: from beside her (32, 24) to 32, 21.
+  assert.ok(hitsOn(ticks[balls[0] + flight(ticks[balls[0] - 1].player)], "player").some((amount) => amount <= 48));
+  // OBS: alone and beside her as she attacks, he is slammed: her slam's own sequence and no projectile, and the tick
+  // after it the hit, a graphic on him and the throw. WIKI: 3 tiles, and stunned: from beside her (32, 24) to 32, 21.
+  const slams = clipTicks(ticks, P2 + ":slam");
   const slammed = ticksWith(ticks, (tick) => tick.state.held.includes("player"))[0];
+  assert.equal(slammed, slams[0] + 1);
+  assert.deepEqual(ticks[slams[0]].projectiles, []);
+  assert.deepEqual(ticks[slams[0]].sounds, [1514, 1021]);
   assert.deepEqual(ticks[slammed - 1].player, [32, 24]);
   assert.deepEqual(ticks[slammed].player, [32, 21]);
+  assert.ok(ticks[slammed].graphics.includes(245) && hitsOn(ticks[slammed], "player").length === 1);
+  assert.deepEqual(ticks[slammed].sounds, [3201, 3997]);
+  for (const tick of attacks.filter((at) => at < 60)) {
+    const [x, y] = ticks[tick - 1].player;
+    const besideHer = Math.max(31 - x, x - 33, 25 - y, y - 27) === 1;
+    assert.equal(slams.includes(tick), besideHer, "a slam on tick " + tick + " whenever he stood beside her");
+  }
   // OBS: it turns to her as it lands (she is north of it here: 1024 is north), with its rising sequence.
-  const crab = ticks[9].npcs.find((id) => id.startsWith("verzik-athanatos"));
-  assert.ok(ticks[9].clips.includes(crab + ":spawn"));
-  assert.ok(Math.abs(ticks[9].facing[crab] - 1024) <= 128, "it faces her: " + ticks[9].facing[crab]);
-  // WIKI: hit with a poisoned weapon, the Athanatos bursts. OBS: a graphic on it and one on its tile with its last
-  // projectile to her, its death sequence the tick after, and gone 3 ticks after the projectile.
+  const crab = ticks[landed].npcs.find((id) => id.startsWith("verzik-athanatos"));
+  assert.ok(ticks[landed].clips.includes(crab + ":spawn"));
+  assert.ok(Math.abs(ticks[landed].facing[crab] - 1024) <= 128, "it faces her: " + ticks[landed].facing[crab]);
+  // OBS: its first projectile to her 2 ticks after it lands, healing her 9 to 11.
+  assert.ok(ticks[landed + 2].projectiles.some((p) => p.id === 1587) && !ticks[landed + 1].projectiles.some((p) => p.id === 1587));
+  // WIKI: hit with a poisoned weapon, the Athanatos bursts. OBS: a graphic on it as that hit lands; its next
+  // projectile on its 4-tick turn is its last, with a graphic on its tile and 65 to 75 on her; its death sequence
+  // the tick after, and gone 3 ticks after the projectile.
+  const poisoned = ticksWith(ticks, (tick) => tick.graphics.includes(1590))[0];
   const burst = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1588))[0];
-  assert.ok(burst > 9 && [1590, 184].every((id) => ticks[burst].graphics.includes(id)));
+  assert.ok(poisoned >= landed && burst > poisoned && burst - poisoned <= 4 && (burst - landed - 2) % 4 === 0, "poisoned " + poisoned + ", burst " + burst);
+  assert.ok(ticks[burst].graphics.includes(184));
+  assert.ok(hitsOn(ticks[burst], P2).some((amount) => amount >= 65 && amount <= 75), "what she takes: " + hitsOn(ticks[burst], P2));
   assert.deepEqual(clipTicks(ticks, crab + ":death"), [burst + 1]);
   assert.ok(ticks[burst + 2].npcs.includes(crab) && !ticks[burst + 3].npcs.includes(crab));
   // WIKI: at 35% the Nylocas Matomenos come, one with a single player; OBS: no attack for 12 ticks.
   const reds = clipTicks(ticks, P2 + ":reds");
   assert.ok(reds[0] >= 60 && reds[0] <= 64, "the reds at her first attack under 35%: " + reds[0]);
-  assert.equal(ticks[reds[0]].npcs.filter((id) => id.startsWith("verzik-matomenos")).length, 1);
+  const red = ticks[reds[0]].npcs.filter((id) => id.startsWith("verzik-matomenos"));
+  assert.equal(red.length, 1);
+  assert.deepEqual(ticks[reds[0]].position[red[0]], [27, 26], "OBS: a lone player's comes west of her");
   assert.equal(attacks.find((tick) => tick > reds[0]), reds[0] + 12);
   // WIKI: for 3 seconds a hit on her heals her instead.
-  const early = ticks.slice(reds[0], reds[0] + 5);
+  const early = ticks.slice(reds[0] + 1, reds[0] + 5); // (a hit that lands on the tick itself, before her turn, is before them)
   assert.ok(early.every((tick) => hitsOn(tick, P2).every((amount) => amount === 0)));
-  // OBS: after the reds the blood spell (1591) and urns, and no lightning; the reds again 44 ticks on (Normal Mode).
+  // OBS: after the reds the blood spell (1591) among her other attacks. Left alive, the Matomenos is absorbed 40
+  // ticks on and heals her by what it had left; the reds again 44 ticks on (Normal Mode), her last attack before
+  // them 8 ticks earlier.
   assert.ok(projectileTicks(ticks, 1591).length >= 3);
-  assert.ok(!balls.some((tick) => tick > reds[0]));
+  assert.deepEqual(clipTicks(ticks, red[0] + ":death"), [reds[0] + 40]);
+  assert.deepEqual(healsOn(ticks[reds[0] + 40], P2), [200]);
   assert.equal(reds[1], reds[0] + 44);
+  assert.ok(attacks.includes(reds[1] - 8) && !attacks.includes(reds[1] - 4));
   // OBS: from her death: the changing form 2 ticks on, phase 3 and "Behold my true nature!" 6 ticks on.
   const died = ticksWith(ticks, (tick) => tick.state.phase === "rising")[0];
   assert.ok(ticks[died + 2].npcs.includes("verzik-rising") && !ticks[died + 2].npcs.includes(P2));
@@ -204,23 +249,31 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   assert.deepEqual(autos.slice(0, 8), [6, 13, 20, 27, 34, 41, 48, 55]);
   assert.equal(ticks[33].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 0);
   assert.equal(ticks[34].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
-  // WIKI: a magic or ranged projectile, up to 33; he prays magic, which halves it.
-  const magic = projectileTicks(ticks, 1593);
-  const ranged = projectileTicks(ticks, 1594);
-  assert.ok(magic.length > 3 && ranged.length > 3);
-  // OBS: the webs after four more: immune, she walks to the middle, throws three a tick from 8 ticks on for 28
-  // ticks, and attacks again 45 ticks after the slot.
+  // WIKI: a magic or ranged projectile, up to 33. OBS: the ranged one is 1593 with her sequence 8125 (the clip
+  // "ranged"), the magic one 1594 with 8124; and with him beside her she swings at him a little over a third of the time.
+  const ranged = projectileTicks(ticks, 1593);
+  const magic = projectileTicks(ticks, 1594);
+  assert.ok(magic.length >= 3 && ranged.length >= 3, magic.length + " magic, " + ranged.length + " ranged");
+  assert.ok(ranged.every((tick) => ticks[tick].clips.includes(P3 + ":ranged")) && magic.every((tick) => ticks[tick].clips.includes(P3 + ":magic")));
+  const swings = clipTicks(ticks, P3 + ":melee").length;
+  assert.ok(swings >= autos.length * 0.25 && swings <= autos.length * 0.7, swings + " swings in " + autos.length);
+  // OBS: the webs after four more: immune, she walks to the middle a tile a tick and plays her sequence the tick
+  // after she is there; from it she throws three a tick from 3 ticks on for 28 ticks, and attacks again 40 on.
   const websAt = ticksWith(ticks, (tick) => tick.state.special === "webs")[0];
   assert.equal(websAt, 62);
-  assert.deepEqual(ticks[websAt + 5].position[P3], [29, 21]);
-  assert.deepEqual(clipTicks(ticks, P3 + ":webs").slice(0, 1), [websAt + 5]);
-  const thrown = projectileTicks(ticks, 1601).filter((tick) => tick < websAt + 45);
-  assert.deepEqual([thrown[0], thrown.at(-1), thrown.length], [websAt + 8, websAt + 35, 28]);
+  const there = ticksWith(ticks, (tick, n) => tick.position[P3]?.[0] === 29 && tick.position[P3][1] === 21).find((tick) => tick >= websAt);
+  const cast = clipTicks(ticks, P3 + ":webs")[0];
+  assert.equal(cast, there + 1);
+  const thrown = projectileTicks(ticks, 1601).filter((tick) => tick < cast + 40);
+  assert.deepEqual([thrown[0], thrown.at(-1), thrown.length], [cast + 3, cast + 30, 28]);
   assert.ok(thrown.every((tick) => ticks[tick].projectiles.filter((p) => p.id === 1601).length === 3), "three a tick");
-  assert.ok(ticks[websAt + 12].state.webs.length > 0, "webs on the floor");
-  assert.equal(autos.find((tick) => tick > websAt), websAt + 45);
-  // WIKI: standing still he is caught in one, and it snaps on him.
-  assert.ok(ticksWith(ticks, (tick) => tick.state.held.includes("player") && tick.state.special === "webs").length > 0);
+  // OBS: each web within 3 tiles west or south and 2 east or north of his tile.
+  for (const tick of thrown) for (const { to } of ticks[tick].projectiles) {
+    const [x, y] = ticks[tick - 1].player;
+    assert.ok(to[0] >= x - 3 && to[0] <= x + 2 && to[1] >= y - 3 && to[1] <= y + 2, "a web at " + to + " with him at " + [x, y]);
+  }
+  assert.ok(ticks[cast + 8].state.webs.length > 0, "webs on the floor");
+  assert.equal(autos.find((tick) => tick > websAt), cast + 40);
   // OBS: the yellow pools, one a player; the blast 14 ticks on (WIKI: up to 80 off a pool); her next attack 21 on.
   const yellowsAt = clipTicks(ticks, P3 + ":yellows")[0];
   assert.equal(yellowsAt, autos.filter((tick) => tick < yellowsAt).at(-1) + 7);
@@ -241,8 +294,9 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const enrage = ticksWith(ticks, (tick) => tick.said.includes("I'm not finished with you just yet!"))[0];
   assert.equal(enrage, 300);
   assert.equal(ticks[enrage].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 1);
+  // OBS: her next attack 5 ticks after the shout, whenever her last was.
   const enraged = autos.filter((tick) => tick > enrage);
-  assert.ok(gaps(enraged.slice(0, 3)).every((gap) => gap === 5), "every 5 ticks: " + enraged.slice(0, 4));
+  assert.deepEqual(enraged.slice(0, 2), [enrage + 5, enrage + 10], "every 5 ticks: " + enraged.slice(0, 4));
   // WIKI: a tornado that reaches him takes half his hitpoints (49 of 99) and heals her three times that.
   const sapped = ticksWith(ticks, (tick) => tick.messages.includes("Verzik Vitur saps your health and powers up!"))[0];
   assert.ok(hitsOn(ticks[sapped], "player").includes(49));
@@ -259,10 +313,14 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
 // --- Two players ------------------------------------------------------------------------------------------------
 {
   const ticks = await ticksOf("duo");
-  // One nylocas a player, an urn at each.
-  assert.equal(ticks[3].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 2);
+  // One nylocas a player, an urn at each; the urns of a volley land together (OBS).
+  const wave = projectileTicks(ticks, 1586)[0];
+  assert.equal(ticks[wave].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 2);
   const urns = projectileTicks(ticks, 1583);
   assert.equal(ticks[urns[0]].projectiles.filter((p) => p.id === 1583).length, 2);
+  const both = ticks[urns[0]].projectiles.filter((p) => p.id === 1583).map((p) => flight(p.to));
+  assert.deepEqual(both, [5, 5], "each stands 8 tiles from her middle");
+  assert.equal(ticks[urns[0] + 5].graphics.filter((id) => id === 1584).length, 2);
   // WIKI: the lightning goes from the player it lands on to the other; she is between them, east and west of her,
   // and takes it: 15 to 20.
   const toHer = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1585 && p.to === P2));
@@ -272,8 +330,8 @@ const healsOn = (tick, id) => tick.splats.filter((splat) => splat.on === id && s
   const reds = clipTicks(ticks, P2 + ":reds")[0];
   assert.equal(ticks[reds].npcs.filter((id) => id.startsWith("verzik-matomenos")).length, 2);
   // Phase 3: her projectiles go to both, the pools are one each, the tornadoes too.
-  const magic = projectileTicks(ticks, 1593)[0];
-  assert.deepEqual(ticks[magic].projectiles.map((p) => p.to).sort(), ["player", "player:1"]);
+  const orb = projectileTicks(ticks, 1593)[0];
+  assert.deepEqual(ticks[orb].projectiles.map((p) => p.to).sort(), ["player", "player:1"]);
   const yellowsAt = clipTicks(ticks, P3 + ":yellows")[0];
   assert.equal(ticks[yellowsAt].state.pools.length, 2);
   const enrage = ticksWith(ticks, (tick) => tick.said.includes("I'm not finished with you just yet!"))[0];

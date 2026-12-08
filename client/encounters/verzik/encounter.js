@@ -79,37 +79,51 @@ const p2 = {
   firstAttack: 3, // OBS: the form on 108, the first attack on 111
   everyTicks: 4, // WIKI, OBS
   bombsBetweenLightning: 4, // WIKI "every five attacks"; OBS: four urns, then the ball, five times over
-  bombFlightTicks: 2, // OBS: 60 cycles for 55 of the urns; the first few after a wave of nylocas took 3 to 5 (not modelled)
+  // OBS (18 raids): a projectile of hers leaves 21 cycles into her sequence and lands 2 ticks on at up to 4 tiles
+  // from her middle, 3 at 5, 4 at 6 and 7, 5 at 8 (her lightning 105 of 105, her blood spell 363 of 363, a lone urn
+  // 403 of 403): two thirds of the distance, rounded down. The urns of one volley all take the flight of one of them
+  // (850 of 850 volleys). inferred: which one.
+  projectileStartCycles: 21,
   bombMaxHit: 44, // WIKI
   bombPrayedShare: 0.5, // WIKI: Protect from Missiles as it lands
-  // WIKI: with a player in melee range "there is a very high chance for her to do a body slam instead". OBS (Normal
-  // Mode, four players): 17 slams in 121 attacks with a player beside her; Entry Mode: none in 60. inferred: the
-  // chance, from Normal Mode's count.
-  slamChance: 0.14,
-  slamMaxHit: 45, // WIKI: rolls against crush defence; Protect from Melee does nothing
+  // WIKI: with a player in melee range "there is a very high chance for her to do a body slam instead". OBS (18
+  // raids, a player beside her at the end of the tick before her attack): alone he is slammed (31 of 31, Entry
+  // Mode); among three or four it is a slam 70 times in 158; a player who steps beside her on the attack's own tick
+  // is not (0 of 986). inferred: with others in the room, that share as a chance.
+  slamChance: 0.44,
+  slamHitTicks: 1, // OBS (18 raids): the hitsplat (99 of 102) and the throw (101 of 102) the tick after her sequence
+  slamMaxHit: 45, // WIKI: rolls against crush defence; Protect from Melee does nothing (OBS: 73 of 102 slams hit 0; one 46)
   slamKnockback: 3, // WIKI
   slamStunTicks: 5, // WIKI "3 seconds"
   stompMaxHit: 82, // WIKI: under her, always a hit
-  lightningFlightTicks: 2, // OBS: 60 cycles to the first player
   lightningBounces: 4, // WIKI
   lightningMaxHit: 48, // WIKI: with no one to bounce to, or on the fourth bounce
   lightningInsulatedMaxHit: 25, // WIKI: wearing insulated boots
   lightningBounceHit: [3, 7], // OBS: all 27 hits on a player it went on from (Normal Mode); Entry Mode's were 4 to 6
   lightningOnHer: [15, 20], // WIKI (Mod Ash)
-  // OBS: the first wave with her first attack, the second in the slot after the fifth ball. WIKI: "after every third
-  // lightning ball, there is a 25% chance". inferred, to fit both: from the third ball on, 25% after each.
-  resummonFromBall: 3,
-  resummonChance: 0.25,
-  purpleFlightTicks: 6, // OBS (Normal Mode): 180 cycles, all six; Entry Mode's first took 450
+  // OBS (18 raids): the first wave came with her 1st attack (5 raids), 2nd (4), 3rd (4), 4th, 5th, 6th, 7th or 14th
+  // (one each). inferred: a chance at each attack until it has come, to fit that spread.
+  firstWaveChance: 0.3,
+  // OBS (Normal Mode, 14 of 14): the second wave 21 to 24 attacks after the first (84, 88, 92 or 96 ticks), and none
+  // after the reds. inferred: any later one as the second.
+  nextWaveAttacks: [21, 24],
+  purpleFlightTimes: 3, // OBS (18 raids): three times her other projectiles' flight: 180 cycles (42), 270 at 5 tiles, 450 at 8
   purpleMaxHit: 78, // WIKI: on its tile as it lands
-  athanatosFirstHeal: 1, // OBS: lands 126, heals from 127
+  athanatosFirstHeal: 2, // OBS (18 raids): its first projectile 2 ticks after it lands (42 of 45)
   athanatosHealEvery: 4, // OBS
-  athanatosHeal: [9, 10], // WIKI
-  athanatosBurst: 70, // WIKI: poisoned, it deals "up to 70 damage on her"
+  athanatosHeal: [9, 11], // OBS (Normal Mode): 9, 10 and 11 (27, 21 and 27 heals); WIKI 9 to 10
+  // OBS (Normal Mode, 35 of 35): poisoned, its next projectile on its 4-tick turn is its last, and she takes 65 to
+  // 75 with it. WIKI: "up to 70".
+  athanatosBurst: [65, 75],
   athanatosDeathTicks: 1, // OBS: its death sequence the tick after its last projectile
   athanatosGoneTicks: 3, // OBS: gone 2 ticks after that
-  nylocasWaitTicks: 4, // inferred: OBS they reach a player 10 to 16 ticks after they come in
-  nylocasLifeTicks: 25, // WIKI: "~15 seconds of movement"
+  nylocasWaitTicks: 3, // OBS (18 raids): its first step 3 ticks after it comes in (81 of 85)
+  // OBS (18 raids): the burst's sequence 2 ticks after it first ends a tick within a tile of a player (31 times; 3
+  // ticks 14 times), the players' hitsplats with the sequence.
+  nylocasFuseTicks: 2,
+  // OBS (18 raids): all 85 ended in their bursting sequence, the last two 26 ticks after they came in. WIKI: "~15
+  // seconds of movement", and one that reaches no one dies without bursting.
+  nylocasLifeTicks: 26,
   nylocasMaxHit: 46, // WIKI (Strategies); the monster page says 63
   nylocasFarMaxHit: 8, // WIKI: "up to 8 if three tiles away"
   nylocasGoneTicks: 3, // OBS: gone 3 ticks after it bursts
@@ -117,10 +131,11 @@ const p2 = {
   redsPauseTicks: 12, // OBS: 259 to 271, 311 to 323
   redsHealTicks: 5, // WIKI: "During the first three seconds after she summons them, any damage inflicted will heal her"
   redsAgainTicks: 44, // OBS (Normal Mode): 4 of 4; Entry Mode's one was 52
-  redsAbsorbTicks: 50, // inferred: WIKI "she will kill off if they persist too long", healed by what they have left
+  // OBS (Normal Mode): a Matomenos left alive plays its death sequence 40 ticks on (15 times; 41 to 43, 12 times).
+  // WIKI: "she will kill off if they persist too long". inferred: she is healed by what it has left.
+  redsAbsorbTicks: 40,
   bloodChance: 0.75, // WIKI (Mod Ash); OBS 15 of 18 after the reds
   bloodMaxHit: 45, // WIKI: everyone within a tile of its target; Protect from Magic stops it
-  bloodFlightTicks: 2, // OBS
   bloodHealShare: 0.5, // WIKI: half of what it dealt, counting a prayed hit as half its roll
   // OBS, from her death in phase 2: the changing form 2 ticks on, phase 3's 6 ticks on, its first attack 12 on.
   riseTicks: 2,
@@ -136,17 +151,27 @@ const p3 = {
   enragedMaxHit: 34, // WIKI
   prayedShare: 0.5, // WIKI
   meleeMaxHit: 63, // WIKI: everyone beside her, no prayer
-  meleeChance: 0.05, // inferred: WIKI "there is a chance"; OBS 1 swing in 62 attacks with a player beside her (Normal Mode), 3 in 24 (Entry Mode)
-  // OBS: a projectile's flight in cycles is about this plus 15 a tile (107 at 3 tiles, 122 at 4, 152 at 6).
-  magicFlightBase: 62,
-  rangedFlightBase: 53,
+  // WIKI "there is a chance". OBS (25 raids, by her target's tile the tick before): 38 swings in 103 attacks with him
+  // beside her, none in 328 with him under her or 226 with him away.
+  meleeChance: 0.37,
+  // OBS (18 raids): she keeps her last style 315 times in 432; her first is either (10 ranged, 8 magic).
+  sameStyleChance: 0.73,
+  // OBS (18 raids): a projectile leaves this many cycles into her sequence (665 and 527 of them) and lands 15 cycles
+  // a tile later, by the tiles from her middle, 179 at most; the hit on the tick after those cycles end.
+  rangedFlightBase: 62,
+  magicFlightBase: 53,
+  flightCap: 179,
   aggroTicks: 17, // WIKI: "more than 10 seconds" out of melee distance
-  // OBS, from the special's slot: she is immune and walks to the middle, throws from 8 ticks on, three a tick for 28
-  // ticks, and attacks again 45 on.
-  websThrowFrom: 8,
+  // OBS (18 raids, 30 web specials): she is immune and walks to the middle a tile a tick, and plays her throwing
+  // sequence the tick after she is there, 7 to 17 ticks after her last attack; from that sequence, the webs from 3
+  // ticks on (19; 4 ticks, 10), three a tick for 28 ticks (17; 27, 9), and her next attack 40 on (24 of 28).
+  websThrowFrom: 3,
   websThrowTicks: 28,
-  websNextAttack: 45,
+  websNextAttack: 40,
   websPerTick: 3,
+  // OBS (18 raids): each web falls 3 west or south to 2 east or north of a player's tile, each tile of that square
+  // as often (alone: 243 of 243 inside it, 6 of them his own tile).
+  webSpread: [-3, 2],
   webLifeTicks: 14, // OBS: each web's object 14 ticks
   webHitpoints: 10, // WIKI
   webSnapMaxHit: 50, // inferred: WIKI "the web will snap, dealing high damage"
@@ -157,10 +182,11 @@ const p3 = {
   greenBallNextAttack: 12, // OBS
   greenBallShare: 0.75, // WIKI: 75% of the Hitpoints level, 74 at 99
   enrageShare: 0.2, // WIKI
+  enrageNextAttack: 5, // OBS (Normal Mode): her next attack 5 ticks after the shout, whenever her last was (14 of 15)
   tornadoShare: 0.5, // WIKI: half the player's current hitpoints
   tornadoMinimum: 5, // WIKI
   tornadoHealTimes: 3, // WIKI
-  tornadoAgainTicks: 16, // WIKI
+  tornadoAgainTicks: 16, // WIKI; OBS (18 raids): 23 of 31
   deathTicks: 8, // OBS: dying 636, gone 644
 };
 
@@ -168,6 +194,8 @@ const defaultMechanics = { [startPhaseKey]: "p1" };
 const rollBetween = (random, [low, high]) => low + Math.floor(random() * (high - low + 1));
 const pick = (random, list) => list[Math.floor(random() * list.length)];
 const key = ([x, y]) => `${x},${y}`;
+// The ticks a projectile of phase 2 flies, by the tiles it crosses (p2.projectileStartCycles).
+const flightTicks = (distance, least = 2) => Math.max(least, Math.floor((distance * 2) / 3));
 // The tiles of the straight line between two tiles, both ends included.
 function lineTiles(from, to) {
   const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1])) * 2;
@@ -208,18 +236,17 @@ export class VerzikEncounter {
     this.pillars = new Map(tiles.pillars.map((position, index) => [`verzik-pillar-${index}`, { position, standing: this.startPhase === "p1" }]));
     this.held = new Map(); // a player's id -> { until, web? }: stunned, or bound in a web
     // Phase 2.
-    this.summoned = this.startPhase !== "p2" ? true : false;
-    this.resummon = false;
+    this.waveAt = null; // the tick her next wave of nylocas is due; null until the first has come
     this.bombs = 0;
-    this.balls = 0;
     this.redsAt = null;
-    this.nylocas = new Map(); // actor id -> { targetId, moveFrom, dieAt, burstAt }
-    this.athanatos = null; // { id, nextHealAt }
+    this.nylocas = new Map(); // actor id -> { targetId, moveFrom, dieAt, fuseAt, burstAt }
+    this.athanatos = null; // { id, nextHealAt, poisoned?, burst? }
     this.matomenos = new Map(); // actor id -> absorb tick
     // Phase 3.
     this.tankId = null;
     this.tankAwaySince = null;
     this.autos = 0;
+    this.lastStyle = null; // her last projectile's style
     this.specialIndex = 0;
     this.special = null; // { name, startedAt, ... } while one runs
     this.enraged = false;
@@ -365,8 +392,8 @@ export class VerzikEncounter {
   onActor(spotAnimId, actor, delayCycles = 0, height = 0) {
     return { spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles };
   }
-  projectile(spotAnimId, from, target, cycles, { startHeight = 280, endHeight = 0, slope = 12 } = {}) {
-    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target, startDelayCycles: 0, endDelayCycles: cycles, slope, startOffset: 0, startHeight, endHeight };
+  projectile(spotAnimId, from, target, cycles, { startHeight = 280, endHeight = 0, slope = 12, startCycles = 0 } = {}) {
+    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target, startDelayCycles: startCycles, endDelayCycles: cycles, slope, startOffset: 0, startHeight, endHeight };
   }
   toTile(position) {
     return { kind: "tile", position: [...position] };
@@ -422,7 +449,7 @@ export class VerzikEncounter {
     if (this.nylocas.has(npc.id)) return this.nylocasStep(npc, context);
     if (this.tornadoes.has(npc.id)) return this.stepToward(npc, this.player(this.tornadoes.get(npc.id), context)?.position);
     if (npc.id !== actorIds.phase3 || !npc.alive || this.phase !== "p3") return [];
-    if (this.special?.name === "webs") return this.stepToward(npc, this.now < this.special.startedAt + p3.websThrowFrom ? tiles.webs : null, 2);
+    if (this.special?.name === "webs") return this.stepToward(npc, this.special.castAt === null ? tiles.webs : null);
     if (this.special?.name === "yellows") return [];
     const tank = this.player(this.tankId, context);
     if (!tank) return [];
@@ -468,7 +495,9 @@ export class VerzikEncounter {
       return 0;
     }
     if (target.id === this.athanatos?.id && !this.athanatos.burst && poisons(attack.weaponId ?? attacker.equipment?.weapon)) {
-      this.burstAthanatos(this.context, target);
+      // OBS: a graphic on it as the poisoned hit lands; it bursts with its next projectile (tickPhase2).
+      if (!this.athanatos.poisoned) this.show(this.context, { graphics: [this.onActor(spotAnims.athanatosPoisoned, target, 0, 64)] });
+      this.athanatos.poisoned = true;
       return 0;
     }
     return damage;
@@ -600,7 +629,7 @@ export class VerzikEncounter {
       this.despawn(ctx, actorIds.leaving);
       ctx.spawnNpc(this.boss("p2"));
       this.phase = "p2";
-      this.summoned = false;
+      this.waveAt = null;
       this.nextAttackAt = this.now + p2.firstAttack;
     });
   }
@@ -626,30 +655,26 @@ export class VerzikEncounter {
     this.nextAttackAt = this.now + p2.everyTicks;
     const players = this.players(context);
     const hpShare = npc.vitals.hp / npc.vitals.maxHp;
-    if (!this.summoned) return this.summon(npc, context);
     if (this.forced.reds || (hpShare <= p2.redsShare && (this.redsAt === null || this.now >= this.redsAt + p2.redsAgainTicks))) {
       this.forced.reds = false;
       return this.summonReds(npc, context);
     }
-    if (this.resummon) {
-      this.resummon = false;
-      if (!this.athanatos) return this.summon(npc, context); // WIKI: none while an Athanatos is there
-    }
-    this.clip(context, npc.id, "attack");
-    this.sound(context, "p2Attack", centreOf(npc.position, npc.size));
+    // OBS (18 raids): before each later coming of the reds her last attack is 8 ticks earlier, not 4 (54 of 54).
+    if (this.redsAt !== null && hpShare <= p2.redsShare && this.now + p2.everyTicks >= this.redsAt + p2.redsAgainTicks) return;
+    // The waves of nylocas (p2.firstWaveChance, p2.nextWaveAttacks). WIKI: none while an Athanatos is there.
+    if (this.redsAt === null && !this.athanatos && (this.waveAt === null ? this.random() < p2.firstWaveChance : this.now >= this.waveAt)) return this.summon(npc, context);
+    const at = centreOf(npc.position, npc.size);
     const under = players.filter((player) => inFootprint(npc.position, npc.size, player.position));
-    if (under.length) return this.stomp(npc, context, under);
     const beside = players.filter((player) => edgeDistance(npc.position, npc.size, player.position) === 1);
-    if (beside.length && this.random() < p2.slamChance) return this.slam(npc, context, pick(this.random, beside));
-    if (this.redsAt !== null) {
-      // OBS: after the reds, 15 blood spells and 3 volleys of urns, and no ball of lightning in 18 attacks.
-      if (this.random() < p2.bloodChance) return this.blood(npc, context, pick(this.random, players));
-      return this.throwBombs(npc, context, players);
-    }
+    if (!under.length && beside.length && (players.length === 1 || this.random() < p2.slamChance)) return this.slam(npc, context, pick(this.random, beside));
+    this.clip(context, npc.id, "attack");
+    this.sound(context, "p2Attack", at);
+    if (under.length) return this.stomp(npc, context, under);
+    // WIKI (Mod Ash): after the reds the blood spell three times in four. OBS (18 raids): her other attacks go on as
+    // before, a ball of lightning after every four volleys of urns, counted through the reds (177 of 182 balls).
+    if (this.redsAt !== null && this.random() < p2.bloodChance) return this.blood(npc, context, pick(this.random, players));
     if (this.bombs === p2.bombsBetweenLightning) {
       this.bombs = 0;
-      this.balls++;
-      if (this.balls >= p2.resummonFromBall && this.random() < p2.resummonChance) this.resummon = true;
       return this.lightning(npc, context, pick(this.random, players));
     }
     this.bombs++;
@@ -658,8 +683,9 @@ export class VerzikEncounter {
   throwBombs(npc, context, players) {
     const from = centreOf(npc.position, npc.size);
     const landings = players.map((player) => [...player.position]);
-    this.show(context, { projectiles: landings.map((tile) => this.projectile(spotAnims.bomb, from, this.toTile(tile), p2.bombFlightTicks * 30)) });
-    this.later(p2.bombFlightTicks, (ctx) => {
+    const ticks = flightTicks(chebyshev(from, landings.length > 1 ? pick(this.random, landings) : landings[0]));
+    this.show(context, { projectiles: landings.map((tile) => this.projectile(spotAnims.bomb, from, this.toTile(tile), ticks * 30, { startCycles: p2.projectileStartCycles })) });
+    this.later(ticks, (ctx) => {
       this.show(ctx, { graphics: landings.map((tile) => this.onTile(spotAnims.bombBurst, tile)) });
       for (const tile of landings) this.sound(ctx, "urnBurst", tile);
       // WIKI: "The damage is calculated on impact", and so is the prayer.
@@ -680,17 +706,34 @@ export class VerzikEncounter {
       this.knockBack(context, npc, player, p2.slamKnockback, 0);
     }
   }
+  // OBS (18 raids, 102 slams): her own sequence, with no projectile (100 of 102); the tick after, the hitsplat, the
+  // throw of 3 tiles, a graphic on the player and two sounds. (His own sequence then, 1157, is not played here.)
   slam(npc, context, player) {
     faceActorToward(npc, player);
-    const roll = rollNpcAttack({ attacker: npc, target: player, random: this.random, plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: p2.slamMaxHit, impactDelayTicks: 0, sourceDeathPolicy: "persist" } });
-    this.hurt(player, "Verzik Vitur's slam", roll?.accuracySucceeded ? roll.rolledDamage : 0);
-    this.knockBack(context, npc, player, p2.slamKnockback, p2.slamStunTicks);
+    const at = centreOf(npc.position, npc.size);
+    this.clip(context, npc.id, "slam");
+    this.sound(context, "p2Attack", at, 10);
+    this.sound(context, "slamSwing", at, 25);
+    const roll = rollNpcAttack({ attacker: npc, target: player, random: this.random, plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: p2.slamMaxHit, impactDelayTicks: p2.slamHitTicks, sourceDeathPolicy: "persist" } });
+    const damage = roll?.accuracySucceeded ? roll.rolledDamage : 0;
+    this.later(p2.slamHitTicks, (ctx) => {
+      const struck = this.player(player.id, ctx);
+      const her = this.verzik(ctx);
+      if (!struck || !her || this.phase !== "p2") return;
+      this.hurt(struck, "Verzik Vitur's slam", damage);
+      this.show(ctx, { graphics: [this.onActor(spotAnims.slamStun, struck, 0, 124)] });
+      this.sound(ctx, "slamLands", struck.position);
+      this.sound(ctx, "slamThrown", struck.position);
+      this.knockBack(ctx, her, struck, p2.slamKnockback, p2.slamStunTicks);
+    });
   }
   // The ball: it lands on a player, then goes on to another; she takes it if she is between them.
   lightning(npc, context, target) {
-    this.show(context, { projectiles: [this.projectile(spotAnims.lightning, centreOf(npc.position, npc.size), buildActorVisualTarget(target), p2.lightningFlightTicks * 30, { endHeight: 96 })] });
-    this.sound(context, "lightningCast", centreOf(npc.position, npc.size), 21);
-    this.later(p2.lightningFlightTicks, (ctx) => this.lightningLands(ctx, target.id, 1));
+    const from = centreOf(npc.position, npc.size);
+    const ticks = flightTicks(chebyshev(from, target.position));
+    this.show(context, { projectiles: [this.projectile(spotAnims.lightning, from, buildActorVisualTarget(target), ticks * 30, { endHeight: 96, startCycles: p2.projectileStartCycles })] });
+    this.sound(context, "lightningCast", from, 21);
+    this.later(ticks, (ctx) => this.lightningLands(ctx, target.id, 1));
   }
   lightningLands(context, playerId, bounce) {
     const player = this.player(playerId, context);
@@ -713,22 +756,22 @@ export class VerzikEncounter {
         if (her && this.phase === "p2") this.wound(ctx, her, rollBetween(this.random, p2.lightningOnHer));
       });
     }
-    // OBS: 2 ticks to a player 4 tiles off, 5 to one 8 off.
-    const ticks = Math.max(1, Math.min(5, Math.round(chebyshev(player.position, next.position) * 0.6)));
+    // OBS (18 raids, 148 of 148): from player to player as her own (flightTicks), but a tick to one 1 or 2 tiles off.
+    const ticks = flightTicks(chebyshev(player.position, next.position), 1);
     this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, buildActorVisualTarget(next), ticks * 30, { startHeight: 96, endHeight: 96, slope: 32 })] });
     this.later(ticks, (ctx) => this.lightningLands(ctx, next.id, bounce + 1));
   }
-  // The nylocas and the purple projectile (OBS: with her first attack, one nylocas a player).
+  // The nylocas and the purple projectile (OBS: one nylocas a player).
   summon(npc, context) {
-    this.summoned = true;
+    this.waveAt = this.now + rollBetween(this.random, p2.nextWaveAttacks) * p2.everyTicks;
     this.clip(context, npc.id, "attack");
     this.sound(context, "p2Attack", centreOf(npc.position, npc.size));
     this.sound(context, "purpleCast", centreOf(npc.position, npc.size), 21);
     this.spawnNylocas(context);
     const target = [...pick(this.random, this.players(context)).position];
-    const flightTicks = p2.purpleFlightTicks;
-    this.show(context, { projectiles: [this.projectile(spotAnims.purple, centreOf(npc.position, npc.size), this.toTile(target), flightTicks * 30, { endHeight: 5, slope: 0 })] });
-    this.later(flightTicks, (ctx) => {
+    const ticks = p2.purpleFlightTimes * flightTicks(chebyshev(centreOf(npc.position, npc.size), target));
+    this.show(context, { projectiles: [this.projectile(spotAnims.purple, centreOf(npc.position, npc.size), this.toTile(target), ticks * 30, { endHeight: 5, slope: 0, startCycles: p2.projectileStartCycles })] });
+    this.later(ticks, (ctx) => {
       if (this.phase !== "p2" || this.athanatos) return;
       this.show(ctx, { graphics: [this.onTile(spotAnims.purpleBurst, target)] });
       this.sound(ctx, "purpleLands", target);
@@ -746,12 +789,13 @@ export class VerzikEncounter {
   }
   spawnNylocas(context) {
     const spawns = [...tiles.nylocasSpawns];
-    for (const player of this.players(context)) {
-      const position = spawns.splice(Math.floor(this.random() * spawns.length), 1)[0];
+    const players = this.players(context);
+    for (const player of players) {
+      const position = players.length === 1 ? tiles.loneNylocasSpawn : spawns.splice(Math.floor(this.random() * spawns.length), 1)[0];
       const type = pick(this.random, ["ischyros", "toxobolos", "hagios"]);
       const id = `verzik-nylocas-${this.nextId++}`;
       context.spawnNpc(this.actor({ id, npcTypeId: npcTypeIds[type], size: sizes.nylocas, position, hp: getMonsterHitpoints(npcTypeIds[type]), extra: { blocksNpcMovement: false, passThruNpcs: true } }));
-      this.nylocas.set(id, { type, targetId: player.id, moveFrom: this.now + p2.nylocasWaitTicks, dieAt: this.now + p2.nylocasWaitTicks + p2.nylocasLifeTicks, burstAt: null });
+      this.nylocas.set(id, { type, targetId: player.id, moveFrom: this.now + p2.nylocasWaitTicks, dieAt: this.now + p2.nylocasLifeTicks, fuseAt: null, burstAt: null });
     }
   }
   nylocasStep(npc, context) {
@@ -781,12 +825,13 @@ export class VerzikEncounter {
         continue;
       }
       const target = this.player(state.targetId, context) ?? this.players(context)[0];
+      // It bursts p2.nylocasFuseTicks after it reaches its player, or as its time is up, on whoever is near it then.
       const reached = target && this.now >= state.moveFrom && edgeDistance(npc.position, npc.size, target.position) <= 1;
-      if (!reached && this.now < state.dieAt) continue;
+      if (reached && state.fuseAt === null) state.fuseAt = this.now + p2.nylocasFuseTicks - 1; // seen here the tick after it stepped there
+      if (this.now < Math.min(state.fuseAt ?? Infinity, state.dieAt)) continue;
       state.burstAt = this.now;
       npc.untargetable = true;
       this.clip(context, id, "explode");
-      if (!reached) continue; // WIKI: one that has not reached anyone in time dies without bursting
       for (const player of this.players(context)) {
         const distance = edgeDistance(npc.position, npc.size, player.position);
         if (distance <= 1) this.hurt(player, "Nylocas explosion", [0, p2.nylocasMaxHit]);
@@ -801,6 +846,7 @@ export class VerzikEncounter {
     if (this.athanatos && !this.athanatos.burst && this.now >= this.athanatos.nextHealAt) {
       const crab = context.world.getNpc(this.athanatos.id);
       if (!crab?.alive) this.athanatos = null;
+      else if (this.athanatos.poisoned) this.burstAthanatos(context, crab);
       else {
         this.athanatos.nextHealAt = this.now + p2.athanatosHealEvery;
         this.sound(context, "athanatosHeal", centreOf(crab.position, crab.size));
@@ -819,25 +865,21 @@ export class VerzikEncounter {
       }
     }
   }
-  // WIKI: hit with poison or venom, it bursts and she takes up to 70. OBS (2 of 2): a graphic on it as the hit
-  // lands; its last projectile to her with a graphic on its tile, its death sequence the tick after, and it is gone
-  // 3 ticks after the projectile. (The projectile left 1 and 3 ticks after the hit: here, with the hit.)
+  // WIKI: hit with poison or venom, it bursts. OBS (18 raids, 38 of 38): its next projectile on its 4-tick turn, 1 to
+  // 4 ticks after the hit, is its last, with a graphic on its tile and her hitsplat on that tick; its death sequence
+  // the tick after, and it is gone 3 ticks after the projectile (36 of 38).
   burstAthanatos(context, crab) {
     const npc = this.verzik(context);
     const state = this.athanatos;
     state.burst = true;
     crab.untargetable = true;
-    const graphics = [this.onActor(spotAnims.athanatosPoisoned, crab, 0, 64), this.onTile(spotAnims.athanatosBurstTile, centreOf(crab.position, crab.size))];
+    const graphics = [this.onTile(spotAnims.athanatosBurstTile, centreOf(crab.position, crab.size))];
     const projectiles = npc ? [this.projectile(spotAnims.athanatosBurst, centreOf(crab.position, crab.size), buildActorVisualTarget(npc), 24, { startHeight: 20, endHeight: 280, slope: 2 })] : [];
     this.show(context, { graphics, projectiles });
     this.sound(context, "athanatosBurst", centreOf(crab.position, crab.size));
     this.sound(context, "athanatosBurstLate", centreOf(crab.position, crab.size), 20);
-    const damage = rollBetween(this.random, [0, p2.athanatosBurst]);
-    this.later(p2.athanatosDeathTicks, (ctx) => {
-      this.clip(ctx, state.id, "death");
-      const her = this.verzik(ctx);
-      if (her && this.phase === "p2") this.wound(ctx, her, damage);
-    });
+    if (npc) this.wound(context, npc, rollBetween(this.random, p2.athanatosBurst));
+    this.later(p2.athanatosDeathTicks, (ctx) => this.clip(ctx, state.id, "death"));
     this.later(p2.athanatosGoneTicks, (ctx) => {
       this.despawn(ctx, state.id);
       if (this.athanatos === state) this.athanatos = null;
@@ -866,9 +908,10 @@ export class VerzikEncounter {
       const prayed = isCorrectProtectionPrayer("magic", player.activePrayer);
       return { player, damage: prayed ? 0 : rolled, counted: prayed ? Math.floor(rolled / 2) : rolled };
     });
-    this.show(context, { projectiles: [this.projectile(spotAnims.blood, centreOf(npc.position, npc.size), buildActorVisualTarget(target), p2.bloodFlightTicks * 30, { endHeight: 96, slope: 8 })] });
+    const ticks = flightTicks(chebyshev(centreOf(npc.position, npc.size), target.position));
+    this.show(context, { projectiles: [this.projectile(spotAnims.blood, centreOf(npc.position, npc.size), buildActorVisualTarget(target), ticks * 30, { endHeight: 96, slope: 8, startCycles: p2.projectileStartCycles })] });
     this.sound(context, "bloodCast", centreOf(npc.position, npc.size), 21);
-    this.later(p2.bloodFlightTicks, (ctx) => {
+    this.later(ticks, (ctx) => {
       for (const { player, damage } of hits) {
         this.hurt(player, "Verzik Vitur's blood spell", damage);
         if (player.alive) this.show(ctx, { graphics: [this.onActor(spotAnims.bloodHit, player)] });
@@ -915,6 +958,7 @@ export class VerzikEncounter {
   turnPhase3(npc, context) {
     const tank = this.chooseTank(npc, context);
     if (!this.enraged && (this.forced.enrage || npc.vitals.hp <= npc.vitals.maxHp * p3.enrageShare)) this.enrage(npc, context);
+    if (this.special?.name === "webs" && this.special.castAt === null) return this.websTurn(npc, context);
     if (this.now < this.nextAttackAt) return;
     this.special = null;
     npc.untargetable = false;
@@ -938,13 +982,15 @@ export class VerzikEncounter {
       for (const player of players.filter(beside)) this.hurt(player, "Verzik Vitur's melee", [0, p3.meleeMaxHit]);
       return;
     }
-    // inferred: either style as likely (OBS 16 magic, 5 ranged).
-    const style = this.random() < 0.5 ? "magic" : "range";
+    // p3.sameStyleChance: her last style again, more often than not.
+    const style = this.lastStyle === null ? (this.random() < 0.5 ? "magic" : "range") : this.random() < p3.sameStyleChance ? this.lastStyle : this.lastStyle === "magic" ? "range" : "magic";
+    this.lastStyle = style;
     faceActorToward(npc, tank);
     const from = centreOf(npc.position, npc.size);
     const projectiles = [];
     for (const player of players) {
-      const cycles = (style === "magic" ? p3.magicFlightBase : p3.rangedFlightBase) + 15 * chebyshev(from, player.position);
+      const base = style === "magic" ? p3.magicFlightBase : p3.rangedFlightBase;
+      const cycles = Math.min(p3.flightCap, base + 15 * chebyshev(from, player.position));
       const delay = 1 + Math.floor(cycles / 30);
       const roll = rollNpcAttack({ attacker: npc, target: player, random: this.random, plan: {
         formulaStyle: style === "magic" ? "magic" : "ranged", damageType: style, attackKind: style === "magic" ? "magic_fire" : "range_arrow",
@@ -958,7 +1004,7 @@ export class VerzikEncounter {
         if (damage > 0 && !isCorrectProtectionPrayer(style, struck.activePrayer)) this.unprayedAutos++;
         this.hurt(struck, style === "magic" ? "Verzik Vitur's magic attack" : "Verzik Vitur's ranged attack", damage, style, { prayerReduction: { type: "reduce", value: p3.prayedShare } });
       });
-      projectiles.push(this.projectile(style === "magic" ? spotAnims.p3Magic : spotAnims.p3Ranged, from, buildActorVisualTarget(player), cycles, { startHeight: 400, endHeight: 100, slope: 20 }));
+      projectiles.push(this.projectile(style === "magic" ? spotAnims.p3Magic : spotAnims.p3Ranged, from, buildActorVisualTarget(player), cycles, { startHeight: 400, endHeight: 100, slope: 20, startCycles: Math.min(base, cycles) }));
     }
     this.show(context, { animations: [{ actorId: npc.id, clipId: style === "magic" ? "magic" : "ranged", delayCycles: 0 }], projectiles });
   }
@@ -966,16 +1012,24 @@ export class VerzikEncounter {
     this.special = { name, startedAt: this.now };
     this.nextAttackAt = this.now + nextAttack;
   }
-  // OBS: immune as she walks to the middle; she throws three webs a tick at the players.
+  // OBS: immune as she walks to the middle (moveNpc); once there she throws three webs a tick at the players
+  // (p3.websThrowFrom).
   throwWebsSpecial(npc, context) {
-    this.beginSpecial(npc, "webs", p3.websNextAttack);
+    this.beginSpecial(npc, "webs", Infinity);
     npc.untargetable = true;
-    this.later(p3.websThrowFrom - 3, (ctx) => {
-      const her = this.verzik(ctx);
-      if (!her || this.special?.name !== "webs") return;
-      her.untargetable = false;
-      this.clip(ctx, her.id, "webs");
-    });
+    // The tick she was first seen on the middle tile; her sequence comes the tick after (at once, if she stood there).
+    this.special.thereAt = sameTile(npc.position, tiles.webs) ? this.now - 1 : null;
+    this.special.castAt = null;
+    this.websTurn(npc, context);
+  }
+  websTurn(npc, context) {
+    if (!sameTile(npc.position, tiles.webs)) return;
+    if (this.special.thereAt === null) this.special.thereAt = this.now;
+    if (this.now <= this.special.thereAt) return;
+    this.special.castAt = this.now;
+    this.nextAttackAt = this.now + p3.websNextAttack;
+    npc.untargetable = false;
+    this.clip(context, npc.id, "webs");
     for (let i = 0; i < p3.websThrowTicks; i++) this.later(p3.websThrowFrom + i, (ctx) => this.throwWebs(ctx, i));
   }
   throwWebs(context, index) {
@@ -983,18 +1037,17 @@ export class VerzikEncounter {
     const players = this.players(context);
     if (!npc || this.phase !== "p3" || !players.length) return;
     const from = centreOf(npc.position, npc.size);
-    // inferred from OBS (84 webs): each tick's three fall about one player, the players in turn: his own tile, and
-    // two within 2 tiles of it.
+    // p3.webSpread, about one player a tick. inferred: the players in turn, and no web under her.
     const player = players[index % players.length];
-    const targets = [[...player.position]];
-    for (let tries = 0; targets.length < p3.websPerTick && tries < 12; tries++) {
-      const tile = [player.position[0] + rollBetween(this.random, [-2, 2]), player.position[1] + rollBetween(this.random, [-2, 2])];
+    const targets = [];
+    for (let tries = 0; targets.length < p3.websPerTick && tries < 20; tries++) {
+      const tile = [player.position[0] + rollBetween(this.random, p3.webSpread), player.position[1] + rollBetween(this.random, p3.webSpread)];
       if (isArenaTileWalkable(tile[0], tile[1]) && !inFootprint(npc.position, npc.size, tile) && !targets.some((other) => sameTile(other, tile))) targets.push(tile);
     }
     const projectiles = [];
     for (const tile of targets) {
-      // OBS: 2 ticks to a tile 4 off, up to 6 to one 13 off.
-      const ticks = Math.max(2, Math.min(6, Math.ceil(chebyshev(from, tile) / 2.5)));
+      // OBS (18 raids, 2229 of 2229 webs): 2 ticks to a tile up to 5 off, 3 to one 6 or 7 off, and so on to 7 at 14.
+      const ticks = Math.max(2, Math.floor(chebyshev(from, tile) / 2));
       projectiles.push(this.projectile(spotAnims.web, from, this.toTile(tile), ticks * 30, { startHeight: 350, endHeight: 0, slope: 15 }));
       this.later(ticks, (ctx) => this.webLands(ctx, tile));
     }
@@ -1037,11 +1090,12 @@ export class VerzikEncounter {
     }
     this.pools = pools;
     const from = centreOf(npc.position, npc.size);
-    this.show(context, { projectiles: players.map((player) => this.projectile(spotAnims.yellowBlast, from, buildActorVisualTarget(player), p3.yellowsBlastTicks * 30 - 15, { startHeight: 1000, endHeight: 120, slope: 50 })) });
-    // OBS: the pools' graphic at once and again every 2 or 3 ticks until the blast.
+    this.show(context, { projectiles: players.map((player) => this.projectile(spotAnims.yellowBlast, from, buildActorVisualTarget(player), p3.yellowsBlastTicks * 30 - 15, { startHeight: 1000, endHeight: 120, slope: 50, startCycles: 261 })) });
+    // OBS (18 raids, 22 of 22): the pools' graphic at once and 2, 5, 8 and 11 ticks on; the blast leaves her 261
+    // cycles in and lands at 405 (59 of 59).
     const showPools = (ctx) => this.show(ctx, { graphics: pools.map((tile) => this.onTile(spotAnims.yellowPool, tile)) });
     showPools(context);
-    for (let at = 3; at < p3.yellowsBlastTicks; at += 3) this.later(at, showPools);
+    for (const at of [2, 5, 8, 11]) this.later(at, showPools);
     this.later(p3.yellowsBlastTicks, (ctx) => {
       const standing = this.players(ctx);
       for (const player of standing) {
@@ -1061,13 +1115,15 @@ export class VerzikEncounter {
   // it lands, for 75% of his Hitpoints level. inferred: once every player has had it, it is gone.
   greenBall(npc, context) {
     this.beginSpecial(npc, "greenBall", p3.greenBallNextAttack);
-    this.clip(context, npc.id, "magic");
+    this.clip(context, npc.id, "ranged"); // OBS: the sequence of her ranged attack (ids.js)
     const target = pick(this.random, this.players(context));
     this.message(context, "Verzik Vitur fires a powerful projectile in your direction...", "#0a721f");
     this.throwGreenBall(context, centreOf(npc.position, npc.size), target, [target.id]);
   }
   throwGreenBall(context, from, target, had) {
-    this.show(context, { projectiles: [this.projectile(spotAnims.greenBall, from, buildActorVisualTarget(target), p3.greenBallFlightTicks * 30, { startHeight: 400, endHeight: 120, slope: 20 })] });
+    // OBS (18 raids, 20 of 20): from her it leaves 62 cycles in and lands at 242; a later leg flies from the start.
+    const first = had.length === 1;
+    this.show(context, { projectiles: [this.projectile(spotAnims.greenBall, from, buildActorVisualTarget(target), p3.greenBallFlightTicks * 30 + (first ? 2 : 0), { startHeight: 400, endHeight: 120, slope: 20, startCycles: first ? 62 : 0 })] });
     this.later(p3.greenBallFlightTicks, (ctx) => {
       const player = this.player(target.id, ctx);
       if (!player || this.phase !== "p3") return;
@@ -1083,7 +1139,19 @@ export class VerzikEncounter {
   enrage(npc, context) {
     this.enraged = true;
     this.say(context, npc.id, "I'm not finished with you just yet!");
-    this.players(context).forEach((player, index) => this.spawnTornado(context, player.id, tiles.tornadoes[index % tiles.tornadoes.length]));
+    if (!this.special) this.nextAttackAt = this.now + p3.enrageNextAttack;
+    for (const player of this.players(context)) this.spawnTornado(context, player.id, this.tornadoTile(context));
+  }
+  // OBS (18 raids): the 51 tornadoes of the shout and the 26 later ones came on tiles all over the floor, 1 to 8
+  // tiles from the nearest player. inferred: any open tile that she and the players are not on.
+  tornadoTile(context) {
+    const npc = this.verzik(context);
+    const players = this.players(context);
+    for (let tries = 0; tries < 50; tries++) {
+      const tile = [rollBetween(this.random, [floor.minX, floor.maxX]), rollBetween(this.random, [floor.minY, floor.maxY])];
+      if (isArenaTileWalkable(tile[0], tile[1]) && !(npc && inFootprint(npc.position, npc.size, tile)) && !players.some((player) => sameTile(player.position, tile))) return tile;
+    }
+    return [...tiles.phase3];
   }
   spawnTornado(context, playerId, position) {
     if (this.phase !== "p3" || !this.player(playerId, context)) return;
@@ -1108,10 +1176,9 @@ export class VerzikEncounter {
       this.show(context, { graphics: [this.onActor(spotAnims.tornadoHit, player)] });
       this.sound(context, "tornadoHit", player.position);
       if (npc) healNpc(npc, damage * p3.tornadoHealTimes, context.tickEvents);
-      const position = [...tornado.position];
       this.despawn(context, id);
       this.tornadoes.delete(id);
-      this.later(p3.tornadoAgainTicks, (ctx) => this.spawnTornado(ctx, playerId, this.verzik(ctx) ? centreOf(this.verzik(ctx).position, sizes.phase3) : position));
+      this.later(p3.tornadoAgainTicks, (ctx) => this.spawnTornado(ctx, playerId, this.tornadoTile(ctx)));
     }
   }
   tickPhase3(context) {
@@ -1133,7 +1200,6 @@ export class VerzikEncounter {
         nextAttackAt: this.nextAttackAt,
         pillars: [...this.pillars.values()].filter((pillar) => pillar.standing).map((pillar) => [...pillar.position]),
         bombs: this.bombs,
-        balls: this.balls,
         redsAt: this.redsAt,
         tankId: this.tankId,
         autos: this.autos,

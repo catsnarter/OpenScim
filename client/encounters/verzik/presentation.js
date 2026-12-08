@@ -43,7 +43,7 @@ const renderConfig = {
     {
       npcTypeId: npcTypeIds.phase2,
       idleSeqId: seqIds.p2Idle,
-      attackClips: { attack: seqIds.p2Attack, reds: seqIds.p2Reds, death: seqIds.p2Death },
+      attackClips: { attack: seqIds.p2Attack, slam: seqIds.p2Slam, reds: seqIds.p2Reds, death: seqIds.p2Death },
       deathSeqId: seqIds.p2Death,
     },
     { npcTypeId: npcTypeIds.rising, idleSeqId: seqIds.p3Idle, attackClips: { rise: seqIds.p3Rise }, deathSeqId: seqIds.p3Rise },

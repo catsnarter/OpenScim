@@ -87,8 +87,8 @@ export const scenarios = [
   },
   // Phase 2 from its start into phase 3: urns, lightning, the nylocas, the Athanatos burst with a poisoned dagger, a slam
   // for standing by her;
-  // her hitpoints are set to 34% on tick 60 (the reds and the blood spell), to 600 on tick 110 (she has healed:
-  // the reds again) and to 5 on tick 150 (her change).
+  // her hitpoints are set to 34% on tick 60 (the reds and the blood spell), to 600 on tick 102 (the Matomenos he
+  // left alive heals her the tick after: the reds again) and to 5 on tick 150 (her change).
   {
     name: "verzik/p2",
     kind: KIND,
@@ -100,7 +100,7 @@ export const scenarios = [
     script(tick, api) {
       if (tick === 1) protect(api, "ProtectRange");
       if (tick === 60) setBossHp(api, 900);
-      if (tick === 110) setBossHp(api, 600);
+      if (tick === 102) setBossHp(api, 600);
       // Held at 5 until a hit ends the phase: a slam or the reds may leave him unable to hit her on tick 150.
       if (tick >= 150 && phase(api) === "p2") setBossHp(api, 5);
       fightPhase2(api);
@@ -175,7 +175,8 @@ export const scenarios = [
       // The Athanatos lives and heals her: her hitpoints are held at 1 until a hit ends the phase.
       if (tick >= 150 && phase(api) === "p2") setBossHp(api, 1);
       if (tick === 480) setBossHp(api, 500);
-      if (tick === 570) setBossHp(api, 30);
+      // The tornadoes come on tiles of their own choosing and heal her as they reach the two: held at 30 as above.
+      if (tick >= 570 && phase(api) === "p3") setBossHp(api, 30);
       fight(api);
       fight(as(api, second));
     },
