@@ -2,7 +2,7 @@
 // fought together from a strip of floor five tiles wide between them, alone.
 //
 // - First phase: each titan stands beside the strip and stomps (melee, up to 26, its three rows of the strip) every
-//   7 ticks, four times; then it walks off, makes a wall or calls elementals, walks along its side, does the other,
+//   7 ticks, four or five times; then it walks off, makes a wall or calls elementals, walks along its side, does the other,
 //   and comes back to the player's rows to stomp again. Out of the player's rows as it comes back, it makes a wall
 //   and leaves again.
 // - A wall (fire or icicles) is warned of on a row's five tiles and stands 4 ticks later; a tile the player stands on
@@ -13,14 +13,14 @@
 // - Second phase, once either titan is at 35%: both leap onto the strip's ends, which takes three rows off each, and
 //   stay. Together they stomp the whole strip or call elementals, and every so often charge an Elemental Blast: three
 //   bursts, each up to 30, on every tile but the safe one that shows as they charge.
-// - With one titan down the other is enraged: its stomp goes through Protect from Melee for up to 10, and the safe
+// - With one titan down the other is enraged: its stomp goes through Protect from Melee for up to 13, and the safe
 //   tile is always in the row furthest from it.
 // - Branda is weak to water spells and Eldric to fire spells (TABLE: 50%), which the engine applies; ranged attacks
 //   are six times as accurate while a titan is away from the strip or charging a blast (WIKI).
 //
 // Sources: WIKI Royal Titans, Royal Titans/Strategies, Branda the Fire Queen, Eldric the Ice King and the two
 // elementals' pages; TABLE the four monsters' stats (client/data/monsters.js); OBS two Encounter Recorder captures of
-// solo kills (outside.wiki, rev 243, 306 and 331 ticks); CACHE ids.js. Numbers no source gives are marked inferred.
+// solo kills (outside.wiki, rev 243, 306 and 331 ticks) and, where "duo" is said, 48 of duo kills (ziron_zillr's); CACHE ids.js. Numbers no source gives are marked inferred.
 //
 // Not yet (the pull request lists them): a second player; the wiki's "magic attack bonus + 30%" chance to hit an
 // elemental below +70 (the formula's roll stands in: the engine has no rule for a set chance); Void Knight mage's
@@ -61,14 +61,19 @@ const returnAimTicks = 6; // OBS: and comes back to the rows the player was in a
 const returnAfterTicks = 9; // OBS: its first step back 9 ticks after the second cast
 const stompAfterReturnTicks = 1; // OBS: its first stomp 2 ticks after its last step back
 const stompSpeed = 7; // OBS: stomps 7 ticks apart, both phases
-const stompsPerVisit = 4; // OBS: 4, 4, 4 and 5; inferred: 4
+const stompsPerVisit = 4;
+const fifthStompChance = [3, 8]; // OBS: 4 stomps in 39 visits and 5 in 24 (duo), 4, 4, 4 and 5 (solo); inferred: the chance, whatever the walk back took
 const nextCycleTicks = 9; // OBS: it walks off again 9 ticks after its last stomp
 const stompMaxHit = 26; // WIKI
 const stompLandTicks = 1; // OBS: the hit a tick after the stomp
-// WIKI: the enraged titan's stomp deals "up to 10 hitpoints of prayer-piercing damage" (OBS: 7 and 9 through
-// Protect from Melee). inferred: the same roll, scaled so that 26 is 10.
-const enragedThroughPrayer = { type: "reduce", value: 0.4 };
-const summonAfterDamage = 100; // WIKI: no elementals until a titan has taken 100 damage
+// WIKI: the enraged titan's stomp deals "up to 10 hitpoints of prayer-piercing damage". OBS (duo, 47 hits through
+// Protect from Melee): 0 to 13, five of them 11 to 13. inferred: the same roll, halved, so that 26 is 13.
+const enragedThroughPrayer = { type: "reduce", value: 0.5 };
+// WIKI: no elementals until a titan has taken 100 damage. OBS (duo, 48 fights): a titan's first cast was a wall 95
+// times in 96; its second was a wall 58 times in 59 with less than 100 dealt to the two by then, and elementals 28
+// times in 29 with 100 or more, mostly to the other titan.
+const summonAfterDamage = 100;
+const summonFirstChance = [3, 4]; // OBS (duo): in a later cycle elementals then a wall 42 times, a wall then elementals 15
 const lateThreshold = 0.35; // WIKI: the second phase at 35% of either (OBS: not at 213 of 600, on at 176)
 const leapAfterActionTicks = 7; // OBS (4 of 4): a titan leaps the tick after, or 7 ticks after its last cast or stomp
 const leapTicks = 2; // OBS: it lands 2 ticks after it leaps
@@ -186,7 +191,7 @@ class RoyalTitansEncounter {
     // state: "waiting" | "leaving" | "first" | "pacing" | "second" | "away" | "returning" | "stomping" | "leap" |
     // "air" | "late" | "dead"
     this.titans = Object.fromEntries(["branda", "eldric"].map((key) => [key, {
-      key, id: key, state: "waiting", at: firstCycleTick[key], walk: null, actions: [], stompsLeft: 0, lastActionAt: -Infinity,
+      key, id: key, state: "waiting", at: firstCycleTick[key], walk: null, actions: [], stompsLeft: 0, firstStomp: false, lastActionAt: -Infinity,
       returnRow: null, landed: false, enraged: false, enrageLine: false, called: false, queued: [],
     }]));
     this.walls = []; // { id, kind, tile, fadesAt, goneAt }
@@ -357,7 +362,7 @@ class RoyalTitansEncounter {
     switch (titan.state) {
       case "waiting": // beside the strip: off to its side's far column
         if (this.now < titan.at) return;
-        titan.actions = this.summonsYet(context.world) ? (this.chance([1, 2]) ? ["wall", "summon"] : ["summon", "wall"]) : ["wall", "wall"];
+        titan.actions = this.summonsYet(context.world) ? (this.chance(summonFirstChance) ? ["summon", "wall"] : ["wall", "summon"]) : ["wall", "wall"];
         titan.walk = [places[titan.key].awayX, actor.position[1]];
         titan.state = "leaving";
         return;
@@ -391,7 +396,8 @@ class RoyalTitansEncounter {
       }
       case "second":
         if (this.now < titan.at) return;
-        this.act(titan, titan.actions[1], context);
+        // OBS: the second cast of a cycle that began before the 100 damage is elementals if it has been dealt since.
+        this.act(titan, titan.actions[0] === "wall" && titan.actions[1] === "wall" && this.summonsYet(context.world) ? "summon" : titan.actions[1], context);
         titan.state = "away";
         titan.at = this.now + returnAfterTicks;
         titan.returnRow = null;
@@ -412,19 +418,21 @@ class RoyalTitansEncounter {
         if (!arrived) return;
         titan.state = "stomping";
         titan.at = this.now + stompAfterReturnTicks;
-        titan.stompsLeft = stompsPerVisit;
+        titan.stompsLeft = stompsPerVisit + (this.chance(fifthStompChance) ? 1 : 0);
+        titan.firstStomp = true;
         return;
       case "stomping": {
         if (this.now < titan.at) return;
         const inRows = player.position[1] >= actor.position[1] && player.position[1] <= actor.position[1] + titanSize - 1;
         // OBS (2 of 2): back to rows the player has left, it makes a wall instead and goes.
-        if (titan.stompsLeft === stompsPerVisit && !inRows) {
+        if (titan.firstStomp && !inRows) {
           this.act(titan, "wall", context);
           titan.stompsLeft = 0;
         } else {
           this.stomp(titan, context, inRows);
           titan.stompsLeft--;
         }
+        titan.firstStomp = false;
         if (titan.stompsLeft > 0) titan.at = this.now + stompSpeed;
         else {
           titan.state = "waiting";

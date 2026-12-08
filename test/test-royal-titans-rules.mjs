@@ -1,6 +1,6 @@
 // The Royal Titans' rules (client/encounters/royal-titans/), each fought out in the engine on the trimmed cache: the
 // first phase's beat (Branda off on tick 4, Eldric on 6, a cast 3 ticks later, the walk along the side, the second
-// cast, the way back to the player's rows and four stomps 7 ticks apart); the stomp on its three rows only, and
+// cast, the way back to the player's rows and four or five stomps 7 ticks apart); the stomp on its three rows only, and
 // nothing of it through Protect from Melee; a wall 4 ticks after its warning, none under the player, who is hurt
 // instead; fire and icicles destroying each other; the spells that take a wall and its neighbours away, and the ones
 // that do not; no elementals before 100 damage, three in a column after; the spells that always hit them for their
@@ -124,14 +124,15 @@ const setHp = (engine, id, hp) => {
   assert.equal(state(engine).elementals.length, 0);
   until(engine, (each) => state(each).branda.state === "stomping", 30);
   assert.deepEqual(actor(engine, "branda").position, [26, 30]);
-  // Four stomps, 7 ticks apart, the first 2 ticks after her last step; then off again 9 ticks after the last.
+  // Four or five stomps (OBS), 7 ticks apart, the first 2 ticks after her last step; then off again 9 ticks after the last.
   const first = state(engine).branda.at;
   const stomps = [];
   until(engine, (each) => state(each).branda.state === "leaving", 60, (each) => {
     if (each.getLastTickEvents().some((event) => event.type === "inferno_visual" && event.animations?.some((animation) => animation.actorId === "branda" && animation.clipId === "stomp"))) stomps.push(now(each));
   });
-  assert.deepEqual(stomps, [first, first + 7, first + 14, first + 21]);
-  assert.equal(now(engine), first + 21 + 9); // her first step away, 9 ticks after her last stomp
+  assert.ok(stomps.length === 4 || stomps.length === 5, "stomps: " + stomps.length);
+  assert.deepEqual(stomps, stomps.map((_, n) => first + 7 * n));
+  assert.equal(now(engine), stomps.at(-1) + 9); // her first step away, 9 ticks after her last stomp
 }
 
 // --- the stomp ---------------------------------------------------------------------
@@ -390,7 +391,7 @@ const setHp = (engine, id, hp) => {
   place(engine, [state(engine).blast.safe[0] === 29 ? 30 : 29, 28]);
   until(engine, () => state(engine).blast === null, 14);
   assert.equal(hitsFrom(engine, "Elemental Blast").length, 3);
-  // Her stomp goes through Protect from Melee, for up to 10.
+  // Her stomp goes through Protect from Melee, for up to 13 (OBS: half of 26).
   place(engine, [31, 34]);
   const before = engine.damageHistory.length;
   run(engine, 120, () => {
@@ -399,7 +400,7 @@ const setHp = (engine, id, hp) => {
   });
   const stomps = engine.damageHistory.slice(before).filter((entry) => entry.source === "Branda the Fire Queen" && entry.targetId === "player");
   assert.ok(stomps.length >= 5, "stomps: " + stomps.length);
-  assert.ok(stomps.every((hit) => hit.effectiveDamage <= 10));
+  assert.ok(stomps.every((hit) => hit.effectiveDamage <= 13));
   assert.ok(stomps.some((hit) => hit.effectiveDamage > 0), "some of it came through the prayer");
   // She is killed: the fight is won, and her elementals go with her.
   setHp(engine, "branda", 1);
