@@ -220,8 +220,12 @@ export const versions = {
     spikeDamage: [20, 25],
     strangleWindowTicks: 5, // WIKI
     strangleDamage: [15, 25], // WIKI "~25"; RSPSApp rolls 60% of it to all of it: inferred
-    // WIKI: one dart above 500 hitpoints, two above 130, three below.
-    dartCount: (hp) => (hp > 500 ? 1 : hp > 130 ? 2 : 3),
+    // WIKI: one dart above 500 hitpoints, two above 130, three below. OBS (36
+    // kills of December 2026): one down to two thirds of his hitpoints, not
+    // 500: from 500 to 467 a single dart 7 times of 7, and no pair above 466
+    // (74 pairs from 466 to 131). 16 single darts are logged below that too,
+    // which may be pairs whose second animation the recorder did not see.
+    dartCount: (hp) => (hp > 466 ? 1 : hp > 130 ? 2 : 3),
     magicHeadChance: 0, // WIKI, OBS: the head's gaze is ranged
     headPairsBelowHp: 0,
   },
@@ -252,8 +256,10 @@ export const versions = {
     spikeDamage: [32, 40], // WIKI: up to 40; the floor is the post-quest 20 of 25, scaled: inferred
     strangleWindowTicks: 3, // WIKI
     strangleDamage: [24, 40], // WIKI "~40"; the floor as the post-quest one: inferred
-    // inferred: the post-quest 500 and 130 of 700.
-    dartCount: (hp) => (hp > 1000 ? 1 : hp > 260 ? 2 : 3),
+    // inferred: the post-quest 466 and 130 of 700. OBS (awakened): one dart at
+    // 939 hitpoints and above (5 of 5), two from 779 to 419 (5 of 5), three at
+    // 193.
+    dartCount: (hp) => (hp > 933 ? 1 : hp > 260 ? 2 : 3),
     // WIKI: the head "may use a magic attack" (as often as the ranged one:
     // inferred); below half his hitpoints it launches a magic and a ranged
     // projectile 1 tick apart, in a random order.
