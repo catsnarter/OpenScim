@@ -16023,8 +16023,18 @@ var EncounterLoadoutSection = ({
     const next = Array.from({ length: 28 }, (_, at) => hm[at] ?? null);
     const was = encounterEquipment[slot];
     next[index] = was === undefined ? null : { id: was };
+    const worn = withWorn(encounterEquipment, slot, itemId);
+    // What a two-handed weapon pushes out of the other hand goes to the inventory, as in the game; with no room
+    // for it nothing is worn.
+    const otherHand = slot === "weapon" ? "shield" : slot === "shield" ? "weapon" : undefined;
+    const pushedOut = otherHand !== undefined && worn[otherHand] === undefined ? encounterEquipment[otherHand] : undefined;
+    if (pushedOut !== undefined) {
+      const free = next.findIndex((entry) => entry === null);
+      if (free < 0) return;
+      next[free] = { id: pushedOut };
+    }
     i0();
-    i1({ ...ib, equipment: withWorn(encounterEquipment, slot, itemId), inventory: next });
+    i1({ ...ib, equipment: worn, inventory: next });
   };
   // A right click on a slot of the setup empties it, as its picker's Clear does, without opening the picker. An
   // open picker closes: the slot it edits may be the one emptied. Bank mode stays: it edits no one slot.

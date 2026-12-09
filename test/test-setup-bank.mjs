@@ -96,6 +96,27 @@ try {
   await angler.click({modifiers: ["Shift"]});
   assert.equal(await empty(), 28);
 
+  // A two-handed weapon worn from the inventory puts the shield in the inventory beside what it replaced, as in the
+  // game. Both are then put back, and the hands are emptied.
+  const hand = (slot) => bank.locator(".equip-grid button[aria-label^='" + slot + ":']");
+  const inHand = async (slot) => (await hand(slot).getAttribute("aria-label")).slice(slot.length + 2);
+  await bank.getByRole("combobox").fill("dragon defender");
+  await bank.getByRole("option", {name: "Dragon defender", exact: true}).click({modifiers: ["Shift"]});
+  assert.ok((await inHand("Shield")).startsWith("Dragon defender"), await inHand("Shield"));
+  const hadWeapon = (await inHand("Weapon")) !== "empty";
+  await bank.getByRole("combobox").fill("scythe of vitur");
+  await bank.getByRole("option", {name: "Scythe of Vitur", exact: true}).click();
+  await slots.first().click({modifiers: ["Shift"]});
+  assert.ok((await inHand("Weapon")).startsWith("Scythe of Vitur"), await inHand("Weapon"));
+  assert.equal(await inHand("Shield"), "empty");
+  assert.equal(await held("Dragon defender"), 1, "the shield is in the inventory");
+  assert.equal(await empty(), hadWeapon ? 26 : 27);
+  for (let index = 0; index < 2; index++) if (!(await slots.nth(index).getAttribute("aria-label")).endsWith(": empty")) await slots.nth(index).click();
+  assert.equal(await empty(), 28);
+  await hand("Weapon").click();
+  assert.equal(await inHand("Weapon"), "empty");
+  await bank.getByRole("combobox").fill("anglerfish");
+
   // Quantity 1 to begin with: one click, one anglerfish, in slot 1, and the bank stays open.
   await angler.click();
   assert.equal(await slots.first().getAttribute("aria-label"), "Inventory slot 1: Anglerfish");
