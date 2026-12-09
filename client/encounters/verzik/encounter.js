@@ -976,7 +976,8 @@ export class VerzikEncounter {
     this.autos++;
     const players = this.players(context);
     const beside = (player) => edgeDistance(npc.position, npc.size, player.position) === 1;
-    if (beside(tank) && this.random() < p3.meleeChance) {
+    // OBS (25 raids): her first attack of the phase is never a swing (0 of 15 with her target beside her).
+    if (this.lastStyle !== null && beside(tank) && this.random() < p3.meleeChance) {
       faceActorToward(npc, tank);
       this.clip(context, npc.id, "melee");
       for (const player of players.filter(beside)) this.hurt(player, "Verzik Vitur's melee", [0, p3.meleeMaxHit]);

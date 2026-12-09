@@ -257,6 +257,7 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   assert.ok(ranged.every((tick) => ticks[tick].clips.includes(P3 + ":ranged")) && magic.every((tick) => ticks[tick].clips.includes(P3 + ":magic")));
   const swings = clipTicks(ticks, P3 + ":melee").length;
   assert.ok(swings >= autos.length * 0.25 && swings <= autos.length * 0.7, swings + " swings in " + autos.length);
+  assert.ok(!ticks[autos[0]].clips.includes(P3 + ":melee"), "OBS: her first attack of the phase is never a swing");
   // OBS: the webs after four more: immune, she walks to the middle a tile a tick and plays her sequence the tick
   // after she is there; from it she throws three a tick from 3 ticks on for 28 ticks, and attacks again 40 on.
   const websAt = ticksWith(ticks, (tick) => tick.state.special === "webs")[0];
