@@ -119,4 +119,16 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   assert.ok(death > 0 && !ticks[death].alive);
   assert.equal(ticks.at(-1).outcome, "victory");
 }
+{
+  // The player comes in by the gate of the north fence (62,30), and Brutus walks up to him without leaving his area (to row 29).
+  const { start, ...noStart } = scenarios.find((scenario) => scenario.name === "brutus/stomps-only");
+  const seen = [];
+  await runScenario({ ...noStart, ticks: 8 }, { onTick(tick, engine) {
+    const boss = [...engine.worldState.actors.values()].find((actor) => actor.id !== "player");
+    seen.push({ player: engine.worldState.actors.get("player").position.join(), bossTop: boss ? boss.position[1] + 2 : null });
+  } });
+  assert.equal(seen[0].player, "62,30");
+  assert.ok(seen.every((tick) => tick.bossTop === null || tick.bossTop <= 29), JSON.stringify(seen));
+  assert.equal(seen.at(-1).bossTop, 29);
+}
 console.log("Brutus: his butts, stomps and charge in turn, dodged, switched, and his death.");

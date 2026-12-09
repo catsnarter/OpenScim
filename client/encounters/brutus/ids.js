@@ -60,12 +60,14 @@ export const soundIds = {
 export const mapSquare = { x: 50, y: 51 }; // CACHE; WIKI: "the north-east corner of the cow field"; OBS: world 3261, 3287
 export const mapSquareOffsets = [{ dx: 0, dy: 0 }, { dx: 1, dy: 0 }]; // the field's east fence is in 51,51
 export const bossSize = 3; // CACHE, TABLE
-// OBS: his south-west tile as he appears (world 3261, 3287), in all six recordings. inferred: the player a few tiles
-// west of him, where the recorded player walked in from.
+// OBS: his south-west tile as he appears (world 3261, 3287), in all six recordings. The player starts in the gate of
+// the field's north fence. OBS, 18 recorded kills (2026-11-27): the two that begin with the player on his way in have
+// him at 62,28 and walking south from it; 15 begin with him already waiting at 60,24, beside where Brutus appears.
+// inferred: the gate's own tile, two north of 62,28.
 export const bossStart = [61, 23];
-export const playerStart = [57, 24];
+export const playerStart = [62, 30];
 
-// The plant at 57,25 (CACHE: scenery 1393), beside the player's start, is in the fight's copy of the field and blocks
+// The plant at 57,25 (CACHE: scenery 1393) is in the fight's copy of the field and blocks
 // its tile. OBS, 18 recorded kills (2026-11-27): each lists it in its scene and flags the tile in its collision map; he
 // never stands over it (658 ticks); a stomp draws no graphic on it (3 of 3 whose shape covers it); and after a charge
 // that left him west of it he waited 8 ticks, the player 3 tiles east of him, till the player came to him.

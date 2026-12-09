@@ -1,5 +1,5 @@
 // Brutus (client/encounters/brutus/). He stands with his south-west tile at 61,23 (3 x 3) in the north-east corner of
-// the cow field; the player comes in at 57,24, west of him, under the plant at 57,25. He dashes to the edge of his
+// the cow field; the player comes in by the gate at 62,30, north of him; a plant stands at 57,25. He dashes to the edge of his
 // area (54..65 by 21..29) and the plant blocks his walk, so a charge west along its row leaves him behind it till the
 // player comes to him (OBS). Most scenarios start the player at 58,27, north-west of the plant, where he walks back
 // freely. The snapshot tells the special running (its name, a stomp's tiles, a charge's direction) and the next. Each
@@ -89,6 +89,7 @@ export const scenarios = [
     kind: KIND,
     seed: 7,
     ticks: 120,
+    start: [57, 24], // under the plant at 57,25
     mechanics: { infiniteHealth: true, brutusCharge: false },
     ...bare,
     script() {},
@@ -111,6 +112,7 @@ export const scenarios = [
     kind: KIND,
     seed: 11,
     ticks: 200,
+    start: [57, 24],
     mechanics: { infiniteHealth: true },
     ...f2pMelee,
     script(tick, api) {
