@@ -196,8 +196,13 @@ export const versions = {
     strength: [270, 360],
     defence: [215, 145],
     axeClock: { first: 14, every: 13, enraged: 8 }, // OBS, ticks from the first hit on him
-    // WIKI: one axe above 690 hitpoints, two from 231 (OBS: a third 60% of the time), three below.
-    axeCount: (hp, random) => (hp > 690 ? 1 : hp >= 231 ? (random() < 0.6 ? 3 : 2) : 3),
+    // WIKI: one axe above 690 hitpoints, two from 231, three below. OBS (36
+    // kills of December 2026, 432 sets, by his hitpoints as the tendrils rise):
+    // two above 522 (67 of 67), two or three from 522 to 350 (three in 51 of
+    // 93), three below 350 (272 of 272, 70 of them above 231). 525, three
+    // quarters of his hitpoints, as the upper line is inferred: the highest
+    // set of three was at 522, and 12 of 12 from 525 to 549 were of two.
+    axeCount: (hp, random) => (hp > 690 ? 1 : hp > 525 ? 2 : hp >= 350 ? (random() < 51 / 93 ? 3 : 2) : 3),
     // OBS: a cut never rolls low. Under Protect from Melee (which halves it, WIKI)
     // eleven cuts in four logs did 12 to 16; unprayed, one did 24. The top is the
     // WIKI's 35.
