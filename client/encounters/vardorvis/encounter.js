@@ -127,15 +127,21 @@ const eruptTicks = 3; // OBS
 const catchUpStuckTicks = 2; // inferred
 const crackLift = 4; // model units above the floor: inferred, against flicker (the game draws it at the floor)
 const deathTicks = 4; // OBS
-// The strangle. Below 570 an axe set that falls due may be replaced by it
-// (OBS: 10 of 57 in four fights; RSPSApp: never twice running); it comes on his next
+// The strangle. Below 570 an axe set that falls due may be replaced by it,
+// once two axe sets have come since the last one. OBS (36 kills of December
+// 2026, Encounter Recorder recordings of frog_ntoad's and salutecflagg's): 2
+// to 9 axe sets between two strangles (44 of 44; 2 sets 11 times), and 79
+// strangles in the 323 sets that fell due with two behind them: the chance is
+// that share. (Four earlier fights had 10 in 57 sets, with RSPSApp's "never
+// twice running".) None came above 516 hitpoints. It comes on his next
 // slot, whose slash still lands (OBS). Two ticks later he holds the player
 // (OBS), who cannot move or attack and must destroy every spore of the
 // overlay within the version's window. The first strangle has 4 spores, each later
 // one more, up to 6 (WIKI, OBS). The next axes come 3 ticks after the player
 // is let go (OBS: three escapes).
 export const strangle = {
-  chance: 10 / 57,
+  chance: 79 / 323,
+  axeSetsBetween: 2,
   holdTicks: 2,
   spores: [4, 6],
   axesAfterTicks: 3,
@@ -295,7 +301,7 @@ class VardorvisEncounter {
     this.strangleDue = false; // the next slot is a strangle
     this.held = null; // { start, holdTick, failTick, spores, endTick }
     this.strangles = 0;
-    this.lastSetWasStrangle = false;
+    this.axeSetsSinceStrangle = strangle.axeSetsBetween;
     this.setBarrier(false);
   }
   getSeeds() {
@@ -402,12 +408,12 @@ class VardorvisEncounter {
     }
     this.heads = this.heads.filter((h) => h.impactTick > context.tick);
     if (boss?.alive && this.nextAxesTick !== null && context.tick >= this.nextAxesTick) {
-      if (boss.vitals.hp < this.version.specialsHp && !this.lastSetWasStrangle && this.random() < strangle.chance) {
+      if (boss.vitals.hp < this.version.specialsHp && this.axeSetsSinceStrangle >= strangle.axeSetsBetween && this.random() < strangle.chance) {
         this.strangleDue = true;
         this.nextAxesTick = null;
-        this.lastSetWasStrangle = true;
+        this.axeSetsSinceStrangle = 0;
       } else {
-        this.lastSetWasStrangle = false;
+        this.axeSetsSinceStrangle += 1;
         this.raiseTendrils(boss, context, hits, at, player);
       }
     }
