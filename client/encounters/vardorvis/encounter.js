@@ -808,7 +808,7 @@ export const vardorvisDefinition = {
     // The awakened fight is a variant kind (client/dt2/bosses.js, awakenedKind); both use the post-quest presets.
     variants: [
       { id: "post_quest", encounterKind: vardorvisKind, name: "Post-quest", subtitle: "700 hitpoints.", available: true, presetsKey: vardorvisKind },
-      { id: "awakened", encounterKind: vardorvisAwakenedKind, name: "Awakened", subtitle: "1,400 hitpoints; harder axes, bleed, spikes and strangle; a magic head. From the wiki, not yet logged.", available: true, presetsKey: vardorvisKind },
+      { id: "awakened", encounterKind: vardorvisAwakenedKind, name: "Awakened", subtitle: "1,400 hitpoints; harder axes, bleed, spikes and strangle; a magic head. From the wiki and one logged kill.", available: true, presetsKey: vardorvisKind },
     ],
     variantLabel: "Version",
   },
