@@ -186,9 +186,11 @@ const barrierTiles = (() => {
 
 // What differs between the two versions.
 // https://oldschool.runescape.wiki/w/Vardorvis/Strategies (Awakened mode)
-// Nothing of the awakened fight is logged yet: its numbers are the WIKI's, and
-// where the WIKI gives none, the post-quest one scaled to his hitpoints
-// (inferred).
+// The awakened fight's numbers are the WIKI's, and where the WIKI gives none,
+// the post-quest one scaled to his hitpoints (inferred). "OBS (awakened)" is
+// the one awakened kill logged, an Encounter Recorder recording of D A V A I's
+// of December 2026 (312 ticks, 31 axe sets; the 1,412 dealt to him and his
+// health bar make his hitpoints 1,400).
 export const versions = {
   postQuest: {
     tableVersion: "Post-quest", // TABLE
@@ -240,12 +242,17 @@ export const versions = {
     strength: [391, 522],
     defence: [268, 181],
     // WIKI: "Swinging Axes spawn on par with normal mode enrage speed for the
-    // entire fight". The first set as in the post-quest fight: inferred.
-    axeClock: { first: 14, every: 8, enraged: 8 },
+    // entire fight". OBS (awakened): the first set 9 ticks after the first hit
+    // on him, a tick more than the 8 between sets (27 of 27 not across a
+    // strangle), as the post-quest 14 is a tick more than its 13.
+    axeClock: { first: 9, every: 8, enraged: 8 },
     // WIKI: two if he has lost less than 20 hitpoints, three from 462 to 1380
-    // "with a possibility of a fourth" (60%, as the post-quest third: inferred),
-    // four below 462.
-    axeCount: (hp, random) => (hp > 1380 ? 2 : hp >= 462 ? (random() < 0.6 ? 4 : 3) : 4),
+    // "with a possibility of a fourth" (60%: inferred), four below 462. OBS
+    // (awakened): no fourth above 847 hitpoints (14 sets of 14, from 1,343
+    // down), the first at 794, then four in 8 of 10 down to 511; 800 as the
+    // line is inferred. Below 462 four in 7 of 8 (three once, at 433): the
+    // WIKI's rule is kept there.
+    axeCount: (hp, random) => (hp > 1380 ? 2 : hp > 800 ? 3 : hp >= 462 ? (random() < 0.6 ? 4 : 3) : 4),
     // WIKI: up to 96. The floor is the post-quest 24 of 35, scaled: inferred.
     axeDamage: [66, 96],
     // WIKI: "Swinging Axes will deal damage upon appearing. This will not cause
