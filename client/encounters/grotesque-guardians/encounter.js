@@ -567,6 +567,12 @@ class GrotesqueGuardiansEncounter {
       if (!guardian) return;
       const [x, y] = guardian.position;
       const corners = [[x, y], [x + 3, y], [x, y + 3], [x + 3, y + 3]];
+      // OBS: Dawn takes her dead form and crumbles as he takes her essence (51 of 51).
+      const fallen = this.dawn(ctx.world);
+      if (fallen) {
+        fallen.npcTypeId = npcTypeIds.dawnDead;
+        this.visual(ctx, { animations: [[dawnActorId, "crumble"]] });
+      }
       this.visual(ctx, { animations: [[duskActorId, "absorb"]], graphics: [...corners.map((tile) => onTile(spotAnims.essenceA, tile)), ...corners.map(([cx, cy]) => onTile(spotAnims.essenceB, [cx + 1, cy + 1]))] });
     });
     this.later(absorb.grow, (ctx) => {
@@ -722,6 +728,13 @@ class GrotesqueGuardiansEncounter {
     hammer();
     this.later(1, (ctx) => this.message(ctx, "Dusk cracks apart."));
     this.later(2, (ctx) => this.visual(ctx, { animations: [[duskActorId, "death"]] }));
+    // OBS: his dead form 5 ticks after his death, crumbling (51 of 51).
+    this.later(5, (ctx) => {
+      const fallen = this.dusk(ctx.world);
+      if (!fallen) return;
+      fallen.npcTypeId = npcTypeIds.duskDead;
+      this.visual(ctx, { animations: [[duskActorId, "crumble"]] });
+    });
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: duskActorId, completionActorIds: [duskActorId] };
   }

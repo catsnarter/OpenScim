@@ -6,7 +6,7 @@
 // OBS 51 kills, as in encounter.js; the counts are of area sounds. Delays in cycles. Only the sounds that go with
 // one event every time are here; the rest of what the recordings hold (the hits' and the phases' other sounds) is
 // not sorted out yet.
-import { duskActorId } from "./encounter.js";
+import { dawnActorId, duskActorId } from "./encounter.js";
 import { spotAnims } from "./ids.js";
 
 // A rock of the rockfall, from its tile: one for each rock (589 of 589), 170, 200, 230 or 255 cycles on (135, 138,
@@ -23,6 +23,10 @@ const prisonBursts = { id: 1471, range: 15 };
 // his death, heard everywhere here as the event names no tile).
 const essence = { id: 429, range: 15 };
 
+// A hit of the player's on either guardian, 0 or not, heard everywhere (3,116 of the sound's 3,153 are on the tick
+// of such a hit).
+const struck = 10015;
+
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 const atTile = ({ id, range }, position, delayCycles = 0) => ({ id, range, position: [...position], ...(delayCycles ? { delayCycles } : {}), channel: "area" });
 const middle = (tiles) => [0, 1].map((axis) => Math.round(tiles.reduce((sum, tile) => sum + tile[axis], 0) / tiles.length));
@@ -31,6 +35,10 @@ const tilesOf = (graphics, ...ids) => graphics.filter(({ spotAnimId, target }) =
 export const grotesqueGuardiansAudio = {
   layerName: "grotesqueGuardians",
   rules: {
+    hit_applied: {
+      preloadIds: [struck],
+      resolve: ({ targetId }) => play(targetId === dawnActorId || targetId === duskActorId ? [{ id: struck, channel: "sfx" }] : []),
+    },
     inferno_visual: {
       preloadIds: [rock.id, vortex.id, essence.id],
       resolve({ animations = [], projectiles = [], graphics = [] }) {
