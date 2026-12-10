@@ -53,6 +53,7 @@ const dawnRangedLands = [2, 3]; // OBS: the two projectiles land 2 and 3 ticks a
 // Inferred from those counts: a stone ball 1 time in 12, and beside her a kick 2 times in 5 of the rest.
 const stoneChance = 1 / 12;
 const kickChance = 2 / 5;
+const stoneReach = 4;
 const stoneLandTicks = 3; // OBS: its projectile lands 1.8 to 3.8 ticks on, most often 2.8
 const stoneMax = 15; // WIKI: "deals up to 15"
 const stoneHoldTicks = 10; // WIKI: "freezes for 10 ticks"
@@ -103,7 +104,7 @@ const finalFirst = 5; // OBS: his first attack, ticks into the fourth phase (47 
 const finalMeleeMax = 26; // WIKI
 const finalOrb = 15; // WIKI: the first orb "always 60% of max hit"; OBS: 15 or nothing (16 and 92)
 // WIKI: "First attack has a 2/3 chance of the style that bypasses your prayer. After that, a 1/6 chance to switch, or 1/3 when praying the matching style."
-const finalBypass = 2 / 3;
+const finalBypass = 2 / 3; // OBS with Protect from Melee: ranged first in 40 of 51; then a switch in 15 of 49 after a melee and 19 of 123 after ranged
 const finalSwitch = 1 / 6;
 const finalSwitchPrayed = 1 / 3;
 // Inferred: no recording has a second prison (the longest fourth phase was 58 ticks): after twelve attacks.
@@ -363,20 +364,23 @@ class GrotesqueGuardiansEncounter {
       startDelayCycles: 30 + i * 30, endDelayCycles: lands * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124, // OBS: heights 200 to 124
     }));
     emitInfernoNpcAttack(context, { actor: dawn, target: player, clipId: "ranged", kind: "grotesque_dawn_ranged", impactDelayTicks: dawnRangedLands[0], projectiles });
-    for (const lands of dawnRangedLands) {
+    // OBS (144 pairs with no prayer against them): the first is 9 or nothing (8 and 134, with one 4 and one 6), the
+    // second any hit up to 9 whatever the first was (14 hits of 1 to 8 after a first of 0).
+    for (const [i, lands] of dawnRangedLands.entries()) {
       const attack = rollNpcAttack({
         attacker: dawn, target: player, random: this.random,
-        plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", maxHit: dawnRangedMax, impactDelayTicks: lands, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
+        plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", ...(i === 0 ? { minHit: dawnRangedMax } : {}), maxHit: dawnRangedMax, impactDelayTicks: lands, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
       });
       if (attack) result.npcAttacks.push({ ...attack, source: "Dawn's ranged attack" });
     }
     return result;
   }
-  // A stone ball onto a tile beside the player's (OBS: never his own tile, 46 of 46; which other tile is
-  // inferred): it lands 3 ticks later on a 3 x 3, and whoever it hits cannot move for 10 ticks.
+  // A stone ball onto a tile near the player (OBS, 46 of 46: within 4 tiles of him, never his own; 5, 18, 9 and 14 at
+  // 1, 2, 3 and 4 tiles; inferred: any of those tiles on the roof alike): it lands 3 ticks later on a 3 x 3, and
+  // whoever it hits cannot move for 10 ticks.
   stoneBall(dawn, player, context) {
     const around = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && onFloor([player.position[0] + dx, player.position[1] + dy])) around.push([player.position[0] + dx, player.position[1] + dy]);
+    for (let dx = -stoneReach; dx <= stoneReach; dx++) for (let dy = -stoneReach; dy <= stoneReach; dy++) if ((dx || dy) && onFloor([player.position[0] + dx, player.position[1] + dy])) around.push([player.position[0] + dx, player.position[1] + dy]);
     const tile = this.pick(around);
     const landsAt = this.now + stoneLandTicks;
     this.incoming.push({ kind: "stone", tile, landsAt });
@@ -655,21 +659,20 @@ class GrotesqueGuardiansEncounter {
       if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
       return result;
     }
-    // Two orbs. WIKI: the first is "always 60% of max hit, halved when praying the correct style", the second a
-    // "random roll from 0 to the first roll". OBS: the first 15 or nothing a tick on, the second 0 to 15 the tick after.
+    // Two orbs. OBS (156 pairs with Protect from Melee): the first is 15 or nothing (27 and 129), the second any hit up
+    // to 15 whatever the first was (18 hits of 1 to 15 after a first of 0; the wiki has it "0 to the first roll").
+    // WIKI: the first is "always 60% of max hit", and the right prayer halves them.
     const projectiles = [1, 2].map((lands, i) => ({
       spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dusk), target: buildActorVisualTarget(player),
       startDelayCycles: 30 + i * 30, endDelayCycles: 45 + i * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124,
     }));
     emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "finalRanged", kind: "grotesque_dusk_ranged", impactDelayTicks: 1, projectiles });
-    const roll = rollNpcAttack({
-      attacker: dusk, target: player, random: this.random,
-      plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", minHit: finalOrb, maxHit: finalOrb, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
-    });
-    const first = roll?.accuracySucceeded ? finalOrb : 0;
-    const second = this.randomInt(0, first);
-    for (const [delay, amount] of [[1, first], [2, second]]) {
-      this.later(delay, () => this.pending.push({ baseDamage: amount, attackType: "range", source: "Dusk's ranged attack", prayerReduction: { type: "reduce", value: 0.5 }, playerPosition: [...player.position] }));
+    for (const [i, lands] of [1, 2].entries()) {
+      const attack = rollNpcAttack({
+        attacker: dusk, target: player, random: this.random,
+        plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", ...(i === 0 ? { minHit: finalOrb } : {}), maxHit: finalOrb, impactDelayTicks: lands, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
+      });
+      if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's ranged attack", prayerReduction: { type: "reduce", value: 0.5 } });
     }
     return result;
   }
@@ -701,8 +704,9 @@ class GrotesqueGuardiansEncounter {
     return damage;
   }
   onNpcDefeated(defeat, context, completionOwnership) {
-    if (defeat.npcId === dawnActorId || defeat.npcId === duskActorId) this.later(hammerTicks, (ctx) => ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: hammerSeq }));
+    const hammer = () => this.later(hammerTicks, (ctx) => ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: hammerSeq }));
     if (defeat.npcId === dawnActorId) {
+      hammer();
       // OBS: "Dawn cracks apart." 2 ticks after her death.
       this.later(2, (ctx) => this.message(ctx, "Dawn cracks apart."));
       this.later(absorb.turn, (ctx) => this.visual(ctx, { animations: [[dawnActorId, "death"]] }));
@@ -715,6 +719,7 @@ class GrotesqueGuardiansEncounter {
     this.stage = "dead";
     this.incoming = [];
     this.prison = null;
+    hammer();
     this.later(1, (ctx) => this.message(ctx, "Dusk cracks apart."));
     this.later(2, (ctx) => this.visual(ctx, { animations: [[duskActorId, "death"]] }));
     if (completionOwnership !== "encounter-owned") return;

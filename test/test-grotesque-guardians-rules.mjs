@@ -15,6 +15,7 @@ async function ticksOf(name) {
         prison: state.prison && { ...state.prison, flames: state.prison.flames.map((tile) => tile.join()) },
         dusk: dusk && { hp: dusk.vitals.hp, type: dusk.npcTypeId, size: dusk.size, untargetable: !!dusk.untargetable }, dawn: dawn && { hp: dawn.vitals.hp, type: dawn.npcTypeId },
         player: engine.player().position.join(), outcome: engine.getEncounterSnapshot().outcome?.phase ?? engine.encounter.getOutcome().phase,
+        hammer: engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 401),
         hits: engine.damageHistory.filter((hit) => hit.tick === tick).map((hit) => ({ source: hit.source, amount: hit.effectiveDamage ?? hit.damage })),
       };
     },
@@ -80,6 +81,9 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.ok(!ticks.some((tick) => tick?.hits.some((hit) => hit.source === "Dusk's prison")));
   assert.ok(!ticks.some((tick) => tick?.hits.some((hit) => hit.source === "Lightning" || hit.source === "Dawn's rockfall")));
   assert.equal(ticks.at(-1).outcome, "victory");
+  // The hammer's animation 2 ticks after each death.
+  const duskDeath = first(ticks, (tick) => tick.stage === "dead");
+  assert.deepEqual(ticks.flatMap((tick, n) => (tick?.hammer ? [n] : [])), [death + 2, duskDeath + 2]);
 }
 {
   const { ticks } = await ticksOf("stands");
