@@ -9,6 +9,7 @@
 //   (no recording has it land, encounter.js), so nothing fails this one today;
 // - Perfect Grotesque Guardians: all six; Perfect Grotesque Guardians II: five such kills in a row.
 import { unless, inARowUnless } from "../../combatAchievements/judges.js";
+import { noteAid } from "../../combatAchievements/runs.js";
 
 const dawnActorId = "dawn"; // encounter.js; not imported, as encounter.js imports this
 const sources = { prison: "Dusk's prison", rockfall: "Dawn's rockfall", lightning: "Lightning", blinding: "Dusk's blinding attack" };
@@ -19,7 +20,9 @@ const imperfect = (run) => Object.values(sources).some((source) => hitBy(source)
 const imperfectReason = "You were hit by the prison, the rockfall, the lightning or the blinding attack, Dawn was healed, or Dusk used his prison twice.";
 
 export const grotesqueGuardiansCombatAchievements = {
-  observe(state, facts, { events }) {
+  observe(state, facts, { events, run }) {
+    // A fight started at a later phase (the practice's "Start phase") is a practice and does not count.
+    if (state.startPhase !== undefined && state.startPhase !== "first") noteAid(run, "started at a later phase");
     if (events.some((event) => event.type === "hitsplat_spawned" && event.targetId === dawnActorId && event.hitsplatType === "heal")) facts.dawnHealed = true;
     if ((state.prisons ?? 0) > 1) facts.secondPrison = true;
   },

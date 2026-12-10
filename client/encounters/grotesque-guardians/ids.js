@@ -67,7 +67,10 @@ export const spotAnims = {
 
 export const locIds = {
   flame: 26209, // OBS: a flame of the prison
-  spheres: [31686, 31687, 31688], // OBS: the three energy spheres, one of each
+  // OBS: the three energy spheres are objects 31686, 31687 and 31688, one of each. CACHE: each shows one of three
+  // states, "Energy Sphere" 31678, 31679 and 31680. Inferred: the three are its sizes as it grows, a third of its
+  // 30 ticks each.
+  spheres: [31678, 31679, 31680],
 };
 
 // OBS: every tile the player, a rock, a vortex or a sphere was on, 51 kills.

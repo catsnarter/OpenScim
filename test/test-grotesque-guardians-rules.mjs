@@ -96,4 +96,18 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.equal(ticks[burst].dusk.hp - ticks[burst - 1].dusk.hp, hit.amount);
   assert.ok(ticks.some((tick) => tick?.hits.some((entry) => entry.source === "Lightning" && entry.amount >= 5 && entry.amount <= 10)));
 }
+{
+  // The practice's later starts: Dusk alone at full hitpoints; the lightning on the first tick; Dusk taking Dawn's
+  // essence on the first tick, the prison 13 ticks on, and the kill.
+  const second = (await ticksOf("start-second")).ticks;
+  assert.deepEqual([second[1].stage, second[1].dusk.type, second[1].dusk.hp, Boolean(second[1].dawn)], ["second", 7882, 450, false]);
+  const lightning = (await ticksOf("start-lightning")).ticks;
+  assert.deepEqual([lightning[1].stage, lightning[1].dusk.type, lightning[1].dawn.type], ["lightning", 7855, 7853]);
+  assert.equal(lightning[16].stage, "third");
+  const fourth = (await ticksOf("start-fourth")).ticks;
+  assert.equal(fourth[1].stage, "absorbing");
+  assert.ok(fourth[14].prison && fourth[16].prison.flames.length === 15);
+  assert.equal(fourth[25].stage, "fourth");
+  assert.equal(fourth.at(-1).outcome, "victory");
+}
 console.log("Grotesque Guardians: the four phases in order, the rockfall, the lightning, the spheres and the prison.");

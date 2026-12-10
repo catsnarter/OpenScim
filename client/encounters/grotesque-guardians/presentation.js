@@ -5,6 +5,7 @@
 // (ids.js).
 import { buildScene } from "../shared/buildScene.js";
 import { grotesqueGuardiansKind, grotesqueGuardiansMapSquare, duskActorId } from "./encounter.js";
+import { grotesqueGuardiansAudio } from "./audio.js";
 import { npcTypeIds, seqIds, spotAnims, locIds, duskStart, size } from "./ids.js";
 
 const identity = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -22,7 +23,7 @@ const roofObjects = () => ({
   update({ state }) {
     const roof = state.encounter.state;
     return [
-      ...(roof.spheres ?? []).map((sphere) => loc("grotesque-sphere", locIds.spheres[sphere.locId], sphere.tile)),
+      ...(roof.spheres ?? []).map((sphere) => loc("grotesque-sphere-" + sphere.size, locIds.spheres[sphere.size], sphere.tile)),
       ...(roof.prison?.flames ?? []).map((tile) => loc("grotesque-flame", locIds.flame, tile)),
     ];
   },
@@ -57,7 +58,8 @@ export const presentation = (BaseScene) => ({
   kind: grotesqueGuardiansKind,
   renderConfig,
   sceneBuilder: (context) => buildScene(BaseScene, renderConfig, context),
-  defaultCamera: { yaw: 0, pitch: -40, zoom: 420 },
+  defaultCamera: { yaw: 180, pitch: -60, zoom: 250 },
+  audio: grotesqueGuardiansAudio,
   presentation: {
     title: "Grotesque Guardians",
     tagline: "Slayer Tower roof",

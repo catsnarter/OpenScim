@@ -93,6 +93,16 @@ const finalSwitchPrayed = 1 / 3;
 const prisonEvery = 12;
 const deathTicks = 9; // OBS: the kill is counted 9 ticks after his death
 
+// Practice: where the fight starts. The later starts put both at the hitpoints that end the phase before (inferred:
+// a kill reaches each phase at or just under 55%).
+export const startPhaseKey = "grotesqueGuardiansStartPhase";
+const startPhases = [
+  { value: "first", label: "1" },
+  { value: "second", label: "2" },
+  { value: "lightning", label: "3" },
+  { value: "fourth", label: "4" },
+];
+
 export const prisonSource = "Dusk's prison";
 export const vortexSource = "Lightning";
 export const rockSource = "Dawn's rockfall";
@@ -157,6 +167,14 @@ class GrotesqueGuardiansEncounter {
     this.playerWas = null; // the player's tile as the tick began
     this.finalStyle = null; // "melee" | "range"
     this.finalAttacks = 0;
+    const start = this.startPhase ?? "first";
+    this.begun = start === "first"; // a later start's first tick is still to come (resolveHazards)
+    if (start !== "first") {
+      this.stage = start === "fourth" ? "third" : "second";
+      this.dawnHp = phaseHp;
+      this.duskNextAt = duskAloneFirst;
+      this.dawnNextAt = Infinity;
+    }
   }
   randomInt(low, high) {
     return low + Math.floor(this.random() * (high - low + 1));
@@ -181,7 +199,7 @@ class GrotesqueGuardiansEncounter {
     return { encounterSeed: this.seed };
   }
   getDefaultMechanicsConfig() {
-    return {};
+    return { [startPhaseKey]: "first" };
   }
   getDefaultPlayerStart() {
     return [...playerStart];
@@ -192,7 +210,8 @@ class GrotesqueGuardiansEncounter {
   getArenaConfig() {
     return { bounds: null, collisionMap: null, walkableTiles: null };
   }
-  configureRunStart() {
+  configureRunStart(mechanics) {
+    this.startPhase = startPhases.find(({ value }) => value === mechanics?.[startPhaseKey])?.value ?? "first";
     this.random = createSeededRandom(this.seed);
     this.startRun();
   }
@@ -214,6 +233,13 @@ class GrotesqueGuardiansEncounter {
     );
   }
   createNpcs() {
+    const start = this.startPhase ?? "first";
+    const maxHp = getMonsterHitpoints(npcTypeIds.dawn);
+    if (start === "second") return [this.actor(duskActorId, npcTypeIds.duskAlone, duskStart, duskDefinition)];
+    // From the lightning: Dusk at the hitpoints that start it, so the first tick does.
+    if (start === "lightning") return [this.actor(duskActorId, npcTypeIds.duskAlone, duskStart, duskDefinition, { vitals: { hp: phaseHp, maxHp } })];
+    // From the prison: Dawn is dead, and the first tick has Dusk take her essence.
+    if (start === "fourth") return [this.actor(duskActorId, npcTypeIds.duskGuard, duskGuardTile, duskDefinition, { vitals: { hp: phaseHp, maxHp } })];
     return [this.actor(duskActorId, npcTypeIds.dusk, duskStart, duskDefinition), this.actor(dawnActorId, npcTypeIds.dawn, dawnStart, dawnDefinition)];
   }
   visual(context, { animations = [], graphics = [], projectiles = [] }) {
@@ -242,6 +268,12 @@ class GrotesqueGuardiansEncounter {
     this.incoming = this.incoming.filter((entry) => entry.landsAt > this.now);
     const dawn = this.dawn(context.world);
     const dusk = this.dusk(context.world);
+    if (!this.begun) {
+      this.begun = true;
+      this.stageAt = this.now;
+      this.duskNextAt = this.now + duskAloneFirst;
+      if (this.startPhase === "fourth") this.absorbEssence(context);
+    }
     if (this.stage === "first" && dawn?.alive && dawn.vitals.hp <= phaseHp) this.dawnLeaves(dawn, dusk, context);
     else if (this.stage === "second" && dusk?.alive && dusk.vitals.hp <= phaseHp) this.lightning(dusk, context);
     const damages = this.pending;
@@ -655,12 +687,13 @@ class GrotesqueGuardiansEncounter {
       kind: this.kind,
       state: {
         stage: this.stage,
+        startPhase: this.startPhase ?? "first",
         stageAt: this.stageAt,
         dawnNextAt: this.dawnNextAt,
         duskNextAt: this.duskNextAt,
         incoming: this.incoming,
         vortices: this.vortices,
-        spheres: this.spheres.filter((sphere) => sphere.standsAt <= this.now).map((sphere) => ({ tile: sphere.tile, locId: sphere.locId, fliesAt: sphere.fliesAt })),
+        spheres: this.spheres.filter((sphere) => sphere.standsAt <= this.now).map((sphere) => ({ tile: sphere.tile, size: Math.min(2, Math.floor(((this.now - sphere.standsAt) * 3) / sphereLife)), fliesAt: sphere.fliesAt })),
         prison: this.prison ? { centre: this.prison.centre, gap: this.prison.gap, flames: standing ? this.prison.flames : [], standsAt: this.prison.standsAt, burstsAt: this.prison.burstsAt } : null,
         prisons: this.prisons,
         heldUntil: this.heldUntil,
@@ -705,7 +738,13 @@ export const grotesqueGuardiansDefinition = {
     // Its own judges of its combat achievements (client/combatAchievements/tracker.js).
     combatAchievements: grotesqueGuardiansCombatAchievements,
   },
-  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+  controls: {
+    defaultMechanicsConfig: { [startPhaseKey]: "first" },
+    mechanicsToggles: [
+      { key: startPhaseKey, label: "Start phase", setup: true, choices: startPhases, info: "The phase the fight starts on: 3 begins with the lightning, 4 with the prison. Applies from your next attempt." },
+    ],
+    debugActions: [],
+  },
 };
 // How the registry finds it (encounters/registry.js), and where it stands in the encounter picker: after the Maggot King.
 export { grotesqueGuardiansDefinition as definition };

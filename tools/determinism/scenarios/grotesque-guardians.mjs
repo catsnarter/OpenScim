@@ -105,4 +105,14 @@ export const scenarios = [
     ...gear,
     script: stand,
   },
+  // The practice's later starts, each fought as the kill is.
+  ...["second", "lightning", "fourth"].map((start, i) => ({
+    name: "grotesque-guardians/start-" + start,
+    kind: KIND,
+    seed: 7 + i,
+    ticks: 200,
+    mechanics: { infiniteHealth: true, infinitePrayer: true, grotesqueGuardiansStartPhase: start },
+    ...gear,
+    script: fight,
+  })),
 ];
