@@ -1,0 +1,712 @@
+// The Grotesque Guardians, Dusk and Dawn
+// (https://oldschool.runescape.wiki/w/Grotesque_Guardians), on the Slayer
+// Tower's roof.
+//
+// Four phases, each ended by hitpoints:
+// - first: Dawn attacks every 6 ticks (two ranged projectiles, a kick beside
+//   her, a stone ball that holds the player); nothing harms Dusk, who walks
+//   to the player and swings every 6 ticks;
+// - second, from 55% of Dawn's hitpoints: she flies off and Dusk fights
+//   alone; 11 ticks in, rocks fall on ten or eleven tiles;
+// - the lightning, from 55% of Dusk's: sixteen vortices, one under the
+//   player; then the third phase, Dawn again, with three energy spheres that
+//   heal her 90 each unless the player walks onto them;
+// - fourth, when Dawn is dead: Dusk takes her essence, pulls the player into
+//   a prison of flames with one way out, and fights with melee and two
+//   ranged orbs.
+//
+// OBS is 51 whole kills of one player's Outside recordings (9 December 2026),
+// all with melee and Protect from Melee. Not in them, and so not here or from
+// the wiki alone: Dusk's blinding attack, a second prison, the spheres'
+// growth, the trample under Dusk, the rock hammer that finishes them, and
+// what any other prayer leaves of a hit.
+import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
+import { createSeededRandom } from "../../engine/random.js";
+import { getWeaponCategory } from "../../data/weaponCategories.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { rollNpcAttack } from "../shared/npcAttack.js";
+import { buildActorVisualTarget, getProjectileSourcePosition, healNpc } from "../shared/npcHelpers.js";
+import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
+import {
+  npcTypeIds, spotAnims, floor, duskStart, dawnStart, dawnReturn, duskLightningTile, duskGuardTile, playerStart,
+  size, largeSize, onFloor, key, distanceTo,
+} from "./ids.js";
+import { grotesqueGuardiansLoadouts } from "./loadouts.js";
+import { grotesqueGuardiansCombatAchievements } from "./combatAchievements.js";
+
+export const grotesqueGuardiansKind = "grotesque_guardians";
+// CACHE: region 6727, the square the roof's instance copies (OBS: its templates).
+export const grotesqueGuardiansMapSquare = { x: 26, y: 71 };
+export const dawnActorId = "dawn";
+export const duskActorId = "dusk";
+
+const attackSpeed = 6; // TABLE; OBS: 546 of 571 of Dawn's gaps, 485 of 494 of Dusk's swings
+// WIKI (Strategies): "Upon reaching 55% health". OBS: her bar the tick before she left was 26 to 38 of 60, his 30 to 41 of 60.
+const phaseHp = Math.floor(450 * 0.55);
+const dawnFirstAttack = 3; // OBS: ticks after she appears (51 of 51)
+const duskFirstSwing = 10; // OBS: ticks after he appears (48 of 51)
+const duskSwingMax = 15; // WIKI: "a slash attack up to 15"
+const kickMax = 15; // WIKI
+const meleePrayerLeaves = 0.2; // WIKI: Protect from Melee "cuts it by 80%"; OBS: 0 to 3 of his swings and her kicks through it
+const dawnRangedMax = 9; // WIKI: "two hits, each with a max of 9"; OBS: 0 to 10 each
+const dawnRangedLands = [2, 3]; // OBS: the two projectiles land 2 and 3 ticks after they leave (304 of 317)
+// OBS: 164 ranged, 66 kicks and 20 stone balls of 250 in the first phase; a kick only beside her (171 of 173).
+// Inferred from those counts: a stone ball 1 time in 12, and beside her a kick 2 times in 5 of the rest.
+const stoneChance = 1 / 12;
+const kickChance = 2 / 5;
+const stoneLandTicks = 3; // OBS: its projectile lands 1.8 to 3.8 ticks on, most often 2.8
+const stoneMax = 15; // WIKI: "deals up to 15"
+const stoneHoldTicks = 10; // WIKI: "freezes for 10 ticks"
+const dawnLeaveTicks = 5; // OBS: Dusk can be attacked 5 ticks after she stops (51 of 51)
+const duskAloneFirst = 5; // OBS: his first attack, ticks into the second phase (50 of 51)
+const rockfallAt = 11; // OBS: ticks into the second phase (50 of 51)
+const afterRockfall = 10; // OBS: his next attack (36 of 43; 11 or 12 in the rest)
+const rockLandTicks = [6, 7, 8, 9]; // OBS: 117, 128, 146 and 145 of 536 rocks
+const rockEdge = [10, 22]; // WIKI: "Edges up to 22"; OBS: no hit under 10
+const rockDirect = [23, 35]; // OBS: hits up to 35; inferred: those over 22 were under the rock itself
+const rockStunTicks = 10; // WIKI: "A direct hit stuns for 10 ticks"
+const vortexTicks = 4; // OBS: the vortices appear 4 ticks after the lightning starts (45 of 51)
+const vortexCount = 16; // OBS (51 of 51), one on the tile the player stood on the tick before (51 of 51)
+const vortexHurts = [7, 13]; // OBS: every hit of it was 7 to 13 ticks after the lightning started
+const vortexDamage = [5, 10]; // WIKI: "5-10 per tick"; OBS: 5 to 10
+const lightningTicks = 15; // OBS: to the third phase (45 of 51)
+const spheresAt = 5; // OBS: ticks into the third phase (47 of 51)
+const spheresAgain = 96; // OBS: between two casts (96, 96 and 97)
+const sphereFlight = 4; // OBS: a sphere stands 2 to 6 ticks after the cast, most often 4
+const sphereLife = 30; // OBS: it flies to her 30 ticks after it stands
+const sphereHealTicks = 3; // OBS: and heals her 3 ticks later
+const sphereHeal = 90; // WIKI, OBS: 40 heals of 90
+const duskGuardFirst = 8; // OBS: his first swing, ticks into the third phase (50 of 51)
+// OBS, ticks after Dawn's death: her death's animation 3, Dusk turns 3, he takes her essence 5, she is gone and he
+// grows 9, the player is pulled 13, the flames stand 15, they burst 19, he can be attacked 24 (51 of 51 each).
+const absorb = { turn: 3, essence: 5, grow: 9, pull: 13, flames: 15, burst: 19, fight: 24 };
+const prisonMax = 65; // WIKI: "up to 65 damage"; OBS: 35 to 61 (five hits)
+const prisonMin = 35; // OBS: the least of the five; inferred
+const finalFirst = 5; // OBS: his first attack, ticks into the fourth phase (47 of 50)
+const finalMeleeMax = 26; // WIKI
+const finalOrb = 15; // WIKI: the first orb "always 60% of max hit"; OBS: 15 or nothing (16 and 92)
+// WIKI: "First attack has a 2/3 chance of the style that bypasses your prayer. After that, a 1/6 chance to switch, or 1/3 when praying the matching style."
+const finalBypass = 2 / 3;
+const finalSwitch = 1 / 6;
+const finalSwitchPrayed = 1 / 3;
+// Inferred: no recording has a second prison (the longest fourth phase was 58 ticks): after twelve attacks.
+const prisonEvery = 12;
+const deathTicks = 9; // OBS: the kill is counted 9 ticks after his death
+
+export const prisonSource = "Dusk's prison";
+export const vortexSource = "Lightning";
+export const rockSource = "Dawn's rockfall";
+const stoneSource = "Dawn's stone ball";
+
+const dawnStats = () => structuredClone(getMonsterFormulaStats(npcTypeIds.dawn));
+const duskStats = (final) => structuredClone(getMonsterFormulaStats(final ? npcTypeIds.duskFinal : npcTypeIds.dusk, final ? undefined : "First form"));
+
+const dawnDefinition = defineNpc({
+  id: "grotesque-dawn",
+  move: () => [],
+  tick: ({ actor, context, config }) => config.dawnTurn(actor, context),
+});
+const duskDefinition = defineNpc({
+  id: "grotesque-dusk",
+  move: ({ actor, context, config }) => config.moveDusk(actor, context),
+  tick: ({ actor, context, config }) => config.duskTurn(actor, context),
+});
+
+const onTile = (spotAnimId, position, delayCycles = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height: 0, delayCycles, onGround: true });
+const onActor = (spotAnimId, actor, height = 0) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles: 0 });
+const tileProjectile = (spotAnimId, from, to, startDelayCycles, endDelayCycles, startHeight, endHeight) => ({
+  spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: { kind: "tile", position: [...to] },
+  startDelayCycles, endDelayCycles, slope: 0, startOffset: 0, startHeight, endHeight,
+});
+const near = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+const ringOf = ([cx, cy]) => {
+  const tiles = [];
+  for (let x = cx - 2; x <= cx + 2; x++) for (let y = cy - 2; y <= cy + 2; y++) if (near([x, y], [cx, cy]) === 2) tiles.push([x, y]);
+  return tiles;
+};
+
+class GrotesqueGuardiansEncounter {
+  kind = grotesqueGuardiansKind;
+  constructor() {
+    this.definitions = new NpcDefinitionRegistry([dawnDefinition, duskDefinition].map((definition) => definition.register(this)));
+    this.reset();
+  }
+  reset(seeds) {
+    this.seed = seeds?.encounterSeed ?? Math.floor(Math.random() * 2 ** 32);
+    this.random = createSeededRandom(this.seed);
+    this.outcome = { phase: "active" };
+    this.startRun();
+  }
+  startRun() {
+    this.now = 0;
+    this.tasks = [];
+    this.pending = [];
+    this.stage = "first"; // "first" | "leaving" | "second" | "lightning" | "third" | "absorbing" | "fourth" | "dead"
+    this.stageAt = 0;
+    this.dawnNextAt = dawnFirstAttack;
+    this.duskNextAt = duskFirstSwing;
+    this.dawnHp = null; // her hitpoints while she is away
+    this.rockfallDone = false;
+    this.incoming = []; // what will land where: { kind: "stone" | "rock", tile, landsAt }
+    this.vortices = []; // tiles, while the lightning lasts
+    this.spheres = []; // { tile, locId, standsAt, fliesAt }
+    this.spheresNextAt = null;
+    this.prison = null; // { centre, flames, gap, standsAt, burstsAt }
+    this.prisons = 0; // how many he has made
+    this.heldUntil = -1; // the player cannot move before this tick
+    this.playerWas = null; // the player's tile as the tick began
+    this.finalStyle = null; // "melee" | "range"
+    this.finalAttacks = 0;
+  }
+  randomInt(low, high) {
+    return low + Math.floor(this.random() * (high - low + 1));
+  }
+  pick(list) {
+    return list[Math.floor(this.random() * list.length)];
+  }
+  later(ticks, task) {
+    this.tasks.push({ tick: this.now + ticks, task });
+  }
+  enter(stage) {
+    this.stage = stage;
+    this.stageAt = this.now;
+  }
+  dawn(world) {
+    return world.getNpc(dawnActorId);
+  }
+  dusk(world) {
+    return world.getNpc(duskActorId);
+  }
+  getSeeds() {
+    return { encounterSeed: this.seed };
+  }
+  getDefaultMechanicsConfig() {
+    return {};
+  }
+  getDefaultPlayerStart() {
+    return [...playerStart];
+  }
+  getIntroConfig() {
+    return null;
+  }
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+  configureRunStart() {
+    this.random = createSeededRandom(this.seed);
+    this.startRun();
+  }
+  actor(id, npcTypeId, position, definition, extra = {}) {
+    const hp = getMonsterHitpoints(npcTypeIds.dawn); // TABLE: 450 each
+    return definition.createActor(
+      {
+        id, kind: "npc", role: "boss", npcTypeId, archetypeId: "grotesque_" + id, size, alive: true,
+        position: [...position], previousPosition: [...position], facing: 0, history: new Map(),
+        vitals: { hp, maxHp: hp },
+        formulaStats: id === dawnActorId ? dawnStats() : duskStats(false),
+        combat: {
+          attackSpeed, attackRange: id === dawnActorId ? 64 : 1, attackStyle: id === dawnActorId ? "range" : "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
+          animations: { idle: null, walk: null, run: null, attack: null, death: null },
+        },
+        ...extra,
+      },
+      {},
+    );
+  }
+  createNpcs() {
+    return [this.actor(duskActorId, npcTypeIds.dusk, duskStart, duskDefinition), this.actor(dawnActorId, npcTypeIds.dawn, dawnStart, dawnDefinition)];
+  }
+  visual(context, { animations = [], graphics = [], projectiles = [] }) {
+    emitInfernoVisual(context.tickEvents, { animations: animations.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });
+  }
+  message(context, text) {
+    context.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text }] });
+  }
+  floorTiles(count, taken = []) {
+    const used = new Set(taken.map(key));
+    const tiles = [];
+    while (tiles.length < count) {
+      const tile = [this.randomInt(floor.minX, floor.maxX), this.randomInt(floor.minY, floor.maxY)];
+      if (used.has(key(tile))) continue;
+      used.add(key(tile));
+      tiles.push(tile);
+    }
+    return tiles;
+  }
+
+  // --- every tick ----------------------------------------------------------
+  resolveHazards(context) {
+    this.now = context.tick;
+    this.world = context.world;
+    for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
+    this.incoming = this.incoming.filter((entry) => entry.landsAt > this.now);
+    const dawn = this.dawn(context.world);
+    const dusk = this.dusk(context.world);
+    if (this.stage === "first" && dawn?.alive && dawn.vitals.hp <= phaseHp) this.dawnLeaves(dawn, dusk, context);
+    else if (this.stage === "second" && dusk?.alive && dusk.vitals.hp <= phaseHp) this.lightning(dusk, context);
+    const damages = this.pending;
+    this.pending = [];
+    return damages;
+  }
+  // After the player has moved: the vortices, the spheres walked onto, the prison's flames.
+  processPostTick(context) {
+    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    const player = context.world.getPlayer();
+    const damages = [];
+    if (player.alive && this.stage === "lightning") {
+      const since = this.now - this.stageAt;
+      if (since >= vortexHurts[0] && since <= vortexHurts[1] && this.vortices.some((tile) => near(tile, player.position) <= 1)) {
+        damages.push({ baseDamage: vortexDamage, attackType: "typeless", source: vortexSource, playerPosition: [...player.position] });
+      }
+    }
+    if (player.alive && this.spheres.length) {
+      // WIKI: "Absorbing by walking into it is free."
+      this.spheres = this.spheres.filter((sphere) => !(sphere.standsAt <= this.now && near(sphere.tile, player.position) === 0));
+    }
+    if (player.alive && this.prison && this.now >= this.prison.standsAt && this.now < this.prison.burstsAt) this.keepIn(player, context);
+    this.playerWas = [...player.position];
+    return damages;
+  }
+  takeDueTask() {
+    const index = this.tasks.findIndex((entry) => entry.tick <= this.now);
+    return index < 0 ? null : this.tasks.splice(index, 1)[0];
+  }
+
+  // --- Dawn ----------------------------------------------------------------
+  dawnTurn(dawn, context) {
+    this.now = context.tick;
+    const result = { environmentalDamages: [], npcAttacks: [] };
+    const player = context.world.getPlayer();
+    if (!dawn.alive || !player.alive || (this.stage !== "first" && this.stage !== "third") || context.tick < this.dawnNextAt) return result;
+    this.dawnNextAt = context.tick + attackSpeed;
+    if (this.stage === "third" && this.spheresNextAt !== null && context.tick >= this.spheresNextAt) {
+      this.castSpheres(dawn, context);
+      return result;
+    }
+    if (this.random() < stoneChance) {
+      this.stoneBall(dawn, player, context);
+      return result;
+    }
+    const beside = distanceTo(player.position, dawn.position, size) === 1;
+    if (beside && this.random() < kickChance) {
+      const attack = rollNpcAttack({
+        attacker: dawn, target: player, random: this.random,
+        plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: kickMax, impactDelayTicks: 0, sourceDeathPolicy: "cancel-before-impact" },
+      });
+      emitInfernoNpcAttack(context, { actor: dawn, target: player, clipId: "kick", kind: "grotesque_dawn_kick", impactDelayTicks: 0 });
+      if (attack) result.npcAttacks.push({ ...attack, source: "Dawn's kick", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
+      return result;
+    }
+    // Two projectiles, each its own hit.
+    const projectiles = dawnRangedLands.map((lands, i) => ({
+      spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dawn), target: buildActorVisualTarget(player),
+      startDelayCycles: 30 + i * 30, endDelayCycles: lands * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124, // OBS: heights 200 to 124
+    }));
+    emitInfernoNpcAttack(context, { actor: dawn, target: player, clipId: "ranged", kind: "grotesque_dawn_ranged", impactDelayTicks: dawnRangedLands[0], projectiles });
+    for (const lands of dawnRangedLands) {
+      const attack = rollNpcAttack({
+        attacker: dawn, target: player, random: this.random,
+        plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", maxHit: dawnRangedMax, impactDelayTicks: lands, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
+      });
+      if (attack) result.npcAttacks.push({ ...attack, source: "Dawn's ranged attack" });
+    }
+    return result;
+  }
+  // A stone ball onto a tile beside the player's (OBS: never his own tile, 46 of 46; which other tile is
+  // inferred): it lands 3 ticks later on a 3 x 3, and whoever it hits cannot move for 10 ticks.
+  stoneBall(dawn, player, context) {
+    const around = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && onFloor([player.position[0] + dx, player.position[1] + dy])) around.push([player.position[0] + dx, player.position[1] + dy]);
+    const tile = this.pick(around);
+    const landsAt = this.now + stoneLandTicks;
+    this.incoming.push({ kind: "stone", tile, landsAt });
+    this.visual(context, {
+      animations: [[dawnActorId, "cast"]],
+      graphics: [onTile(spotAnims.stoneShadow, tile), onTile(spotAnims.stoneLand, tile, stoneLandTicks * 30)],
+      projectiles: [tileProjectile(spotAnims.stoneBall, [dawn.position[0] + 1, dawn.position[1] + 1], tile, 30, stoneLandTicks * 30, 200, 0)],
+    });
+    this.later(stoneLandTicks, (ctx) => {
+      const target = ctx.world.getPlayer();
+      if (!target.alive || near(target.position, tile) > 1) return;
+      this.pending.push({ baseDamage: [0, stoneMax], attackType: "typeless", source: stoneSource, playerPosition: [...target.position] });
+      this.heldUntil = this.now + stoneHoldTicks;
+    });
+  }
+  dawnLeaves(dawn, dusk, context) {
+    this.enter("leaving");
+    this.dawnHp = dawn.vitals.hp;
+    dawn.npcTypeId = npcTypeIds.dawnAway;
+    dawn.untargetable = true;
+    this.later(3, (ctx) => this.visual(ctx, { animations: [[dawnActorId, "leave"]] }));
+    this.later(dawnLeaveTicks, (ctx) => {
+      if (ctx.world.getNpc(dawnActorId)) ctx.despawnNpc(dawnActorId);
+      const guardian = this.dusk(ctx.world);
+      if (!guardian?.alive) return;
+      this.enter("second");
+      guardian.npcTypeId = npcTypeIds.duskAlone;
+      this.duskNextAt = this.now + duskAloneFirst;
+      this.rockfallDone = false;
+    });
+  }
+  castSpheres(dawn, context) {
+    this.spheresNextAt = this.now + spheresAgain;
+    const tiles = this.floorTiles(3, this.spheres.map((sphere) => sphere.tile));
+    const from = [dawn.position[0] + 1, dawn.position[1] + 1];
+    this.visual(context, { animations: [[dawnActorId, "cast"]], projectiles: tiles.map((tile) => tileProjectile(spotAnims.sphere, from, tile, 30, sphereFlight * 30, 200, 0)) });
+    tiles.forEach((tile, i) => {
+      const sphere = { tile, locId: i, standsAt: this.now + sphereFlight, fliesAt: this.now + sphereFlight + sphereLife };
+      this.spheres.push(sphere);
+      this.later(sphereFlight + sphereLife, (ctx) => {
+        if (!this.spheres.includes(sphere)) return;
+        this.spheres = this.spheres.filter((entry) => entry !== sphere);
+        const target = this.dawn(ctx.world);
+        if (!target?.alive || this.stage !== "third") return;
+        this.visual(ctx, { projectiles: [{ ...tileProjectile(spotAnims.sphereHeal, tile, target.position, 0, sphereHealTicks * 30, 0, 200), target: buildActorVisualTarget(target) }] });
+        this.later(sphereHealTicks, (c) => {
+          const healed = this.dawn(c.world);
+          if (!healed?.alive || this.stage !== "third") return;
+          healNpc(healed, sphereHeal, c.tickEvents);
+          this.visual(c, { graphics: [onActor(spotAnims.sphereAbsorbed, healed, 200)] });
+        });
+      });
+    });
+  }
+
+  // --- Dusk ----------------------------------------------------------------
+  // He walks to the player, a tile a tick, till he is beside him (OBS).
+  moveDusk(dusk, context) {
+    if (!dusk.alive || !["first", "second", "third", "fourth"].includes(this.stage)) return [];
+    const player = context.world.getPlayer();
+    const side = dusk.size;
+    if (distanceTo(player.position, dusk.position, side) <= 1) return [];
+    const [x, y] = dusk.position;
+    const want = (to, at) => (to < at ? -1 : to > at + side - 1 ? 1 : 0);
+    const step = [x + want(player.position[0], x), y + want(player.position[1], y)];
+    const dawn = this.dawn(context.world);
+    const blocked = ([sx, sy]) =>
+      sx < floor.minX || sy < floor.minY || sx + side - 1 > floor.maxX || sy + side - 1 > floor.maxY ||
+      (dawn?.alive && sx < dawn.position[0] + size && sx + side > dawn.position[0] && sy < dawn.position[1] + size && sy + side > dawn.position[1]);
+    for (const option of [step, [step[0], y], [x, step[1]]]) {
+      if ((option[0] !== x || option[1] !== y) && !blocked(option)) return [{ npcId: dusk.id, path: [option] }];
+    }
+    return [];
+  }
+  duskTurn(dusk, context) {
+    this.now = context.tick;
+    const result = { environmentalDamages: [], npcAttacks: [] };
+    const player = context.world.getPlayer();
+    if (!dusk.alive || !player.alive || context.tick < this.duskNextAt) return result;
+    const beside = distanceTo(player.position, dusk.position, dusk.size) <= 1;
+    if (this.stage === "second" && !this.rockfallDone && context.tick >= this.stageAt + rockfallAt) {
+      this.rockfall(context);
+      this.duskNextAt = context.tick + afterRockfall;
+      return result;
+    }
+    if (this.stage === "fourth") return this.finalAttack(dusk, player, beside, context, result);
+    if (!["first", "second", "third"].includes(this.stage) || !beside) return result; // he swings when he reaches the player
+    this.duskNextAt = context.tick + attackSpeed;
+    const clipId = this.stage === "second" ? (this.random() < 1 / 3 ? "slashOther" : "slash") : "swing"; // OBS: 33 and 76 of 109
+    const attack = rollNpcAttack({
+      attacker: dusk, target: player, random: this.random,
+      plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: duskSwingMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
+    });
+    emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId, kind: "grotesque_dusk_melee", impactDelayTicks: 1 });
+    if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
+    return result;
+  }
+  // Ten or eleven rocks (OBS: 14 and 36 of 50), each on a tile of the roof, landing 6 to 9 ticks on.
+  rockfall(context) {
+    this.rockfallDone = true;
+    const tiles = this.floorTiles(this.random() < 14 / 50 ? 10 : 11);
+    const graphics = [];
+    const projectiles = [];
+    for (const tile of tiles) {
+      const speed = this.randomInt(0, rockLandTicks.length - 1);
+      const lands = rockLandTicks[speed];
+      this.incoming.push({ kind: "rock", tile, landsAt: this.now + lands });
+      graphics.push(onTile(spotAnims.rockShadows[speed], tile));
+      // OBS: each falls from the tile south-west of its own, starting about 3 ticks on.
+      projectiles.push(tileProjectile(spotAnims.rock, [tile[0] - 1, tile[1] - 1], tile, 100, lands * 30 + 6, 255, 0));
+      this.later(lands + 1, (ctx) => {
+        const player = ctx.world.getPlayer();
+        const distance = near(player.position, tile);
+        if (!player.alive || distance > 1) return;
+        this.pending.push({ baseDamage: distance === 0 ? rockDirect : rockEdge, attackType: "typeless", source: rockSource, playerPosition: [...player.position] });
+        if (distance === 0) this.heldUntil = this.now + rockStunTicks;
+      });
+    }
+    this.visual(context, { animations: [[duskActorId, "rockfall"]], graphics, projectiles });
+  }
+  lightning(dusk, context) {
+    this.enter("lightning");
+    this.incoming = [];
+    dusk.npcTypeId = npcTypeIds.duskLightning;
+    dusk.untargetable = true;
+    dusk.size = largeSize;
+    dusk.position = [...duskLightningTile];
+    dusk.previousPosition = [...duskLightningTile];
+    context.spawnNpc(this.actor(dawnActorId, npcTypeIds.dawnAway, dawnReturn, dawnDefinition, { untargetable: true, vitals: { hp: this.dawnHp ?? phaseHp, maxHp: getMonsterHitpoints(npcTypeIds.dawn) } }));
+    this.visual(context, { animations: [[dawnActorId, "return"]] });
+    this.later(vortexTicks, (ctx) => {
+      const mine = this.playerWas ?? ctx.world.getPlayer().position;
+      this.vortices = [[...mine], ...this.floorTiles(vortexCount - 1, [mine])];
+      this.visual(ctx, {
+        animations: [[dawnActorId, "lightning"], [duskActorId, "lightning"]],
+        graphics: this.vortices.map((tile, i) => onTile(i % 2 ? spotAnims.vortexA : spotAnims.vortexB, tile)),
+      });
+    });
+    this.later(lightningTicks, (ctx) => {
+      this.vortices = [];
+      const guardian = this.dusk(ctx.world);
+      const dawn = this.dawn(ctx.world);
+      if (!guardian?.alive || !dawn?.alive) return;
+      this.enter("third");
+      dawn.npcTypeId = npcTypeIds.dawnBack;
+      dawn.untargetable = false;
+      guardian.npcTypeId = npcTypeIds.duskGuard;
+      guardian.untargetable = false;
+      guardian.size = size;
+      guardian.position = [...duskGuardTile];
+      guardian.previousPosition = [...duskGuardTile];
+      this.dawnNextAt = this.now + spheresAt;
+      this.spheresNextAt = this.now + spheresAt;
+      this.duskNextAt = this.now + duskGuardFirst;
+    });
+  }
+  // Dawn is dead: he takes her essence, grows, and puts the player in the prison.
+  absorbEssence(context) {
+    this.enter("absorbing");
+    this.spheres = [];
+    this.incoming = [];
+    const dusk = this.dusk(context.world);
+    if (dusk) dusk.untargetable = true;
+    this.later(absorb.turn, (ctx) => {
+      const guardian = this.dusk(ctx.world);
+      if (guardian) guardian.npcTypeId = npcTypeIds.duskTurning;
+    });
+    this.later(absorb.essence, (ctx) => {
+      const guardian = this.dusk(ctx.world);
+      if (!guardian) return;
+      const [x, y] = guardian.position;
+      const corners = [[x, y], [x + 3, y], [x, y + 3], [x + 3, y + 3]];
+      this.visual(ctx, { animations: [[duskActorId, "absorb"]], graphics: [...corners.map((tile) => onTile(spotAnims.essenceA, tile)), ...corners.map(([cx, cy]) => onTile(spotAnims.essenceB, [cx + 1, cy + 1]))] });
+    });
+    this.later(absorb.grow, (ctx) => {
+      if (ctx.world.getNpc(dawnActorId)) ctx.despawnNpc(dawnActorId);
+      const guardian = this.dusk(ctx.world);
+      if (!guardian) return;
+      guardian.npcTypeId = npcTypeIds.duskAbsorbing;
+      guardian.size = largeSize;
+      // He grows from 4 x 4 to 6 x 6 where he stands, kept on the roof (inferred).
+      guardian.position = [Math.min(guardian.position[0], floor.maxX - largeSize + 1), Math.min(guardian.position[1], floor.maxY - largeSize + 1)];
+      guardian.previousPosition = [...guardian.position];
+      guardian.formulaStats = duskStats(true);
+      this.visual(ctx, { animations: [[duskActorId, "grow"]] });
+    });
+    this.later(absorb.pull, (ctx) => this.imprison(ctx, absorb.flames - absorb.pull));
+    this.later(absorb.fight, (ctx) => {
+      const guardian = this.dusk(ctx.world);
+      if (!guardian?.alive) return;
+      this.enter("fourth");
+      guardian.npcTypeId = npcTypeIds.duskFinal;
+      guardian.untargetable = false;
+      this.duskNextAt = this.now + finalFirst;
+      this.finalStyle = null;
+      this.finalAttacks = 0;
+    });
+  }
+  // The player is pulled to the middle of a ring of flames, 5 x 5 with one tile open (OBS: 15 flames, the open one
+  // never a corner, 51 of 51); `wait` ticks later the flames stand, and 4 ticks after that the inside bursts.
+  imprison(context, wait) {
+    const dusk = this.dusk(context.world);
+    const centres = [];
+    // OBS: every flame within x 25..38 and y 23..37. Inferred: clear of Dusk.
+    for (let x = 27; x <= 36; x++) for (let y = 25; y <= 35; y++) if (!dusk || distanceTo([x, y], dusk.position, dusk.size) >= 3) centres.push([x, y]);
+    const centre = this.pick(centres);
+    const ring = ringOf(centre);
+    const sides = ring.filter(([x, y]) => !(Math.abs(x - centre[0]) === 2 && Math.abs(y - centre[1]) === 2));
+    const gap = this.pick(sides);
+    const flames = ring.filter((tile) => key(tile) !== key(gap));
+    this.prison = { centre, flames, gap, standsAt: this.now + wait, burstsAt: this.now + wait + 4 };
+    this.prisons++;
+    context.teleportPlayer([...centre]);
+    this.playerWas = [...centre];
+    // Inferred: he cannot walk till the flames stand (OBS: the recorded player was on the middle tile as they did, 51 of 51).
+    this.heldUntil = Math.max(this.heldUntil, this.now + wait);
+    // OBS: the player says "Arghhh!" as he is pulled.
+    context.tickEvents.emit({ type: "player_overhead_text", text: "Arghhh!" });
+    this.later(wait, (ctx) => this.visual(ctx, { graphics: flames.map((tile) => onTile(spotAnims.flame, tile)) }));
+    this.later(wait + 4, (ctx) => {
+      const player = ctx.world.getPlayer();
+      const inside = [];
+      for (let x = centre[0] - 1; x <= centre[0] + 1; x++) for (let y = centre[1] - 1; y <= centre[1] + 1; y++) inside.push([x, y]);
+      this.visual(ctx, { graphics: inside.map((tile) => onTile(spotAnims.flame, tile)) });
+      if (player.alive && near(player.position, centre) <= 1) this.pending.push({ baseDamage: [prisonMin, prisonMax], attackType: "typeless", source: prisonSource, playerPosition: [...player.position] });
+      this.prison = null;
+    });
+  }
+  // The flames are a wall: a step onto one, or past them anywhere but through the open tile, is undone.
+  keepIn(player, context) {
+    const { centre, flames, gap } = this.prison;
+    const was = this.playerWas ?? centre;
+    const at = player.position;
+    const inRing = (tile) => near(tile, centre) <= 2;
+    if (!inRing(was) || near(was, centre) === 2) return; // already out, or in the open tile
+    const onFlame = flames.some((tile) => key(tile) === key(at));
+    const leftElsewhere = !inRing(at) && !(near(was, gap) <= 1 && near(at, gap) <= 1);
+    if (onFlame || leftElsewhere) context.teleportPlayer([...was]);
+  }
+  finalAttack(dusk, player, beside, context, result) {
+    this.duskNextAt = context.tick + attackSpeed;
+    if (this.finalAttacks > 0 && this.finalAttacks % prisonEvery === 0 && !this.prison) {
+      this.finalAttacks++;
+      this.visual(context, { animations: [[duskActorId, "grow"]] });
+      this.later(4, (ctx) => this.imprison(ctx, 2));
+      this.duskNextAt = context.tick + 10 + finalFirst;
+      return result;
+    }
+    const prayed = player.activePrayer === "ProtectMelee" ? "melee" : player.activePrayer === "ProtectRange" ? "range" : null;
+    const other = (style) => (style === "melee" ? "range" : "melee");
+    if (this.finalStyle === null) this.finalStyle = prayed === null ? this.pick(["melee", "range"]) : this.random() < finalBypass ? other(prayed) : prayed;
+    else if (this.random() < (prayed === this.finalStyle ? finalSwitchPrayed : finalSwitch)) this.finalStyle = other(this.finalStyle);
+    this.finalAttacks++;
+    // Inferred: out of his reach, the orbs.
+    const style = this.finalStyle === "melee" && !beside ? "range" : this.finalStyle;
+    if (style === "melee") {
+      const attack = rollNpcAttack({
+        attacker: dusk, target: player, random: this.random,
+        plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: finalMeleeMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
+      });
+      emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "finalMelee", kind: "grotesque_dusk_melee", impactDelayTicks: 1 });
+      if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
+      return result;
+    }
+    // Two orbs. WIKI: the first is "always 60% of max hit, halved when praying the correct style", the second a
+    // "random roll from 0 to the first roll". OBS: the first 15 or nothing a tick on, the second 0 to 15 the tick after.
+    const projectiles = [1, 2].map((lands, i) => ({
+      spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dusk), target: buildActorVisualTarget(player),
+      startDelayCycles: 30 + i * 30, endDelayCycles: 45 + i * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124,
+    }));
+    emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "finalRanged", kind: "grotesque_dusk_ranged", impactDelayTicks: 1, projectiles });
+    const roll = rollNpcAttack({
+      attacker: dusk, target: player, random: this.random,
+      plan: { formulaStyle: "ranged", damageType: "range", attackKind: "range_arrow", minHit: finalOrb, maxHit: finalOrb, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "persist" },
+    });
+    const first = roll?.accuracySucceeded ? finalOrb : 0;
+    const second = this.randomInt(0, first);
+    for (const [delay, amount] of [[1, first], [2, second]]) {
+      this.later(delay, () => this.pending.push({ baseDamage: amount, attackType: "range", source: "Dusk's ranged attack", prayerReduction: { type: "reduce", value: 0.5 }, playerPosition: [...player.position] }));
+    }
+    return result;
+  }
+
+  // --- the player's hits ---------------------------------------------------
+  getEngineRules() {
+    return {
+      playerMovementLocked: () => this.now < this.heldUntil,
+      playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
+      validateAttack: (attackKind, targetId, rules) => {
+        // OBS: "It's flying too high to hit using melee." WIKI: a halberd reaches her.
+        if (targetId === dawnActorId && attackKind.startsWith("melee")) return getWeaponCategory(rules?.player?.equipment?.weapon) === "polearm" ? null : false;
+        return null;
+      },
+      // WIKI: the prison's damage "heals Dusk".
+      onPlayerDamageTaken: (hit) => {
+        const dusk = this.world && this.dusk(this.world);
+        if (hit.source === prisonSource && dusk?.alive && hit.effectiveDamage > 0) dusk.vitals = { ...dusk.vitals, hp: Math.min(dusk.vitals.maxHp, dusk.vitals.hp + hit.effectiveDamage) };
+        return undefined;
+      },
+    };
+  }
+  playerDamage(damage, target, attack) {
+    if (target.id !== duskActorId) return damage;
+    // OBS: "Dusk is defending himself with his wing! He absorbs the attack." in the first and third phases.
+    if (this.stage !== "second" && this.stage !== "fourth") return 0;
+    // OBS: "Dusk's stone armour absorbs all magic and ranged based attacks."
+    if (attack.style === "magic" || attack.style === "range") return 0;
+    return damage;
+  }
+  onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId === dawnActorId) {
+      // OBS: "Dawn cracks apart." 2 ticks after her death.
+      this.later(2, (ctx) => this.message(ctx, "Dawn cracks apart."));
+      this.later(absorb.turn, (ctx) => this.visual(ctx, { animations: [[dawnActorId, "death"]] }));
+      this.absorbEssence(context);
+      return;
+    }
+    if (defeat.npcId !== duskActorId) return;
+    this.tasks = [];
+    this.pending = [];
+    this.stage = "dead";
+    this.incoming = [];
+    this.prison = null;
+    this.later(1, (ctx) => this.message(ctx, "Dusk cracks apart."));
+    this.later(2, (ctx) => this.visual(ctx, { animations: [[duskActorId, "death"]] }));
+    if (completionOwnership !== "encounter-owned") return;
+    this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: duskActorId, completionActorIds: [duskActorId] };
+  }
+  getOutcome() {
+    return this.outcome;
+  }
+  // The scene draws the spheres and the flames from this (presentation.js); a script reads what is coming.
+  getSnapshot() {
+    const standing = this.prison && this.now >= this.prison.standsAt;
+    return {
+      kind: this.kind,
+      state: {
+        stage: this.stage,
+        stageAt: this.stageAt,
+        dawnNextAt: this.dawnNextAt,
+        duskNextAt: this.duskNextAt,
+        incoming: this.incoming,
+        vortices: this.vortices,
+        spheres: this.spheres.filter((sphere) => sphere.standsAt <= this.now).map((sphere) => ({ tile: sphere.tile, locId: sphere.locId, fliesAt: sphere.fliesAt })),
+        prison: this.prison ? { centre: this.prison.centre, gap: this.prison.gap, flames: standing ? this.prison.flames : [], standsAt: this.prison.standsAt, burstsAt: this.prison.burstsAt } : null,
+        prisons: this.prisons,
+        heldUntil: this.heldUntil,
+        finalStyle: this.finalStyle,
+      },
+      visuals: {},
+    };
+  }
+  getNpcDamageSourceLabel(npcId) {
+    return npcId === dawnActorId ? "Dawn" : "Dusk";
+  }
+  getNpcDefinitions() {
+    return this.definitions;
+  }
+  processNpcTick(npc, context) {
+    return this.definitions.tick(npc, { ...context, random: this.random });
+  }
+}
+
+export const grotesqueGuardiansDefinition = {
+  kind: grotesqueGuardiansKind,
+  factory: () => new GrotesqueGuardiansEncounter(),
+  descriptor: {
+    kind: grotesqueGuardiansKind,
+    displayName: "Grotesque Guardians",
+    description: "The Slayer Tower's roof. Dawn's ranged attacks and stone balls, Dusk alone under falling rocks, lightning, energy spheres, and the prison of flames.",
+    // The texts of the page for search engines (client/seo/routes.js).
+    seo: {
+      title: "OSRS Grotesque Guardians Simulator",
+      description: "Practice the Grotesque Guardians in your browser: Dawn and Dusk's four phases, the rockfall, the lightning, the energy spheres and the prison of flames.",
+      h1: "Grotesque Guardians Simulator",
+      intro: "The Grotesque Guardians, Dusk and Dawn, are a Slayer boss in OSRS, fought on the Slayer Tower's roof. This sim covers their four phases: Dawn's ranged attacks and stone balls, Dusk alone under the rockfall, the lightning, the energy spheres, and the prison of flames.",
+      keywords: ["OSRS Grotesque Guardians", "Grotesque Guardians simulator", "Dusk and Dawn", "Slayer Tower roof boss"],
+    },
+    mapSquare: grotesqueGuardiansMapSquare,
+    playerStart,
+    loadsMapLocs: true,
+    collision: { mode: "auto", seed: playerStart },
+    victory: { title: "VICTORY", narrative: "THE GROTESQUE GUARDIANS DEFEATED", accent: "blood" },
+    isWorkInProgress: true,
+    loadouts: grotesqueGuardiansLoadouts,
+    // Its own judges of its combat achievements (client/combatAchievements/tracker.js).
+    combatAchievements: grotesqueGuardiansCombatAchievements,
+  },
+  controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
+};
+// How the registry finds it (encounters/registry.js), and where it stands in the encounter picker: after the Maggot King.
+export { grotesqueGuardiansDefinition as definition };
+export const order = 26;
