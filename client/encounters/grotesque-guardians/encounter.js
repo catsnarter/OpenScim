@@ -17,9 +17,8 @@
 //
 // OBS is 51 whole kills of one player's Outside recordings (9 December 2026),
 // all with melee and Protect from Melee. Not in them, and so not here or from
-// the wiki alone: Dusk's blinding attack, a second prison, the spheres'
-// growth, the trample under Dusk, the rock hammer that finishes them, and
-// what any other prayer leaves of a hit.
+// the wiki alone: a second prison's timing, the blinding attack's knock-back,
+// and what any other prayer leaves of a hit.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { getWeaponCategory } from "../../data/weaponCategories.js";
@@ -57,6 +56,24 @@ const kickChance = 2 / 5;
 const stoneLandTicks = 3; // OBS: its projectile lands 1.8 to 3.8 ticks on, most often 2.8
 const stoneMax = 15; // WIKI: "deals up to 15"
 const stoneHoldTicks = 10; // WIKI: "freezes for 10 ticks"
+// The blinding attack. OBS: a third of his attacks alone (33 of 109) are another animation (7788); on a player beside
+// him with Protect from Melee it hit as his slash does, a tick on (0 in 32 of 33, and one 1). WIKI (Strategies):
+// "simply move one tile away from Dusk to avoid the attack"; "high 20s" when hit; Dusk's page: "33 (special attack)".
+// Inferred: that animation is it, a melee hit that the prayer cuts as it does his slash, on whoever is beside or
+// under him a tick after it starts. The wiki's knock-back is not here: no recording shows how far.
+const blindingChance = 1 / 3;
+const blindingMax = 33;
+export const blindingSource = "Dusk's blinding attack";
+// The trample. WIKI (Dusk): "if players stand under Dusk in the 2nd or last phase ... they will be trampled and
+// receive 30-40 damage"; Strategies: "up to 40". OBS: three hits of 25, 26 and 26, each on a player under him for a
+// second tick in a row, one or two ticks after the first (none in five single ticks under him in those phases).
+const trampleDamage = [25, 40];
+export const trampleSource = "Dusk's trample";
+// The last blow. WIKI: a rock hammer finishes each guardian, unless the Gargoyle smasher ability is unlocked. OBS: the
+// player's hammer animation (401) 2 ticks after each one's death (51 of 51 for Dawn, 50 of 51 for Dusk), with no
+// hammer used by hand. Inferred: the ability is unlocked here, as the client has no rock hammer.
+const hammerSeq = 401;
+const hammerTicks = 2;
 const dawnLeaveTicks = 5; // OBS: Dusk can be attacked 5 ticks after she stops (51 of 51)
 const duskAloneFirst = 5; // OBS: his first attack, ticks into the second phase (50 of 51)
 const rockfallAt = 11; // OBS: ticks into the second phase (50 of 51)
@@ -165,6 +182,7 @@ class GrotesqueGuardiansEncounter {
     this.prisons = 0; // how many he has made
     this.heldUntil = -1; // the player cannot move before this tick
     this.playerWas = null; // the player's tile as the tick began
+    this.underTicks = 0; // ticks in a row the player has ended under Dusk
     this.finalStyle = null; // "melee" | "range"
     this.finalAttacks = 0;
     const start = this.startPhase ?? "first";
@@ -296,6 +314,16 @@ class GrotesqueGuardiansEncounter {
       this.spheres = this.spheres.filter((sphere) => !(sphere.standsAt <= this.now && near(sphere.tile, player.position) === 0));
     }
     if (player.alive && this.prison && this.now >= this.prison.standsAt && this.now < this.prison.burstsAt) this.keepIn(player, context);
+    const dusk = this.dusk(context.world);
+    const under = player.alive && dusk?.alive && (this.stage === "second" || this.stage === "fourth") && distanceTo(player.position, dusk.position, dusk.size) === 0;
+    this.underTicks = under ? this.underTicks + 1 : 0;
+    if (this.underTicks === 2) {
+      this.underTicks = 0;
+      this.later(1, (ctx) => {
+        const target = ctx.world.getPlayer();
+        if (target.alive && (this.stage === "second" || this.stage === "fourth")) this.pending.push({ baseDamage: trampleDamage, attackType: "typeless", source: trampleSource, playerPosition: [...target.position] });
+      });
+    }
     this.playerWas = [...player.position];
     return damages;
   }
@@ -437,7 +465,21 @@ class GrotesqueGuardiansEncounter {
     if (this.stage === "fourth") return this.finalAttack(dusk, player, beside, context, result);
     if (!["first", "second", "third"].includes(this.stage) || !beside) return result; // he swings when he reaches the player
     this.duskNextAt = context.tick + attackSpeed;
-    const clipId = this.stage === "second" ? (this.random() < 1 / 3 ? "slashOther" : "slash") : "swing"; // OBS: 33 and 76 of 109
+    if (this.stage === "second" && this.random() < blindingChance) {
+      const roll = rollNpcAttack({
+        attacker: dusk, target: player, random: this.random,
+        plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: blindingMax, impactDelayTicks: 1, sourceDeathPolicy: "cancel-before-impact" },
+      });
+      emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "blinding", kind: "grotesque_dusk_blinding", impactDelayTicks: 1 });
+      this.later(1, (ctx) => {
+        const guardian = this.dusk(ctx.world);
+        const target = ctx.world.getPlayer();
+        if (!roll?.accuracySucceeded || !guardian?.alive || !target.alive || distanceTo(target.position, guardian.position, guardian.size) > 1) return;
+        this.pending.push({ baseDamage: roll.rolledDamage, attackType: "melee", source: blindingSource, prayerReduction: { type: "reduce", value: meleePrayerLeaves }, playerPosition: [...target.position] });
+      });
+      return result;
+    }
+    const clipId = this.stage === "second" ? "slash" : "swing";
     const attack = rollNpcAttack({
       attacker: dusk, target: player, random: this.random,
       plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: duskSwingMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
@@ -659,6 +701,7 @@ class GrotesqueGuardiansEncounter {
     return damage;
   }
   onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId === dawnActorId || defeat.npcId === duskActorId) this.later(hammerTicks, (ctx) => ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: hammerSeq }));
     if (defeat.npcId === dawnActorId) {
       // OBS: "Dawn cracks apart." 2 ticks after her death.
       this.later(2, (ctx) => this.message(ctx, "Dawn cracks apart."));

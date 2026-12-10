@@ -5,15 +5,15 @@
 // - Prison Break, Granite Footwork, Static Awareness: no hit of the prison, the rockfall or the lightning;
 // - Heal No More: no heal hitsplat on Dawn (only her spheres heal her);
 // - Done before Dusk: the kill before a second prison (the snapshot's `prisons`);
-// - Don't Look at the Eclipse: no hit named "Dusk's blinding attack". The blinding attack is not in this fight yet
-//   (no recording has it land, encounter.js), so nothing fails this one today;
+// - Don't Look at the Eclipse: no damage from "Dusk's blinding attack";
 // - Perfect Grotesque Guardians: all six; Perfect Grotesque Guardians II: five such kills in a row.
 import { unless, inARowUnless } from "../../combatAchievements/judges.js";
 import { noteAid } from "../../combatAchievements/runs.js";
 
 const dawnActorId = "dawn"; // encounter.js; not imported, as encounter.js imports this
 const sources = { prison: "Dusk's prison", rockfall: "Dawn's rockfall", lightning: "Lightning", blinding: "Dusk's blinding attack" };
-const hitBy = (source) => (run) => (run.hits[source]?.count ?? 0) > 0;
+// A hit that did damage: the blinding attack brought to nothing by a prayer is not "taking damage".
+const hitBy = (source) => (run) => (run.hits[source]?.damaged ?? 0) > 0;
 const healed = (run) => Boolean(run.facts.dawnHealed);
 const secondPrison = (run) => Boolean(run.facts.secondPrison);
 const imperfect = (run) => Object.values(sources).some((source) => hitBy(source)(run)) || healed(run) || secondPrison(run);

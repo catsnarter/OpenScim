@@ -110,4 +110,18 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.equal(fourth[25].stage, "fourth");
   assert.equal(fourth.at(-1).outcome, "victory");
 }
+{
+  // With no prayer beside him, both of Dusk's attacks alone land: the slash up to 15, the blinding attack up to 33.
+  const { ticks } = await ticksOf("no-prayer");
+  const hits = ticks.flatMap((tick) => tick?.hits ?? []);
+  const blinding = hits.filter((hit) => hit.source === "Dusk's blinding attack");
+  assert.ok(blinding.length > 0 && blinding.every((hit) => hit.amount <= 33), JSON.stringify(blinding));
+  assert.ok(blinding.some((hit) => hit.amount > 15));
+  // Under him for a second tick in a row: trampled for 25 to 40, whatever the prayer.
+  const trampled = (await ticksOf("trampled")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's trample");
+  assert.ok(trampled.length > 0 && trampled.every((hit) => hit.amount >= 25 && hit.amount <= 40), JSON.stringify(trampled));
+  // Through Protect from Melee, as in the kill, the blinding attack leaves a fifth at most.
+  const prayed = (await ticksOf("kill")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack");
+  assert.ok(prayed.every((hit) => hit.amount <= 6), JSON.stringify(prayed));
+}
 console.log("Grotesque Guardians: the four phases in order, the rockfall, the lightning, the spheres and the prison.");

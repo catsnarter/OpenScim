@@ -105,6 +105,34 @@ export const scenarios = [
     ...gear,
     script: stand,
   },
+  {
+    // Dusk alone, fought with no prayer and no step away: his slash and his blinding attack both land.
+    name: "grotesque-guardians/no-prayer",
+    kind: KIND,
+    seed: 11,
+    ticks: 60,
+    mechanics: { infiniteHealth: true, grotesqueGuardiansStartPhase: "second" },
+    ...gear,
+    script(tick, api) {
+      if (wield(api, item.scytheOfVitur)) return;
+      if (api.player().attackTarget !== DUSK) attack(api, DUSK);
+    },
+  },
+  {
+    // Under him: the player walks onto Dusk's tiles and stays there, and is trampled.
+    name: "grotesque-guardians/trampled",
+    kind: KIND,
+    seed: 12,
+    ticks: 40,
+    mechanics: { infiniteHealth: true, infinitePrayer: true, grotesqueGuardiansStartPhase: "second" },
+    ...gear,
+    script(tick, api) {
+      if (tick === 1) protect(api, "ProtectMelee");
+      const dusk = api.npcs().find((npc) => npc.id === DUSK);
+      const under = [dusk.position[0] + 1, dusk.position[1] + 1];
+      if (!same(api.player().position, under)) api.moveTo(...under);
+    },
+  },
   // The practice's later starts, each fought as the kill is.
   ...["second", "lightning", "fourth"].map((start, i) => ({
     name: "grotesque-guardians/start-" + start,

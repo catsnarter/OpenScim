@@ -33,8 +33,8 @@ export const seqIds = {
   duskSwing: 7785, // OBS: his swing, first and third phase
   duskAloneIdle: 7779, // OBS: second phase
   duskAloneWalk: 7780, // OBS
-  duskSlash: 7786, // OBS: his attack in the second phase (76 of 109)
-  duskSlashOther: 7788, // OBS: the other 33; with the player beside him it hit as the first does
+  duskSlash: 7786, // OBS: his slash in the second phase (76 of 109)
+  duskBlinding: 7788, // OBS: the other 33; inferred: the blinding attack (encounter.js)
   duskRockfall: 7802, // OBS: as the rocks' shadows appear
   duskLightningIdle: 7791, // OBS: his stand through the lightning
   duskLightning: 7792, // OBS: as the vortices appear
