@@ -74,7 +74,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
 
 // --- what each facing sees, and where it turns (OBS, 665 recorded steps; WIKI's spots 1 to 8) ---
 // On the west wall, rows from its own (44), towards its left (north): left sees 46 and up, the middle 41 to 49, the
-// right 43 and down. A player it does not see turns it to the middle if the middle sees him, else to the side that
+// right 44 and down. A player it does not see turns it to the middle if the middle sees him, else to the side that
 // does; unless a claw was damaged in the 3 ticks before, which turns it to that claw's side.
 {
   const { registry } = await loadEnvironment();
@@ -84,7 +84,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   const seenFrom = (facing) => [35, 40, 41, 43, 44, 45, 46, 48, 49, 52].filter((y) => olm.sees(facing, [30, y]));
   assert.deepEqual(seenFrom("left"), [46, 48, 49, 52]);
   assert.deepEqual(seenFrom("mid"), [41, 43, 44, 45, 46, 48, 49]);
-  assert.deepEqual(seenFrom("right"), [35, 40, 41, 43]);
+  assert.deepEqual(seenFrom("right"), [35, 40, 41, 43, 44]);
   const turn = (facing, y, hurt = {}) => {
     olm.facing = facing;
     olm.clawHurtAt = { leftClaw: hurt.left ?? -Infinity, rightClaw: hurt.right ?? -Infinity };
@@ -127,6 +127,21 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   for (const [spot, side] of [["4", "east"], ["5", "west"]]) assert.deepEqual(turnsFrom(side, spot), { left: "right", mid: "right", right: "stays" }, `spot ${spot}`);
   for (const [spot, side] of [["2", "east"], ["7", "west"]]) assert.equal(turnsFrom(side, spot).right, "mid", `spot ${spot}`);
   for (const [spot, side] of [["3", "east"], ["6", "west"]]) assert.equal(turnsFrom(side, spot).left, "mid", `spot ${spot}`);
+}
+
+// Draw the head right, then stop on the centre row or one tile beyond it without hitting either claw.
+for (const [side, x, start, outside] of [["west", 28, 38, 45], ["east", 37, 50, 43]]) {
+  for (const row of [44, outside]) {
+    await run({
+      seed: 1, ticks: 32,
+      mechanics: { greatOlmFirstWall: side, greatOlmStartPhase: "final", infiniteHealth: true },
+      script: (tick, api) => api.moveTo(x, tick <= 24 ? start : row),
+    }, (tick, engine) => {
+      if (tick === 24) assert.equal(engine.encounter.facing, "right");
+      if (tick >= 29) assert.deepEqual(engine.player().position, [x, row]);
+      if (tick === 32) assert.equal(engine.encounter.facing, row === 44 ? "right" : "mid", `${side} row ${row}`);
+    });
+  }
 }
 
 // --- a sphere not prayed against takes half the player's hitpoints ---

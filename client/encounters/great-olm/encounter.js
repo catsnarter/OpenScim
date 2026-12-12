@@ -111,7 +111,10 @@ const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
 // OBS: middle-facing shots targeted stationary players on west row 49 (9/9) and east row 39 (3/3),
 // but never on 50 (0/19) or 38 (0/10). See Outside NnQw7JNV-3FisxDYpBM2fA, tick 3639.
 // Inferred: the same melee-side edge applies when checking whether to turn in a solo.
-const views = { left: [2, Infinity], mid: [-3, 5], right: [-Infinity, -1] };
+// OBS: facing right, with players stationary and the nearest to the right claw on row 44, 146 attacks
+// and no turns. One row towards the left claw, 185 turns and no attacks (12 raids, both walls).
+// See Outside bjNXGuNOT-6ao4RxdC03KQ, ticks 2300 and 2288 respectively.
+const views = { left: [2, Infinity], mid: [-3, 5], right: [-Infinity, 0] };
 // WIKI (Strategies): "If the right hand is damaged within 4 ticks and Olm does not scan a player, it will always turn
 // its head to the right", the left likewise; "all damage, such as thralls and burns". OBS: damage in the 3 ticks
 // before its step (NPCs act before players, so the step's own tick is too late): 371 of 412 steps out of view.
