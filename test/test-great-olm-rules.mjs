@@ -467,6 +467,20 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   assert.ok(struckInDoorway >= 3, `a player in the doorway is struck: ${struckInDoorway}`);
 }
 
+// OBS: the facing is Olm's own. Switching walls reverses the rows but keeps the launch heights.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { id: "player", position: [32, 44], size: 1 };
+  for (const side of ["west", "east"]) {
+    olm.side = side;
+    for (const [facing, height] of [["mid", 340], ["left", 355], ["right", 360]]) {
+      olm.facing = facing;
+      assert.equal(olm.shotVisual(1339, player, 71).startHeight, height, `${side} wall, facing ${facing}`);
+    }
+  }
+}
+
 // --- what the head throws leaves its mouth as it faces: on the west wall row 44, or 46 facing its left, 42 its right ---
 {
   const thrown = [];
@@ -486,7 +500,11 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
     if (tick < 90) return;
     for (const event of engine.getLastTickEvents()) {
       if (event.type !== "inferno_visual" || !event.olm) continue;
-      for (const shot of event.projectiles) if ([1357, 1354, 1347, 1355].includes(shot.spotAnimId) && shot.startHeight === 355) thrown.push({ id: shot.spotAnimId, from: shot.sourcePosition, faced });
+      for (const shot of event.projectiles) {
+        if (![1357, 1354, 1347, 1355].includes(shot.spotAnimId) || shot.startDelayCycles !== 32) continue;
+        assert.equal(shot.startHeight, { mid: 340, left: 355, right: 360 }[faced]);
+        thrown.push({ id: shot.spotAnimId, from: shot.sourcePosition, faced });
+      }
     }
   } });
   const row = { left: 46.5, mid: 44.5, right: 42.5 };

@@ -75,10 +75,10 @@ const water = /Water|Ice /; // WIKI: the flame wall is doused by water and ice s
 const key = (tile) => tile.join(",");
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 92) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
-// OBS: what the head throws at a tile: from its mouth 355 high to the floor, 32 cycles on, slope 5, 10 cycles a tile.
-const thrown = (spotAnimId, from, to, end) => ({
+// OBS: what the head throws at a tile: from its mouth to the floor, 32 cycles on, slope 5, 10 cycles a tile.
+const thrown = (spotAnimId, from, startHeight, to, end) => ({
   spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: { kind: "tile", position: [...to] },
-  startDelayCycles: 32, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: 355, endHeight: 0,
+  startDelayCycles: 32, endDelayCycles: end, slope: 5, startOffset: 0, startHeight, endHeight: 0,
 });
 
 export const powers = {
@@ -255,7 +255,7 @@ export const powers = {
     for (let i = 0; i < bombCount; i++) {
       const tile = this.randomFloorTile(bombArea);
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
-      this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, tile, end)]);
+      this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, this.mouthHeight(), tile, end)]);
       const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30), explodesAt: context.tick + Math.ceil(end / 30) + bombFuseTicks };
       this.floor.bombs.push(bomb);
       this.later(bomb.explodesAt - context.tick, (ctx) => {
@@ -278,7 +278,7 @@ export const powers = {
       taken.add(key(tile));
       // OBS: 10 cycles a tile from 46, as the bombs; the pool is down as it lands.
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
-      projectiles.push(thrown(spotAnims.acid, mouth, tile, end));
+      projectiles.push(thrown(spotAnims.acid, mouth, this.mouthHeight(), tile, end));
       this.later(Math.ceil(end / 30), (ctx) => this.addPool(tile, ctx.tick));
     }
     this.animate(context, [], [], projectiles);
@@ -336,7 +336,7 @@ export const powers = {
     const rows = [y - 1, y + 1];
     const mouth = this.mouth(this.facing);
     const far = this.side === "west" ? floorX[1] : floorX[0];
-    this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, [far, row], 60)));
+    this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, this.mouthHeight(), [far, row], 60)));
     const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
     this.floor.wall = wall;
     // WIKI: a player on a wall's tile leaps out of it, away from the trap, burnt. OBS (1 of 1): on the tick after the
@@ -440,7 +440,7 @@ export const powers = {
     const tiles = [this.randomFloorTile(), this.randomFloorTile()];
     this.message(context, "The Great Olm prepares to absorb energy from anyone unprotected...");
     // OBS: two thrown 54 cycles, a pool on each as they land (86 cycles on).
-    this.animate(context, [], tiles.map((tile) => onTile(spotAnims.siphonPool, tile, 86)), tiles.map((tile) => thrown(spotAnims.siphon, mouth, tile, 86)));
+    this.animate(context, [], tiles.map((tile) => onTile(spotAnims.siphonPool, tile, 86)), tiles.map((tile) => thrown(spotAnims.siphon, mouth, this.mouthHeight(), tile, 86)));
     this.floor.siphon = { tiles, at: context.tick + siphonTicks };
     this.later(siphonTicks, (ctx) => {
       this.floor.siphon = null;

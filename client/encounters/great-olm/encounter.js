@@ -528,6 +528,10 @@ class GreatOlmEncounter {
     const offset = facing === "left" ? 2 * side.leftward : facing === "right" ? -2 * side.leftward : 0;
     return [side.mouthX, headRow + offset];
   }
+  // OBS: 2,696 projectiles matched to head attacks in 13 Outside recordings, both walls.
+  mouthHeight() {
+    return this.facing === "left" ? 355 : this.facing === "right" ? 360 : 340;
+  }
   // A tile's row from the head's, counted towards its left.
   alongOf(tile) {
     return (tile[1] - headRow) * sides[this.side].leftward;
@@ -611,7 +615,7 @@ class GreatOlmEncounter {
   }
   shotVisual(spotAnimId, player, end, startDelayCycles = 32) {
     const from = this.mouth(this.facing);
-    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player), startDelayCycles, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: 355, endHeight: 160 };
+    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player), startDelayCycles, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: this.mouthHeight(), endHeight: 160 };
   }
   attack(head, player, context) {
     const none = { environmentalDamages: [] };
