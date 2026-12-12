@@ -453,6 +453,67 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   if (!escapes) assert.equal(at50, 43, "held in the middle row");
 }
 
+// OBS: the clench lasted 24 and 34 ticks when the other claw died 20 and 30 ticks in.
+// With both claws alive the normal 44-tick timer still applies.
+for (const death of [20, 30, null]) {
+  const release = death === null ? 44 : death + 4;
+  await run({ ticks: 71, script: (tick, api) => tick === 1 && api.moveTo(31, 44) }, (tick, engine) => {
+    const elapsed = tick - 24;
+    if (elapsed < 0) return;
+    const olm = engine.encounter;
+    const left = engine.worldState.getNpc(LEFT);
+    if (elapsed === 0) {
+      olm.nextStepAt = Infinity;
+      olm.clench(olm.context);
+    }
+    if (elapsed === death) olm.onNpcDefeated({ npcId: RIGHT, tick }, olm.context, "encounter-owned");
+    assert.equal(left.untargetable, elapsed < release, `claw targetability at +${elapsed}, death at ${death}`);
+    if (elapsed === release - 1) assert.equal(olm.playerDamage(3, left, { style: "melee" }), 0);
+    if (elapsed === release) {
+      assert.equal(olm.looks.leftClaw.seqId, death === null ? 7362 : 7364);
+      assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
+    }
+    if (elapsed >= release + 3) assert.equal(olm.looks.leftClaw.seqId, death === null ? 7355 : 7365);
+  });
+}
+
+// OBS: TD_ZTlJc323oXp2w8tgpdA 3379–3399. Healing ends even if the burst is skipped.
+// If it fires, its animation must survive the end of healing on that same tick.
+for (const skip of [true, false]) {
+  await run({
+    ticks: 44, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+    script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+  }, (tick, engine) => {
+    const elapsed = tick - 24;
+    if (elapsed < 0) return;
+    const olm = engine.encounter;
+    const left = engine.worldState.getNpc(LEFT);
+    if (elapsed === 0) {
+      olm.nextStepAt = Infinity;
+      olm.clawIndex = 3;
+      olm.clawSpecial(olm.context);
+      left.vitals.hp = 400;
+    }
+    if (elapsed === 16) olm.clawSpecial(olm.context, skip);
+    assert.equal(state(engine).healingHand, elapsed < 16);
+    const look = olm.looks.leftClaw;
+    if (elapsed < 16) {
+      assert.equal(look.seqId, 7357);
+      assert.equal(look.start, 24);
+    } else {
+      assert.equal(look.seqId, !skip && elapsed < 19 ? 7356 : 7355);
+    }
+    if (elapsed === 15) {
+      assert.equal(olm.playerDamage(5, left, { style: "melee" }), 0);
+      assert.equal(left.vitals.hp, 405);
+    }
+    if (elapsed === 16 || elapsed === 20) {
+      assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
+      assert.equal(left.vitals.hp, 405);
+    }
+  });
+}
+
 // --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
 // --- and a style other than a part's own does a third: the bow on the left claw ---
 {

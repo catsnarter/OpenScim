@@ -228,12 +228,6 @@ export const powers = {
       });
     }
   },
-  // The healing hand (last phase): the claw's damage heals it until its next special.
-  // OBS: 13 heals, each between a 7357 and the claw's next special.
-  healingHand() {
-    this.floor.healingHand = true;
-  },
-
   // --- the powers ------------------------------------------------------------------------
   fallingCrystals(context) {
     this.message(context, "The Great Olm sounds a cry...");

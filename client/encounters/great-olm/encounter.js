@@ -417,7 +417,7 @@ class GreatOlmEncounter {
       if (!claw?.alive) return;
       this.look(name, "active", left ? this.leftSeqs().idle : seqs.idle);
       // The right claw back: the left takes its own stance again.
-      if (!left && this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", locSeqIds.leftClaw.idle);
+      if (!left && this.claws.leftClaw === "up" && this.now >= this.clenchedUntil && !this.floor.healingHand) this.look("leftClaw", "active", locSeqIds.leftClaw.idle);
     });
   }
   onNpcDefeated(defeat, context, completionOwnership) {
@@ -446,14 +446,14 @@ class GreatOlmEncounter {
     const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
     const otherAlive = this.claws[other] === "up" || this.claws[other] === "rising";
     if (name === "rightClaw" && this.claws.leftClaw === "up") {
-      // OBS: the left claw changes over to its set alone 4 ticks after.
+      // OBS: even while clenched, the melee hand opens four ticks after the mage hand dies
+      // (TD_ZTlJc323oXp2w8tgpdA 3139–3143, WyrlE3PnDDh3BHUxIVThQg 7275–7279).
       this.tasks.push({ tick: defeat.tick + 4, task: () => {
-        if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return;
+        if (this.claws.leftClaw !== "up" || this.floor.healingHand) return;
         const alone = locSeqIds.leftClaw.alone;
-        this.look("leftClaw", "active", alone.change);
-        this.later(3, () => {
-          if (this.claws.leftClaw === "up" && this.claws.rightClaw !== "up") this.look("leftClaw", "active", alone.idle);
-        });
+        const clenched = this.now < this.clenchedUntil;
+        if (clenched) this.clenchedUntil = -1; // syncTargets reopens it on this tick
+        this.leftClawAction(clenched ? alone.unclench : alone.change);
       } });
     }
     if (this.phaseIndex === 2) {
@@ -728,6 +728,14 @@ class GreatOlmEncounter {
   }
 
   // --- the left claw ----------------------------------------------------------------------
+  leftClawAction(seqId) {
+    this.look("leftClaw", "active", seqId);
+    const look = this.looks.leftClaw;
+    // OBS: the claw returns to idle after three ticks, unless another action took over.
+    this.later(3, () => {
+      if (this.claws.leftClaw === "up" && this.looks.leftClaw === look) this.look("leftClaw", "active", this.leftSeqs().idle);
+    });
+  }
   clawSpecial(context, skipped = false) {
     if (this.claws.leftClaw !== "up" || context.tick < this.clenchedUntil) return;
     const rotation = this.phaseIndex === 2 ? finalClawRotation : clawRotation;
@@ -735,15 +743,25 @@ class GreatOlmEncounter {
     this.clawIndex = (this.clawIndex + 1) % rotation.length;
     if (skipped) return;
     this.floor.healingHand = false;
-    const seqs = this.leftSeqs();
-    const seq = { crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport, healingHand: locSeqIds.leftClaw.heal }[special];
-    this.look("leftClaw", "active", seq);
+    if (special !== "healingHand") {
+      const seqs = this.leftSeqs();
+      this.leftClawAction({ crystalBurst: seqs.burst, lightning: seqs.lightning, teleport: seqs.teleport }[special]);
+    }
     this.sound(context, olmSoundIds.clawSpecial);
     if (this.phaseIndex === 2) this.lastPhaseSpecials++;
-    this.later(3, () => {
-      if (this.claws.leftClaw === "up" && this.now >= this.clenchedUntil) this.look("leftClaw", "active", seqs.idle);
-    });
     this[special](context);
+  }
+  // OBS: all 14 healing sequences lasted 16 ticks, including two followed by idle instead
+  // of a burst (TD_ZTlJc323oXp2w8tgpdA 3379–3395, WyrlE3PnDDh3BHUxIVThQg 7541–7557).
+  healingHand() {
+    this.floor.healingHand = true;
+    this.look("leftClaw", "active", locSeqIds.leftClaw.heal);
+    const look = this.looks.leftClaw;
+    this.later(16, () => {
+      if (this.looks.leftClaw !== look) return;
+      this.floor.healingHand = false;
+      if (this.claws.leftClaw === "up") this.look("leftClaw", "active", this.leftSeqs().idle);
+    });
   }
   // The left claw's sequences: its own, or those it has with the right claw dead.
   leftSeqs() {
@@ -753,17 +771,20 @@ class GreatOlmEncounter {
     const seqs = locSeqIds.leftClaw;
     const claw = context.world.getNpc(leftClawActorId);
     if (!claw) return;
-    this.clenchedUntil = context.tick + clenchTicks;
+    const until = context.tick + clenchTicks;
+    this.clenchedUntil = until;
     claw.untargetable = true;
     this.message(context, "The Great Olm's left claw clenches to protect itself temporarily.");
     this.look("leftClaw", "active", seqs.clench);
-    this.later(3, () => this.look("leftClaw", "active", seqs.clenched));
+    this.later(3, () => {
+      if (this.clenchedUntil === until) this.look("leftClaw", "active", seqs.clenched);
+    });
     this.later(clenchTicks, (ctx) => {
+      if (this.clenchedUntil !== until) return;
       const left = ctx.world.getNpc(leftClawActorId);
       if (!left?.alive || this.claws.leftClaw !== "up") return;
       left.untargetable = false;
-      this.look("leftClaw", "active", seqs.unclench);
-      this.later(3, () => this.look("leftClaw", "active", this.leftSeqs().idle));
+      this.leftClawAction(seqs.unclench);
     });
   }
 

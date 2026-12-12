@@ -74,7 +74,8 @@ export const locSeqIds = {
     // OBS: with the right claw dead, another set: 7363 as it changes over (4 and 5 ticks after the right claw's
     // death), then 7365 its stance, 7366 the crystal burst and 7369 the portal. OBS: all 45 instances
     // of 7368 across 13 raids had lightning graphics (e.g. Outside cEhyuva1WCW_xiAkqWPluA, tick 3185).
-    alone: { change: 7363, idle: 7365, burst: 7366, lightning: 7368, teleport: 7369 },
+    // OBS: 7364 opens a clenched claw when the right dies (TD_ZTlJc323oXp2w8tgpdA, tick 3143).
+    alone: { change: 7363, unclench: 7364, idle: 7365, burst: 7366, lightning: 7368, teleport: 7369 },
   },
   rightClaw: { idle: 7351, rise: 7350, death: 7352 },
   fire: 6646, // CACHE: the Fire NPC's stance
