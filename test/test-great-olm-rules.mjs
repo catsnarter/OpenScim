@@ -322,6 +322,41 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   assert.equal(regrown - died, 34, "it regains control 34 ticks after");
 }
 
+// OBS: regrowth starts at +34, final stand starts four ticks after the second death.
+// Inferred: if both claws died before regrowth starts, neither can come back during that delay.
+for (const first of [LEFT, RIGHT]) {
+  for (const gap of [29, 30, 31, 32, 33, 34]) {
+    const second = first === LEFT ? RIGHT : LEFT;
+    const label = `${first} first, ${gap} ticks apart`;
+    await run({
+      ticks: 70, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+      script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+    }, (tick, engine) => {
+      const olm = engine.encounter;
+      const elapsed = tick - 24;
+      if (elapsed === 0) olm.nextStepAt = Infinity;
+      // onTick runs after scheduled tasks, so at +34 the first claw is already rising.
+      if (elapsed === 0 || elapsed === gap) {
+        const npcId = elapsed === 0 ? first : second;
+        const npc = engine.worldState.getNpc(npcId);
+        npc.vitals.hp = 0;
+        npc.alive = false;
+        olm.onNpcDefeated({ npcId, tick }, olm.context, "encounter-owned");
+      }
+      if (elapsed < gap) return;
+      const regrows = gap === 34;
+      assert.equal(olm.regrowths, regrows ? 1 : 0, label);
+      assert.equal(olm.finalStand, !regrows && elapsed >= gap + 4, label);
+      if (elapsed >= 40) {
+        assert.ok(!engine.worldState.getNpc(second), label);
+        const claw = engine.worldState.getNpc(first);
+        if (regrows) assert.equal(claw.untargetable, false, label);
+        else assert.ok(!claw, label);
+      }
+    });
+  }
+}
+
 // --- the flame wall: its fires block their tiles; a water spell puts one out ---
 {
   let blocked = null;

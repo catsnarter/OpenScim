@@ -444,7 +444,7 @@ class GreatOlmEncounter {
       if (ctx.world.getNpc(id)) ctx.despawnNpc(id);
     } });
     const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
-    const otherAlive = this.claws[other] === "up" || this.claws[other] === "rising";
+    const otherAlive = () => this.claws[other] === "up" || this.claws[other] === "rising";
     if (name === "rightClaw" && this.claws.leftClaw === "up") {
       // OBS: even while clenched, the melee hand opens four ticks after the mage hand dies
       // (TD_ZTlJc323oXp2w8tgpdA 3139–3143, WyrlE3PnDDh3BHUxIVThQg 7275–7279).
@@ -457,11 +457,12 @@ class GreatOlmEncounter {
       } });
     }
     if (this.phaseIndex === 2) {
-      if (otherAlive) {
+      if (otherAlive()) {
         // OBS: in the last phase a claw grows back while the other lives.
         const regrowAt = defeat.tick + regrowAfterDeath;
         this.tasks.push({ tick: regrowAt, task: (ctx) => {
-          if (this.finalStand || this.phase === "dead" || this.claws[name] !== "down") return;
+          // The other claw can die while this timer is pending, before final stand starts.
+          if (!otherAlive() || this.finalStand || this.phase === "dead" || this.claws[name] !== "down") return;
           this.message(ctx, `The Great Olm regains control of its ${name === "leftClaw" ? "left" : "right"} claw!`);
           this.regrowths++;
           this.raiseClaw(ctx, name);
@@ -471,7 +472,7 @@ class GreatOlmEncounter {
       }
       return;
     }
-    if (!otherAlive) this.sink(defeat.tick);
+    if (!otherAlive()) this.sink(defeat.tick);
   }
   // Both claws of a phase dead: it sinks, crystals fall, and it rises on the other wall.
   sink(deathTick) {
