@@ -11,6 +11,7 @@
 // (client/encounters/great-olm/; the recorded numbers are named there.)
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
+import { attack, magicGear, meleeGear } from "../tools/determinism/scenarios/common.mjs";
 
 const KIND = "great_olm";
 const LEFT = "great-olm-left-claw";
@@ -72,46 +73,50 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   for (let i = 1; i < shots.length; i++) assert.equal((shots[i] - shots[i - 1]) % 4, 0, `on its 4-tick beat: ${shots}`);
 }
 
-// --- what each facing sees, and where it turns (OBS, 665 recorded steps; WIKI's spots 1 to 8) ---
-// On the west wall, rows from its own (44), towards its left (north): left sees 46 and up, the middle 41 to 49, the
+// --- what each facing sees, and where it turns (OBS, recorded shots; WIKI's spots 1 to 8) ---
+// On the west wall, rows from its own (44), towards its left (north): left sees 44 and up, the middle 39 to 49, the
 // right 44 and down. A player it does not see turns it to the middle if the middle sees him, else to the side that
-// does; unless a claw was damaged in the 3 ticks before, which turns it to that claw's side.
+// does. Recent damage breaks a tie between the middle and a side.
 {
   const { registry } = await loadEnvironment();
   const olm = registry.factories.get(KIND)();
   olm.side = "west";
   olm.now = 100;
-  const seenFrom = (facing) => [35, 40, 41, 43, 44, 45, 46, 48, 49, 52].filter((y) => olm.sees(facing, [30, y]));
-  assert.deepEqual(seenFrom("left"), [46, 48, 49, 52]);
-  assert.deepEqual(seenFrom("mid"), [41, 43, 44, 45, 46, 48, 49]);
-  assert.deepEqual(seenFrom("right"), [35, 40, 41, 43, 44]);
+  const seenFrom = (facing) => [35, 38, 39, 40, 41, 43, 44, 45, 46, 48, 49, 52].filter((y) => olm.sees(facing, [30, y]));
+  assert.deepEqual(seenFrom("left"), [44, 45, 46, 48, 49, 52]);
+  assert.deepEqual(seenFrom("mid"), [39, 40, 41, 43, 44, 45, 46, 48, 49]);
+  assert.deepEqual(seenFrom("right"), [35, 38, 39, 40, 41, 43, 44]);
   const turn = (facing, y, hurt = {}) => {
     olm.facing = facing;
     olm.clawHurtAt = { leftClaw: hurt.left ?? -Infinity, rightClaw: hurt.right ?? -Infinity };
     return olm.turnTowards([30, y]);
   };
-  assert.equal(turn("left", 45), "mid", "from the left, row 45 is the middle's");
+  assert.equal(turn("left", 43), "mid", "from the left, row 43 is the middle's");
   assert.equal(turn("left", 36), "right", "row 36 only the right sees");
   assert.equal(turn("right", 47), "mid");
   assert.equal(turn("mid", 50), "left");
-  assert.equal(turn("left", 45, { right: 98 }), "right", "the right claw hit 2 ticks before: forced right");
-  assert.equal(turn("left", 45, { right: 96 }), "mid", "4 ticks before is too long ago");
-  assert.equal(turn("mid", 38, { left: 99 }), "left", "the left claw hit: forced left, wherever he is");
+  assert.equal(turn("left", 43, { right: 98 }), "right", "the right claw hit 2 ticks before: forced right");
+  assert.equal(turn("left", 43, { right: 96 }), "mid", "4 ticks before is too long ago");
+  assert.equal(turn("mid", 38, { left: 99 }), "right", "only the right sees row 38");
+  assert.equal(turn("mid", 50, { right: 99 }), "left", "only the left sees row 50");
   // The east wall mirrors it: its left is south.
   olm.side = "east";
-  assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42]);
+  assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42, 43]);
 
-  // OBS: stationary targets at the melee edge of the middle's view. Test the adjacent tile too, with no claw damage.
-  for (const [side, x, edge, outside] of [["west", 28, 49, 50], ["east", 37, 39, 38]]) {
+  // Test both edges of the middle's view and their neighbours, with no claw damage.
+  for (const [side, x, edge, outside, facing] of [
+    ["west", 28, 49, 50, "left"], ["east", 37, 39, 38, "left"],
+    ["west", 28, 39, 38, "right"], ["east", 37, 49, 50, "right"],
+  ]) {
     olm.side = side;
     olm.facing = "mid";
     olm.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
     assert.equal(olm.sees("mid", [x, edge]), true, `${side} row ${edge} remains in view`);
     assert.equal(olm.sees("mid", [x, outside]), false, `${side} row ${outside} breaks sight`);
-    assert.equal(olm.turnTowards([x, outside]), "left");
+    assert.equal(olm.turnTowards([x, outside]), facing);
   }
 
-  // The preset's spots 1 to 8 (with 1 and 8 at the observed boundary) turn it as the wiki says, with it on the far
+  // The preset's spots 1 to 8 (with 1, 4, 5 and 8 at the observed boundary) turn it as the wiki says, with it on the far
   // wall: 1 and 8 "force the head to turn left when it is facing the middle or right", 4 and 5 right "when it is
   // facing the middle or left", 2 and 7 middle "if it is facing the right", 3 and 6 middle "if it is facing the left".
   const spots = Object.fromEntries(registry.descriptors.get(KIND).tileMarkerPresets[0].markers.map(([x, y, , label]) => [label, [x, y]]));
@@ -142,6 +147,64 @@ for (const [side, x, start, outside] of [["west", 28, 38, 45], ["east", 37, 50, 
       if (tick === 32) assert.equal(engine.encounter.facing, row === 44 ? "right" : "mid", `${side} row ${row}`);
     });
   }
+}
+
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA at 3185. Right claw dead, left hit five ticks ago,
+// player on the centre row. The head turns and the left claw plays lightning on the same beat.
+for (const catchUp of [false, true]) {
+  await run({ ticks: 35, script: (tick, api) => tick === 1 && api.moveTo(31, 44) }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 31) {
+      olm.claws.rightClaw = "dead";
+      olm.clawHurtAt.leftClaw = 27;
+      olm.clawIndex = 1;
+      olm.catchUp = catchUp;
+    }
+    if (tick === 32) {
+      assert.equal(olm.facing, catchUp ? "mid" : "left", "a catch-up shot takes priority over following the claw");
+      assert.equal(olm.looks.leftClaw.seqId, 7368);
+      assert.equal(olm.clawIndex, 2);
+      assert.equal(olm.catchUp, false);
+    }
+    if (tick === 35) assert.equal(olm.looks.leftClaw.seqId, 7365);
+  });
+}
+
+// Solo 3:0 with an accurate trident and ghost, and 4:1 with a lance. Mirror the inputs on the other wall.
+for (const wall of ["west", "east"]) for (const mage of [true, false]) {
+  const first = mage ? 24 : 21;
+  const moves = mage ? { 1: 43, 5: 47, 9: 50 } : { 2: 47, 5: 43, 7: 48, 9: 50 };
+  const swings = [];
+  const shots = [];
+  await runScenario({
+    kind: KIND, seed: 1, ticks: 68,
+    mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: wall, infiniteHealth: true },
+    ...mage ? {
+      equipment: { ...magicGear.equipment, weapon: 12899, shield: 25818 },
+      attackStyles: { powered_staff: 0 }, inventory: [27281],
+      supplies: { spellbook: "arceuus", runePouch: { kind: "divine", slots: [{ id: 554 }, { id: 565 }, { id: 30843 }, { id: 560 }] } },
+    } : { equipment: { ...meleeGear.equipment, weapon: 22978 } },
+    script(tick, api) {
+      const move = (row) => wall === "west" ? api.moveTo(28, row) : api.moveTo(37, 88 - row);
+      if (api.player().position[1] < 34) return api.moveTo(32, 33);
+      if (mage && tick === 16) api.act({ type: "castThrall", spell: "Resurrect Greater Ghost" });
+      if (tick < first) return move(50);
+      const offset = (tick - first) % (mage ? 12 : 16);
+      if (offset % 4 === 0) attack(api, mage ? RIGHT : LEFT);
+      if (moves[offset]) {
+        attack(api, null);
+        move(moves[offset]);
+      }
+    },
+  }, { onTick(tick, engine) {
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type !== "attack_started") continue;
+      if (event.sourceId === "player") swings.push(tick);
+      if (event.sourceId === HEAD) shots.push(tick);
+    }
+  } });
+  assert.deepEqual(swings, Array.from({ length: 12 }, (_, i) => first + 4 * i));
+  assert.deepEqual(shots, mage ? [] : [36, 52, 68], wall);
 }
 
 // --- a sphere not prayed against takes half the player's hitpoints ---
@@ -730,7 +793,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   const skipped = steps.filter((tick) => !fired.has(tick));
   assert.ok(skipped.length >= 3 && fired.size >= 3, `some skipped, some not: ${skipped.length} and ${fired.size}`);
   for (const [n, tick] of steps.entries()) {
-    assert.equal(fired.has(tick), !turned.has(tick), "a special comes on its step unless the head turns on it: " + tick);
+    assert.equal(fired.has(tick), !turned.has(tick), "without claw damage only a loss of sight skips the special: " + tick);
     if (fired.has(tick)) assert.equal(fired.get(tick), rotation[n % rotation.length], "the rotation moves on over a skipped step: " + tick);
   }
 }

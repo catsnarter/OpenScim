@@ -18,8 +18,8 @@
 // sees; one it does not turns it, unless a claw was damaged just before, which
 // turns it to that claw (WIKI, "all damage, such as thralls and burns"). A
 // standard attack skipped for a turn is caught up on the next step (WIKI).
-// The claw's special is skipped on a step where the head turns to find him,
-// and is not caught up (OBS).
+// The claw's special is skipped on losing sight, but can accompany a turn
+// towards a damaged claw when no standard shot is due (OBS).
 // A standard attack is magic or ranged; now and then a sphere; or, a share of
 // them, the power of the phase (powers.js).
 //
@@ -107,14 +107,10 @@ const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attack
 // two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
 const clenchThreshold = 30; // 5% of 600
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
-// Rows from the head (44), counted towards its left. OBS: overlapping views (665 steps on both walls).
-// OBS: middle-facing shots targeted stationary players on west row 49 (9/9) and east row 39 (3/3),
-// but never on 50 (0/19) or 38 (0/10). See Outside NnQw7JNV-3FisxDYpBM2fA, tick 3639.
-// Inferred: the same melee-side edge applies when checking whether to turn in a solo.
-// OBS: facing right, with players stationary and the nearest to the right claw on row 44, 146 attacks
-// and no turns. One row towards the left claw, 185 turns and no attacks (12 raids, both walls).
-// See Outside bjNXGuNOT-6ao4RxdC03KQ, ticks 2300 and 2288 respectively.
-const views = { left: [2, Infinity], mid: [-3, 5], right: [-Infinity, 0] };
+// OBS: rows from the head (44) towards its left, using the tile one tick before the projectile.
+// These ranges match all 3,219 player/shot pairs in 13 raids (1,950 left, 312 middle, 957 right).
+// See Outside bjNXGuNOT-6ao4RxdC03KQ, ticks 2300 and 3420, and cEhyuva1WCW_xiAkqWPluA, tick 2885.
+const views = { left: [0, Infinity], mid: [-5, 5], right: [-Infinity, 0] };
 // WIKI (Strategies): "If the right hand is damaged within 4 ticks and Olm does not scan a player, it will always turn
 // its head to the right", the left likewise; "all damage, such as thralls and burns". OBS: damage in the 3 ticks
 // before its step (NPCs act before players, so the step's own tick is too late): 371 of 412 steps out of view.
@@ -188,7 +184,6 @@ class GreatOlmEncounter {
     this.stepIndex = 0;
     this.facing = "mid";
     this.catchUp = false;
-    this.lastTile = null; // where the player stood a tick ago: the head turns by it (OBS, 2 ticks behind the record)
     this.style = "magic";
     this.powerCooldown = 0;
     this.lastPower = null;
@@ -431,6 +426,8 @@ class GreatOlmEncounter {
       return;
     }
     this.claws[name] = "dead";
+    // OBS: the right claw dies at 2989 and the head stays middle at 2993 despite the earlier hit.
+    this.clawHurtAt[name] = -Infinity;
     if (name === "leftClaw") {
       this.floor.healingHand = false;
       this.clenchedUntil = -1;
@@ -543,15 +540,15 @@ class GreatOlmEncounter {
     const along = this.alongOf(tile);
     return along >= views[facing][0] && along <= views[facing][1];
   }
-  // Where it turns to a player it does not see: towards a claw damaged just before (WIKI, forced), else the middle if it
-  // sees him from there, else the side that does (OBS: from the left, a player in the middle's view turned it to the
-  // middle, 68 of 68 without damage on a claw).
+  // Outside the middle only one side sees him. OBS: cEhyuva1WCW_xiAkqWPluA, ticks 2913 and 2945,
+  // turned left despite damage on the right claw one tick before. In the overlap a recent hit can
+  // force the head past the middle to the other claw (WIKI, Strategies).
   turnTowards(tile) {
+    if (!this.sees("mid", tile)) return this.sees("left", tile) ? "left" : "right";
     const recently = (name) => this.now - this.clawHurtAt[name] <= forcedTurnTicks;
     if (recently("rightClaw") && this.facing !== "right") return "right";
     if (recently("leftClaw") && this.facing !== "left") return "left";
-    if (this.sees("mid", tile)) return "mid";
-    return this.sees("left", tile) ? "left" : "right";
+    return "mid";
   }
   // The claws' damage, whatever dealt it (a player, a thrall, a burn): read off their hitpoints each tick.
   noteClawDamage(context) {
@@ -566,21 +563,19 @@ class GreatOlmEncounter {
     this.now = context.tick;
     const none = { environmentalDamages: [] };
     const player = context.world.getPlayer();
-    const seen = this.lastTile;
-    this.lastTile = [...player.position];
     this.noteClawDamage(context);
     if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
     this.nextStepAt = context.tick + stepTicks;
     const step = beat[this.stepIndex];
     this.stepIndex = (this.stepIndex + 1) % beat.length;
     if (!this.inRoom) return none;
-    const turning = player.alive && seen && !this.sees(this.facing, seen);
-    // OBS (solo raid of 2026-12-07, 38 special steps): the claw's special is skipped on a step where the head turns
-    // for want of him in view (16 of 16), and comes on a step where it does not (15 of 15); the rotation moves on a
-    // place either way (every special of that raid and of two trios is the one that gives). WIKI has specials never
-    // skipped; it is never caught up (WIKI, OBS).
-    if (step === "X") this.clawSpecial(context, turning);
-    if (turning) {
+    // NPCs act before player movement, so this is already the previous tick's tile.
+    const seen = player.position;
+    const missed = player.alive && !this.sees(this.facing, seen);
+    // OBS: a special is lost when the player is out of sight. A turn while still in sight can
+    // coincide with the special (Outside cEhyuva1WCW_xiAkqWPluA, ticks 3169, 3185 and 3329).
+    if (step === "X") this.clawSpecial(context, missed);
+    if (missed) {
       this.turn(this.turnTowards(seen));
       // WIKI: caught up "one step back only": a turn owes the attack of this step if it had one, and no older one.
       this.catchUp = step === "S";
@@ -592,6 +587,14 @@ class GreatOlmEncounter {
       this.catchUp = false;
       if (!player.alive) return none;
       return this.attack(head, player, context);
+    }
+    // OBS: on beats without a standard or catch-up shot the head can follow a damaged claw
+    // even with the player in view. Inferred window: since the previous empty/special beat
+    // (damage 5 or 6 ticks earlier in the examples above). Only follow a side that sees him.
+    if (player.alive && this.facing === "mid") {
+      const { leftClaw, rightClaw } = this.clawHurtAt;
+      const side = rightClaw >= leftClaw ? "right" : "left";
+      if (this.now - Math.max(leftClaw, rightClaw) < 2 * stepTicks && this.sees(side, seen)) this.turn(side);
     }
     return none;
   }
@@ -765,7 +768,6 @@ class GreatOlmEncounter {
     // Out of the room from the tick he dies: a blow of the hazards lands before the head acts in the same tick, and it
     // must find no one to attack.
     this.inRoom = false;
-    this.lastTile = null;
     this.passedOn = null;
     this.floor.burn = null;
     this.floor.dripUntil = -1;
@@ -999,11 +1001,11 @@ export const greatOlmDefinition = {
     combatAchievements: greatOlmCombatAchievements,
     // WIKI (Chambers of Xeric/Strategies, "Safespotting", its picture "Great Olm safespots.png"): spots 1 to 4 against
     // the west wall and 5 to 8 against the east, where the head is "forced to turn, as they are outside of its visual
-    // range". Rows inferred from the picture, with 1 and 8 on the first row beyond the middle's melee edge.
+    // range". Rows inferred from the picture, with 1, 4, 5 and 8 just beyond the middle's view.
     tileMarkerPresets: [{
       id: "great_olm_safespots", name: "Head-turning spots", description: "The wiki's spots 1 to 8, where the head turns (with it on the far wall): 1 and 8 turn it left, 4 and 5 right, 2 and 7 to the middle from the right, 3 and 6 to the middle from the left",
       link: "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Safespotting",
-      markers: [[28, 38, "1"], [28, 41, "2"], [28, 47, "3"], [28, 51, "4"], [37, 39, "5"], [37, 42, "6"], [37, 46, "7"], [37, 50, "8"]].map(([x, y, label]) => [x, y, "#CCFFFF00", label]),
+      markers: [[28, 38, "1"], [28, 41, "2"], [28, 47, "3"], [28, 50, "4"], [37, 38, "5"], [37, 42, "6"], [37, 46, "7"], [37, 50, "8"]].map(([x, y, label]) => [x, y, "#CCFFFF00", label]),
     }],
   },
   controls: {
