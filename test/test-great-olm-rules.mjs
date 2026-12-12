@@ -99,6 +99,16 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(turn("left", 43, { right: 96 }), "mid", "4 ticks before is too long ago");
   assert.equal(turn("mid", 38, { left: 99 }), "right", "only the right sees row 38");
   assert.equal(turn("mid", 50, { right: 99 }), "left", "only the left sees row 50");
+  // OBS: the mage hand can draw the head before the hitsplat (Outside cEhyuva1WCW_xiAkqWPluA, 2921).
+  const cast = { sourceId: "player", targetId: RIGHT, style: "magic", launchTick: 98, impactTick: 101, rolledDamage: 26 };
+  olm.facing = "left";
+  olm.claws.rightClaw = "up";
+  olm.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
+  assert.equal(olm.turnTowards([37, 43], [cast]), "right");
+  assert.equal(olm.turnTowards([37, 43], [{ ...cast, rolledDamage: 0 }]), "mid");
+  assert.equal(olm.turnTowards([37, 43], [{ ...cast, targetId: LEFT }]), "mid");
+  assert.equal(olm.turnTowards([37, 43], [{ ...cast, launchTick: 95 }]), "mid");
+  assert.equal(olm.clawHurtAt.rightClaw, -Infinity, "a cast does not record damage before impact");
   // The east wall mirrors it: its left is south.
   olm.side = "east";
   assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42, 43]);
@@ -170,8 +180,9 @@ for (const catchUp of [false, true]) {
   });
 }
 
-// Solo 3:0 with an accurate trident and ghost, and 4:1 with a lance. Mirror the inputs on the other wall.
-for (const wall of ["west", "east"]) for (const mage of [true, false]) {
+// Solo 3:0 with and without a ghost, and 4:1 with a lance. Mirror the inputs on the other wall.
+for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "lance"]) {
+  const mage = route !== "lance";
   const first = mage ? 24 : 21;
   const moves = mage ? { 1: 43, 5: 47, 9: 50 } : { 2: 47, 5: 43, 7: 48, 9: 50 };
   const swings = [];
@@ -179,15 +190,17 @@ for (const wall of ["west", "east"]) for (const mage of [true, false]) {
   await runScenario({
     kind: KIND, seed: 1, ticks: 68,
     mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: wall, infiniteHealth: true },
-    ...mage ? {
+    ...route === "ghost" ? {
       equipment: { ...magicGear.equipment, weapon: 12899, shield: 25818 },
       attackStyles: { powered_staff: 0 }, inventory: [27281],
       supplies: { spellbook: "arceuus", runePouch: { kind: "divine", slots: [{ id: 554 }, { id: 565 }, { id: 30843 }, { id: 560 }] } },
+    } : mage ? {
+      equipment: { ...magicGear.equipment, weapon: 12899 }, attackStyles: { powered_staff: 0 },
     } : { equipment: { ...meleeGear.equipment, weapon: 22978 } },
     script(tick, api) {
       const move = (row) => wall === "west" ? api.moveTo(28, row) : api.moveTo(37, 88 - row);
       if (api.player().position[1] < 34) return api.moveTo(32, 33);
-      if (mage && tick === 16) api.act({ type: "castThrall", spell: "Resurrect Greater Ghost" });
+      if (route === "ghost" && tick === 16) api.act({ type: "castThrall", spell: "Resurrect Greater Ghost" });
       if (tick < first) return move(50);
       const offset = (tick - first) % (mage ? 12 : 16);
       if (offset % 4 === 0) attack(api, mage ? RIGHT : LEFT);
@@ -197,6 +210,9 @@ for (const wall of ["west", "east"]) for (const mage of [true, false]) {
       }
     },
   }, { onTick(tick, engine) {
+    if (route === "trident" && tick >= 24 && tick % 4 === 0) {
+      assert.equal(engine.encounter.facing, ["left", "right", "mid"][(tick / 4) % 3], `${wall} tick ${tick}`);
+    }
     for (const event of engine.getLastTickEvents()) {
       if (event.type !== "attack_started") continue;
       if (event.sourceId === "player") swings.push(tick);

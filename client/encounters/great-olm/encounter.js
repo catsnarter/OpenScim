@@ -543,10 +543,17 @@ class GreatOlmEncounter {
   // Outside the middle only one side sees him. OBS: cEhyuva1WCW_xiAkqWPluA, ticks 2913 and 2945,
   // turned left despite damage on the right claw one tick before. In the overlap a recent hit can
   // force the head past the middle to the other claw (WIKI, Strategies).
-  turnTowards(tile) {
+  turnTowards(tile, pendingHits = []) {
     if (!this.sees("mid", tile)) return this.sees("left", tile) ? "left" : "right";
     const recently = (name) => this.now - this.clawHurtAt[name] <= forcedTurnTicks;
     if (recently("rightClaw") && this.facing !== "right") return "right";
+    // OBS: Outside cEhyuva1WCW_xiAkqWPluA turned from left to right at 2889 and 2921.
+    // Trident casts at 2886 and 2919 landed at 2889 and 2922. Splashes at 2857 and 2945
+    // turned it only to the middle. Inferred: a positive magic roll in flight counts for
+    // this turn within one beat of launch. Leave damage and the claw's HP history alone.
+    if (this.facing === "left" && this.claws.rightClaw === "up" && pendingHits.some((hit) =>
+      hit.sourceId === "player" && hit.targetId === rightClawActorId && hit.style === "magic" &&
+      hit.rolledDamage > 0 && this.now - hit.launchTick <= stepTicks)) return "right";
     if (recently("leftClaw") && this.facing !== "left") return "left";
     return "mid";
   }
@@ -576,7 +583,7 @@ class GreatOlmEncounter {
     // coincide with the special (Outside cEhyuva1WCW_xiAkqWPluA, ticks 3169, 3185 and 3329).
     if (step === "X") this.clawSpecial(context, missed);
     if (missed) {
-      this.turn(this.turnTowards(seen));
+      this.turn(this.turnTowards(seen, context.world.pendingHits));
       // WIKI: caught up "one step back only": a turn owes the attack of this step if it had one, and no older one.
       this.catchUp = step === "S";
       return none;
