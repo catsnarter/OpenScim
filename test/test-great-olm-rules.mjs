@@ -73,7 +73,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
 }
 
 // --- what each facing sees, and where it turns (OBS, 665 recorded steps; WIKI's spots 1 to 8) ---
-// On the west wall, rows from its own (44), towards its left (north): left sees 46 and up, the middle 41 to 48, the
+// On the west wall, rows from its own (44), towards its left (north): left sees 46 and up, the middle 41 to 49, the
 // right 43 and down. A player it does not see turns it to the middle if the middle sees him, else to the side that
 // does; unless a claw was damaged in the 3 ticks before, which turns it to that claw's side.
 {
@@ -83,7 +83,7 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   olm.now = 100;
   const seenFrom = (facing) => [35, 40, 41, 43, 44, 45, 46, 48, 49, 52].filter((y) => olm.sees(facing, [30, y]));
   assert.deepEqual(seenFrom("left"), [46, 48, 49, 52]);
-  assert.deepEqual(seenFrom("mid"), [41, 43, 44, 45, 46, 48]);
+  assert.deepEqual(seenFrom("mid"), [41, 43, 44, 45, 46, 48, 49]);
   assert.deepEqual(seenFrom("right"), [35, 40, 41, 43]);
   const turn = (facing, y, hurt = {}) => {
     olm.facing = facing;
@@ -101,7 +101,17 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   olm.side = "east";
   assert.deepEqual([38, 42, 43, 46, 47, 48].filter((y) => olm.sees("left", [32, y])), [38, 42]);
 
-  // The wiki's spots 1 to 8 (the preset's tiles, read off its picture) turn it as the wiki says, with it on the far
+  // OBS: stationary targets at the melee edge of the middle's view. Test the adjacent tile too, with no claw damage.
+  for (const [side, x, edge, outside] of [["west", 28, 49, 50], ["east", 37, 39, 38]]) {
+    olm.side = side;
+    olm.facing = "mid";
+    olm.clawHurtAt = { leftClaw: -Infinity, rightClaw: -Infinity };
+    assert.equal(olm.sees("mid", [x, edge]), true, `${side} row ${edge} remains in view`);
+    assert.equal(olm.sees("mid", [x, outside]), false, `${side} row ${outside} breaks sight`);
+    assert.equal(olm.turnTowards([x, outside]), "left");
+  }
+
+  // The preset's spots 1 to 8 (with 1 and 8 at the observed boundary) turn it as the wiki says, with it on the far
   // wall: 1 and 8 "force the head to turn left when it is facing the middle or right", 4 and 5 right "when it is
   // facing the middle or left", 2 and 7 middle "if it is facing the right", 3 and 6 middle "if it is facing the left".
   const spots = Object.fromEntries(registry.descriptors.get(KIND).tileMarkerPresets[0].markers.map(([x, y, , label]) => [label, [x, y]]));

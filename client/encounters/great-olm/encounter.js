@@ -107,11 +107,11 @@ const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attack
 // two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
 const clenchThreshold = 30; // 5% of 600
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
-// What the head sees as it faces each way, in rows from its own (44), counted towards its left. OBS: the rows it stayed
-// and attacked on and the rows it turned from, by its facing (665 steps, both walls): the views overlap, and are a
-// row off the middle as an NPC's true tile is its south-west corner (WIKI). WIKI: "the spots where Olm's head will be
-// forced to turn, as they are outside of its visual range" (Strategies, the picture of spots 1 to 8) are these.
-const views = { left: [2, Infinity], mid: [-3, 4], right: [-Infinity, -1] };
+// Rows from the head (44), counted towards its left. OBS: overlapping views (665 steps on both walls).
+// OBS: middle-facing shots targeted stationary players on west row 49 (9/9) and east row 39 (3/3),
+// but never on 50 (0/19) or 38 (0/10). See Outside NnQw7JNV-3FisxDYpBM2fA, tick 3639.
+// Inferred: the same melee-side edge applies when checking whether to turn in a solo.
+const views = { left: [2, Infinity], mid: [-3, 5], right: [-Infinity, -1] };
 // WIKI (Strategies): "If the right hand is damaged within 4 ticks and Olm does not scan a player, it will always turn
 // its head to the right", the left likewise; "all damage, such as thralls and burns". OBS: damage in the 3 ticks
 // before its step (NPCs act before players, so the step's own tick is too late): 371 of 412 steps out of view.
@@ -996,11 +996,11 @@ export const greatOlmDefinition = {
     combatAchievements: greatOlmCombatAchievements,
     // WIKI (Chambers of Xeric/Strategies, "Safespotting", its picture "Great Olm safespots.png"): spots 1 to 4 against
     // the west wall and 5 to 8 against the east, where the head is "forced to turn, as they are outside of its visual
-    // range". Their rows are read off the picture (inferred); each is in the view the wiki gives it (views, above).
+    // range". Rows inferred from the picture, with 1 and 8 on the first row beyond the middle's melee edge.
     tileMarkerPresets: [{
       id: "great_olm_safespots", name: "Head-turning spots", description: "The wiki's spots 1 to 8, where the head turns (with it on the far wall): 1 and 8 turn it left, 4 and 5 right, 2 and 7 to the middle from the right, 3 and 6 to the middle from the left",
       link: "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Safespotting",
-      markers: [[28, 39, "1"], [28, 41, "2"], [28, 47, "3"], [28, 51, "4"], [37, 39, "5"], [37, 42, "6"], [37, 46, "7"], [37, 51, "8"]].map(([x, y, label]) => [x, y, "#CCFFFF00", label]),
+      markers: [[28, 38, "1"], [28, 41, "2"], [28, 47, "3"], [28, 51, "4"], [37, 39, "5"], [37, 42, "6"], [37, 46, "7"], [37, 50, "8"]].map(([x, y, label]) => [x, y, "#CCFFFF00", label]),
     }],
   },
   controls: {
