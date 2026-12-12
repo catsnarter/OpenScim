@@ -183,6 +183,7 @@ class GreatOlmEncounter {
     this.nextStepAt = Infinity;
     this.stepIndex = 0;
     this.facing = "mid";
+    this.followingClaw = false;
     this.catchUp = false;
     this.style = "magic";
     this.powerCooldown = 0;
@@ -381,6 +382,7 @@ class GreatOlmEncounter {
     this.later(activeAfterRise, (ctx) => {
       this.phase = "active";
       this.facing = "mid";
+      this.followingClaw = false;
       this.catchUp = false;
       this.stepIndex = 0;
       this.clawIndex = 0;
@@ -551,11 +553,17 @@ class GreatOlmEncounter {
     // Trident casts at 2886 and 2919 landed at 2889 and 2922. Splashes at 2857 and 2945
     // turned it only to the middle. Inferred: a positive magic roll in flight counts for
     // this turn within one beat of launch. Leave damage and the claw's HP history alone.
-    if (this.facing === "left" && this.claws.rightClaw === "up" && pendingHits.some((hit) =>
-      hit.sourceId === "player" && hit.targetId === rightClawActorId && hit.style === "magic" &&
-      hit.rolledDamage > 0 && this.now - hit.launchTick <= stepTicks)) return "right";
+    if (this.facing === "left" && this.incomingClawHit(pendingHits, "right")) return "right";
     if (recently("leftClaw") && this.facing !== "left") return "left";
     return "mid";
+  }
+  incomingClawHit(pendingHits, side) {
+    const right = side === "right";
+    if (this.claws[right ? "rightClaw" : "leftClaw"] !== "up") return false;
+    return pendingHits.some((hit) => hit.sourceId === "player" &&
+      hit.targetId === (right ? rightClawActorId : leftClawActorId) &&
+      hit.style === (right ? "magic" : "melee") && hit.rolledDamage > 0 &&
+      this.now - hit.launchTick <= stepTicks);
   }
   // The claws' damage, whatever dealt it (a player, a thrall, a burn): read off their hitpoints each tick.
   noteClawDamage(context) {
@@ -583,6 +591,7 @@ class GreatOlmEncounter {
     // coincide with the special (Outside cEhyuva1WCW_xiAkqWPluA, ticks 3169, 3185 and 3329).
     if (step === "X") this.clawSpecial(context, missed);
     if (missed) {
+      this.followingClaw = false;
       this.turn(this.turnTowards(seen, context.world.pendingHits));
       // WIKI: caught up "one step back only": a turn owes the attack of this step if it had one, and no older one.
       this.catchUp = step === "S";
@@ -598,10 +607,20 @@ class GreatOlmEncounter {
     // OBS: on beats without a standard or catch-up shot the head can follow a damaged claw
     // even with the player in view. Inferred window: since the previous empty/special beat
     // (damage 5 or 6 ticks earlier in the examples above). Only follow a side that sees him.
-    if (player.alive && this.facing === "mid") {
+    if (player.alive && (this.facing === "mid" || this.followingClaw)) {
       const { leftClaw, rightClaw } = this.clawHurtAt;
-      const side = rightClaw >= leftClaw ? "right" : "left";
-      if (this.now - Math.max(leftClaw, rightClaw) < 2 * stepTicks && this.sees(side, seen)) this.turn(side);
+      // OBS: at 2833 a cast launched at 2832 was still flying. At 3409 the melee hit
+      // launched at 3408 landed on the turn tick. Neither had reduced the claw's HP yet.
+      const pending = context.world.pendingHits;
+      let side = null;
+      if (this.incomingClawHit(pending, "right")) side = "right";
+      else if (this.incomingClawHit(pending, "left")) side = "left";
+      else if (this.now - Math.max(leftClaw, rightClaw) < 2 * stepTicks) side = rightClaw >= leftClaw ? "right" : "left";
+      // OBS: 3185, 3329 and 3409 each turned left, then back to the middle eight ticks later
+      // without another hit. Inferred: reconsider only a turn made while the player was visible.
+      this.followingClaw = side !== null && this.sees(side, seen);
+      const next = this.followingClaw ? side : "mid";
+      if (next !== this.facing && this.sees(next, seen)) this.turn(next);
     }
     return none;
   }
@@ -775,6 +794,7 @@ class GreatOlmEncounter {
     // Out of the room from the tick he dies: a blow of the hazards lands before the head acts in the same tick, and it
     // must find no one to attack.
     this.inRoom = false;
+    this.followingClaw = false;
     this.passedOn = null;
     this.floor.burn = null;
     this.floor.dripUntil = -1;

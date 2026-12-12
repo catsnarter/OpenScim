@@ -180,6 +180,43 @@ for (const catchUp of [false, true]) {
   });
 }
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA, 2833 (magic) and 3409 (melee). On a special
+// beat in view a successful roll can draw the head before damage, then it looks back
+// on the empty beat if nothing else hit that claw (3193, 3337 and 3417).
+{
+  const { registry } = await loadEnvironment();
+  for (const side of ["west", "east"]) for (const [targetId, style, facing, offset] of [
+    [RIGHT, "magic", "right", -1], [LEFT, "melee", "left", 3],
+  ]) {
+    for (const damage of [0, 23]) {
+      const olm = registry.factories.get(KIND)();
+      const player = { alive: true, position: [32, 44 + (side === "west" ? offset : -offset)] };
+      const hit = { sourceId: "player", targetId, style, launchTick: 99, impactTick: style === "magic" ? 102 : 100, rolledDamage: damage };
+      const world = { getPlayer: () => player, getNpc: () => null, pendingHits: [hit] };
+      let specials = 0;
+      let shots = 0;
+      Object.assign(olm, {
+        side, phase: "active", inRoom: true, facing: "mid", stepIndex: 2, nextStepAt: 100,
+        claws: { leftClaw: "up", rightClaw: "up" },
+        clawSpecial(context, skipped) { if (!skipped) specials++; },
+        attack() { shots++; },
+      });
+      const step = (tick) => olm.headTurn({ alive: true }, { tick, world });
+      step(100);
+      assert.equal(olm.facing, damage ? facing : "mid");
+      assert.equal(specials, 1);
+      world.pendingHits = [];
+      if (damage) olm.clawHurtAt[targetId === LEFT ? "leftClaw" : "rightClaw"] = hit.impactTick;
+      step(104);
+      assert.equal(shots, 1, "the intervening standard shot is still due");
+      assert.equal(olm.facing, damage ? facing : "mid");
+      step(108);
+      assert.equal(olm.facing, damage && hit.impactTick > 100 ? facing : "mid", "only fresh damage keeps the head on the claw");
+      assert.equal(shots, 1);
+    }
+  }
+}
+
 // Solo 3:0 with and without a ghost, and 4:1 with a lance. Mirror the inputs on the other wall.
 for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "lance"]) {
   const mage = route !== "lance";
