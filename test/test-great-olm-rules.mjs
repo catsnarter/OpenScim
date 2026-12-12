@@ -481,6 +481,77 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   }
 }
 
+// OBS: player-targeted acid and Deep Burn have a different slope from the orbs and spheres.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.side = "west";
+  olm.facing = "mid";
+  const player = { id: "player", position: [31, 44], size: 1 };
+  for (const [id, slope] of [[1354, 0], [1349, 0], [1339, 5], [1340, 5], [1341, 5], [1343, 5], [1345, 5]]) {
+    assert.equal(olm.shotVisual(id, player, 66).slope, slope, `slope of shot ${id}`);
+  }
+
+  // OBS: the two pools of one cast can arrive at different times (136 and 86 cycles).
+  const tiles = [[36, 44], [30, 48]];
+  olm.randomFloorTile = () => tiles.shift();
+  olm.floor = olm.newFloor();
+  const events = [];
+  olm.lifeSiphon({ tick: 10, tickEvents: { emit: (event) => events.push(event) } });
+  const visual = events.find((event) => event.type === "inferno_visual");
+  assert.deepEqual(visual.projectiles.map((shot) => shot.endDelayCycles), [136, 86]);
+  assert.deepEqual(visual.graphics.map((pool) => pool.delayCycles), [136, 86]);
+  assert.equal(olm.floor.siphon.at, 18, "the eight-tick damage check stays fixed");
+}
+
+// OBS: two launches, followed by nine projectiles from each far edge towards the head.
+{
+  const { registry } = await loadEnvironment();
+  for (const side of ["west", "east"]) {
+    const olm = registry.factories.get(KIND)();
+    olm.side = side;
+    const shots = [];
+    const player = { alive: true, position: [32, 44] };
+    const ctx = { tick: 0, world: { getPlayer: () => player }, tickEvents: { emit: (event) => shots.push(...(event.projectiles ?? [])) } };
+    olm.flameWall(ctx);
+    assert.equal(shots.length, 20);
+    const far = side === "west" ? 37 : 28;
+    for (const row of [43, 45]) {
+      const spread = shots.filter((shot) => shot.spotAnimId === 1348 && shot.target.position[1] === row);
+      assert.deepEqual(spread.map((shot) => shot.slope), [50, 44, 38, 33, 27, 22, 16, 11, 5]);
+      spread.forEach((shot, i) => {
+        assert.deepEqual(shot.sourcePosition, [far + 0.5, row + 0.5]);
+        assert.equal(shot.target.position[0], side === "west" ? 36 - i : 29 + i);
+        assert.deepEqual([shot.startDelayCycles, shot.endDelayCycles], [60, 90]);
+      });
+    }
+  }
+}
+
+// OBS: both crystal types start 64 units towards the target from a neighbouring tile.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 42 });
+  olm.inRoom = true;
+  olm.phase = "active";
+  const shots = [];
+  const player = { alive: true, position: [32, 44] };
+  const ctx = { tick: 0, world: { getPlayer: () => player }, tickEvents: { emit: (event) => shots.push(...(event.projectiles ?? [])) } };
+  olm.fallingCrystals(ctx);
+  for (const { task, tick } of [...olm.tasks]) task({ ...ctx, tick });
+  assert.ok(new Set(shots.map((shot) => shot.sourcePosition.join(","))).size > 1);
+  olm.dropCrystal(ctx, player.position);
+  assert.deepEqual([...new Set(shots.map((shot) => shot.spotAnimId))], [1352, 1357]);
+  for (const shot of shots) {
+    assert.equal(shot.startOffset, 64);
+    assert.equal(shot.endDelayCycles, shot.spotAnimId === 1352 ? 60 : 120);
+    assert.deepEqual(shot.target.position, player.position);
+    const [x, y] = shot.sourcePosition;
+    assert.equal(Math.max(Math.abs(x - 32.5), Math.abs(y - 44.5)), 1);
+  }
+}
+
 // --- what the head throws leaves its mouth as it faces: on the west wall row 44, or 46 facing its left, 42 its right ---
 {
   const thrown = [];
@@ -502,6 +573,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
       if (event.type !== "inferno_visual" || !event.olm) continue;
       for (const shot of event.projectiles) {
         if (![1357, 1354, 1347, 1355].includes(shot.spotAnimId) || shot.startDelayCycles !== 32) continue;
+        if (shot.spotAnimId === 1354 && shot.target.kind === "tile") assert.equal(shot.slope, 5, "acid spray keeps its arc");
         assert.equal(shot.startHeight, { mid: 340, left: 355, right: 360 }[faced]);
         thrown.push({ id: shot.spotAnimId, from: shot.sourcePosition, faced });
       }

@@ -90,6 +90,7 @@ export const spotAnims = {
   sphereRangedBlocked: 1344,
   sphereMeleeBlocked: 1346,
   flameWall: 1347, // to the far ends of the two walls
+  flameSpread: 1348, // OBS: from each far end back across its row
   deepBurn: 1349,
   burning: 1351, // on the player, as a burn of Deep Burn
   fallingCrystal: 1352, // the falling crystals special, from above the player

@@ -12,6 +12,7 @@
 //
 // Sources: OBS the recorder's solo raid (ids.js); WIKI Great Olm (read 30
 // November 2026). Counts are of that raid.
+import { hashInteger } from "../../engine/random.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { olmSoundIds } from "./audio.js";
@@ -72,6 +73,17 @@ const fallingBeside = [10, 16]; // WIKI: 10-16 beside it; OBS: 10 to 16 (9 hits)
 
 const water = /Water|Ice /; // WIKI: the flame wall is doused by water and ice spells
 
+// OBS (Outside, 76 rows): each far end sends nine flames back towards Olm, with these slopes in distance order.
+const flameSlopes = [50, 44, 38, 33, 27, 22, 16, 11, 5];
+// OBS (605 targeted crystals and 2,821 falling during transitions or the final stand): all eight neighbours
+// occur. The client starts the projectile 64 units towards the landing tile, half a tile along its path.
+const crystalOffsets = [[0, -1], [1, 0], [1, 1], [0, 1], [1, -1], [-1, -1], [-1, 1], [-1, 0]];
+function fallingShot(spotAnimId, tile, endDelayCycles, [dx, dy]) {
+  return {
+    spotAnimId, sourcePosition: [tile[0] + dx + 0.5, tile[1] + dy + 0.5], target: { kind: "tile", position: [...tile] },
+    startDelayCycles: 0, endDelayCycles, slope: 10, startOffset: 64, startHeight: 1000, endHeight: 0,
+  };
+}
 const key = (tile) => tile.join(",");
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 92) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
@@ -232,12 +244,11 @@ export const powers = {
       this.later(i * fallingCrystalEvery, (ctx) => {
         const you = ctx.world.getPlayer();
         if (!you.alive || this.phase !== "active" || !this.inRoom || this.deaths !== life) return;
-        // OBS (112 of 112): aimed at the tile the player stood on, from straight above, landing 60 cycles on.
+        // OBS: aimed at the player's tile, landing 60 cycles on. Infer the direction from the seed and tick
+        // so that this cosmetic choice never consumes a combat roll.
         const tile = [...you.position];
-        this.animate(ctx, [], [], [{
-          spotAnimId: spotAnims.fallingCrystal, sourcePosition: [tile[0] + 0.5, tile[1] - 0.5], target: { kind: "tile", position: tile },
-          startDelayCycles: 0, endDelayCycles: 60, slope: 10, startOffset: 0, startHeight: 1000, endHeight: 0,
-        }]);
+        const offset = crystalOffsets[hashInteger(this.seed ^ ctx.tick) % crystalOffsets.length];
+        this.animate(ctx, [], [], [fallingShot(spotAnims.fallingCrystal, tile, 60, offset)]);
         this.later(2, (landed) => {
           this.animate(landed, [], [onTile(spotAnims.fallingCrystalImpact, tile)]);
           if (sameTile(landed.world.getPlayer().position, tile)) {
@@ -336,7 +347,17 @@ export const powers = {
     const rows = [y - 1, y + 1];
     const mouth = this.mouth(this.facing);
     const far = this.side === "west" ? floorX[1] : floorX[0];
-    this.animate(context, [], [], rows.map((row) => thrown(spotAnims.flameWall, mouth, this.mouthHeight(), [far, row], 60)));
+    const shots = rows.map((row) => thrown(spotAnims.flameWall, mouth, this.mouthHeight(), [far, row], 60));
+    const direction = this.side === "west" ? -1 : 1;
+    // OBS: both rows spread simultaneously from cycle 60 to 90, at floor height.
+    for (const row of rows) {
+      flameSlopes.forEach((slope, i) => shots.push({
+        spotAnimId: spotAnims.flameSpread, sourcePosition: [far + 0.5, row + 0.5],
+        target: { kind: "tile", position: [far + direction * (i + 1), row] },
+        startDelayCycles: 60, endDelayCycles: 90, slope, startOffset: 0, startHeight: 0, endHeight: 0,
+      }));
+    }
+    this.animate(context, [], [], shots);
     const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
     this.floor.wall = wall;
     // WIKI: a player on a wall's tile leaps out of it, away from the trap, burnt. OBS (1 of 1): on the tick after the
@@ -439,8 +460,10 @@ export const powers = {
     const mouth = this.mouth(this.facing);
     const tiles = [this.randomFloorTile(), this.randomFloorTile()];
     this.message(context, "The Great Olm prepares to absorb energy from anyone unprotected...");
-    // OBS: two thrown 54 cycles, a pool on each as they land (86 cycles on).
-    this.animate(context, [], tiles.map((tile) => onTile(spotAnims.siphonPool, tile, 86)), tiles.map((tile) => thrown(spotAnims.siphon, mouth, this.mouthHeight(), tile, 86)));
+    // OBS: 26 of 26 pools appear as their own projectile lands, 46 cycles plus 10 per tile.
+    const shots = tiles.map((tile) => thrown(spotAnims.siphon, mouth, this.mouthHeight(), tile, 46 + 10 * chebyshev(mouth, tile)));
+    const pools = tiles.map((tile, i) => onTile(spotAnims.siphonPool, tile, shots[i].endDelayCycles));
+    this.animate(context, [], pools, shots);
     this.floor.siphon = { tiles, at: context.tick + siphonTicks };
     this.later(siphonTicks, (ctx) => {
       this.floor.siphon = null;
@@ -455,11 +478,8 @@ export const powers = {
   // A crystal falling from the roof: its shadow, then 4 ticks on the crystal. While the Olm sinks and in its final stand.
   dropCrystal(context, tile) {
     // OBS (348 of 350): from 1,000 high over a tile beside its own, 120 cycles, as its shadow appears.
-    const [dx, dy] = [[0, -1], [1, 0], [1, 1], [0, 1], [1, -1], [-1, -1], [-1, 1], [-1, 0]][Math.floor(this.random() * 8)];
-    const falling = {
-      spotAnimId: spotAnims.bomb, sourcePosition: [tile[0] + dx + 0.5, tile[1] + dy + 0.5], target: { kind: "tile", position: [...tile] },
-      startDelayCycles: 0, endDelayCycles: 120, slope: 10, startOffset: 0, startHeight: 1000, endHeight: 0,
-    };
+    const offset = crystalOffsets[Math.floor(this.random() * crystalOffsets.length)];
+    const falling = fallingShot(spotAnims.bomb, tile, 120, offset);
     this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)], [falling]);
     this.floor.shadows.push({ tile, landsAt: context.tick + shadowTicks });
     this.later(shadowTicks, (ctx) => {

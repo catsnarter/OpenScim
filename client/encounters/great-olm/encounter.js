@@ -615,7 +615,9 @@ class GreatOlmEncounter {
   }
   shotVisual(spotAnimId, player, end, startDelayCycles = 32) {
     const from = this.mouth(this.facing);
-    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player), startDelayCycles, endDelayCycles: end, slope: 5, startOffset: 0, startHeight: this.mouthHeight(), endHeight: 160 };
+    // OBS: zero slope for Acid Drip (48 shots) and Deep Burn (41). Acid Spray is thrown at tiles separately.
+    const slope = spotAnimId === spotAnims.acid || spotAnimId === spotAnims.deepBurn ? 0 : 5;
+    return { spotAnimId, sourcePosition: [from[0] + 0.5, from[1] + 0.5], target: buildActorVisualTarget(player), startDelayCycles, endDelayCycles: end, slope, startOffset: 0, startHeight: this.mouthHeight(), endHeight: 160 };
   }
   attack(head, player, context) {
     const none = { environmentalDamages: [] };
