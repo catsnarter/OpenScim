@@ -73,6 +73,45 @@ for (const [distance, bounces] of [[9, true], [10, false]]) {
   assert.equal(isArenaTileWalkable(32, 24), true);
 }
 
+// OBS: regular webs have a target event one tick early. The opener picks at
+// launch. Inferred: replace a dead target with a survivor.
+for (const dies of [false, true]) {
+  const { fight, context, boss, players: [a, b], events } = room("p3");
+  boss.position = [29, 21];
+  a.position = [23, 24];
+  b.position = [32, 18];
+  const picks = [];
+  fight.pickWebPlayer = (living) => {
+    picks.push(fight.now);
+    return picks.length === 2 ? b : living.find((p) => p.id === a.id);
+  };
+  fight.throwWebsSpecial(boss, context);
+  const advance = (tick) => {
+    fight.now = context.tick = tick;
+    fight.runTasks(context);
+  };
+  const checkVolley = ([x, y]) => {
+    const shots = events.at(-1).projectiles;
+    assert.equal(shots.length, 3);
+    for (const { target: { position: [tx, ty] } } of shots) {
+      assert.ok(tx >= x - 3 && tx <= x + 2 && ty >= y - 3 && ty <= y + 2);
+    }
+  };
+  advance(2);
+  assert.deepEqual(picks, []);
+  advance(3);
+  assert.deepEqual(picks, [3, 3]);
+  checkVolley(a.position);
+  // Replace the player object so a cached object or tile would both fail.
+  const moved = { ...b, alive: !dies, position: [42, 24] };
+  context.players = [moved, a];
+  advance(4);
+  checkVolley(dies ? a.position : moved.position);
+  assert.deepEqual(picks, dies ? [3, 3, 4, 4] : [3, 3, 4]);
+  advance(5);
+  checkVolley(a.position);
+}
+
 // WIKI: Aranea boots protect against a snap once every 8 ticks, individually.
 {
   const { fight, context, players: [a, b] } = room("p3");

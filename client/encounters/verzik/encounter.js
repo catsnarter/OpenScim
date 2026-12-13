@@ -1089,16 +1089,31 @@ export class VerzikEncounter {
     this.nextAttackAt = this.now + p3.websNextAttack;
     npc.untargetable = false;
     this.clip(context, npc.id, "webs");
-    for (let i = 0; i < p3.websThrowTicks; i++) this.later(p3.websThrowFrom + i, (ctx) => this.throwWebs(ctx));
+    // OBS: Outside, 687 regular Normal volleys and 81 Entry volleys have a target
+    // event one tick before launch. The opening volley has no such event.
+    // Queue only the id. resolveHazards reads the tile before this tick's movement.
+    let queuedId;
+    for (let i = 0; i < p3.websThrowTicks; i++) {
+      this.later(p3.websThrowFrom + i, (ctx) => {
+        this.throwWebs(ctx, queuedId);
+        if (i + 1 < p3.websThrowTicks && this.phase === "p3") {
+          queuedId = this.pickWebPlayer(this.players(ctx))?.id;
+        }
+      });
+    }
   }
-  throwWebs(context) {
+  pickWebPlayer(players) {
+    // OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3081-3082 targets the same
+    // survivor twice. Inferred: sample independently each tick.
+    return players.length > 1 ? pick(this.random, players) : players[0];
+  }
+  throwWebs(context, queuedId) {
     const npc = this.verzik(context);
     const players = this.players(context);
     if (!npc || this.phase !== "p3" || !players.length) return;
     const from = centreOf(npc.position, npc.size);
-    // OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3081-3082 targets the same
-    // survivor twice. Inferred: sample independently each tick, excluding tiles under her.
-    const player = players.length === 1 ? players[0] : pick(this.random, players);
+    // Inferred: pick at launch for the opener or if the queued player died.
+    const player = players.find((candidate) => candidate.id === queuedId) ?? this.pickWebPlayer(players);
     const targets = [];
     for (let tries = 0; targets.length < p3.websPerTick && tries < 20; tries++) {
       const tile = [player.position[0] + rollBetween(this.random, p3.webSpread), player.position[1] + rollBetween(this.random, p3.webSpread)];
