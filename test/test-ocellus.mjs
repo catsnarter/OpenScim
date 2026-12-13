@@ -38,9 +38,12 @@ try {
   // Build the real page in memory. Routing each source module through
   // Playwright on a cold Vite server can stall before React even mounts.
   const probes = new Map([
-    ["/assets/application.js", ["this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"]],
-    ["/engine/SimulationEngine.js", ["this.encounter = options.encounter;", "if (options.encounter.kind === 'ocellus') window.engine = this;"]],
-    ["/encounters/shared/buildScene.js", ["const scene = new Scene();", "window.scene ??= scene;"]],
+    ["/assets/application.js", [
+      ["this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
+      ["ho.current = cacheState.status;", "window.ocellusCacheStatus = cacheState.status;"],
+    ]],
+    ["/engine/SimulationEngine.js", [["this.encounter = options.encounter;", "if (options.encounter.kind === 'ocellus') window.engine = this;"]]],
+    ["/encounters/shared/buildScene.js", [["const scene = new Scene();", "window.scene ??= scene;"]]],
   ]);
   const { output } = await build({
     // Skip the repository's disk-writing production plugins.
@@ -50,11 +53,14 @@ try {
       name: "ocellus-test-probes",
       enforce: "pre",
       transform(code, id) {
-        for (const [path, [marker, probe]] of probes) {
+        for (const [path, edits] of probes) {
           if (!id.endsWith(path)) continue;
-          assert.ok(code.includes(marker), path);
+          for (const [marker, probe] of edits) {
+            assert.ok(code.includes(marker), path + " missing " + marker);
+            code = code.replace(marker, marker + probe);
+          }
           probes.delete(path);
-          return code.replace(marker, marker + probe);
+          return code;
         }
       },
     }],
@@ -78,12 +84,17 @@ try {
   });
   await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
   try {
-    await page.waitForFunction(() => !!window.engine, null, { polling: 250, timeout: loadTimeout });
-    await page.waitForFunction(() => !!window.scene, null, { polling: 250, timeout: loadTimeout });
+    // Cache decoding precedes world preparation. Each has a separate
+    // readiness signal so a slow cache cannot consume the scene's deadline.
+    const wait = { polling: 250, timeout: loadTimeout };
+    await page.waitForFunction(() => !!window.engine, null, wait);
+    await page.waitForFunction(() => ["success", "error"].includes(window.ocellusCacheStatus), null, wait);
+    assert.equal(await page.evaluate(() => window.ocellusCacheStatus), "success");
+    await page.waitForFunction(() => !!window.scene, null, wait);
     await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   } catch (error) {
     console.error("Ocellus startup", errors, failed, await page.evaluate(() => ({
-      engine: !!window.engine, scene: !!window.scene, text: document.body?.innerText.slice(0, 300),
+      engine: !!window.engine, cache: window.ocellusCacheStatus, scene: !!window.scene, text: document.body?.innerText.slice(0, 300),
     })));
     throw error;
   }
