@@ -29,8 +29,13 @@ try {
     });
   }
 
-  // On a busy test host the load event can lag behind navigation. Wait for the fight itself.
-  await page.goto(origin + "/great-olm/", { waitUntil: "commit", timeout: 120000 });
+  // Module delivery and scene construction can each stall under concurrent
+  // browser load. Start the scene wait once both instrumented modules arrive.
+  await Promise.all([
+    page.waitForResponse("**/engine/SimulationEngine.js*", { timeout: 240000 }),
+    page.waitForResponse("**/encounters/shared/buildScene.js*", { timeout: 240000 }),
+    page.goto(origin + "/great-olm/", { waitUntil: "commit", timeout: 120000 }),
+  ]);
   await page.waitForFunction(() => window.engine && window.scene, null, { polling: 500, timeout: 240000 });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 120000 });
   assert.equal(new URL(page.url()).pathname, "/great-olm/");
