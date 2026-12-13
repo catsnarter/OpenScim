@@ -109,12 +109,16 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(ticks[blasts[0]].projectiles.map((p) => p.to), ["verzik-pillar-2"]);
   assert.deepEqual(hitsOn(ticks[blasts[0] + 1], "player"), []);
-  // The pillar takes it 4 ticks on (OBS: 110 cycles), and falls when its 250 hitpoints are gone.
+  // The pillar takes it 4 ticks on (OBS: 110 cycles).
   assert.equal(hitsOn(ticks[blasts[0] + 4], "verzik-pillar-2").length, 1);
   // OBS: 40 to 60 each (31 hits).
   assert.ok(ticks.flatMap((tick) => (tick ? hitsOn(tick, "verzik-pillar-2") : [])).every((amount) => amount >= 40 && amount <= 60), "what a pillar takes");
   const fallen = ticksWith(ticks, (tick) => tick.state.pillars.length === 5)[0];
   assert.ok(fallen > blasts[0], "it falls");
+  // Inferred solo scaling from Normal trio health bars. Check the actual lethal hit.
+  const damage = ticks.slice(0, fallen).flatMap((tick) => tick ? hitsOn(tick, "verzik-pillar-2") : [])
+    .reduce((total, hit) => total + hit, 0);
+  assert.ok(damage < 317 && damage + hitsOn(ticks[fallen], "verzik-pillar-2")[0] >= 317);
   assert.ok(ticks[fallen].npcs.includes("verzik-pillar-2-falling") && !ticks[fallen].npcs.includes("verzik-pillar-2"));
   // WIKI: up to 70 to whoever stands by it, as it comes down (OBS: 4 ticks on); gone 2 ticks after.
   const crush = hitsOn(ticks[fallen + 4], "player");

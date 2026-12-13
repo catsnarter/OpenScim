@@ -26,6 +26,21 @@ function room(phase, encounterSeed = 7) {
   return { fight, boss, context, players, npcs, events };
 }
 
+// OBS: Outside vaerric 9pIGseLMNF5v2N5Ki0dikQ, Normal trio. Inferred same HP in duo.
+{
+  const { fight, context, npcs } = room("p1");
+  const [id, pillar] = fight.pillars.entries().next().value;
+  const actor = fight.pillarActor(id, pillar);
+  context.spawnNpc(actor);
+  assert.deepEqual(actor.vitals, { hp: 317, maxHp: 317 });
+  for (const hit of [43, 46, 40, 50, 59, 55]) fight.damagePillar(context, id, hit);
+  assert.equal(actor.vitals.hp, 24);
+  assert.ok(pillar.standing);
+  fight.damagePillar(context, id, 42);
+  assert.equal(pillar.standing, false);
+  assert.ok(!npcs.has(id) && npcs.has(id + "-falling"));
+}
+
 // WIKI: Maximum damage cap. Rolls at or below the cap stand. Larger hits can
 // reroll all the way down to zero. The Dawnbringer ignores both limits.
 {

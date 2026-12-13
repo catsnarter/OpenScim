@@ -62,9 +62,9 @@ const p1 = {
   pulsate: [75, 150], // WIKI, OBS
   meleeCap: 10, // WIKI (Mod Ash): the shield caps a melee hitsplat at 10
   otherCap: 3, // WIKI: a ranged or magic one at 3
-  // OBS (Normal Mode, four players, 3 fights): a pillar stood with 205, 239 and 241 taken and fell at 254, 280 and
-  // 291. inferred: the number between. (Its definition, as the recorder read it, says 185.)
-  pillarHitpoints: 250,
+  // OBS: 317 fits all 60 Normal trio pillar bar readings (Outside, including vaerric 9pIGseLMNF5v2N5Ki0dikQ).
+  // Inferred: solo and duo pillars use the same minimum team size as Normal bosses.
+  pillarHitpoints: 317,
   pillarHit: [40, 60], // OBS: all 29 hits on a pillar (Normal Mode), and Entry Mode's two (44, 54)
   pillarCollapseTicks: 4, // OBS: the collapsing pillar (8377) becomes its rubble (8378) 4 ticks on
   pillarGoneTicks: 6, // OBS: and is gone 2 ticks after
