@@ -29,9 +29,10 @@ const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, 
 // of the way it takes him (5, 10, 10, 15, 25, 45 at 1 to 9 tiles); the 5 lower hits were his last hitpoints.
 const teleportPerTile = 5;
 const teleportMax = 50;
-// OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16).
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA 3249–3257 marked [37,35]
+// four times. Include the intervening row 36 (inferred).
 // Acid spray and crystal bombs can reach the full floor (Outside: 136 bombs, 59 outside the middle).
-const portalArea = { x: [28, 37], y: [37, 51] };
+const portalArea = { x: floorX, y: [floorY[0], 51] };
 const portalReach = 10; // WIKI (Strategies): a random tile up to ten tiles from the player; OBS 15 of 16
 // --- the powers --------------------------------------------------------------------
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)

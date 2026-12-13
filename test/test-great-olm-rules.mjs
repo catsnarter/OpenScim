@@ -1271,6 +1271,34 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
   assert.ok(back[0] >= 34 && back[1] === 3, "and all three again once he is back in");
 }
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA 3249–3257. The player ran to
+// the portal on the southern edge and did not get teleported or damaged.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, id: "player", position: [36, 44] };
+  const ctx = { tick: 3249, world: { getPlayer: () => player, getNpc: () => null } };
+  const rolls = [.99, 0];
+  const markers = [];
+  olm.now = ctx.tick;
+  olm.random = () => rolls.shift() ?? .5;
+  olm.message = () => {};
+  olm.movePlayer = olm.hurt = () => assert.fail("standing on the portal prevents teleport damage");
+  olm.animate = (context, _, graphics) => {
+    for (const g of graphics) if (g.target.kind === "tile") markers.push([context.tick, g.target.position]);
+  };
+  olm.teleport(ctx);
+  assert.deepEqual(olm.floor.portal, { tile: [37, 35], at: 3257 });
+  for (let t = 3250; t <= 3258; t++) {
+    if (t === 3257) player.position = [37, 35];
+    ctx.tick = t;
+    olm.resolveHazards(ctx);
+  }
+  assert.equal(olm.floor.portal, null);
+  assert.deepEqual(markers, [3251, 3253, 3255, 3257].map(t => [t, [37, 35]]));
+}
+
 // --- lightning: a bolt strikes the first tile of its column, on the claw's own tick ---
 {
   let firstTiles = 0;
