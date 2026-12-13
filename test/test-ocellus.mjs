@@ -49,8 +49,34 @@ try {
   }
 
   // Let the module graph load before starting the wait for the encounter and scene.
-  await page.goto(origin + "/ocellus/", { waitUntil: "domcontentloaded", timeout: loadTimeout });
-  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: loadTimeout });
+  // A cold module graph can still be arriving after navigation. Allow extra
+  // time only while new local resources finish. Repeated requests don't count.
+  const loaded = new Set();
+  let lastLoad = Date.now();
+  const trackLoad = (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== new URL(origin).origin || loaded.has(url.pathname)) return;
+    loaded.add(url.pathname);
+    lastLoad = Date.now();
+  };
+  page.on("requestfinished", trackLoad);
+  try {
+    await page.goto(origin + "/ocellus/", { waitUntil: "domcontentloaded", timeout: loadTimeout });
+    lastLoad = Date.now();
+    const deadline = lastLoad + 2 * loadTimeout;
+    let timeout = loadTimeout;
+    for (;;) {
+      try {
+        await page.waitForFunction(() => !!(window.engine && window.scene), null, { timeout });
+        break;
+      } catch (error) {
+        timeout = Math.min(deadline, lastLoad + loadTimeout) - Date.now();
+        if (error.name !== "TimeoutError" || timeout <= 0 || errors.length) throw error;
+      }
+    }
+  } finally {
+    page.off("requestfinished", trackLoad);
+  }
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   assert.equal(new URL(page.url()).pathname, "/ocellus/");
   // A click lets the page's audio start, as a player's would.
