@@ -198,6 +198,10 @@ const p3 = {
   tornadoMinimum: 5, // WIKI
   tornadoHealTimes: 3, // WIKI
   tornadoAgainTicks: 16, // WIKI; OBS (18 raids): 23 of 31
+  // OBS: 25/25 later spawns with an inferred owner were 3–5 tiles from
+  // their prior server tile, including Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3091 and 3164.
+  tornadoRespawnMin: 3,
+  tornadoRespawnMax: 5,
   // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2255–2264 and JaO3N3mzb0D-8fwLP5zF_g
   // 2669–2678. On another attack's kill the tornado stands still, then vanishes without a heal.
   tornadoAfterDeath: 9,
@@ -1241,8 +1245,8 @@ export class VerzikEncounter {
     if (!this.special) this.nextAttackAt = this.now + p3.enrageNextAttack;
     for (const player of this.players(context)) this.spawnTornado(context, player.id, this.tornadoTile(context));
   }
-  // OBS: 15 of 84 spawns inside her footprint, including (28,29) at tick 2213
-  // of Outside vaerric Wn6fybKKdTByz_shIQruCg. Inferred: any walkable tile without a player.
+  // OBS: an initial spawn inside her footprint at (28,29), Outside vaerric
+  // Wn6fybKKdTByz_shIQruCg 2213. Inferred: any walkable tile without a player.
   tornadoTile(context) {
     const players = this.players(context);
     for (let tries = 0; tries < 50; tries++) {
@@ -1250,6 +1254,24 @@ export class VerzikEncounter {
       if (isArenaTileWalkable(tile[0], tile[1]) && !players.some((player) => sameTile(player.position, tile))) return tile;
     }
     return [...tiles.phase3];
+  }
+  respawnTornado(context, playerId) {
+    const owner = this.player(playerId, context);
+    if (this.phase !== "p3" || !owner) return;
+    // Inferred: sample uniformly among open tiles around the owner at respawn.
+    // Enumerate them so a player against the wall still gets an in-range spawn.
+    const players = this.players(context);
+    const [x, y] = owner.position;
+    const radius = p3.tornadoRespawnMax;
+    const candidates = [];
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        const tile = [x + dx, y + dy];
+        if (chebyshev(owner.position, tile) < p3.tornadoRespawnMin) continue;
+        if (isArenaTileWalkable(...tile) && !players.some((player) => sameTile(player.position, tile))) candidates.push(tile);
+      }
+    }
+    if (candidates.length) this.spawnTornado(context, playerId, pick(this.random, candidates));
   }
   spawnTornado(context, playerId, position) {
     if (this.phase !== "p3" || !this.player(playerId, context)) return;
@@ -1276,7 +1298,7 @@ export class VerzikEncounter {
       if (npc) healNpc(npc, damage * p3.tornadoHealTimes, context.tickEvents);
       this.despawn(context, id);
       this.tornadoes.delete(id);
-      this.later(p3.tornadoAgainTicks, (ctx) => this.spawnTornado(ctx, playerId, this.tornadoTile(ctx)));
+      this.later(p3.tornadoAgainTicks, (ctx) => this.respawnTornado(ctx, playerId));
     }
   }
   tickPhase3(context) {

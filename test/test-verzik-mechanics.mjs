@@ -133,6 +133,35 @@ for (const dies of [false, true]) {
   assert.deepEqual(snap(17), [a.id]);
 }
 
+// OBS: later tornadoes appeared 3–5 tiles from the owner's pre-movement tile.
+// Move the owner during the 16-tick wait and leave a teammate in the spawn area.
+for (const survives of [true, false]) {
+  const { fight, context, players: [a, b], npcs } = room("p3");
+  fight.arenaSet = true;
+  fight.refreshArena();
+  b.vitals = { hp: 80 };
+  fight.spawnTornado(context, b.id, [...b.position]);
+  fight.tickTornadoes(context);
+  fight.now = 15;
+  fight.runTasks(context);
+  assert.equal(fight.tornadoes.size, 0);
+  b.position = [46, 34];
+  a.position = [41, 29];
+  b.alive = survives;
+  fight.now = 16;
+  fight.runTasks(context);
+  assert.equal(fight.tornadoes.size, survives ? 1 : 0);
+  if (survives) {
+    const [[id, state]] = fight.tornadoes;
+    assert.equal(state.playerId, b.id);
+    const tile = npcs.get(id).position;
+    assert.ok(isArenaTileWalkable(...tile));
+    assert.notDeepEqual(tile, a.position);
+    const distance = Math.max(Math.abs(tile[0] - 46), Math.abs(tile[1] - 34));
+    assert.ok(distance >= 3 && distance <= 5);
+  }
+}
+
 // OBS: a tornado stops on its owner's death and disappears 9 ticks later.
 {
   const { fight, context, boss, players: [a], npcs } = room("p3");
