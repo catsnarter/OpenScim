@@ -669,6 +669,8 @@ export class VoidPhase {
   // jumps off onto its landing. Any other click on a rock, or from a rock, does nothing.
   moveDisplacedPlayer(player, targetTile, place, playerStep) {
     if (!this.split || !targetTile || player.attackTarget) return undefined;
+    // Gap clicks can replace the engine's locked step or leap directly.
+    if (this.vine) return this.hold(player);
     const here = player.position;
     const clicked = this.intactRock(targetTile);
     // A falling rock no longer offers Jump. Keep its occupant able to jump off.

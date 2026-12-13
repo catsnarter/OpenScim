@@ -899,6 +899,25 @@ for (const outcome of ["kill", "expire", "charge"]) {
   if (outcome !== "charge") until(engine, (e) => e.worldState.tick > expires);
   assert.deepEqual(hits(engine, "Void Vine").map((hit) => hit.baseDamage), outcome === "expire" ? [50] : []);
 }
+// OBS south crossing. A rock click can trigger either an approach or a direct leap.
+for (const atLanding of [false, true]) {
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null);
+  const rock = [31, 37];
+  if (atLanding) walkUntil(engine, (e) => e.player().position[1] === 37, 10, [29, 37]);
+  until(engine, (e) => VOID(e).vine, 80);
+  const home = [...engine.player().position];
+  const { expires } = VOID(engine).vine;
+  while (engine.worldState.tick < expires - 1) {
+    tick(engine, rock);
+    assert.deepEqual(engine.player().position, home);
+  }
+  tick(engine);
+  assert.ok(!VOID(engine).vine);
+  tick(engine, rock);
+  assert.notDeepEqual(engine.player().position, home);
+  assert.deepEqual(hits(engine, "Void Vine").map((hit) => hit.baseDamage), [50]);
+}
 {
   const engine = fight({ seed: 4, startAt: "void" });
   until(engine, (e) => VOID(e).quadrant !== null);
