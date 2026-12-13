@@ -712,6 +712,37 @@ await run({
   assert.equal(olm.random(), combatRoll);
 }
 
+// OBS: Outside 29766, fast +10 and slow +11 from launch. Near and far
+// bombs appear separately but detonate together, even after a stance flip.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    const player = { alive: true, position: [28, 44] };
+    const ctx = { tick: 100, world: { getPlayer: () => player, getNpc: () => null } };
+    Object.assign(olm, { now: ctx.tick, side: "west", facing: "mid", phase: "active", fastStance: fast });
+    const rolls = [0, .5, .85, .99];
+    const hits = [];
+    olm.random = () => rolls.shift() ?? .5;
+    olm.animate = () => {};
+    olm.hurt = (source, damage) => hits.push([ctx.tick, source, damage]);
+    olm.crystalBombs(ctx);
+    olm.fastStance = !fast;
+    const near = [28, 44], far = [36, 52];
+    const first = fast ? 101 : 102; // OBS: 56 cycles at one tile
+    const second = fast ? 104 : 105; // OBS: 136 cycles at nine tiles
+    const explosion = fast ? 110 : 111;
+    for (let t = 101; t <= 112; t++) {
+      ctx.tick = t;
+      olm.resolveHazards(ctx);
+      const visible = t < first || t >= explosion ? [] : t < second ? [near] : [near, far];
+      assert.deepEqual(olm.getSnapshot().state.bombs, visible.map(tile => ({ tile, explodesAt: explosion })));
+    }
+    assert.deepEqual(hits, [[explosion, "Crystal bomb", 60]]);
+  }
+}
+
 // OBS: spray lands one tick earlier on a fast beat, lasts 14 ticks, and
 // hurts on landing. A drip refresh on the same tile lasts 15 ticks.
 {

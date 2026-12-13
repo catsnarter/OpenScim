@@ -29,17 +29,16 @@ const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, 
 // of the way it takes him (5, 10, 10, 15, 25, 45 at 1 to 9 tiles); the 5 lower hits were his last hitpoints.
 const teleportPerTile = 5;
 const teleportMax = 50;
-// OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16); the bombs', the floor's middle, x 29 to 35 and y 37 to
-// 50 (21 of 21). The acid spray's pools are anywhere on the floor (85).
+// OBS: the portals' tiles, x 28 to 37 and y 37 to 51 (16 of 16).
+// Acid spray and crystal bombs can reach the full floor (Outside: 136 bombs, 59 outside the middle).
 const portalArea = { x: [28, 37], y: [37, 51] };
 const portalReach = 10; // WIKI (Strategies): a random tile up to ten tiles from the player; OBS 15 of 16
-const bombArea = { x: [29, 35], y: [37, 50] };
 // --- the powers --------------------------------------------------------------------
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
 const fallingCrystalEvery = 2; // OBS: one every 2 ticks, from 2 ticks after the cry
 const fallingCrystalDamage = [10, 20]; // OBS: 10 to 20 on the tile (25 hits); WIKI "up to 15-20"
 const bombCount = 2; // OBS (7 of 7); WIKI two for small teams
-const bombFuseTicks = 8; // OBS (7 of 7): it explodes 8 ticks after it lands
+const bombExplosionTicks = 11; // OBS: from launch, 61 slow throws at +11 and 75 fast at +10.
 const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or more off. WIKI "+15 per tile closer"
 const bombReach = 4;
 const sprayPools = [7, 9]; // OBS: 7 to 9 pools (11 sprays)
@@ -278,11 +277,15 @@ export const powers = {
   // (bombs 59 of 59, acid 351 of 351, the flame wall 30 of 30, Life Siphon 10 of 10).
   crystalBombs(context) {
     const mouth = this.mouth(this.facing);
+    // OBS: Outside object 29766 appeared one tick earlier in fast stance.
+    // Bombs thrown together disappear together even when their flights differ.
+    const early = this.fastStance ? 1 : 0;
+    const explodesAt = context.tick + bombExplosionTicks - early;
     for (let i = 0; i < bombCount; i++) {
-      const tile = this.randomFloorTile(bombArea);
+      const tile = this.randomFloorTile();
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
       this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, this.mouthHeight(), tile, end)]);
-      const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30), explodesAt: context.tick + Math.ceil(end / 30) + bombFuseTicks };
+      const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30) - early, explodesAt };
       this.floor.bombs.push(bomb);
       this.later(bomb.explodesAt - context.tick, (ctx) => {
         this.floor.bombs = this.floor.bombs.filter((entry) => entry !== bomb);
