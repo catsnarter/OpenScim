@@ -10,6 +10,8 @@
 // (tools/determinism/scenarios/ocellus.mjs) and fought out in
 // test/test-ocellus-rules.mjs.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { resolve, sep } from "node:path";
 import { build } from "vite";
 import { chromium } from "playwright-core";
 import { browserOptions } from "../tools/browser.mjs";
@@ -66,7 +68,17 @@ try {
     }],
   });
   assert.equal(probes.size, 0, "Missing Ocellus test probes: " + [...probes.keys()]);
-  // Serve only this build's outputs. Runtime assets still come from TEST_ORIGIN.
+  // A network change can interrupt even the localhost disk.zip transfer.
+  // Read runtime files from the same client directory as the test server.
+  const client = resolve("client") + sep;
+  await page.route(origin + "/**", async (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname);
+    const file = resolve(client, "." + path);
+    if (!file.startsWith(client) || !/\.(png|webp|svg|ogg|ttf|dat|bin|json|zip|wasm)$/.test(path)) return route.fallback();
+    if (!existsSync(file)) return route.fulfill({ status: 404 });
+    await route.fulfill({ path: file });
+  });
+  // The in-memory build takes precedence over static assets.
   for (const file of output) {
     const path = file.fileName === "index.html" ? "ocellus/" : file.fileName;
     const contentType = file.type === "chunk" ? "text/javascript"
@@ -90,7 +102,9 @@ try {
     await page.waitForFunction(() => !!window.engine, null, wait);
     await page.waitForFunction(() => ["success", "error"].includes(window.ocellusCacheStatus), null, wait);
     assert.equal(await page.evaluate(() => window.ocellusCacheStatus), "success");
-    await page.waitForFunction(() => !!window.scene, null, wait);
+    // The first WebGL scene builds after cache decoding. Shader compilation
+    // and preparation of the world can exceed five minutes on software WebGL.
+    await page.waitForFunction(() => !!window.scene, null, { ...wait, timeout: 2 * loadTimeout });
     await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   } catch (error) {
     console.error("Ocellus startup", errors, failed, await page.evaluate(() => ({
