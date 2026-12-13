@@ -87,7 +87,16 @@ export const meleeReach = (position, [x, y]) => {
   const inY = y >= by && y < by + bossSize;
   return (inX && (y === by - 1 || y === by + bossSize)) || (inY && (x === bx - 1 || x === bx + bossSize));
 };
-export const footprintIn = ([x, y], island) => [[x, y], [x + bossSize - 1, y + bossSize - 1]].every((tile) => inRect(tile, islands[island]) && isFloor(tile));
+// A cut corner can leave either diagonal of his footprint over the void.
+export function footprintIn([x, y], island) {
+  const bounds = islands[island];
+  for (let i = x; i < x + bossSize; i++) {
+    for (let j = y; j < y + bossSize; j++) {
+      if (!inRect([i, j], bounds) || !isFloor([i, j])) return false;
+    }
+  }
+  return true;
+}
 export const covers = ([bx, by], [x, y]) => x >= bx && x < bx + bossSize && y >= by && y < by + bossSize;
 export const orientation = ([dx, dy]) => (Math.round(Math.atan2(-dx, -dy) * (2048 / (Math.PI * 2))) + 2048) % 2048;
 

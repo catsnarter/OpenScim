@@ -289,6 +289,8 @@ export class VoidPhase {
       if (context.tick > this.busyUntil && player.alive) this.chase(boss, player, context);
       return none;
     }
+    // The special is over when the normal rotation resumes.
+    this.special = null;
     const action = cycle[this.step];
     this.step = (this.step + 1) % cycle.length;
     if (action === "special") return this.startSpecial(boss, context), none;
@@ -549,15 +551,15 @@ export class VoidPhase {
       const ocellus = e.boss(ctx.world);
       e.say(ctx, ocellus, e.pick(destructionLines));
       e.visual(ctx, { animations: [["ocellus", "destroy"]], graphics: voidSpots.destroy.map((id) => e.onActor(id, ocellus)) });
+      // tick() applies the void hit once the floor is gone.
       this.destroyed.push(quadrant);
+      this.ground = this.ground.filter((piece) => islandOf(piece.tile) !== quadrant);
       // OBS (REC, 12 quadrants in 2 raids): no hit on him in the 6 ticks from here until he is on the next.
       ocellus.untargetable = true;
       e.bombs.islandGone(ctx, quadrant);
       this.destroyedAt[quadrant] = ctx.tick + obliteration.objects - obliteration.destroy;
       this.updateArena();
       ctx.tickEvents.emit({ type: "ocellus_quadrant_destroyed", quadrant });
-      const player = ctx.world.getPlayer();
-      if (player.alive && islandOf(player.position) === quadrant) e.hurt("The void", voidHit(player));
     });
     if (this.thresholdsPassed === thresholds.length) {
       e.later(obliteration.appear, (ctx) => this.appear(ctx, this.islandForHim(ctx)));
@@ -622,6 +624,8 @@ export class VoidPhase {
     if (!this.split || !targetTile || player.attackTarget) return undefined;
     const here = player.position;
     const clicked = this.intactRock(targetTile);
+    // A falling rock no longer offers Jump. Keep its occupant able to jump off.
+    if (clicked && this.fallingArms.some(({ name }) => name === clicked.name)) return this.hold(player);
     const onRock = this.intactRock(here);
     if (onRock) {
       const { arm, index } = onRock;

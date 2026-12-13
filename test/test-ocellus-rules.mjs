@@ -19,9 +19,9 @@ import { loadEnvironment } from "../tools/determinism/harness.mjs";
 
 const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
-const { quadrants, isFloor, sceneSpotAnimIds } = await import("../client/encounters/ocellus/ids.js");
+const { quadrants, isFloor, sceneSpotAnimIds, bossSize } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
-const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick } = await import("../client/encounters/ocellus/voidGeometry.js");
+const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick, footprintIn, islands } = await import("../client/encounters/ocellus/voidGeometry.js");
 const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
 
 // --- the setups ----------------------------------------------------------------
@@ -528,9 +528,58 @@ const toVoid = (engine, stand = [40, 49]) => {
   toVoid(engine, [40, 49]);
   walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [40, 49]);
   boss(engine).vitals = { ...boss(engine).vitals, hp: 3900 };
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: false });
   walkUntil(engine, (e) => VOID(e).destroyed.length === 1, 20, [40, 49]);
-  walk(engine, 1, [40, 49]);
-  assert.ok(hits(engine, "The void").length >= 1);
+  assert.equal(hits(engine, "The void").length, 1);
+  assert.equal(engine.getLastTickEvents().filter((v) => v.type === "actor_died" && v.actorId === engine.player().id).length, 1);
+}
+{
+  // CACHE: the octagonal floor cuts the north-west and south-east corners
+  // across the other diagonal. Every tile of his footprint must fit.
+  for (const [name, r] of Object.entries(islands)) {
+    for (let x = r.minX; x <= r.maxX; x++) for (let y = r.minY; y <= r.maxY; y++) {
+      const fits = Array.from({ length: bossSize * bossSize }, (_, i) =>
+        islandOf([x + i % bossSize, y + Math.floor(i / bossSize)]) === name).every(Boolean);
+      assert.equal(footprintIn([x, y], name), fits, name + " " + [x, y]);
+    }
+  }
+}
+{
+  // OBS: the south bridge ends at [31,31] with its landing at [33,31].
+  // No Jump option while falling. A player already there can still leave.
+  const lastRock = [31, 31];
+  const landing = [33, 31];
+  for (const finishCrossing of [true, false]) {
+    const engine = fight({ seed: 4, startAt: "void" });
+    until(engine, (e) => VOID(e).quadrant === "southWest");
+    boss(engine).vitals.hp = 3900; // inferred test setup: below the first threshold
+    until(engine, (e) => VOID(e).obliterating !== null);
+    walkUntil(engine, (e) => e.player().position.join() === lastRock.join(), 10,
+      (e) => nextClick(e.player().position, landing));
+    if (!finishCrossing) tick(engine, landing);
+    until(engine, (e) => VOID(e).rocks.some((rock) => rock.arm === "south" && rock.fallingAt !== null), 20);
+    tick(engine, finishCrossing ? landing : lastRock);
+    assert.deepEqual(engine.player().position, landing);
+    tick(engine, landing);
+    assert.equal(hits(engine, "The void").length, 0);
+  }
+}
+{
+  // Inferred test setup: cross after each threshold, leaving the last
+  // Spin's debris behind as the third island collapses.
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant === "southWest");
+  for (const [hp, dest] of [[3700, [35, 32]], [2400, [40, 45]], [1100, [27, 50]]]) {
+    if (VOID(engine).destroyed.length === 2) {
+      until(engine, (e) => VOID(e).special === "spin" && VOID(e).ground.some((piece) => piece.kind === "debris"));
+    }
+    boss(engine).vitals.hp = hp;
+    until(engine, (e) => VOID(e).obliterating !== null);
+    walkUntil(engine, (e) => VOID(e).obliterating === null, 30, (e) => nextClick(e.player().position, dest));
+    assert.ok(VOID(engine).ground.every((piece) => !VOID(engine).destroyed.includes(islandOf(piece.tile))));
+  }
+  assert.equal(state(engine).phase, "curses");
+  assert.deepEqual(VOID(engine).ground, []);
 }
 {
   // The third quadrant destroyed: "End...", and his fourth phase.
@@ -772,7 +821,9 @@ const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) 
     const at = boss(engine).position;
     tick(engine, stand ? stand(engine, seen ? v.specialTick : null) : [at[0] + 1, at[1] - 1]);
   }
-  assert.ok(seen, `no ${name}`);
+  assert.ok(seen, "no " + name);
+  assert.equal(VOID(engine).special, null, name);
+  assert.equal(VOID(engine).specialTick, null, name);
   return { engine, hits: (source) => hits(engine, source, from), started };
 };
 {
