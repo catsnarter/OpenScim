@@ -846,6 +846,34 @@ await run({
   assert.deepEqual(olm.floor.pools, [{ tile, until: 3173 }]);
 }
 
+// OBS: the first targeted crystal follows the cry by one or two ticks,
+// then ten more at two-tick intervals. A stance change cannot retime them.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [true, false]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    Object.assign(olm, { phase: "active", inRoom: true, fastStance: fast });
+    const player = { alive: true, position: [32, 44] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+    const shots = [], hits = [];
+    olm.sound = olm.message = () => {};
+    olm.animate = (_, actors, graphics, projectiles) => {
+      if (projectiles?.length) shots.push(ctx.tick);
+    };
+    olm.hurt = () => hits.push(ctx.tick);
+    olm.fallingCrystals(ctx);
+    olm.fastStance = !fast;
+    for (let tick = 1; tick <= 24; tick++) {
+      ctx.tick = tick;
+      olm.resolveHazards(ctx);
+    }
+    const expected = Array.from({ length: 11 }, (_, i) => (fast ? 1 : 2) + i * 2);
+    assert.deepEqual(shots, expected);
+    assert.deepEqual(hits, expected.map(tick => tick + 2));
+  }
+}
+
 // OBS: bjNXGuNOT-6ao4RxdC03KQ 3340–3342. Only the two flame rows clear.
 {
   const { registry } = await loadEnvironment();

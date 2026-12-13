@@ -35,7 +35,7 @@ const portalArea = { x: [28, 37], y: [37, 51] };
 const portalReach = 10; // WIKI (Strategies): a random tile up to ten tiles from the player; OBS 15 of 16
 // --- the powers --------------------------------------------------------------------
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
-const fallingCrystalEvery = 2; // OBS: one every 2 ticks, from 2 ticks after the cry
+const fallingCrystalEvery = 2; // OBS: two ticks between shots in all 61 Outside volleys.
 const fallingCrystalDamage = [10, 20]; // OBS: 10 to 20 on the tile (25 hits); WIKI "up to 15-20"
 const bombCount = 2; // OBS (7 of 7); WIKI two for small teams
 const bombExplosionTicks = 11; // OBS: from launch, 61 slow throws at +11 and 75 fast at +10.
@@ -254,8 +254,11 @@ export const powers = {
     this.sound(context, olmSoundIds.cry, 12);
     this.message(context, "The Great Olm has chosen you as its target - watch out!");
     const life = this.deaths;
-    for (let i = 1; i <= fallingCrystalCount; i++) {
-      this.later(i * fallingCrystalEvery, (ctx) => {
+    // OBS: the first shot follows the cry by one tick in fast stance or two
+    // in slow stance. Later stance changes do not shift an ongoing volley.
+    const first = this.fastStance ? 1 : 2;
+    for (let i = 0; i < fallingCrystalCount; i++) {
+      this.later(first + i * fallingCrystalEvery, (ctx) => {
         const you = ctx.world.getPlayer();
         if (!you.alive || this.phase !== "active" || !this.inRoom || this.deaths !== life) return;
         // OBS: aimed at the player's tile, landing 60 cycles on. Infer the direction from the seed and tick
