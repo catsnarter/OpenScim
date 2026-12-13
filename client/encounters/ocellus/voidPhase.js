@@ -203,6 +203,8 @@ export class VoidPhase {
   // fallen, he and the player on the last one (the south-east, as in 4 raids of 6).
   skipToLast(context) {
     const last = "southEast";
+    // Practice skips start(), where his third form normally receives these stats.
+    this.e.boss(context.world).formulaStats = voidStats();
     this.started = context.tick;
     this.split = true;
     this.splitAt = context.tick;
@@ -559,7 +561,11 @@ export class VoidPhase {
     });
     if (this.thresholdsPassed === thresholds.length) {
       e.later(obliteration.appear, (ctx) => this.appear(ctx, this.islandForHim(ctx)));
-      e.later(obliteration.end, (ctx) => e.endPhaseThree(ctx));
+      e.later(obliteration.end, (ctx) => {
+        this.obliterating = null;
+        e.endPhaseThree(ctx);
+      });
+      this.collapseBridges(quadrant);
       return;
     }
     e.later(obliteration.appear, (ctx) => {
@@ -572,15 +578,23 @@ export class VoidPhase {
       if (this.thresholdsPassed >= thresholds.length || !this.e.boss(ctx.world)?.alive) return; // the last: he ends the phase instead
       ctx.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: "Ocellus turns to " }, { text: "you", color: messageRed }, { text: "." }] });
     });
+    this.collapseBridges(quadrant);
+    e.later(obliteration.nextAttack, (ctx) => this.startCycle(ctx));
+  }
+  // The last crossing follows the same fall timing as the earlier ones (inferred).
+  collapseBridges(quadrant) {
+    const e = this.e;
     e.later(obliteration.rocksFall, () => {
       for (const [name, arm] of Object.entries(arms)) if ((arm.inner === quadrant || arm.outer === quadrant) && !this.fallenArms.includes(name)) this.fallingArms.push({ name, at: this.e.now });
     });
-    e.later(obliteration.rocksGone, () => {
+    e.later(obliteration.rocksGone, (ctx) => {
       for (const { name } of this.fallingArms) this.fallenArms.push(name);
       this.fallingArms = [];
       this.updateArena();
+      // Once curses start, tick() no longer checks for a player left on a fallen rock.
+      const player = ctx.world.getPlayer();
+      if (e.curse.active && player.alive && !this.standable(player.position)) e.hurt("The void", voidHit(player));
     });
-    e.later(obliteration.nextAttack, (ctx) => this.startCycle(ctx));
   }
 
   // --- his hitpoints --------------------------------------------------------------------------
@@ -619,6 +633,7 @@ export class VoidPhase {
       return this.leap(player, to, place);
     }
     if (!clicked) return undefined;
+    if (this.e.curse.active) return this.hold(player); // finish a crossing, never start one back
     const island = islandOf(here);
     const { arm, index } = clicked;
     const end = arm.inner === island ? 0 : arm.outer === island ? arm.rocks.length - 1 : null;
@@ -682,7 +697,7 @@ export class VoidPhase {
       destroyedAt: { ...this.destroyedAt },
       rocks: Object.entries(arms).flatMap(([name, arm]) => (this.fallenArms.includes(name) ? [] : arm.rocks.map((tile, i) => ({ tile: [...tile], arm: name, index: i, locId: arm.locIds[i], fallingAt: this.fallingArms.find((f) => f.name === name)?.at ?? null })))),
       // For a script: the next action and when, the sweep about to hit, his charge.
-      next: this.obliterating ? null : { action: cycle[this.step], inTicks: this.nextAt - now },
+      next: this.obliterating || this.e.curse.active ? null : { action: cycle[this.step], inTicks: this.nextAt - now },
       sweep: this.sweep ? { tiles: this.sweep.tiles.map((tile) => [...tile]), inTicks: this.sweep.at - now } : null,
       obliterating: this.obliterating ? { quadrant: this.obliterating.quadrant, destroyInTicks: this.obliterating.startedAt + obliteration.destroy - now } : null,
       special: this.special?.name ?? null,

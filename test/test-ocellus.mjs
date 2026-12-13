@@ -19,7 +19,7 @@ const browser = await chromium.launch(browserOptions);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
   // Cold module loads can take longer than Playwright’s default on a busy test host.
-  const loadTimeout = 180000;
+  const loadTimeout = 300_000;
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.stack));
   // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
@@ -48,7 +48,8 @@ try {
     });
   }
 
-  await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
+  // Let the module graph load before starting the wait for the encounter and scene.
+  await page.goto(origin + "/ocellus/", { waitUntil: "domcontentloaded", timeout: loadTimeout });
   await page.waitForFunction(() => window.engine && window.scene, null, { timeout: loadTimeout });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   assert.equal(new URL(page.url()).pathname, "/ocellus/");
@@ -169,13 +170,15 @@ try {
   // screen.
   const floor = await page.evaluate((drawn) => {
     const locs = new Function("return " + drawn)();
-    for (let tick = 0; tick < 40 && !engine.getEncounterSnapshot().state.curse.active; tick++) engine.advanceTick(engine.getState().playerPosition);
-    const slabs = scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick }).filter((object) => object.id.startsWith("ocellus-slab-")).map((object) => object.id);
+    for (let tick = 0; tick < 40 && engine.getEncounterSnapshot().state.curse.cycleTick === null; tick++) engine.advanceTick(engine.getState().playerPosition);
+    const objects = scene.sceneObjectController.update({ state: { encounter: engine.getEncounterSnapshot() }, interpolatedTick: engine.worldState.tick });
+    const slabs = objects.filter((object) => object.id.startsWith("ocellus-slab-")).map((object) => object.id);
+    const rocks = objects.filter((object) => object.id.startsWith("ocellus-rock-")).map((object) => object.id);
     const hidden = [...scene.locRenderer.requestedHiddenLocIds];
-    return { hidden: hidden.includes(62924), blade: hidden.includes(62706), slabs };
+    return { hidden: hidden.includes(62924), blade: hidden.includes(62706), rocks, slabs };
   }, drawnLocs.toString());
   // (The Blade's object stays gone: it never returns.)
-  assert.deepEqual(floor, { hidden: true, blade: true, slabs: ["ocellus-slab-southEast-62924", "ocellus-slab-southEast-62925"] });
+  assert.deepEqual(floor, { hidden: true, blade: true, rocks: [], slabs: ["ocellus-slab-southEast-62924", "ocellus-slab-southEast-62925"] });
   await page.waitForFunction(() => {
     const boss = engine.worldState.actors.get("ocellus");
     if (boss?.alive) {

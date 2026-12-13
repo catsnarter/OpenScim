@@ -564,6 +564,20 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(hits(engine, "The void").length, 0);
   assert.equal(state(engine).phase, "curses");
   assert.equal(engine.getEncounterOutcome().phase, "active");
+  // inferred: the final bridge falls on "End..." and is gone before the first curse cycle.
+  assert.equal(VOID(engine).obliterating, null);
+  assert.ok(VOID(engine).rocks.every((rock) => rock.fallingAt === engine.worldState.tick));
+  const lastRock = [31, 31]; // OBS: south arm, next to the surviving island
+  walkUntil(engine, (e) => state(e).curse.cycleTick === 0, 6, lastRock);
+  assert.deepEqual(VOID(engine).rocks, []);
+  assert.ok(!engine.encounter.refineArenaConfig(engine.encounter.getArenaConfig()).walkableTiles.has(lastRock.join()));
+  walk(engine, 10, lastRock);
+  assert.equal(islandOf(engine.player().position), "southEast");
+  assert.ok(engine.encounter.curse.allowed(engine.player().position));
+
+  const practice = fight({ seed: 3, startAt: "curses" });
+  until(practice, (e) => state(e).curse.active, 5);
+  assert.deepEqual(boss(practice).formulaStats, boss(engine).formulaStats);
 }
 {
   // OBS (REC: 4 raids, to the tick): the island's marks. They appear 11 ticks after the arms fall, stand from the next
@@ -897,6 +911,28 @@ const toCurses = (seed = 3) => {
   // OBS (REC: the heal splat's tick): on the player as he takes them back, 4314.
   assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4314 && on === "player"));
   assert.equal(boss(engine).vitals.hp, before);
+}
+{
+  // OBS: take a fragment on the tick after standing on it. The second siphon can
+  // mirror the centre onto itself, or a run can reach the opposite tile on the cast.
+  for (const [from, to] of [[[37, 35], [37, 35]], [[36, 35], [38, 35]]]) {
+    const engine = toCurses();
+    until(engine, (e) => CURSE(e).cycleTick === 26);
+    walkUntil(engine, (e) => CURSE(e).cycleTick === 33, 10, from);
+    assert.deepEqual(engine.player().position, from);
+    tick(engine, to);
+    assert.deepEqual(engine.player().position, to);
+    engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: false });
+    const hp = engine.player().vitals.hp;
+    tick(engine, to);
+    const amount = Math.floor(hp / 2); // WIKI: Soul Siphon takes half
+    assert.equal(engine.player().vitals.hp, hp - amount);
+    assert.deepEqual(CURSE(engine).fragment?.tile, to);
+    tick(engine, to);
+    assert.equal(CURSE(engine).fragment, null);
+    assert.equal(engine.player().vitals.hp, hp);
+    assert.deepEqual(engine.getLastTickEvents().filter((v) => v.hitsplatType === "heal" && v.targetId === "player").map((v) => v.amount), [amount]);
+  }
 }
 {
   // The void chains: six, 2 ticks apart; standing still, each hits 14 to 16; stepping each tick, none.

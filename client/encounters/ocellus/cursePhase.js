@@ -247,7 +247,9 @@ export class CursePhase {
   // OBS (REC): walked onto, it gives back what it took (a heal splat the tick after he stands on it, 30 of 30).
   fragmentTick(context, t, player, boss) {
     const fragment = this.fragment;
-    if (!fragment) return;
+    // The drain is queued until hazards finish. Even an early arrival must wait
+    // until the next tick, or the pickup heals before the damage lands.
+    if (!fragment || context.tick === fragment.until - fragmentTicks) return;
     if (player.alive && sameTile(player.position, fragment.tile)) {
       this.fragment = null;
       this.e.healPlayer(player, fragment.amount, context.tickEvents);
