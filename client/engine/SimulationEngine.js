@@ -4889,6 +4889,8 @@ var SimulationEngine = class {
     return bossHp;
   }
   applyBossHpPreset(requestedHp) {
+    // A preset may only apply to certain forms. Check before changing HP or death state.
+    if (this.encounter.canApplyBossHpPreset?.(requestedHp) === false) return;
     const bossHp = this.setBossHp(requestedHp);
     if (!(bossHp <= 0)) {
       this.encounter.enterBossHpPhase?.(bossHp, {
