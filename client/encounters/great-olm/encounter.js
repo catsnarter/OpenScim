@@ -99,7 +99,8 @@ const respawnHeldTicks = 12;
 const standardMaxHits = [27, 27, 28];
 const finalStandMaxHit = 29;
 const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
-const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
+const styleSwitchChance = 0.2; // OBS: 204 switches in 1,021 consecutive standard attacks across 17 raids.
+const openingStyleChance = 0.5; // Inferred fresh choice per phase. OBS: 10/17 opened magic, 17/33 changed across phases.
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 // OBS: consecutive powers of the same kind, with regular shots between them.
@@ -192,6 +193,7 @@ class GreatOlmEncounter {
     this.followingClaw = false;
     this.catchUp = false;
     this.style = "magic";
+    this.switchChance = openingStyleChance;
     this.powerCooldown = 0;
     this.lastPower = null;
     this.clawIndex = 0;
@@ -373,6 +375,7 @@ class GreatOlmEncounter {
   }
   rise(context) {
     const phase = this.phaseAt(this.phaseIndex);
+    this.switchChance = openingStyleChance;
     this.side = phase.side;
     this.phase = "rising";
     this.floor.healingHand = false;
@@ -684,6 +687,10 @@ class GreatOlmEncounter {
   attack(head, player, context) {
     const none = { environmentalDamages: [] };
     this.attackLook();
+    // Inferred: style can flip even on powers and spheres. OBS: 114/354 switched
+    // after a power. Carry the odds of an odd number of flips until a standard
+    // shot reveals the style, keeping a single seeded draw for that shot.
+    this.switchChance += (1 - 2 * this.switchChance) * styleSwitchChance;
     const phase = this.phaseAt(this.phaseIndex);
     // OBS: Life Siphon followed Acid Drip with zero or one intervening shot
     // (Outside bjNXGuNOT-6ao4RxdC03KQ 3396–3404 and 3564–3580). Inferred:
@@ -705,7 +712,8 @@ class GreatOlmEncounter {
       this.sphere(player, context);
       return none;
     }
-    if (this.random() < styleSwitchChance) this.style = this.style === "magic" ? "ranged" : "magic";
+    if (this.random() < this.switchChance) this.style = this.style === "magic" ? "ranged" : "magic";
+    this.switchChance = 0;
     return { environmentalDamages: [], npcAttacks: [this.standard(head, player, context)] };
   }
   standard(head, player, context) {

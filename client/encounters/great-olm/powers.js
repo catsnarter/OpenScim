@@ -342,16 +342,16 @@ export const powers = {
       if (floor.lastAcid && floor.lastAcid.pool === pool && floor.lastAcid.tick === context.tick - 1) floor.acidBackToBack = true;
       floor.lastAcid = { pool, tick: context.tick };
     }
-    // OBS: a pool on every tile the player was on: those of his last step (both of a run) and the one he stands on.
+    // OBS: cEhyuva1WCW_xiAkqWPluA 3022 excludes the tile left before the drip
+    // landed. bjNXGuNOT-6ao4RxdC03KQ 3498 ran via [35,37], not [35,38].
+    // Follow the engine's completed steps, including the middle tile of a run.
     if (context.tick < floor.dripUntil) {
-      let [x, y] = player.previousPosition ?? player.position;
-      const [toX, toY] = player.position;
-      this.addPool([x, y], context.tick);
-      for (let guard = 0; guard < 4 && (x !== toX || y !== toY); guard++) {
-        x += Math.sign(toX - x);
-        y += Math.sign(toY - y);
-        this.addPool([x, y], context.tick);
+      const path = player.movementPath;
+      if (path?.length && sameTile(path.at(-1), player.position)) {
+        if (context.tick > floor.dripUntil - dripTicks) this.addPool(player.previousPosition, context.tick);
+        for (let i = 0; i < path.length - 1; i++) this.addPool(path[i], context.tick);
       }
+      this.addPool(player.position, context.tick);
     }
   },
   flameWall(context) {

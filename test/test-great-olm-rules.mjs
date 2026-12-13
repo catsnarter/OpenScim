@@ -451,6 +451,54 @@ for (const style of ["magic", "ranged"]) {
   }
 }
 
+// OBS: 204/1021 direct switches. Inferred: with one hidden roll, exactly
+// one flip in two changes the visible style (2 * .2 * .8 = .32).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = olm.sphere = olm.usePower = () => {};
+  olm.standard = () => ({});
+  function shot(...rolls) {
+    olm.random = () => {
+      assert.ok(rolls.length);
+      return rolls.shift();
+    };
+    olm.attack({}, {}, {});
+    assert.equal(rolls.length, 0);
+    return olm.style;
+  }
+  for (const special of ["none", "sphere", "power"]) {
+    for (const flips of [false, true]) {
+      olm.reset({ encounterSeed: 4 });
+      assert.equal(shot(.9, .9, .6), "magic");
+      if (special === "sphere") shot(.9, 0);
+      if (special === "power") shot(0, 0);
+      const chance = special === "none" ? .2 : .32;
+      const roll = chance + (flips ? -.001 : .001);
+      const style = special === "power" ? shot(.9, roll) : shot(.9, .9, roll);
+      assert.equal(style, flips ? "ranged" : "magic", special);
+    }
+  }
+}
+
+// OBS: combine the first drip at cEhyuva1WCW_xiAkqWPluA 3022 with the
+// two-step route at bjNXGuNOT-6ao4RxdC03KQ 3498. The origin stays clear.
+await run({
+  ticks: 22,
+  script(tick, api) {
+    if (tick === 1) api.moveTo(34, 37);
+    if (tick === 21) api.moveTo(36, 38);
+  },
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 21) {
+    assert.deepEqual(engine.player().movementPath, [[35, 37], [36, 38]]);
+    olm.message = () => {};
+    olm.acidDrip(olm.context, 1);
+  }
+  if (tick === 22) assert.deepEqual(olm.floor.pools.map(pool => pool.tile), [[35, 37], [36, 38]]);
+});
+
 // --- a sphere not prayed against takes half the player's hitpoints ---
 {
   let sphereAt = null;
