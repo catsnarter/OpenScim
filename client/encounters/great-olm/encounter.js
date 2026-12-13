@@ -760,10 +760,9 @@ class GreatOlmEncounter {
   leftClawAction(seqId) {
     this.look("leftClaw", "active", seqId);
     const look = this.looks.leftClaw;
-    // OBS: the burst returns to idle one tick before growth. Other actions
-    // retain their existing timer and never overwrite a newer animation.
-    const delay = seqId === this.leftSeqs().burst ? this.stanceTicks() : 3;
-    this.later(delay, () => {
+    // OBS: lightning and teleport return to idle on the head's timing (215/216).
+    // Do not overwrite a more recent action.
+    this.later(this.stanceTicks(), () => {
       if (this.claws.leftClaw === "up" && this.looks.leftClaw === look) this.look("leftClaw", "active", this.leftSeqs().idle);
     });
   }
@@ -807,7 +806,8 @@ class GreatOlmEncounter {
     claw.untargetable = true;
     this.message(context, "The Great Olm's left claw clenches to protect itself temporarily.");
     this.look("leftClaw", "active", seqs.clench);
-    this.later(3, () => {
+    // OBS: the held pose follows stance timing (20/20); protection still lasts 44 ticks.
+    this.later(this.stanceTicks(), () => {
       if (this.clenchedUntil === until) this.look("leftClaw", "active", seqs.clenched);
     });
     this.later(clenchTicks, (ctx) => {

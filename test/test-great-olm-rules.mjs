@@ -516,6 +516,73 @@ await run({
   assert.equal(olm.random(), combatRoll);
 }
 
+// OBS: spray lands one tick earlier on a fast beat, lasts 14 ticks, and
+// hurts on landing. A drip refresh on the same tile lasts 15 ticks.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, stance] of [[3, 2], [4, 3]]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: seed });
+    const player = { alive: true, position: [32, 44] };
+    const claw = { alive: true };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => claw } };
+    const step = (tick) => {
+      ctx.tick = olm.now = tick;
+      for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    };
+    const hits = [];
+    olm.context = ctx;
+    olm.message = olm.animate = () => {};
+    olm.hurt = () => hits.push(ctx.tick);
+    olm.mouth = () => [27, 44];
+    olm.randomFloorTile = () => [...player.position];
+    olm.acidSpray(ctx);
+    olm.fastStance = !olm.fastStance; // Do not retime shots already in the air.
+    const lands = stance + 1; // OBS: 96 cycles at five tiles, impact at +3 or +4.
+    for (let t = 1; t <= lands + 14; t++) {
+      step(t);
+      olm.tickAcid(ctx);
+    }
+    assert.deepEqual(hits, Array.from({ length: 14 }, (_, i) => lands + i));
+    assert.equal(olm.floor.pools.length, 0);
+    olm.floor.dripUntil = ctx.tick + 1;
+    olm.tickAcid(ctx);
+    assert.equal(olm.floor.pools[0].until, ctx.tick + 15);
+    olm.addPool(player.position, ctx.tick, 14);
+    assert.equal(olm.floor.pools[0].until, ctx.tick + 15);
+
+    // OBS: both sets of specials and the clench use the same visual delay.
+    olm.fastStance = stance === 2;
+    olm.claws.leftClaw = "up";
+    for (const right of ["up", "down"]) {
+      olm.claws.rightClaw = right;
+      const seqs = olm.leftSeqs();
+      for (const id of [seqs.lightning, seqs.teleport]) {
+        const start = ctx.tick;
+        olm.leftClawAction(id);
+        step(start + stance - 1);
+        assert.equal(olm.looks.leftClaw.seqId, id);
+        step(start + stance);
+        assert.equal(olm.looks.leftClaw.seqId, seqs.idle);
+      }
+    }
+    olm.claws.rightClaw = "up";
+    const start = ctx.tick;
+    olm.clench(ctx);
+    step(start + stance - 1);
+    assert.equal(olm.looks.leftClaw.seqId, 7360);
+    step(start + stance);
+    assert.equal(olm.looks.leftClaw.seqId, 7361);
+    step(start + 43);
+    assert.equal(claw.untargetable, true);
+    step(start + 44);
+    assert.equal(claw.untargetable, false);
+    assert.equal(olm.looks.leftClaw.seqId, 7362);
+    step(start + 44 + stance);
+    assert.equal(olm.looks.leftClaw.seqId, 7355);
+  }
+}
+
 // OBS: a single leap at +2, fires at +3 or +4, then the burn seven ticks
 // later. Crystal growth shares the fire timing. Cover both seeded timings.
 {

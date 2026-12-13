@@ -43,7 +43,8 @@ const bombFuseTicks = 8; // OBS (7 of 7): it explodes 8 ticks after it lands
 const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or more off. WIKI "+15 per tile closer"
 const bombReach = 4;
 const sprayPools = [7, 9]; // OBS: 7 to 9 pools (11 sprays)
-const poolTicks = 15; // OBS: 193 of 275 pools lasted 15 ticks (most of the rest went with the phase)
+const sprayPoolTicks = 14; // OBS: 548 of 550 matched spray pools in Outside
+const dripPoolTicks = 15; // OBS: 1,114 of 1,117 matched drip pools
 const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; WIKI 3-6
 // WIKI: a pool poisons, "starting at 2". OBS (four team raids of 30 November and 2 December 2026): every pool's hit
 // on a player not yet poisoned came with "You have been poisoned!" (7 of 7), then 2, 2, 2, 2, 2, 1, 1, 1, 1, 1 every 30
@@ -291,6 +292,9 @@ export const powers = {
   acidSpray(context) {
     const mouth = this.mouth(this.facing);
     const count = this.randomInt(sprayPools);
+    // OBS: spray lands one tick earlier during the fast stance (557/570 with
+    // the previous head return). Keep the recorded projectile cycles unchanged.
+    const early = this.stanceTicks() === 2 ? 1 : 0;
     const taken = new Set();
     const projectiles = [];
     for (let i = 0; i < count; i++) {
@@ -300,7 +304,7 @@ export const powers = {
       // OBS: 10 cycles a tile from 46, as the bombs; the pool is down as it lands.
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
       projectiles.push(thrown(spotAnims.acid, mouth, this.mouthHeight(), tile, end));
-      this.later(Math.ceil(end / 30), (ctx) => this.addPool(tile, ctx.tick));
+      this.later(Math.ceil(end / 30) - early, (ctx) => this.addPool(tile, ctx.tick, sprayPoolTicks));
     }
     this.animate(context, [], [], projectiles);
   },
@@ -312,12 +316,13 @@ export const powers = {
       this.floor.dripUntil = ctx.tick + dripTicks;
     });
   },
-  addPool(tile, tick) {
+  addPool(tile, tick, duration = dripPoolTicks) {
     // OBS: the 307 pools recorded are all on the floor (rows 35 to 52); inferred: none in the barrier's row or past it.
     if (!onFloor(tile)) return;
     const existing = this.floor.pools.find((pool) => sameTile(pool.tile, tile));
-    if (existing) existing.until = tick + poolTicks;
-    else this.floor.pools.push({ tile: [...tile], until: tick + poolTicks });
+    const until = tick + duration;
+    if (existing) existing.until = Math.max(existing.until, until);
+    else this.floor.pools.push({ tile: [...tile], until });
   },
   // The acid under the player, and the drip's pools where he stands.
   tickAcid(context) {
