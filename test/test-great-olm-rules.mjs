@@ -429,7 +429,7 @@ for (const style of ["magic", "ranged"]) {
     const choices = new Set();
     for (let seed = 1; seed <= 256; seed++) {
       olm.reset({ encounterSeed: seed });
-      olm.phasePowers[0] = previous === "crystalBombs" ? "crystal" : "acid";
+      olm.phasePowers[0] = ({ crystalBombs: "crystal", deepBurn: "flame" })[previous] ?? "acid";
       if (stand) olm.phaseIndex = 2;
       olm.finalStand = stand;
       olm.lastPower = previous;
@@ -439,7 +439,7 @@ for (const style of ["magic", "ranged"]) {
     }
     return choices;
   }
-  for (const name of ["acidSpray", "acidDrip", "crystalBombs"]) {
+  for (const name of ["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]) {
     assert.ok(possible(name, 0, false).has(name), name);
     assert.equal(possible(name, 1, false).size, 0);
   }

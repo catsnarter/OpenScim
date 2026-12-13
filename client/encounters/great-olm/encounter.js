@@ -106,7 +106,8 @@ const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 // OBS: consecutive powers of the same kind, with regular shots between them.
 // Outside cEhyuva1WCW_xiAkqWPluA 3133/3189/3261, Cd7I0k8VVNrSzDj0KXx8Ew
 // 7070/7206 and bjNXGuNOT-6ao4RxdC03KQ 2754/2802.
-const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs"]);
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 10637/10757 repeated Deep Burn in one flame phase.
+const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]);
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
 // hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
