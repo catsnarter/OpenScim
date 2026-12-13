@@ -133,6 +133,25 @@ for (const dies of [false, true]) {
   assert.deepEqual(snap(17), [a.id]);
 }
 
+// Initial tornadoes can move immediately. Test both sides
+// of the inferred 2:1 boundary and its ties in all four quadrants.
+{
+  const { fight, context, players: [a], npcs } = room("p3");
+  fight.spawnTornado(context, a.id, [32, 24]);
+  const [id] = fight.tornadoes.keys();
+  const tornado = npcs.get(id);
+  for (const [dx, dy, sx, sy] of [
+    [4, 1, 1, 0], [3, 2, 1, 1], [1, -4, 0, -1], [-2, -3, -1, -1],
+    [2, 1, 1, 0], [-2, 1, -1, 1], [-2, -1, -1, 0], [2, -1, 1, -1],
+    [1, 2, 1, 1], [-1, 2, 0, 1], [-1, -2, -1, -1], [1, -2, 0, -1],
+  ]) {
+    a.position = [32 + dx, 24 + dy];
+    assert.deepEqual(fight.moveNpc(tornado, context), [{ npcId: id, path: [[32 + sx, 24 + sy]] }]);
+  }
+  a.position = [...tornado.position];
+  assert.deepEqual(fight.moveNpc(tornado, context), []);
+}
+
 // OBS: later tornadoes appeared 3–5 tiles from the owner's pre-movement tile.
 // Move the owner during the 16-tick wait and leave a teammate in the spawn area.
 for (const survives of [true, false]) {
@@ -159,6 +178,12 @@ for (const survives of [true, false]) {
     assert.notDeepEqual(tile, a.position);
     const distance = Math.max(Math.abs(tile[0] - 46), Math.abs(tile[1] - 34));
     assert.ok(distance >= 3 && distance <= 5);
+    // OBS: respawns wait one tick, then chase the owner's updated tile.
+    fight.now++;
+    assert.deepEqual(fight.moveNpc(npcs.get(id), context), []);
+    b.position = [tile[0] - 3, tile[1]];
+    fight.now++;
+    assert.deepEqual(fight.moveNpc(npcs.get(id), context), [{ npcId: id, path: [[tile[0] - 1, tile[1]]] }]);
   }
 }
 

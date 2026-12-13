@@ -326,7 +326,15 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.ok(healsOn(ticks[sapped], P3).includes(147));
   // WIKI: another comes 16 ticks later.
   assert.equal(ticks[sapped + 15].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 0);
-  assert.equal(ticks[sapped + 16].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 1);
+  const respawns = ticks[sapped + 16].npcs.filter((id) => id.startsWith("verzik-tornado"));
+  assert.equal(respawns.length, 1);
+  // OBS: initial tornadoes move at +1, respawns at +2.
+  const initial = ticks[enrage].npcs.find((id) => id.startsWith("verzik-tornado"));
+  assert.notDeepEqual(ticks[enrage + 1].position[initial], ticks[enrage].position[initial]);
+  const [respawn] = respawns;
+  assert.deepEqual(ticks[sapped + 17].position[respawn], ticks[sapped + 16].position[respawn]);
+  assert.ok(ticks[sapped + 18].position[respawn]);
+  assert.notDeepEqual(ticks[sapped + 18].position[respawn], ticks[sapped + 17].position[respawn]);
   // Her death: the fight is won 8 ticks on (OBS).
   const died = ticksWith(ticks, (tick) => tick.state.phase === "dead")[0];
   assert.equal(ticks[died].outcome, "resolving");

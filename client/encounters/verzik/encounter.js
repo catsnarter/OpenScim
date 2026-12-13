@@ -198,6 +198,8 @@ const p3 = {
   tornadoMinimum: 5, // WIKI
   tornadoHealTimes: 3, // WIKI
   tornadoAgainTicks: 16, // WIKI; OBS (18 raids): 23 of 31
+  // OBS: Outside, all 29 respawns wait at +1 and all 28 still visible at +2 move then.
+  tornadoRespawnFirstMove: 2,
   // OBS: 25/25 later spawns with an inferred owner were 3–5 tiles from
   // their prior server tile, including Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3091 and 3164.
   tornadoRespawnMin: 3,
@@ -281,7 +283,7 @@ export class VerzikEncounter {
     this.webs = new Map(); // "x,y" -> { id, position, until }
     this.araneaReady = new Map(); // player id -> first tick the boots can protect again
     this.pools = []; // the yellow pools' tiles
-    this.tornadoes = new Map(); // actor id -> { playerId, goneAt }
+    this.tornadoes = new Map(); // actor id -> { playerId, firstMoveAt, goneAt }
     this.nylocasDamage = false;
     this.verzikDamage = false;
     this.nylocasFrozen = false; // a nylocas was frozen (combatAchievements.js: Pop It)
@@ -489,7 +491,10 @@ export class VerzikEncounter {
     this.context = context;
     if (this.nylocas.has(npc.id)) return this.nylocasStep(npc, context);
     const tornado = this.tornadoes.get(npc.id);
-    if (tornado) return tornado.goneAt === null ? this.stepToward(npc, this.player(tornado.playerId, context)?.position) : [];
+    if (tornado) {
+      if (tornado.goneAt !== null || this.now < tornado.firstMoveAt) return [];
+      return this.tornadoStep(npc, this.player(tornado.playerId, context)?.position);
+    }
     if (npc.id !== actorIds.phase3 || !npc.alive || this.phase !== "p3") return [];
     if (this.special?.name === "webs") return this.stepToward(npc, this.special.castAt === null ? tiles.webs : null);
     if (this.special?.name === "yellows") return [];
@@ -499,7 +504,21 @@ export class VerzikEncounter {
     // With a player under her she steps off him, a way drawn from the encounter's own generator.
     return getNpcPursuitMoves(npc, { ...context, random: this.random });
   }
-  // One step (or `speed`) straight toward a tile, through anything: the nylocas, the tornadoes, her walk to the middle.
+  // OBS: 1,699 Outside chase steps. Inferred: move along the dominant axis
+  // beyond a 2:1 slope. At the boundary the choice depends on the quadrant.
+  tornadoStep(npc, target) {
+    if (!target || !npc.alive || sameTile(npc.position, target)) return [];
+    const [x, y] = npc.position;
+    const dx = target[0] - x;
+    const dy = target[1] - y;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    const horizontal = ax > 2 * ay || (ax === 2 * ay && dx * dy > 0);
+    const vertical = ay > 2 * ax || (ay === 2 * ax && dx * dy < 0);
+    const tile = [vertical ? x : x + Math.sign(dx), horizontal ? y : y + Math.sign(dy)];
+    return [{ npcId: npc.id, path: [tile] }];
+  }
+  // One step (or `speed`) straight toward a tile, through anything: the nylocas and her walk to the middle.
   stepToward(npc, tile, speed = 1) {
     if (!tile || !npc.alive) return [];
     const path = [];
@@ -1271,13 +1290,14 @@ export class VerzikEncounter {
         if (isArenaTileWalkable(...tile) && !players.some((player) => sameTile(player.position, tile))) candidates.push(tile);
       }
     }
-    if (candidates.length) this.spawnTornado(context, playerId, pick(this.random, candidates));
+    if (candidates.length) this.spawnTornado(context, playerId, pick(this.random, candidates), this.now + p3.tornadoRespawnFirstMove);
   }
-  spawnTornado(context, playerId, position) {
+  // Initial tornadoes keep their turn in the enrage tick's NPC band.
+  spawnTornado(context, playerId, position, firstMoveAt = this.now) {
     if (this.phase !== "p3" || !this.player(playerId, context)) return;
     const id = `verzik-tornado-${this.nextId++}`;
     context.spawnNpc(this.prop(id, npcTypeIds.tornado, 1, position));
-    this.tornadoes.set(id, { playerId, goneAt: null });
+    this.tornadoes.set(id, { playerId, firstMoveAt, goneAt: null });
   }
   tickTornadoes(context) {
     const npc = this.verzik(context);
