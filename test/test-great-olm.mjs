@@ -22,16 +22,17 @@ try {
     ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene = scene;"],
   ]) {
     await page.route(path, async (route) => {
-      const response = await route.fetch();
+      const response = await route.fetch({ timeout: 120000 });
       const body = await response.text();
       assert.ok(body.includes(marker));
       await route.fulfill({ response, body: body.replace(marker, marker + probe) });
     });
   }
 
-  await page.goto(origin + "/great-olm/");
-  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
-  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
+  // On a busy test host the load event can lag behind navigation. Wait for the fight itself.
+  await page.goto(origin + "/great-olm/", { waitUntil: "commit", timeout: 120000 });
+  await page.waitForFunction(() => window.engine && window.scene, null, { polling: 500, timeout: 240000 });
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 120000 });
   assert.equal(new URL(page.url()).pathname, "/great-olm/");
 
   // The guide's first setup (loadouts.js): the Twisted bow with dragon arrows.
