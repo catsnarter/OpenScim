@@ -379,6 +379,7 @@ export class VoidPhase {
       if (!sweep || this.obliterating) return;
       this.e.visual(ctx, { graphics: rings.flatMap((ring, s) => ring.map((tile) => this.e.onTile(voidSpots.sweep, tile, 2 * (s + 1)))) });
       ctx.tickEvents.emit({ type: "ocellus_sweep" });
+      this.e.bombs.sweep(ctx, sweep.tiles);
       const target = ctx.world.getPlayer();
       if (target.alive && sweep.tiles.some((tile) => tile[0] === target.position[0] && tile[1] === target.position[1])) this.e.hurt("Sweep", sweepDamage);
     });

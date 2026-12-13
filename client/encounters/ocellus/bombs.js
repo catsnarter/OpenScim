@@ -185,6 +185,18 @@ export class VoidBombs {
     this.e.hurt(voidBombs[bomb.kind].name, [left, left]);
     this.remove(context, bomb);
   }
+  sweep(context, tiles) {
+    for (const bomb of this.bombs) {
+      const npc = context.world.getNpc(bomb.id);
+      if (bomb.dyingAt !== null || !npc?.alive) continue;
+      if (!tiles.some(([x, y]) => x === npc.position[0] && y === npc.position[1])) continue;
+      const damage = Math.min(npc.vitals.hp, this.e.randomInt([12, 18])); // WIKI: Ocellus's sweep
+      npc.vitals = { ...npc.vitals, hp: npc.vitals.hp - damage };
+      context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bomb.id, amount: damage, hitsplatType: "damage" });
+      // Inferred: only the player landing the killing blow earns the gift.
+      if (npc.vitals.hp === 0) this.remove(context, bomb);
+    }
+  }
   remove(context, bomb) {
     this.bombs = this.bombs.filter((each) => each !== bomb);
     const npc = context.world.getNpc(bomb.id);

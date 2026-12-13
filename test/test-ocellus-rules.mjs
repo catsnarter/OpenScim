@@ -1323,6 +1323,25 @@ const toCurses = (seed = 3) => {
   assert.equal(hits(engine, "Void Siphon", from).length, 1);
 }
 {
+  // WIKI: the sweep deals 12–18 to each bomb in its band, once per swing.
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null);
+  const { bombs, context } = engine.encounter;
+  for (const kind of ["siphon", "augmenter", "rift"]) bombs.spawn(context, kind, VOID(engine).quadrant);
+  const [siphon, augmenter, rift] = bombs.bombs.map(({ id }) => context.world.getNpc(id));
+  const player = engine.player();
+  player.vitals.hp = 50;
+  siphon.vitals.hp = 1;
+  bombs.sweep(context, [siphon.position, augmenter.position, augmenter.position]);
+  assert.equal(siphon.vitals.hp, 0);
+  assert.equal(siphon.alive, false);
+  assert.equal(player.vitals.hp, 50);
+  assert.ok(augmenter.vitals.hp >= 26 && augmenter.vitals.hp <= 32);
+  assert.equal(rift.vitals.hp, 44);
+  run(engine, 3);
+  assert.ok(!engine.worldState.actors.has(siphon.id));
+}
+{
   // WIKI: an intercepted shot heals the player for 6 instead of healing Ocellus.
   const engine = fight({ seed: 4, startAt: "void" });
   until(engine, (e) => VOID(e).quadrant !== null);
