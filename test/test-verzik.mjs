@@ -297,8 +297,6 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   const yellowsAt = clipTicks(ticks, P3 + ":yellows")[0];
   assert.equal(yellowsAt, autos.filter((tick) => tick < yellowsAt).at(-1) + 7);
   assert.equal(ticks[yellowsAt].state.pools.length, 1);
-  // OBS: pools can reach the edges (44,17 and 19,32). This seed reaches the east side.
-  assert.ok(clipTicks(ticks, P3 + ":yellows").some((t) => ticks[t].state.pools.some(([x]) => x > 42)));
   assert.ok(ticks[yellowsAt].graphics.includes(1595));
   const blast = hitsOn(ticks[yellowsAt + 14], "player");
   assert.ok(blast.length === 1 && blast[0] <= 80, "the power blast: " + blast);
@@ -348,9 +346,13 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.equal(ticks[urns[0] + 5].graphics.filter((id) => id === 1584).length, 2);
   // WIKI: the lightning goes from the player it lands on to the other; she is between them, east and west of her,
   // and takes it: 15 to 20.
-  const toHer = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1585 && p.to === P2));
+  // OBS: three tiles to the edge of her footprint takes two ticks.
+  const toHer = ticksWith(ticks, (tick) => tick.projectiles.some((p) => p.id === 1585 && Array.isArray(p.to)));
   assert.ok(toHer.length >= 1);
-  assert.ok(ticks[toHer[0] + 1].splats.some((splat) => splat.on === P2 && !splat.heal && splat.amount >= 15 && splat.amount <= 20));
+  const bolt = ticks[toHer[0]].projectiles.find((p) => p.id === 1585);
+  assert.ok([31, 33].includes(bolt.to[0]) && bolt.to[1] === 26);
+  assert.equal(bolt.cycles, 60);
+  assert.ok(ticks[toHer[0] + 2].splats.some((splat) => splat.on === P2 && !splat.heal && splat.amount >= 15 && splat.amount <= 20));
   // WIKI: two Nylocas Matomenos.
   const reds = clipTicks(ticks, P2 + ":reds")[0];
   assert.equal(ticks[reds].npcs.filter((id) => id.startsWith("verzik-matomenos")).length, 2);

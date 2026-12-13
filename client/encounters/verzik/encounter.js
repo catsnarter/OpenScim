@@ -186,6 +186,10 @@ const p3 = {
   yellowsNextAttack: 21, // OBS; WIKI "7 ticks between the end of this special attack and Verzik's next auto-attack"
   yellowsMaxHit: 80, // WIKI
   greenBallFlightTicks: 8, // OBS: 555 to 563
+  // OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2418-2425, 7C85Sw_r89sClSngCsxwUw
+  // 2496-2503 and -vXSjf7SwfFTpto44Hv37A 2774-2781. First pass spans (39,28) to (41,26).
+  greenPassRange: 2, // inferred upper limit from the longest observed pass
+  greenPassCycles: 205, // OBS: effect 1600 and sound 1418 seven ticks after each pass
   greenBallNextAttack: 12, // OBS
   greenBallShare: 0.75, // WIKI: 75% of the Hitpoints level, 74 at 99
   enrageShare: 0.2, // WIKI
@@ -780,11 +784,16 @@ export class VerzikEncounter {
     }
     this.hurt(player, "Verzik Vitur's lightning", p2.lightningBounceHit);
     const next = pick(this.random, others);
-    if (lineCrosses(player.position, next.position, npc.position, npc.size)) {
-      this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, buildActorVisualTarget(npc), 30, { startHeight: 96, endHeight: 260, slope: 32 })] });
-      this.sound(context, "lightningOnHer", centreOf(npc.position, npc.size), 30);
-      this.sound(context, "lightningLands", centreOf(npc.position, npc.size), 30);
-      return this.later(1, (ctx) => {
+    // OBS: 104 interceptions end on a footprint tile. Inferred: the first such tile on the line.
+    // Outside vaerric AAOXjw1zqyps-L3U742qag 2018-2020 and frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q
+    // 2537-2541. Projectile and sound 1583 use the player bounce flight time to that tile.
+    const intercept = lineTiles(player.position, next.position).find((tile) => inFootprint(npc.position, npc.size, tile));
+    if (intercept) {
+      const ticks = flightTicks(chebyshev(player.position, intercept), 1);
+      this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, this.toTile(intercept), ticks * 30, { startHeight: 96, endHeight: 260, slope: 32 })] });
+      this.sound(context, "lightningOnHer", intercept, ticks * 30);
+      this.sound(context, "lightningLands", intercept, ticks * 30);
+      return this.later(ticks, (ctx) => {
         const her = this.verzik(ctx);
         if (her && this.phase === "p2") this.wound(ctx, her, rollBetween(this.random, p2.lightningOnHer));
       });
@@ -1078,15 +1087,16 @@ export class VerzikEncounter {
     this.nextAttackAt = this.now + p3.websNextAttack;
     npc.untargetable = false;
     this.clip(context, npc.id, "webs");
-    for (let i = 0; i < p3.websThrowTicks; i++) this.later(p3.websThrowFrom + i, (ctx) => this.throwWebs(ctx, i));
+    for (let i = 0; i < p3.websThrowTicks; i++) this.later(p3.websThrowFrom + i, (ctx) => this.throwWebs(ctx));
   }
-  throwWebs(context, index) {
+  throwWebs(context) {
     const npc = this.verzik(context);
     const players = this.players(context);
     if (!npc || this.phase !== "p3" || !players.length) return;
     const from = centreOf(npc.position, npc.size);
-    // p3.webSpread, about one player a tick. inferred: the players in turn, and no web under her.
-    const player = players[index % players.length];
+    // OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3081-3082 targets the same
+    // survivor twice. Inferred: sample independently each tick, excluding tiles under her.
+    const player = players.length === 1 ? players[0] : pick(this.random, players);
     const targets = [];
     for (let tries = 0; targets.length < p3.websPerTick && tries < 20; tries++) {
       const tile = [player.position[0] + rollBetween(this.random, p3.webSpread), player.position[1] + rollBetween(this.random, p3.webSpread)];
@@ -1142,9 +1152,10 @@ export class VerzikEncounter {
     const pools = [];
     for (let tries = 0; pools.length < players.length && tries < 200; tries++) {
       // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg tick 2223 (44,17), frog_ntoad
-      // KAUvfhCgGPOTTbe9FE8i0Q tick 2900 (40,15). Inferred: sample the floor uniformly, 3 tiles apart.
+      // KAUvfhCgGPOTTbe9FE8i0Q tick 2900 (40,15). OBS: vaerric -vXSjf7SwfFTpto44Hv37A
+      // 2725 has (42,32) and (43,33). Inferred: uniform sampling without replacement.
       const tile = [rollBetween(this.random, [floor.minX, floor.maxX]), rollBetween(this.random, [floor.minY, floor.maxY])];
-      if (isArenaTileWalkable(tile[0], tile[1]) && !inFootprint(npc.position, npc.size, tile) && pools.every((other) => chebyshev(other, tile) >= 3)) pools.push(tile);
+      if (isArenaTileWalkable(tile[0], tile[1]) && !inFootprint(npc.position, npc.size, tile) && !pools.some((other) => sameTile(other, tile))) pools.push(tile);
     }
     this.pools = pools;
     const from = centreOf(npc.position, npc.size);
@@ -1169,7 +1180,7 @@ export class VerzikEncounter {
       if (her) her.untargetable = false;
     });
   }
-  // WIKI: it bounces to a player beside the one it reaches, never to the same one twice; with no one new to go to
+  // WIKI: it bounces to a player near the one it reaches, never to the same one twice; with no one new to go to
   // it lands, for 75% of his Hitpoints level. inferred: once every player has had it, it is gone.
   greenBall(npc, context) {
     this.beginSpecial(npc, "greenBall", p3.greenBallNextAttack);
@@ -1179,14 +1190,17 @@ export class VerzikEncounter {
     this.throwGreenBall(context, centreOf(npc.position, npc.size), target, [target.id]);
   }
   throwGreenBall(context, from, target, had) {
-    // OBS (18 raids, 20 of 20): from her it leaves 62 cycles in and lands at 242; a later leg flies from the start.
+    // OBS: the opening projectile starts at cycle 62 and ends at 242. The three
+    // passes cited above start immediately, with both heights 100 and slope 50.
     const first = had.length === 1;
-    this.show(context, { projectiles: [this.projectile(spotAnims.greenBall, from, buildActorVisualTarget(target), p3.greenBallFlightTicks * 30 + (first ? 2 : 0), { startHeight: 400, endHeight: 120, slope: 20, startCycles: first ? 62 : 0 })] });
-    this.later(p3.greenBallFlightTicks, (ctx) => {
+    const cycles = first ? p3.greenBallFlightTicks * 30 + 2 : p3.greenPassCycles;
+    const arc = first ? { startHeight: 400, endHeight: 120, slope: 20, startCycles: 62 } : { startHeight: 100, endHeight: 100, slope: 50 };
+    this.show(context, { projectiles: [this.projectile(spotAnims.greenBall, from, buildActorVisualTarget(target), cycles, arc)] });
+    this.later(first ? p3.greenBallFlightTicks : Math.ceil(cycles / 30), (ctx) => {
       const player = this.player(target.id, ctx);
       if (!player || this.phase !== "p3") return;
       const everyone = this.players(ctx);
-      const next = everyone.find((other) => !had.includes(other.id) && chebyshev(other.position, player.position) <= 1);
+      const next = everyone.find((other) => !had.includes(other.id) && chebyshev(other.position, player.position) <= p3.greenPassRange);
       if (next) return this.throwGreenBall(ctx, player.position, next, [...had, next.id]);
       if (had.length > 1 && everyone.every((other) => had.includes(other.id))) return;
       this.show(ctx, { graphics: [this.onActor(spotAnims.greenBallHit, player)] });
@@ -1200,14 +1214,13 @@ export class VerzikEncounter {
     if (!this.special) this.nextAttackAt = this.now + p3.enrageNextAttack;
     for (const player of this.players(context)) this.spawnTornado(context, player.id, this.tornadoTile(context));
   }
-  // OBS (18 raids): the 51 tornadoes of the shout and the 26 later ones came on tiles all over the floor, 1 to 8
-  // tiles from the nearest player. inferred: any open tile that she and the players are not on.
+  // OBS: 15 of 84 spawns inside her footprint, including (28,29) at tick 2213
+  // of Outside vaerric Wn6fybKKdTByz_shIQruCg. Inferred: any walkable tile without a player.
   tornadoTile(context) {
-    const npc = this.verzik(context);
     const players = this.players(context);
     for (let tries = 0; tries < 50; tries++) {
       const tile = [rollBetween(this.random, [floor.minX, floor.maxX]), rollBetween(this.random, [floor.minY, floor.maxY])];
-      if (isArenaTileWalkable(tile[0], tile[1]) && !(npc && inFootprint(npc.position, npc.size, tile)) && !players.some((player) => sameTile(player.position, tile))) return tile;
+      if (isArenaTileWalkable(tile[0], tile[1]) && !players.some((player) => sameTile(player.position, tile))) return tile;
     }
     return [...tiles.phase3];
   }

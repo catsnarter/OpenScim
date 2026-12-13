@@ -107,7 +107,7 @@ export const scenarios = [
     },
   },
   // Phase 3 to her death: every special once; her hitpoints are set to 19% on tick 300 (the enrage and its tornado)
-  // and to 30 on tick 380.
+  // and held at 30 from tick 380 so a tornado heal cannot delay the scripted finish.
   {
     name: "verzik/p3",
     kind: KIND,
@@ -118,7 +118,7 @@ export const scenarios = [
     script(tick, api) {
       if (tick === 1) protect(api, "ProtectMagic");
       if (tick === 300) setBossHp(api, 500);
-      if (tick === 380) setBossHp(api, 30);
+      if (tick >= 380 && phase(api) === "p3") setBossHp(api, 30);
       fight(api);
     },
   },

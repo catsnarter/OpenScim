@@ -6,10 +6,10 @@ const { registry } = await loadEnvironment();
 const { isArenaTileWalkable } = await import("../client/engine/arena.js");
 const { computePlayerStepToTile } = await import("../client/engine/playerMovement.js");
 
-function room(phase) {
+function room(phase, encounterSeed = 7) {
   const fight = registry.factories.get("verzik")();
   fight.startPhase = phase;
-  fight.reset({ encounterSeed: 7 });
+  fight.reset({ encounterSeed });
   const boss = fight.boss(phase);
   const npcs = new Map([[boss.id, boss]]);
   const players = ["player", "player:1"].map((id) => ({ id, alive: true, equipment: {}, position: [32, 19] }));
@@ -111,4 +111,98 @@ for (const [distance, bounces] of [[9, true], [10, false]]) {
   assert.equal(npcs.has(id), false);
   assert.equal(boss.vitals.hp, 500);
   assert.equal(fight.tasks.length, 0);
+}
+
+// OBS: Outside vaerric AAOXjw1zqyps-L3U742qag 2018 and frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q
+// 2537. Teammate positions are fixtures chosen to cross the recorded intercept tiles.
+for (const [from, to, tile, delay] of [
+  [[28, 26], [36, 26], [31, 26], 2],
+  [[39, 23], [31, 27], [33, 26], 4],
+]) {
+  const { fight, context, boss, players: [a, b], events } = room("p2");
+  a.position = from;
+  b.position = to;
+  boss.vitals.hp = 100;
+  fight.lightningLands(context, a.id, 1);
+  const bolt = events.flatMap((e) => e.projectiles ?? [])[0];
+  assert.deepEqual(bolt.target, { kind: "tile", position: tile });
+  assert.equal(bolt.endDelayCycles, delay * 30);
+  const sound = events.flatMap((e) => e.verzikSounds ?? []).find((s) => s.id === 1583);
+  assert.deepEqual(sound.position, tile);
+  assert.equal(sound.delayCycles, delay * 30);
+  fight.now = delay - 1;
+  fight.runTasks(context);
+  assert.equal(boss.vitals.hp, 100);
+  fight.now++;
+  fight.runTasks(context);
+  assert.ok(boss.vitals.hp >= 80 && boss.vitals.hp <= 85);
+}
+
+// OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2410, 2418 and 2425.
+// The pass uses the positions at impact. Inferred: the ball ends after both players receive it.
+{
+  const { fight, context, players: [a, b], events } = room("p3");
+  a.position = [38, 30];
+  b.position = [41, 26];
+  fight.throwGreenBall(context, [37, 25], a, [a.id]);
+  const shots = () => events.flatMap((e) => e.projectiles ?? []);
+  assert.equal(shots()[0].endDelayCycles, 242);
+  a.position = [39, 28];
+  fight.now = 8;
+  fight.runTasks(context);
+  const pass = shots()[1];
+  assert.equal(pass.target.actorId, b.id);
+  assert.deepEqual([pass.startDelayCycles, pass.endDelayCycles, pass.startHeight, pass.endHeight, pass.slope], [0, 205, 100, 100, 50]);
+  assert.equal(fight.tasks[0].tick, 15);
+  fight.now = 15;
+  fight.runTasks(context);
+  assert.equal(shots().length, 2);
+  assert.deepEqual(fight.flush(), []);
+}
+
+// Inferred: three tiles is outside the passing range. The opening hit still resolves at tick eight.
+{
+  const { fight, context, players: [a, b], events } = room("p3");
+  a.position = [38, 30];
+  a.vitals = { maxHp: 99 };
+  b.position = [41, 30];
+  fight.throwGreenBall(context, [37, 25], a, [a.id]);
+  fight.now = 8;
+  fight.runTasks(context);
+  assert.equal(events.flatMap((e) => e.projectiles ?? []).length, 1);
+  assert.equal(fight.flush()[0].baseDamage, 74); // WIKI: 75% of 99
+}
+
+// OBS: Outside vaerric -vXSjf7SwfFTpto44Hv37A 2725. This seed draws both eastern pools.
+{
+  const { fight, context, boss } = room("p3", 60490);
+  fight.yellows(boss, context);
+  assert.deepEqual(fight.pools, [[42, 32], [43, 33]]);
+}
+
+// OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2213. The seed tries a player tile first.
+{
+  const { fight, context, boss } = room("p3", 296892);
+  boss.position = [26, 23];
+  assert.deepEqual(fight.tornadoTile(context), [28, 29]);
+}
+
+// OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3081-3082. Separated players
+// make each volley unambiguous. Both players can be targeted, including consecutive repeats.
+{
+  const { fight, context, boss, players: [a, b], events } = room("p3");
+  boss.position = [29, 21];
+  a.position = [42, 22];
+  b.position = [28, 24];
+  const targets = [];
+  for (let i = 0; i < 12; i++) {
+    fight.throwWebs(context);
+    const shots = events.at(-1).projectiles;
+    assert.equal(shots.length, 3);
+    const sides = new Set(shots.map((p) => p.target.position[0] > 35));
+    assert.equal(sides.size, 1);
+    targets.push([...sides][0]);
+  }
+  assert.equal(new Set(targets).size, 2);
+  assert.ok(targets.some((target, i) => i > 0 && target === targets[i - 1]));
 }
