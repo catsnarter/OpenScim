@@ -29,14 +29,15 @@ try {
     });
   }
 
-  // Module delivery and scene construction can each stall under concurrent
-  // browser load. Start the scene wait once both instrumented modules arrive.
+  // Module loading and scene initialization each exceeded four minutes
+  // during concurrent replays. Keep these waits separate from gameplay.
+  const startupTimeout = 600_000;
   await Promise.all([
-    page.waitForResponse("**/engine/SimulationEngine.js*", { timeout: 240000 }),
-    page.waitForResponse("**/encounters/shared/buildScene.js*", { timeout: 240000 }),
+    page.waitForResponse("**/engine/SimulationEngine.js*", { timeout: startupTimeout }),
+    page.waitForResponse("**/encounters/shared/buildScene.js*", { timeout: startupTimeout }),
     page.goto(origin + "/great-olm/", { waitUntil: "commit", timeout: 120000 }),
   ]);
-  await page.waitForFunction(() => window.engine && window.scene, null, { polling: 500, timeout: 240000 });
+  await page.waitForFunction(() => window.engine && window.scene, null, { polling: 500, timeout: startupTimeout });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 120000 });
   assert.equal(new URL(page.url()).pathname, "/great-olm/");
 
