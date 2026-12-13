@@ -53,7 +53,9 @@ const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; W
 // not know of itself.
 const poolPoison = 10;
 const serpentineHelms = new Set([12931, 13197, 13199]); // Serpentine, Tanzanite and Magma helms
-const dripTicks = 22; // OBS: a pool under the player each tick for 22 ticks (10 drips)
+// OBS: Outside, 29 drips. Inferred cutoffs matched 198/199 clear late ticks
+// (cEhyuva1WCW_xiAkqWPluA 3109, bjNXGuNOT-6ao4RxdC03KQ 3316 and 3484).
+const dripTicks = { normal: 20, glowing: 23, finalStand: 24 };
 const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
 const wallFireDuration = 7; // OBS: burn at +10 or +11, seven ticks after the fires appear
 const wallDamage = [41, 65]; // OBS: mMv5E4-0B-rd_huuHn1a_w tick 5790, 103 to 62 HP; previous maximum 65
@@ -112,6 +114,7 @@ export const powers = {
   newFloor() {
     return {
       pools: [], // { tile, until }
+      dripStart: -1,
       dripUntil: -1,
       bombs: [], // { tile, landsAt, explodesAt }
       crystals: [], // the crystal burst's: { tile, large }
@@ -310,11 +313,14 @@ export const powers = {
     this.animate(context, [], [], projectiles);
   },
   acidDrip(context, landTicks) {
+    // Lock in the casting phase even if the last claw falls during the drip.
+    const duration = this.finalStand ? dripTicks.finalStand : this.phaseIndex === 2 ? dripTicks.glowing : dripTicks.normal;
     this.message(context, "The Great Olm has smothered you in acid. It starts to drip off slowly.");
     const life = this.deaths; // thrown at this life of his: nothing if he has died since
     this.later(landTicks, (ctx) => {
       if (this.deaths !== life) return;
-      this.floor.dripUntil = ctx.tick + dripTicks;
+      this.floor.dripStart = ctx.tick;
+      this.floor.dripUntil = ctx.tick + duration;
     });
   },
   addPool(tile, tick, duration = dripPoolTicks) {
@@ -348,7 +354,7 @@ export const powers = {
     if (context.tick < floor.dripUntil) {
       const path = player.movementPath;
       if (path?.length && sameTile(path.at(-1), player.position)) {
-        if (context.tick > floor.dripUntil - dripTicks) this.addPool(player.previousPosition, context.tick);
+        if (context.tick > floor.dripStart) this.addPool(player.previousPosition, context.tick);
         for (let i = 0; i < path.length - 1; i++) this.addPool(path[i], context.tick);
       }
       this.addPool(player.position, context.tick);

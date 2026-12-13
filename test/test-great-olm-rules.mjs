@@ -499,6 +499,28 @@ await run({
   if (tick === 22) assert.deepEqual(olm.floor.pools.map(pool => pool.tile), [[35, 37], [36, 38]]);
 });
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA 3109 and bjNXGuNOT-6ao4RxdC03KQ
+// 3316 and 3484. The last deposit still lasts its own 15 ticks.
+for (const [phaseIndex, finalStand, duration] of [[0, false, 20], [1, false, 20], [2, false, 23], [2, true, 24]]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  Object.assign(olm, { phaseIndex, finalStand });
+  const player = { alive: true, position: [32, 44] };
+  const ctx = { tick: 0, world: { getPlayer: () => player } };
+  olm.message = olm.hurt = () => {};
+  olm.acidDrip(ctx, 1);
+  for (let t = 1; t <= duration + 1; t++) {
+    ctx.tick = olm.now = t;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    if (t === duration) player.position = [33, 44];
+    if (t === duration + 1) player.position = [34, 44];
+    olm.tickAcid(ctx);
+  }
+  assert.equal(olm.floor.pools.find(p => p.tile[0] === 33)?.until, duration + 15);
+  assert.ok(!olm.floor.pools.some(p => p.tile[0] === 34));
+}
+
 // OBS: Outside -25VcTB57JPaaJfR7ONEKA 2337 and hUTG_Aqw 3543.
 // Opposite prayer changes between the landing graphic and the hitsplat.
 for (const protectedOnLanding of [true, false]) {
