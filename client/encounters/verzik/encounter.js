@@ -222,6 +222,16 @@ function lineTiles(from, to) {
 }
 const inFootprint = (position, size, [x, y]) => x >= position[0] && x < position[0] + size && y >= position[1] && y < position[1] + size;
 const lineCrosses = (from, to, position, size) => lineTiles(from, to).some((tile) => inFootprint(position, size, tile));
+// OBS: Outside, 55 player passes and 104 interceptions. Inferred from the
+// endpoints: step a whole tile on the longer axis, truncating displacement
+// toward the source on the other. P1 pillar cover uses its own rounded line.
+function lightningIntercept(from, to, npc) {
+  const steps = chebyshev(from, to);
+  for (let i = 0; i <= steps; i++) {
+    const tile = from.map((start, axis) => start + Math.trunc(((to[axis] - start) * i) / (steps || 1)));
+    if (inFootprint(npc.position, npc.size, tile)) return tile;
+  }
+}
 // A weapon that poisons or envenoms (WIKI: what bursts the Nylocas Athanatos), by its name in the item table.
 const poisons = (itemId) => /\((p|p\+|p\+\+|kp)\)|toxic|serpentine|swamp|venom/i.test(getEquipmentDefinition(itemId)?.name ?? "");
 
@@ -790,7 +800,7 @@ export class VerzikEncounter {
     // OBS: 104 interceptions end on a footprint tile. Inferred: the first such tile on the line.
     // Outside vaerric AAOXjw1zqyps-L3U742qag 2018-2020 and frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q
     // 2537-2541. Projectile and sound 1583 use the player bounce flight time to that tile.
-    const intercept = lineTiles(player.position, next.position).find((tile) => inFootprint(npc.position, npc.size, tile));
+    const intercept = lightningIntercept(player.position, next.position, npc);
     if (intercept) {
       const ticks = flightTicks(chebyshev(player.position, intercept), 1);
       this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, this.toTile(intercept), ticks * 30, { startHeight: 96, endHeight: 260, slope: 32 })] });

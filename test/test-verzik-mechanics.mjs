@@ -152,11 +152,29 @@ for (const dies of [false, true]) {
   assert.equal(fight.tasks.length, 0);
 }
 
+// OBS: Outside frog_ntoad 80I7v8t4ijOzU-2DWOKsnQ 3115 and 3187.
+// A rounded half-step would clip her footprint on both passes.
+for (const [from, to] of [
+  [[35, 28], [33, 24]],
+  [[27, 28], [34, 27]],
+]) {
+  const { fight, context, players: [a, b], events } = room("p2");
+  a.position = from;
+  b.position = to;
+  fight.lightningLands(context, a.id, 1);
+  const bolt = events.flatMap((event) => event.projectiles ?? [])[0];
+  assert.equal(bolt.target.actorId, b.id);
+  assert.ok(!events.some((event) => event.verzikSounds?.some((sound) => sound.id === 1583)));
+}
+
 // OBS: Outside vaerric AAOXjw1zqyps-L3U742qag 2018 and frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q
 // 2537. Teammate positions are fixtures chosen to cross the recorded intercept tiles.
 for (const [from, to, tile, delay] of [
   [[28, 26], [36, 26], [31, 26], 2],
   [[39, 23], [31, 27], [33, 26], 4],
+  // OBS: Outside vaerric 0ks3rsjcUn9A4HBXk3-XKw 3632 and OnFhNXJHV2QEK7RJzsyhzQ 2245.
+  [[30, 26], [34, 22], [31, 25], 1],
+  [[26, 22], [35, 27], [32, 25], 4],
 ]) {
   const { fight, context, boss, players: [a, b], events } = room("p2");
   a.position = from;
