@@ -206,3 +206,20 @@ for (const [from, to, tile, delay] of [
   assert.equal(new Set(targets).size, 2);
   assert.ok(targets.some((target, i) => i > 0 && target === targets[i - 1]));
 }
+
+// WIKI: Perfect Verzik permits correctly protected P3 autos. OBS: the engine
+// resolves prayer before notifying the encounter. Zero damage never fails the task.
+for (const style of ["magic", "ranged"]) {
+  const { fight } = room("p3");
+  const { onPlayerDamageTaken } = fight.getEngineRules();
+  const source = "Verzik Vitur's " + style + " attack";
+  onPlayerDamageTaken({ source, effectiveDamage: 0, prayedCorrectly: false });
+  onPlayerDamageTaken({ source, effectiveDamage: 5, prayedCorrectly: true });
+  assert.equal(fight.getSnapshot().state.unprayedAutos, 0);
+  onPlayerDamageTaken({ source, effectiveDamage: 5, prayedCorrectly: false });
+  assert.equal(fight.getSnapshot().state.unprayedAutos, 1);
+  onPlayerDamageTaken({ source: "Nylocas explosion", effectiveDamage: 5 });
+  fight.reset({ encounterSeed: 7 });
+  const { unprayedAutos, nylocasDamage, verzikDamage } = fight.getSnapshot().state;
+  assert.deepEqual([unprayedAutos, nylocasDamage, verzikDamage], [0, false, false]);
+}

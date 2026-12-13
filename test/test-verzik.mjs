@@ -416,4 +416,42 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.ok(ticks.every((tick) => !tick || (tick.drain[P3] ?? 0) === 0));
 }
 
+// WIKI: Pop It and Perfect Verzik apply to the whole team and require damage.
+// Exercise both slots through the engine's damage resolution and the tick observer.
+{
+  const { newRun, observeTick } = await import("../client/combatAchievements/runs.js");
+  const { verzikCombatAchievements: achievements } = await import("../client/encounters/verzik/combatAchievements.js");
+  const duo = scenarios.find((s) => s.name === "verzik/duo");
+  const setup = {
+    ...duo,
+    ticks: 2,
+    mechanics: { verzikStartPhase: "p1" },
+    start: [32, 19],
+    players: [{ ...duo.players[0], start: [30, 19] }],
+    script() {},
+  };
+  for (const targetPlayerId of ["player", "player:1"]) {
+    for (const source of ["Nylocas explosion", "Verzik Vitur's web"]) {
+      let checked = false;
+      await runScenario(setup, {
+        onTick(tick, engine) {
+          if (tick !== setup.ticks) return;
+          const run = newRun("verzik", 0);
+          const check = (baseDamage, pop, perfect) => {
+            engine.applyEnvironmentalDamage({ source, baseDamage, targetPlayerId, attackType: "typeless" }, tick);
+            observeTick(run, engine, [], achievements);
+            const result = ["Pop It", "Perfect Verzik"].map((task) => achievements.judges[task].check(run));
+            assert.deepEqual(result, [pop, perfect], targetPlayerId + " " + source + " " + baseDamage);
+          };
+          check(0, true, true);
+          check(5, source !== "Nylocas explosion", false);
+          check(0, source !== "Nylocas explosion", false);
+          checked = true;
+        },
+      });
+      assert.ok(checked);
+    }
+  }
+}
+
 console.log("ok: Verzik Vitur's three phases, alone and with a second player");

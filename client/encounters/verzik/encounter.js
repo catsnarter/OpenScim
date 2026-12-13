@@ -32,7 +32,7 @@ import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import { npcTypeIds, sizes, spotAnims, sounds, mapSquare, floor, tiles, sameTile, edgeDistance, chebyshev, centreOf } from "./ids.js";
 import { verzikLoadouts } from "./loadouts.js";
-import { verzikCombatAchievements } from "./combatAchievements.js";
+import { recordVerzikDamage, verzikCombatAchievements } from "./combatAchievements.js";
 
 export const verzikKind = "verzik";
 export const verzikMapSquare = mapSquare;
@@ -268,6 +268,8 @@ export class VerzikEncounter {
     this.araneaReady = new Map(); // player id -> first tick the boots can protect again
     this.pools = []; // the yellow pools' tiles
     this.tornadoes = new Map(); // actor id -> { playerId, goneAt }
+    this.nylocasDamage = false;
+    this.verzikDamage = false;
     this.nylocasFrozen = false; // a nylocas was frozen (combatAchievements.js: Pop It)
     this.forced = { special: null, reds: false, enrage: false }; // the practice actions' requests, taken at her next attack
     this.unprayedAutos = 0; // phase 3's magic and ranged attacks that hit a player off his prayer (combatAchievements.js)
@@ -500,6 +502,7 @@ export class VerzikEncounter {
   }
   getEngineRules() {
     return {
+      onPlayerDamageTaken: (hit) => recordVerzikDamage(this, hit),
       playerInputLocked: ({ player, tick }) => {
         const hold = this.held.get(player?.id);
         return !!hold && hold.stunned === true && tick < hold.until;
@@ -1044,7 +1047,6 @@ export class VerzikEncounter {
       this.later(delay, (ctx) => {
         const struck = this.player(player.id, ctx);
         if (!struck) return;
-        if (damage > 0 && !isCorrectProtectionPrayer(style, struck.activePrayer)) this.unprayedAutos++;
         this.hurt(struck, style === "magic" ? "Verzik Vitur's magic attack" : "Verzik Vitur's ranged attack", damage, style, { prayerReduction: { type: "reduce", value: p3.prayedShare } });
       });
       projectiles.push(this.projectile(style === "magic" ? spotAnims.p3Magic : spotAnims.p3Ranged, from, buildActorVisualTarget(player), cycles, { startHeight: 400, endHeight: 100, slope: 20, startCycles: Math.min(base, cycles) }));
@@ -1283,6 +1285,8 @@ export class VerzikEncounter {
         held: [...this.held.keys()],
         unprayedAutos: this.unprayedAutos,
         nylocasFrozen: this.nylocasFrozen,
+        nylocasDamage: this.nylocasDamage,
+        verzikDamage: this.verzikDamage,
       },
       visuals: {},
     };
