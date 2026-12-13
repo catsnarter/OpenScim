@@ -499,6 +499,28 @@ await run({
   if (tick === 22) assert.deepEqual(olm.floor.pools.map(pool => pool.tile), [[35, 37], [36, 38]]);
 });
 
+// OBS: Outside -25VcTB57JPaaJfR7ONEKA 2337 and hUTG_Aqw 3543.
+// Opposite prayer changes between the landing graphic and the hitsplat.
+for (const protectedOnLanding of [true, false]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", alive: true, position: [32, 44], vitals: { hp: 63 } };
+  const ctx = { tick: 0, world: { getPlayer: () => player } };
+  const hits = [];
+  olm.random = () => .4; // ranged
+  olm.message = olm.animate = () => {};
+  olm.hurt = (source, damage) => hits.push([ctx.tick, source, damage]);
+  olm.sphere(player, ctx);
+  for (let t = 1; t <= 7; t++) {
+    ctx.tick = olm.now = t;
+    const protectedNow = t === 6 ? protectedOnLanding : !protectedOnLanding;
+    player.activePrayer = protectedNow ? "ProtectRange" : null;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+  }
+  assert.deepEqual(hits, protectedOnLanding ? [] : [[7, "Sphere of ranged", 31]]);
+}
+
 // --- a sphere not prayed against takes half the player's hitpoints ---
 {
   let sphereAt = null;

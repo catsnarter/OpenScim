@@ -748,17 +748,19 @@ class GreatOlmEncounter {
     }
     this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
     const life = this.deaths; // a sphere in flight is for this life of his
-    // OBS (17 spheres): its graphic on the player 6 ticks on, prayed against or not; half his hitpoints the tick after
-    // (28 to 14, 56 to 28, 72 to 36), unless he prays against it then.
+    // OBS: check protection with the landing graphic. Outside -25VcTB57JPaaJfR7ONEKA
+    // 2337 stayed safe after switching off, hUTG_Aqw 3543 switched on too late.
+    // The damage still lands one tick later and cannot follow a respawn.
     this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
       const you = ctx.world.getPlayer();
       if (!you.alive || this.deaths !== life) return;
       this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
-    });
-    this.later(Math.floor(sphereFlightCycles / 30) + 1, (ctx) => {
-      const you = ctx.world.getPlayer();
-      if (!you.alive || this.deaths !== life || you.activePrayer === sphere.prayer) return;
-      this.hurt(`Sphere of ${colour}`, Math.floor(you.vitals.hp / 2));
+      if (you.activePrayer === sphere.prayer) return;
+      this.later(1, (next) => {
+        const target = next.world.getPlayer();
+        if (!target.alive || this.deaths !== life) return;
+        this.hurt(`Sphere of ${colour}`, Math.floor(target.vitals.hp / 2));
+      });
     });
   }
   usePower(power, player, context) {
