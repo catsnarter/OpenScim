@@ -17,7 +17,7 @@
 //   magic; the ground erupts off his footprint, then he slams it) and Insolence
 //   (three bands at the player, leaving cracks).
 //
-// His void bombs are bombs.js's. Left out: the Void Vine, the pools as he arrives.
+// His void bombs are bombs.js's.
 //
 // Sources: OBS (REC): the six recordings of encounter.js (their phases 3: 405 to
 // 645 ticks), read tick by tick for 4s6ZkB; WIKI (Ocellus infobox, phase 3;
@@ -28,7 +28,7 @@ import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
-import { voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile, islandMarks } from "./ids.js";
+import { voidBombs, voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile, islandMarks } from "./ids.js";
 import { islands, islandOf, counterClockwise, arms, landing, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
 
 // OBS (REC, 6 of 6), ticks from his third form.
@@ -55,6 +55,14 @@ const specials = {
 // quadrant destroyed more, 5, 8 and 11 ticks in. The tick before each the player must have no overhead up (else he
 // takes the prayer down and the explosion hits); on it, Protect from Melee. Rubble falls on the player's tile (3 ticks
 // in, from his second quadrant 6) and lands 5 ticks later, leaving debris.
+// OBS (REC): 16 of 16 binds three ticks after his line. WIKI: 50+ damage if unbroken.
+// Inferred solo window and damage, 44 HP per OSRS Boss Helper. CACHE 16681 has
+// no usable model in the trimmed cache, so use the Rift's appearance and stats.
+const vineHp = 44; // inferred from OSRS Boss Helper
+const vineDelay = 3;
+const vineDuration = 30;
+const vineDamage = [50, 50];
+const vineType = { ...voidBombs.rift, name: "Void Vine" };
 const spinHitTicks = 1;
 const spinExplosions = (quadrantsDone) => [5, 8, 11].slice(0, quadrantsDone + 1);
 const spinDamage = [14, 27]; // WIKI: up to 30; OBS (REC, 14 hits on players without the prayer): 14 to 27
@@ -116,6 +124,7 @@ export class VoidPhase {
     this.reset();
   }
   reset() {
+    this.vine = null;
     this.started = null;
     this.split = false;
     this.splitAt = null;
@@ -198,6 +207,10 @@ export class VoidPhase {
     this.busyUntil = context.tick + 1;
     // His void bombs' waves in this quadrant (bombs.js).
     this.e.bombs.quadrantStarted(context, island, this.destroyed.length);
+    // Inferred: one Untether-sized burst on each Phase 3 arrival, never on the last island.
+    if (this.destroyed.length < thresholds.length) {
+      this.poolBurst(context, this.e.arrivalRandom, () => this.active && !this.obliterating && this.quadrant === island);
+    }
   }
   // A practice start in his fourth phase: the arena as his third phase leaves it, three quadrants gone and every rock
   // fallen, he and the player on the last one (the south-east, as in 4 raids of 6).
@@ -405,13 +418,43 @@ export class VoidPhase {
   onHisIsland(player) {
     return player.alive && islandOf(player.position) === this.quadrant;
   }
+  bindVine(context, done) {
+    const player = context.world.getPlayer();
+    if (this.vine || !this.active || this.obliterating || done !== this.destroyed.length ||
+        !this.e.boss(context.world)?.alive || !this.onHisIsland(player)) return;
+    // Inferred solo placement: an adjacent target so even melee can break the bind.
+    // The engine cannot attack an NPC sharing the player's tile.
+    const [x, y] = player.position;
+    const choices = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter((tile) =>
+      islandOf(tile) === this.quadrant && isFloor(tile) && this.standable(tile) &&
+      !this.e.bombs.bombs.some(({ id }) => sameTile(context.world.getNpc(id)?.position ?? [], tile)));
+    const tile = choices.find((t) => !covers(this.e.boss(context.world).position, t)) ?? choices[0];
+    if (!tile) return;
+    const id = "ocellus-vine-" + context.tick;
+    this.e.bombs.spawnTarget(context, id, tile, vineType, vineHp);
+    this.vine = { id, tile, expires: context.tick + vineDuration };
+    this.e.later(vineDuration, (ctx) => {
+      if (this.vine?.id !== id) return;
+      const alive = ctx.world.getNpc(id)?.alive;
+      this.releaseVine(ctx);
+      if (alive && this.onHisIsland(ctx.world.getPlayer())) this.e.hurt("Void Vine", vineDamage);
+    });
+  }
+  releaseVine(context) {
+    if (!this.vine) return;
+    const { id } = this.vine;
+    this.vine = null;
+    if (context.world.getNpc(id)) context.despawnNpc(id);
+  }
   voidSpin(boss, context) {
     const done = this.destroyed.length;
     if (this.spokeOnSpin !== done) {
       this.spokeOnSpin = done;
       this.e.later(specials.spin(done).next, (ctx) => {
         const ocellus = this.e.boss(ctx.world);
-        if (this.active && !this.obliterating && ocellus?.alive) this.e.say(ctx, ocellus, this.e.pick(spinLines));
+        if (!this.active || this.obliterating || !ocellus?.alive || done !== this.destroyed.length) return;
+        this.e.say(ctx, ocellus, this.e.pick(spinLines));
+        this.e.later(vineDelay, (c) => this.bindVine(c, done));
       });
     }
     this.e.visual(context, { graphics: [this.e.onActor(voidSpots.spin, boss)] });
@@ -423,7 +466,9 @@ export class VoidPhase {
       // OBS (REC): his spot animations between, the last before his last explosion.
       this.during(at - 2, (ctx) => this.e.visual(ctx, { graphics: [this.e.onActor(i === explosions.length - 1 ? voidSpots.spinBurst : voidSpots.spinCharge, this.e.boss(ctx.world))] }));
       this.during(at - 1, (ctx) => {
-        if (!ctx.world.getPlayer().activePrayer) return;
+        // Inferred: the prayer check has the same reach as the explosion.
+        const player = ctx.world.getPlayer();
+        if (!this.onHisIsland(player) || !player.activePrayer) return;
         this.penalised.add(ctx.tick + 1);
         ctx.setProtectionPrayer?.(null); // WIKI: he disables the player's prayers
         ctx.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: severMessage, color: messageRed }] });
@@ -452,25 +497,26 @@ export class VoidPhase {
       });
     });
   }
+  // OBS (REC): 12 to 14 pools during Untether. Inferred: cap placement attempts at 60.
+  poolBurst(ctx, random, live) {
+    const tiles = [];
+    const r = islands[this.quadrant];
+    const under = ctx.world.getPlayer();
+    if (this.onHisIsland(under) && isFloor(under.position)) tiles.push([...under.position]);
+    for (let i = 0; i < 60 && tiles.length < 12; i++) {
+      const tile = [r.minX + Math.floor(random() * (r.maxX - r.minX + 1)), r.minY + Math.floor(random() * (r.maxY - r.minY + 1))];
+      if (isFloor(tile) && !tiles.some((t) => sameTile(t, tile))) tiles.push(tile);
+    }
+    this.e.visual(ctx, { graphics: tiles.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
+    this.e.poolsCome(tiles, live);
+  }
   untether(boss, context) {
     this.floatUntil = context.tick + untetherFloat[1];
     // OBS (REC, 100 bursts in 11 raids): one of the pools where each player stands (290 of the 408 players then).
-    const pools = (ctx) => {
-      const tiles = [];
-      const r = islands[this.quadrant];
-      const under = ctx.world.getPlayer();
-      if (this.onHisIsland(under) && isFloor(under.position)) tiles.push([...under.position]);
-      for (let i = 0; i < 60 && tiles.length < 12; i++) {
-        const tile = [r.minX + Math.floor(this.e.random() * (r.maxX - r.minX + 1)), r.minY + Math.floor(this.e.random() * (r.maxY - r.minY + 1))];
-        if (isFloor(tile) && !tiles.some((t) => sameTile(t, tile))) tiles.push(tile);
-      }
-      this.e.visual(ctx, { graphics: tiles.map((tile) => this.e.onTile(spotAnims.pool, tile)) });
-      const special = this.special;
-      this.e.poolsCome(tiles, () => this.active && !this.obliterating && this.special === special);
-    };
     for (const at of untetherPoolTicks) {
       this.during(at, (ctx) => {
-        pools(ctx);
+        const special = this.special;
+        this.poolBurst(ctx, this.e.random, () => this.active && !this.obliterating && this.special === special);
         const player = ctx.world.getPlayer();
         if (player.alive) this.e.visual(ctx, { graphics: [this.e.onActor(voidSpots.untetherCast, player), this.e.onActor(voidSpots.untetherCastWith, player)] });
       });
@@ -538,6 +584,7 @@ export class VoidPhase {
   // --- a quadrant destroyed ----------------------------------------------------------------
   obliterate(context, boss) {
     const e = this.e;
+    this.releaseVine(context);
     this.thresholdsPassed++;
     const quadrant = this.quadrant;
     this.obliterating = { startedAt: context.tick, quadrant };
@@ -691,6 +738,7 @@ export class VoidPhase {
     const jumping = this.jump?.tick === now;
     return {
       active: this.active,
+      ...(this.vine ? { vine: { ...this.vine, tile: [...this.vine.tile] } } : {}),
       split: this.split,
       armsSettled: this.armsSettled,
       quadrant: this.quadrant,

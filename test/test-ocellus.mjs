@@ -141,6 +141,14 @@ try {
   }, drawnLocs.toString());
   assert.ok(debris);
   await page.waitForFunction(() => scene.npcInstanceManager.instanceRegistry.get("primary-npc")?.npcTypeId === 16677, null, { timeout: 30000 });
+  // On the first Spin the solo vine uses the preloaded Rift model (CACHE 16678).
+  await page.evaluate(() => {
+    for (let i = 0; i < 12 && !engine.getEncounterSnapshot().state.void.vine; i++) engine.advanceTick(engine.getState().playerPosition);
+  });
+  await page.waitForFunction(() => {
+    const vine = engine.getEncounterSnapshot().state.void.vine;
+    return vine && scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId(vine.id))?.npcTypeId === 16678;
+  }, null, { timeout: 15000 });
   // Three quadrants destroyed, the player jumping each arm to the next (voidPhase.js): the first's ruin (62943 to
   // 62945) drawn, and the fight ends for now.
   const ruins = await page.evaluate((drawn) => {

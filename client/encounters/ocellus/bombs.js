@@ -21,8 +21,7 @@
 // the level for Attack and Strength, 4 + 10% for Magic and Ranged: 118 and 112 from 99), and a bomb gone with its
 // quadrant.
 //
-// Left out: the Void Vine (OBS (REC): 16 of 16 bound a player 3 ticks after his Spin's line, every one broken by a
-// teammate: its own damage and timing never seen); a Siphon's shot on a player in its way (WIKI: heals 6); his sweep
+// Left out: a Siphon's shot on a player in its way (WIKI: heals 6); his sweep
 // hitting a bomb (WIKI: 12 to 18); the earth weakness of the Rift and the Augmenter.
 import { defineNpc } from "../shared/npcDefinitions.js";
 import { healNpc, buildActorVisualTarget } from "../shared/npcHelpers.js";
@@ -123,20 +122,24 @@ export class VoidBombs {
     if (!tile) return;
     const type = voidBombs[kind];
     const id = `ocellus-bomb-${this.count++}`;
+    this.spawnTarget(context, id, tile, type, bombHitpoints);
+    this.bombs.push({ id, kind, island, at: context.tick, explodesAt: context.tick + explodeTicks, dyingAt: null });
+    this.e.visual(context, { animations: [[id, "spawn"]] });
+    this.e.later(spawnSoundTicks, (ctx) => ctx.world.getNpc(id) && ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "spawn", tile: [...tile] }), true);
+  }
+  // The vine shares the stationary actor, but has no bomb timer, max hit or kill reward.
+  spawnTarget(context, id, tile, type, hp) {
     context.spawnNpc(bombDefinition.createActor(
       {
-        id, kind: "npc", role: "minion", npcTypeId: type.npcTypeId, archetypeId: type.name.toLowerCase().replace(/ /g, "-") /* its name over its hitpoints: CACHE "Void Rift" and the others */, size: 1, alive: true,
+        id, kind: "npc", role: "minion", npcTypeId: type.npcTypeId, archetypeId: type.name.toLowerCase().replace(/ /g, "-"), size: 1, alive: true,
         position: [...tile], previousPosition: [...tile], facing: 0, history: new Map(), spawnTick: context.tick,
-        vitals: { hp: bombHitpoints, maxHp: bombHitpoints },
+        vitals: { hp, maxHp: hp },
         formulaStats: bombStats(type),
         blocksNpcMovement: false,
         combat: { attackSpeed: 4, attackRange: 0, attackStyle: "typeless", nextActionTick: Infinity, targetId: null, lastAttackTick: null, animations: { idle: null, walk: null, run: null, attack: null, death: null } },
       },
       {},
     ));
-    this.bombs.push({ id, kind, island, at: context.tick, explodesAt: context.tick + explodeTicks, dyingAt: null });
-    this.e.visual(context, { animations: [[id, "spawn"]] });
-    this.e.later(spawnSoundTicks, (ctx) => ctx.world.getNpc(id) && ctx.tickEvents.emit({ type: "ocellus_bomb", sound: "spawn", tile: [...tile] }), true);
   }
   // A free tile on his island, 2 to 5 from his footprint (as often as recorded at each), 3 or more from the player
   // (nearer only when none is that far), not another bomb's.
@@ -146,6 +149,7 @@ export class VoidBombs {
     const [bx, by] = boss.position;
     const player = context.world.getPlayer().position;
     const taken = new Set(this.bombs.map(({ id }) => context.world.getNpc(id)?.position.join()).filter(Boolean));
+    if (this.e.void.vine) taken.add(this.e.void.vine.tile.join());
     const near = {};
     const far = {};
     for (let x = bx - reach[1]; x < bx + bossSize + reach[1]; x++) {

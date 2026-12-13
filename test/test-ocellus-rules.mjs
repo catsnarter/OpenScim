@@ -800,6 +800,47 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(rel([24, 46], insolenceTiles([24, 46], [24, 45], "northWest")), "-1,-1 -1,-2 -1,-3 -2,-3 0,-1 0,-2 0,-3 1,-1");
   assert.equal(rel([24, 46], insolenceTiles([24, 46], [27, 48], "northWest")), "3,1 3,2 3,3 4,2 4,3 5,2 5,3 5,4");
 }
+// OBS: the bind follows the Spin line by three ticks. Inferred solo escape and expiry.
+for (const outcome of ["kill", "expire", "charge"]) {
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).special === "spin");
+  until(engine, (e) => VOID(e).special === null);
+  const line = engine.worldState.tick;
+  until(engine, (e) => VOID(e).vine, 3);
+  assert.equal(engine.worldState.tick - line, 3);
+  const { id, expires } = VOID(engine).vine;
+  const home = [...engine.player().position];
+  const step = [home[0] - 1, home[1]];
+  tick(engine, step);
+  assert.deepEqual(engine.player().position, home);
+  if (outcome === "kill") engine.injectAction({ type: "attackTarget", targetId: id });
+  if (outcome === "charge") boss(engine).vitals.hp = 3900; // inferred test threshold
+  until(engine, (e) => !VOID(e).vine, 30);
+  assert.equal(engine.worldState.actors.has(id), false);
+  if (outcome === "expire") assert.equal(engine.worldState.tick, expires);
+  else assert.ok(engine.worldState.tick < expires, outcome);
+  tick(engine, step);
+  assert.deepEqual(engine.player().position, step);
+  if (outcome !== "charge") until(engine, (e) => e.worldState.tick > expires);
+  assert.deepEqual(hits(engine, "Void Vine").map((hit) => hit.baseDamage), outcome === "expire" ? [50] : []);
+}
+{
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null);
+  const dest = [35, 32];
+  walkUntil(engine, (e) => islandOf(e.player().position) === "southEast", 15, (e) => nextClick(e.player().position, dest));
+  until(engine, (e) => VOID(e).special === "spin" && VOID(e).specialTick === 2);
+  engine.injectAction({ type: "protectionPrayer", prayer: "ProtectMelee" });
+  run(engine, 12);
+  assert.equal(engine.player().activePrayer, "ProtectMelee");
+  assert.equal(hits(engine, "Void Spin").length, 0);
+  assert.ok(!VOID(engine).vine);
+  until(engine, (e) => VOID(e).special === "untether" && VOID(e).specialTick === 31);
+  // Inferred: targeted magic follows the player across islands, the ground eruption does not.
+  assert.equal(hits(engine, "Untether").length, 4);
+  assert.equal(hits(engine, "Void eruption").length, 0);
+}
+
 // From his third phase's start, beside him on his south side, praying as `pray` says each tick, until his first special
 // of a name has run its course; the hits taken, and the ticks of each prayer change.
 const specialFight = (name, pray, { stand = null, seed = 4, limit = 400 } = {}) => {
@@ -1445,6 +1486,12 @@ const toCurses = (seed = 3) => {
 {
   // OBS (REC, 100 bursts): one of Untether's pools (4270) where the player stands, each time they come.
   const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null, 15);
+  const arrival = engine.worldState.tick;
+  assert.ok(playedGraphics(engine).some(({ id, on }) => id === 4270 && on === engine.player().position.join()));
+  run(engine, 5);
+  assert.deepEqual(hits(engine, "Void pool").map((hit) => hit.tick - arrival), [4]);
+  const from = engine.worldState.tick;
   let bursts = 0;
   for (let i = 0; i < 400 && bursts < 4; i++) {
     const before = engine.player().position.join();
@@ -1457,25 +1504,34 @@ const toCurses = (seed = 3) => {
   assert.equal(bursts, 4);
   // OBS (REC): still on a pool 3 ticks after it shows, he is hit a tick later, 24 to 25: standing through all four.
   run(engine, 6);
-  const stood = hits(engine, "Void pool");
+  const stood = hits(engine, "Void pool", from);
   assert.equal(stood.length, 4);
   assert.ok(stood.every(({ effectiveDamage }) => effectiveDamage >= 24 && effectiveDamage <= 25), JSON.stringify(stood.map(({ effectiveDamage }) => effectiveDamage)));
   assert.deepEqual(stood.map(({ tick }, i) => tick - stood[0].tick), [0, 4, 8, 12]);
 }
 {
-  // Stepping off each pool as it shows (a tile west and back): none of the four under him hits.
+  // Break the vine first, then step onto an unmarked tile for each Untether burst.
   const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).vine);
+  engine.worldState.actors.get(VOID(engine).vine.id).vitals.hp = 1; // inferred test setup: finish a weakened vine
+  engine.injectAction({ type: "attackTarget", targetId: VOID(engine).vine.id });
+  until(engine, (e) => VOID(e).special === "untether");
+  assert.ok(!VOID(engine).vine);
+  const from = engine.worldState.tick;
+  let step;
   let bursts = 0;
-  let home = null;
-  for (let i = 0; i < 400 && bursts < 4; i++) {
-    tick(engine, home && bursts % 2 === 1 ? [home[0] - 1, home[1]] : (home ?? undefined));
-    if (state(engine).void.special !== "untether" || !playedGraphics(engine).some(({ id }) => id === 4270)) continue;
-    home ??= [...engine.player().position];
+  for (let i = 0; i < 30; i++) {
+    tick(engine, step);
+    const pools = playedGraphics(engine).filter(({ id }) => id === 4270).map(({ on }) => on);
+    if (!pools.length) continue;
+    const [x, y] = engine.player().position;
+    step = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find((t) =>
+      islandOf(t) === VOID(engine).quadrant && isFloor(t) && !pools.includes(t.join()));
+    assert.ok(step);
     bursts++;
   }
-  for (let i = 0; i < 6; i++) tick(engine, bursts % 2 === 1 ? [home[0] - 1, home[1]] : home);
   assert.equal(bursts, 4);
-  assert.ok(hits(engine, "Void pool").length <= 1, String(hits(engine, "Void pool").length)); // one of the others may fall where he steps
+  assert.equal(hits(engine, "Void pool", from).length, 0);
 }
 
 {

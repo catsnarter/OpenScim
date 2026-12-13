@@ -243,6 +243,7 @@ class OcellusEncounter {
     this.blocked = 0;
     this.unblocked = 0;
     this.healingCharges = 0;
+    this.arrivalRandom = createSeededRandom((this.seed ^ 0x706f6f6c) >>> 0); // independent pool scatter
     this.chargeRandom = createSeededRandom((this.seed ^ 0x6865616c) >>> 0); // its own draws, as the censers'
     this.lastRelease = null;
     this.shieldBroken = false;
@@ -785,6 +786,7 @@ class OcellusEncounter {
   getEngineRules() {
     return {
       // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
+      playerMovementLocked: () => !!this.void.vine,
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
       onPlayerDamageTaken: (hit) => this.curse.onPlayerDamageTaken(hit),
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
@@ -810,9 +812,11 @@ class OcellusEncounter {
   }
   // His death: OBS (REC, 6 of 6) 14872 and its spot animations a tick later; he stands 14 ticks more (deathTicks).
   onNpcDefeated(defeat, context, completionOwnership) {
+    if (defeat.npcId === this.void.vine?.id) return this.void.releaseVine(context);
     if (isBombId(defeat.npcId)) return this.bombs.defeated(context, defeat.npcId);
     if (defeat.npcId !== bossActorId || this.dead) return;
     this.dead = true;
+    this.void.releaseVine(context);
     this.curse.finish(context);
     this.bombs.clear(context);
     this.dropTasks();
