@@ -80,7 +80,6 @@ const activeAfterRise = 7; // OBS (3 of 3, and the solo raid of 2026-12-07): the
 const attackableAfterRise = 6;
 const firstStepAfterActive = 4; // OBS: the head's first attack 4 ticks after it is up (part 1, 3673 to 3677)
 const stepTicks = 4; // OBS, WIKI: an action every 4 ticks
-const stanceAfterTicks = 2; // OBS: the stance's sequence 2 ticks after a turn or an attack
 const sinkAfterDeath = 4; // OBS (3 of 3): the head sinks 4 ticks after the last claw
 const socketAfterSink = 2; // OBS: and is gone into its socket 2 ticks after
 const riseAfterDeath = 38; // OBS (2 of 2): it rises 38 ticks after the last claw of a phase
@@ -650,7 +649,7 @@ class GreatOlmEncounter {
     const seqs = this.headSeqs();
     this.look("head", "active", seqs.turn[`${this.facing}>${facing}`]);
     this.facing = facing;
-    this.later(stanceAfterTicks, () => {
+    this.later(this.stanceTicks(), () => {
       if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
     });
   }
@@ -658,7 +657,7 @@ class GreatOlmEncounter {
     const seqs = this.headSeqs();
     const facing = this.facing;
     this.look("head", "active", seqs.attack[facing]);
-    this.later(stanceAfterTicks, () => {
+    this.later(this.stanceTicks(), () => {
       if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
     });
   }
@@ -759,8 +758,10 @@ class GreatOlmEncounter {
   leftClawAction(seqId) {
     this.look("leftClaw", "active", seqId);
     const look = this.looks.leftClaw;
-    // OBS: the claw returns to idle after three ticks, unless another action took over.
-    this.later(3, () => {
+    // OBS: the burst returns to idle one tick before growth. Other actions
+    // retain their existing timer and never overwrite a newer animation.
+    const delay = seqId === this.leftSeqs().burst ? this.stanceTicks() : 3;
+    this.later(delay, () => {
       if (this.claws.leftClaw === "up" && this.looks.leftClaw === look) this.look("leftClaw", "active", this.leftSeqs().idle);
     });
   }

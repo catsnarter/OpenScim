@@ -19,12 +19,11 @@ import { olmSoundIds } from "./audio.js";
 import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier } from "./ids.js";
 
 // --- the claw's specials ---------------------------------------------------------
-const burstGrowTicks = 4; // OBS (6 of 6): the crystals grow 4 ticks after they are planted
 const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
 const lightningBolts = { normal: 4, final: 5 }; // OBS: 4 bolts in the first two phases (6 of 6), 5 in the last (4 of 5)
 const lightningDamage = [5, 15]; // OBS: 11, 11, 15, 15 and 5 (5 strikes; the 5 at 79 hitpoints, so not cut short); WIKI "moderate damage"
 const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
-const lightningPrayerTicks = 6; // inferred: as the bind; WIKI "can't use protection prayers"
+const lightningPrayerTicks = 8; // OBS: bjNXGuNOT-6ao4RxdC03KQ denied at 3076 (+7), protection visible at 2513 (+8)
 const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
 // WIKI (Strategies): "5 if adjacent, 10 if two tiles away", 50 at most. OBS (11 portals, both parts): exactly 5 a tile
 // of the way it takes him (5, 10, 10, 15, 25, 45 at 1 to 9 tiles); the 5 lower hits were his last hitpoints.
@@ -55,11 +54,9 @@ const poolPoison = 10;
 const serpentineHelms = new Set([12931, 13197, 13199]); // Serpentine, Tanzanite and Magma helms
 const dripTicks = 22; // OBS: a pool under the player each tick for 22 ticks (10 drips)
 const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
-const wallFireTicks = 4; // and the fires that block and can be doused, 4
-const wallBurnTicks = 11; // OBS (4 of 4): gone 11 ticks after, burning a player still inside
-const wallDamage = [42, 65]; // OBS: 64, 45, 42 and 65 (none cut short by the hitpoints left; five raids); WIKI 50-65
-const wallLeapDamage = [7, 10]; // WIKI: a player on a wall's tile leaps out. OBS: 8, the tick after the throw, and 7
-const wallLeapTicks = 1;
+const wallFireDuration = 7; // OBS: burn at +10 or +11, seven ticks after the fires appear
+const wallDamage = [41, 65]; // OBS: mMv5E4-0B-rd_huuHn1a_w tick 5790, 103 to 62 HP; previous maximum 65
+const wallLeapDamage = [7, 10]; // OBS: 7 and 8 on landing; inferred upper bound
 const burnCount = 6; // OBS (7 of 7) and WIKI: six burns
 const burnEvery = 8; // OBS: a burn every 8 ticks
 const burnDamage = 5; // OBS, WIKI
@@ -94,6 +91,13 @@ const thrown = (spotAnimId, from, startHeight, to, end) => ({
 });
 
 export const powers = {
+  // OBS: in 27 Outside recordings, 105/238 bursts grew and 38/82 walls
+  // spawned fires at +3, the rest at +4. Both follow the return to idle by
+  // one tick. Inferred: hold a seeded timing per phase; the cause of
+  // occasional within-phase changes is unknown. Keep combat rolls independent.
+  stanceTicks() {
+    return hashInteger(this.seed ^ this.phaseIndex) % 320 < 143 ? 2 : 3;
+  },
   newFloor() {
     return {
       pools: [], // { tile, until }
@@ -125,7 +129,7 @@ export const powers = {
     if (!onFloor(tile)) return;
     const crystal = { tile, large: false };
     this.floor.crystals.push(crystal);
-    this.later(burstGrowTicks, (ctx) => {
+    this.later(this.stanceTicks() + 1, (ctx) => {
       crystal.large = true;
       const player = ctx.world.getPlayer();
       if (player.alive && sameTile(player.position, tile)) {
@@ -140,15 +144,18 @@ export const powers = {
       });
     });
   },
-  // OBS: shunted a tile off, diagonally (2 of 3) or straight; inferred: towards the room's middle where it can.
+  // OBS: bjNXGuNOT-6ao4RxdC03KQ shunted from [28,50] to [29,50] at
+  // 2540 and [28,49] at 3308. Inferred: equal odds among open neighbours.
   shuntTile([x, y]) {
-    const towards = [Math.sign(32.5 - x), Math.sign(43 - y)];
-    const tries = [[towards[0], towards[1]], [towards[0], 0], [0, towards[1]], [1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const [dx, dy] of tries) {
-      const tile = [x + dx, y + dy];
-      if ((dx || dy) && onFloor(tile) && isArenaFootprintWalkable(tile, 1)) return tile;
+    const open = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const tile = [x + dx, y + dy];
+        if (onFloor(tile) && isArenaFootprintWalkable(tile, 1)) open.push(tile);
+      }
     }
-    return null;
+    return open.length ? open[Math.floor(this.random() * open.length)] : null;
   },
   // OBS: each bolt runs down a column of the floor from one end to the other, a tile a tick. The doorway's columns
   // run on into its row (34: as many bolts there as on row 35, in each of x 31 to 34, four recordings), and the last
@@ -352,12 +359,12 @@ export const powers = {
       }));
     }
     this.animate(context, [], [], shots);
+    const wallFireTicks = this.stanceTicks() + 1;
+    const wallBurnTicks = wallFireTicks + wallFireDuration;
     const wall = { rows, middle: y, flamesAt: context.tick + wallFlameTicks, firesAt: context.tick + wallFireTicks, until: context.tick + wallBurnTicks };
     this.floor.wall = wall;
-    // WIKI: a player on a wall's tile leaps out of it, away from the trap, burnt. OBS (1 of 1): on the tick after the
-    // throw ("You leap away from the flame, getting slightly scorched in the process.", 8). Again as the flames land,
-    // for one who stepped onto a wall's row after it; from then on the rows hold (the flames, then their fires), and a
-    // player still between them is trapped.
+    // OBS: check once as the flames land. In bjNXGuNOT-6ao4RxdC03KQ the
+    // player stood on the row at 3092 and 3093 but took only one hit at 3094.
     const leap = (ctx) => {
       if (this.floor.wall !== wall) return;
       const you = ctx.world.getPlayer();
@@ -369,7 +376,6 @@ export const powers = {
       this.message(ctx, "You leap away from the flame, getting slightly scorched in the process.");
       this.hurt("Flame wall", wallLeapDamage);
     };
-    this.later(wallLeapTicks, leap);
     this.later(wallFlameTicks, (ctx) => {
       leap(ctx);
       if (this.floor.wall === wall) this.updateArena();

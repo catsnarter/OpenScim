@@ -352,7 +352,15 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   let sphereAt = null;
   let hpBefore = null;
   let hpAfter = null;
-  await run({ ticks: 600, mechanics: { greatOlmFirstWall: "west" }, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+  // Isolate the sphere so a simultaneous hazard cannot kill and respawn the player.
+  await run({
+    ticks: 40, mechanics: { greatOlmFirstWall: "west" },
+    script(tick, api) {
+      if (tick === 1) api.moveTo(31, 43);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "sphere" } });
+    },
+  }, (tick, engine) => {
+    if (tick === 23) engine.encounter.nextStepAt = Infinity;
     const text = engine.getLastTickEvents().filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")).join("|");
     if (sphereAt === null && /fires a sphere/.test(text)) {
       sphereAt = tick;
@@ -360,8 +368,8 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
     }
     if (sphereAt !== null && tick === sphereAt + 7) hpAfter = engine.player().vitals.hp; // OBS: the tick after it lands
   });
-  assert.ok(sphereAt !== null, "a sphere within 600 ticks");
-  assert.ok(hpAfter <= Math.ceil(hpBefore / 2) + 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
+  assert.ok(sphereAt !== null && hpAfter !== null, "the sphere fired and resolved");
+  assert.ok(Math.abs(hpAfter - hpBefore / 2) <= 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
 }
 
 // --- both claws dead: it sinks, and rises on the east wall 38 ticks after the last ---
@@ -444,10 +452,73 @@ for (const first of [LEFT, RIGHT]) {
   }
 }
 
+// OBS: six ticks bound, protection denied through +7 (bjNXGuNOT-6ao4RxdC03KQ
+// 3069–3076), first successful protection at +8. Exercise actual prayer inputs.
+await run({
+  ticks: 38,
+  script(tick, api) {
+    if (tick === 1) api.moveTo(32, 44);
+    if (tick >= 31 && !api.player().activePrayer) api.act({ type: "protectionPrayer", prayer: "ProtectMagic" });
+  },
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 24) olm.nextStepAt = Infinity;
+  if (tick === 29) {
+    const [x, y] = engine.player().position;
+    olm.floor.bolts.push({ x, y, dy: 1, rows: olm.boltRows(x), bornAt: tick });
+  }
+  if (tick >= 30) {
+    assert.equal(olm.getEngineRules().playerMovementLocked({ tick }), tick < 36);
+    assert.equal(engine.player().activePrayer, tick < 38 ? null : "ProtectMagic");
+  }
+});
+
+// OBS: a single leap at +2, fires at +3 or +4, then the burn seven ticks
+// later. Crystal growth shares the fire timing. Cover both seeded timings.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, delay] of [[3, 3], [4, 4]]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: seed });
+    const player = { alive: true, position: [32, 44] };
+    const ctx = { world: { getPlayer: () => player, getNpc: () => null }, tick: 0 };
+    const burns = [];
+    const fires = [];
+    olm.animate = olm.message = olm.updateArena = olm.movePlayer = () => {};
+    olm.spawnFire = () => fires.push(ctx.tick);
+    olm.hurt = (source, damage) => burns.push([source, ctx.tick, damage]);
+    olm.crystalBurst(ctx);
+    olm.flameWall(ctx);
+    player.position = [32, 45];
+    for (let tick = 1; tick <= delay + 7; tick++) {
+      ctx.tick = olm.now = tick;
+      if (tick === delay + 1) player.position = [32, 44];
+      for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+      if (tick <= delay) assert.equal(olm.floor.crystals[0].large, tick === delay);
+    }
+    assert.deepEqual(fires, Array(20).fill(delay));
+    // OBS: mMv5E4-0B-rd_huuHn1a_w tick 5790, 41 damage with 103 HP.
+    assert.deepEqual(burns, [["Flame wall", 2, [7, 10]], ["Flame wall", delay + 7, [41, 65]]]);
+  }
+  const olm = registry.factories.get(KIND)();
+  const destinations = new Set();
+  for (let seed = 1; seed <= 128; seed++) {
+    olm.reset({ encounterSeed: seed });
+    const tile = olm.shuntTile([28, 50]);
+    assert.ok([28, 29].includes(tile[0]) && Math.abs(tile[1] - 50) <= 1);
+    assert.notDeepEqual(tile, [28, 50]);
+    destinations.add(tile.join(","));
+    olm.reset({ encounterSeed: seed });
+    assert.deepEqual(olm.shuntTile([28, 50]), tile);
+  }
+  assert.ok(destinations.has("29,50") && destinations.has("28,49"));
+}
+
 // --- the flame wall: its fires block their tiles; a water spell puts one out ---
 {
   let blocked = null;
   let doused = null;
+  let launched = null;
   await run({
     ticks: 80,
     mechanics: { greatOlmFirstWall: "west", infiniteHealth: true, greatOlmStartPhase: "final" },
@@ -461,9 +532,16 @@ for (const first of [LEFT, RIGHT]) {
     },
   }, (tick, engine) => {
     const fires = engine.worldState.getNpcs().filter((npc) => npc.id.startsWith("great-olm-fire") && npc.alive);
+    if (launched === null && tick >= 31 && engine.getLastTickEvents().some((event) => event.type === "attack_started")) launched = tick;
+    if (launched !== null && tick <= launched + 2) {
+      // OBS: all 22 targeted fires disappeared two ticks after the douse message.
+      assert.equal(engine.encounter.blockedTiles().has("31,44"), tick < launched + 2);
+    }
     if (blocked === null && fires.length) blocked = fires.length;
     if (blocked && doused === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId.startsWith("great-olm-fire"))) doused = tick;
   });
+  assert.ok(launched !== null);
+  assert.equal(doused, launched + 2);
   assert.equal(blocked, 20, "two walls of 10 fires across the floor");
   assert.ok(doused !== null, "a Water Wave puts a fire out");
 }
@@ -559,7 +637,7 @@ for (const first of [LEFT, RIGHT]) {
 }
 
 // --- the flame wall: a step out on the tick after the throw escapes it; one tried as the flames land is held, and ---
-// --- the player between the walls is scorched (OBS: the leap the tick after the throw, the rows held from the flames) ---
+// --- the player between the walls is scorched. Isolate the wall from the earlier crystal burst. ---
 for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   let scorched = false;
   let at50 = null;
@@ -568,6 +646,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
     if (tick === 40) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
     if (tick === stepAt) api.moveTo(31, 39);
   } }, (tick, engine) => {
+    if (tick === 23) engine.encounter.nextStepAt = Infinity;
     if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /scorched by the imbued/.test(event.segments[0].text))) scorched = true;
     if (tick === 50) at50 = engine.player().position[1];
   });
