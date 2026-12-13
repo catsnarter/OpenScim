@@ -300,6 +300,53 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   assert.deepEqual(shots, mage ? [] : [36, 52, 68], wall);
 }
 
+// OBS: Outside -25VcTB57JPaaJfR7ONEKA, head shot 2057, one crystal at 2065
+// and three at 2067. Check both window starts and the ticks between volleys.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const drops = [];
+  olm.dropCrystal = (ctx) => drops.push(ctx.tick);
+  const world = { getPlayer: () => ({ alive: true, position: [32, 44] }) };
+  for (let tick = 2065; tick <= 2070; tick++) olm.rainCrystals({ tick, world }, 2057);
+  assert.deepEqual(drops, [2065, 2067, 2067, 2067, 2069]);
+}
+
+// Exercise the real power selector with seeded rolls, suppressing downstream effects.
+// OBS: cEhyuva1WCW_xiAkqWPluA sprayed at 3133, 3189 and 3261. Cd7I0k8VVNrSzDj0KXx8Ew
+// repeated drip at 7070 and 7206. bjNXGuNOT-6ao4RxdC03KQ repeated bombs at 2754 and 2802.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = () => {};
+  olm.standard = () => ({});
+  olm.sphere = () => {};
+  function possible(previous, cooldown, stand) {
+    const choices = new Set();
+    for (let seed = 1; seed <= 256; seed++) {
+      olm.reset({ encounterSeed: seed });
+      olm.phasePowers[0] = previous === "crystalBombs" ? "crystal" : "acid";
+      if (stand) olm.phaseIndex = 2;
+      olm.finalStand = stand;
+      olm.lastPower = previous;
+      olm.powerCooldown = cooldown;
+      olm.usePower = (name) => choices.add(name);
+      olm.attack({}, {}, { tick: 1 });
+    }
+    return choices;
+  }
+  for (const name of ["acidSpray", "acidDrip", "crystalBombs"]) {
+    assert.ok(possible(name, 0, false).has(name), name);
+    assert.equal(possible(name, 1, false).size, 0);
+  }
+  // OBS: bjNXGuNOT-6ao4RxdC03KQ, drip 3396 to siphon 3404, then again
+  // 3564 to 3580 with one intervening attack. Only siphon bypasses the lock.
+  for (const remaining of [2, 1]) {
+    assert.deepEqual([...possible("acidDrip", remaining, true)], ["lifeSiphon"]);
+    assert.equal(possible("lifeSiphon", remaining, true).size, 0);
+  }
+}
+
 // --- a sphere not prayed against takes half the player's hitpoints ---
 {
   let sphereAt = null;

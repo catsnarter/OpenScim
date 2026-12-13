@@ -101,6 +101,10 @@ const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 thro
 const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
+// OBS: consecutive powers of the same kind, with regular shots between them.
+// Outside cEhyuva1WCW_xiAkqWPluA 3133/3189/3261, Cd7I0k8VVNrSzDj0KXx8Ew
+// 7070/7206 and bjNXGuNOT-6ao4RxdC03KQ 2754/2802.
+const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs"]);
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
 // hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
@@ -281,7 +285,7 @@ class GreatOlmEncounter {
       this.tickBolts(context);
       this.tickAcid(context);
       this.tickBurn(context);
-      if (this.finalStand) this.rainCrystals(context, this.finalStandAt);
+      if (this.finalStand) this.rainCrystals(context, this.nextStepAt);
     }
     this.syncTargets(context);
     const damages = this.pending;
@@ -479,6 +483,7 @@ class GreatOlmEncounter {
   }
   // Both claws of a phase dead: it sinks, crystals fall, and it rises on the other wall.
   sink(deathTick) {
+    const headBeat = this.nextStepAt; // Keep the outgoing head clock while attacks are suspended.
     this.phase = "sinking";
     this.nextStepAt = Infinity;
     const head = this.context.world.getNpc(headActorId);
@@ -490,7 +495,7 @@ class GreatOlmEncounter {
     } });
     this.tasks.push({ tick: deathTick + sinkAfterDeath + socketAfterSink, task: () => this.look("head", "socket", -1) });
     for (let tick = deathTick + crystalsWhileSinking[0]; tick <= deathTick + crystalsWhileSinking[1]; tick++) {
-      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, deathTick + crystalsWhileSinking[0]) });
+      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, headBeat) });
     }
     this.phaseIndex = Math.min(this.phaseIndex + 1, phaseCount - 1);
     this.riseAt = deathTick + riseAfterDeath;
@@ -498,7 +503,6 @@ class GreatOlmEncounter {
   startFinalStand(context) {
     if (this.finalStand || this.phase === "dead") return;
     this.finalStand = true;
-    this.finalStandAt = context.tick;
     this.message(context, "The Great Olm is giving its all. This is its final stand.");
     this.healHeadNow(context);
     const head = context.world.getNpc(headActorId);
@@ -673,14 +677,20 @@ class GreatOlmEncounter {
     const none = { environmentalDamages: [] };
     this.attackLook();
     const phase = this.phaseAt(this.phaseIndex);
-    // OBS: Life Siphon once, in its final stand. Like the others, never twice running.
-    const pool = [...phase.powers, ...(this.finalStand ? ["lifeSiphon"] : [])].filter((name) => name !== this.lastPower);
-    if (this.powerCooldown <= 0 && this.random() < powerChance[this.phaseIndex] && pool.length) {
+    // OBS: Life Siphon followed Acid Drip with zero or one intervening shot
+    // (Outside bjNXGuNOT-6ao4RxdC03KQ 3396–3404 and 3564–3580). Inferred:
+    // roll the usual pool during cooldown, allowing only Siphon through.
+    const ready = this.powerCooldown <= 0;
+    if ((ready || this.finalStand) && this.random() < powerChance[this.phaseIndex]) {
+      const powers = this.finalStand ? [...phase.powers, "lifeSiphon"] : phase.powers;
+      const pool = powers.filter((name) => name !== this.lastPower || repeatablePowers.has(name));
       const power = pool[Math.floor(this.random() * pool.length)];
-      this.lastPower = power;
-      this.powerCooldown = powerCooldown;
-      this.usePower(power, player, context);
-      return none;
+      if (ready || power === "lifeSiphon") {
+        this.lastPower = power;
+        this.powerCooldown = powerCooldown;
+        this.usePower(power, player, context);
+        return none;
+      }
     }
     this.powerCooldown--;
     if (this.random() < sphereChance) {

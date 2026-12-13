@@ -488,10 +488,12 @@ export const powers = {
   },
   // OBS: every other tick, one and three by turns (51 in 48 ticks of the final stand, 29 in 28 as it sank); one of
   // them now and then on the player's tile (7 of 51), inferred as a chance.
-  rainCrystals(context, since) {
-    const elapsed = context.tick - since;
-    if (elapsed % 2 !== 0) return;
-    const count = (elapsed / 2) % 2 === 0 ? 3 : 1;
+  rainCrystals(context, headBeat) {
+    // OBS: 1,411 Outside volleys across 34 windows. One on the head's beat,
+    // three halfway between beats (e.g. -25VcTB57JPaaJfR7ONEKA 2065/2067).
+    const offset = Math.abs(context.tick - headBeat) % 4;
+    if (offset !== 0 && offset !== 2) return;
+    const count = offset === 0 ? 1 : 3;
     const player = context.world.getPlayer();
     for (let i = 0; i < count; i++) {
       const atPlayer = i === 0 && player.alive && onFloor(player.position) && this.random() < 0.15;
