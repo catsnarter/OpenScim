@@ -61,7 +61,9 @@ try {
   };
   page.on("requestfinished", trackLoad);
   try {
-    await page.goto(origin + "/ocellus/", { waitUntil: "domcontentloaded", timeout: loadTimeout });
+    // Deferred modules can delay DOMContentLoaded. Start tracking readiness
+    // once the document response arrives so their progress counts too.
+    await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
     lastLoad = Date.now();
     const deadline = lastLoad + 2 * loadTimeout;
     let timeout = loadTimeout;
