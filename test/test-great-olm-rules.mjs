@@ -180,6 +180,46 @@ for (const catchUp of [false, true]) {
   });
 }
 
+// OBS: cEhyuva1WCW_xiAkqWPluA, death 2988, stance 2993 on an empty beat,
+// teleport 3009 instead of 3001. NnQw7JNV-3FisxDYpBM2fA changed after three
+// ticks. Inferred window: the empty beat falls 3–5 ticks after death.
+// The fixture's first special is at 32 and its next empty beat at 40.
+for (const death of [34, 35, 36, 37, 38]) {
+  const casts = [];
+  const shots = [];
+  await run({ ticks: 57, script: (tick, api) => tick === 1 && api.moveTo(31, 44) }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 31) {
+      olm.clawIndex = 1;
+      olm.attack = () => { shots.push(olm.now); return { environmentalDamages: [] }; };
+      olm.lightning = () => casts.push(["lightning", olm.now]);
+      olm.teleport = () => casts.push(["teleport", olm.now]);
+    }
+    if (tick === death) olm.onNpcDefeated({ npcId: RIGHT, tick }, olm.context, "encounter-owned");
+  });
+  assert.deepEqual(shots, [36, 44, 52]);
+  assert.deepEqual(casts, [["lightning", 32], ["teleport", death >= 35 && death <= 37 ? 56 : 48]], `death at ${death}`);
+}
+
+// OBS: TD_ZTlJc323oXp2w8tgpdA opens at 3143 and teleports at 3151.
+// WyrlE3PnDDh3BHUxIVThQg opens between beats at 7279 and teleports at 7285.
+// Inferred: clenching holds the next special, including the early opening beat.
+for (const [death, expected] of [[28, 40], [30, 40], [null, 72]]) {
+  const casts = [];
+  await run({ ticks: expected + 1, script: (tick, api) => tick === 1 && api.moveTo(31, 44) }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 25) {
+      olm.attack = () => ({ environmentalDamages: [] });
+      olm.clawIndex = 2;
+      olm.teleport = () => casts.push(olm.now);
+      olm.clench(olm.context);
+    }
+    if (tick === death) olm.onNpcDefeated({ npcId: RIGHT, tick }, olm.context, "encounter-owned");
+    if (death !== null && tick === death + 4) assert.equal(engine.worldState.getNpc(LEFT).untargetable, false);
+  });
+  assert.deepEqual(casts, [expected], `clench with right death at ${death}`);
+}
+
 // OBS: Outside cEhyuva1WCW_xiAkqWPluA, 2833 (magic) and 3409 (melee). On a special
 // beat in view a successful roll can draw the head before damage, then it looks back
 // on the empty beat if nothing else hit that claw (3193, 3337 and 3417).
