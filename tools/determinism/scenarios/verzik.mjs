@@ -155,7 +155,8 @@ export const scenarios = [
       fight(api);
     },
   },
-  // Two players with bows through phases 2 and 3, east and west of her, so that the lightning passes through her;
+  // Two players with bows through phases 2 and 3. After the opening volley they move
+  // into bounce range on opposite sides of her so that the lightning passes through her;
   // her hitpoints are set as in the two above.
   {
     name: "verzik/duo",
@@ -171,6 +172,11 @@ export const scenarios = [
         protect(api, "ProtectRange");
         protect(as(api, second), "ProtectRange");
       }
+      if (tick === 9) {
+        api.moveTo(36, 26);
+        as(api, second).moveTo(28, 26);
+      }
+      if (tick < 13) return;
       if (tick === 60) setBossHp(api, 900);
       // The Athanatos lives and heals her: her hitpoints are held at 1 until a hit ends the phase.
       if (tick >= 150 && phase(api) === "p2") setBossHp(api, 1);

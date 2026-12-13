@@ -25,7 +25,7 @@ import { isCorrectProtectionPrayer } from "../../engine/damage.js";
 import { isNpcBoundAtTick } from "../../engine/npcState.js";
 import { CollisionFlag, createCollisionMap } from "../../engine/collision.js";
 import { hasLineOfSight } from "../../engine/attackRange.js";
-import { getEquipmentDefinition } from "../../data/equipment.js";
+import { getCanonicalEquipmentId, getEquipmentDefinition } from "../../data/equipment.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, faceActorToward, healNpc } from "../shared/npcHelpers.js";
 import { getNpcPursuitMoves } from "../shared/npcMovement.js";
@@ -42,6 +42,7 @@ export const startPhaseKey = "verzikStartPhase";
 export const startPhases = ["p1", "p2", "p3"];
 export const dawnbringerId = 22516;
 const insulatedBootsId = 7159;
+const araneaBootsId = 29806; // TABLE: Aranea boots
 
 // WIKI (Theatre of Blood): the bosses' hitpoints are for five players; with one to three they have 75%.
 const hitpointsShare = 0.75;
@@ -51,9 +52,11 @@ const p1 = {
   firstAttack: 20, // OBS: attackable on tick 46 of the room, her first projectile on 66
   everyTicks: 14, // WIKI, OBS (66, 80)
   windupTicks: 2, // OBS: her sequence 2 ticks before the projectile
-  hitTicks: 1, // OBS: the hitsplat the tick after the projectile leaves
-  pillarFlightCycles: 110, // OBS
-  playerFlightCycles: 50, // OBS
+  // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg, ticks 1737–1828, and frog_ntoad _CKSOnJGxD8-mIagtxnfow.
+  // Projectile 1580 starts at (32,36), 20 cycles in. At 2/5/6/7/11 tiles it ends at 50/95/110/125/185.
+  blastOrigin: [32, 36],
+  blastStart: 20,
+  blastCyclesPerTile: 15,
   maxHit: 137, // WIKI
   prayedShare: 0.5, // WIKI: Protect from Magic, on before the projectile is launched, halves it
   pulsate: [75, 150], // WIKI, OBS
@@ -97,6 +100,9 @@ const p2 = {
   slamStunTicks: 5, // WIKI "3 seconds"
   stompMaxHit: 82, // WIKI: under her, always a hit
   lightningBounces: 4, // WIKI
+  // WIKI (Strategies): a distant teammate cannot take the ball. OBS: 55 player-to-player
+  // bounces, longest 9 tiles (Outside vaerric Wn6fybKKdTByz_shIQruCg tick 1984).
+  lightningRange: 9, // inferred cutoff; no measured miss at 10
   lightningMaxHit: 48, // WIKI: with no one to bounce to, or on the fourth bounce
   lightningInsulatedMaxHit: 25, // WIKI: wearing insulated boots
   lightningBounceHit: [3, 7], // OBS: all 27 hits on a player it went on from (Normal Mode); Entry Mode's were 4 to 6
@@ -175,6 +181,7 @@ const p3 = {
   webLifeTicks: 14, // OBS: each web's object 14 ticks
   webHitpoints: 10, // WIKI
   webSnapMaxHit: 50, // inferred: WIKI "the web will snap, dealing high damage"
+  araneaCooldown: 8, // WIKI: Aranea boots, snapping webs
   yellowsBlastTicks: 14, // OBS: 506 to 520
   yellowsNextAttack: 21, // OBS; WIKI "7 ticks between the end of this special attack and Verzik's next auto-attack"
   yellowsMaxHit: 80, // WIKI
@@ -187,6 +194,9 @@ const p3 = {
   tornadoMinimum: 5, // WIKI
   tornadoHealTimes: 3, // WIKI
   tornadoAgainTicks: 16, // WIKI; OBS (18 raids): 23 of 31
+  // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2255–2264 and JaO3N3mzb0D-8fwLP5zF_g
+  // 2669–2678. On another attack's kill the tornado stands still, then vanishes without a heal.
+  tornadoAfterDeath: 9,
   deathTicks: 8, // OBS: dying 636, gone 644
 };
 
@@ -251,8 +261,9 @@ export class VerzikEncounter {
     this.special = null; // { name, startedAt, ... } while one runs
     this.enraged = false;
     this.webs = new Map(); // "x,y" -> { id, position, until }
+    this.araneaReady = new Map(); // player id -> first tick the boots can protect again
     this.pools = []; // the yellow pools' tiles
-    this.tornadoes = new Map(); // actor id -> the player's id
+    this.tornadoes = new Map(); // actor id -> { playerId, goneAt }
     this.nylocasFrozen = false; // a nylocas was frozen (combatAchievements.js: Pop It)
     this.forced = { special: null, reds: false, enrage: false }; // the practice actions' requests, taken at her next attack
     this.unprayedAutos = 0; // phase 3's magic and ranged attacks that hit a player off his prayer (combatAchievements.js)
@@ -281,6 +292,13 @@ export class VerzikEncounter {
     for (let x = floor.minX; x <= floor.maxX; x++) for (let y = floor.minY; y <= floor.maxY; y++) if (!closedKeys.has(`${x},${y}`)) walkableTiles.add(`${x},${y}`);
     const collisionMap = createCollisionMap(64, 64);
     for (const [x, y] of closed) collisionMap.flag(x, y, CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER);
+    // WIKI: Verzik is solid during webs. Leave line of sight open for attacks.
+    if (this.phase === "p3" && this.special?.name === "webs" && this.now < this.special.solidUntil) {
+      for (const tile of footprintTiles(tiles.webs, sizes.phase3)) {
+        walkableTiles.delete(key(tile));
+        collisionMap.flag(...tile, CollisionFlag.OBJECT);
+      }
+    }
     return { bounds: { ...floor, width: floor.maxX - floor.minX + 1, height: floor.maxY - floor.minY + 1 }, collisionMap, walkableTiles };
   }
   refreshArena() {
@@ -441,13 +459,17 @@ export class VerzikEncounter {
   }
   processPostTick(context) {
     this.context = context;
+    for (const state of this.tornadoes.values()) {
+      if (state.goneAt === null && !this.player(state.playerId, context)) state.goneAt = context.tick + p3.tornadoAfterDeath;
+    }
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     return this.flush();
   }
   moveNpc(npc, context) {
     this.context = context;
     if (this.nylocas.has(npc.id)) return this.nylocasStep(npc, context);
-    if (this.tornadoes.has(npc.id)) return this.stepToward(npc, this.player(this.tornadoes.get(npc.id), context)?.position);
+    const tornado = this.tornadoes.get(npc.id);
+    if (tornado) return tornado.goneAt === null ? this.stepToward(npc, this.player(tornado.playerId, context)?.position) : [];
     if (npc.id !== actorIds.phase3 || !npc.alive || this.phase !== "p3") return [];
     if (this.special?.name === "webs") return this.stepToward(npc, this.special.castAt === null ? tiles.webs : null);
     if (this.special?.name === "yellows") return [];
@@ -488,7 +510,9 @@ export class VerzikEncounter {
     if (target.id === actorIds.phase1) {
       // WIKI: its special deals 75 to 150 to her shield, whatever the player's Magic. OBS: 102, 104, 125, 147, 150.
       if (attack.weaponId === dawnbringerId) return attack.usingSpecialAttack ? rollBetween(this.random, p1.pulsate) : damage;
-      return Math.min(damage, attack.style === "melee" ? p1.meleeCap : p1.otherCap);
+      // WIKI: Maximum damage cap. Only hits over the limit reroll, once per hitsplat.
+      const cap = attack.style === "melee" ? p1.meleeCap : p1.otherCap;
+      return damage > cap ? rollBetween(this.random, [0, cap]) : damage;
     }
     if (target.id === actorIds.phase2 && this.redsAt !== null && this.now < this.redsAt + p2.redsHealTicks) {
       healNpc(target, damage, this.context.tickEvents);
@@ -509,6 +533,7 @@ export class VerzikEncounter {
     else if (defeat.npcId === actorIds.phase2 && this.phase === "p2") this.endPhase2(context);
     else if (defeat.npcId === actorIds.phase3 && this.phase === "p3") {
       this.phase = "dead";
+      if (this.special?.name === "webs") this.refreshArena();
       this.clearAdds(context);
       this.clip(context, actorIds.phase3, "death");
       this.sound(context, "death", context.world.getNpc(actorIds.phase3)?.position ?? tiles.phase3);
@@ -538,8 +563,10 @@ export class VerzikEncounter {
   // (26, 29), and the projectile went to the pillar; the two in front of her (30, 34) were hit. inferred: the rule,
   // no line of sight between the player and her past the standing pillars.
   pillarHiding(position) {
-    // Hidden is what the engine's line of sight says, from the player's tile to the nearest tile of hers: the same
-    // rule that stops him attacking her from there.
+    // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg tick 1779, the player at (27,29)
+    // was hit alongside the standing pillar. (26,29) is covered. Inferred: mirror
+    // the exposed inside corner at the north-east pillar. Player attacks still use engine sight.
+    if (position[1] === 29 && Math.abs(position[0] - p1.blastOrigin[0]) === 5) return null;
     const clamp = (value, low) => Math.max(low, Math.min(low + sizes.phase1 - 1, value));
     if (hasLineOfSight(position[0], position[1], clamp(position[0], tiles.phase1[0]), clamp(position[1], tiles.phase1[1]))) return null;
     // Which pillar takes it: the one between her middle and him, or else the nearest that stands.
@@ -553,9 +580,15 @@ export class VerzikEncounter {
     if (this.now === this.nextAttackAt - p1.windupTicks) this.clip(context, npc.id, "attack");
     if (this.now < this.nextAttackAt) return;
     this.nextAttackAt = this.now + p1.everyTicks;
-    const from = centreOf(npc.position, npc.size);
+    const from = p1.blastOrigin;
     const projectiles = [];
     const struck = new Set();
+    const blast = (actor, position, endHeight) => {
+      const cycles = p1.blastStart + p1.blastCyclesPerTile * chebyshev(from, position);
+      projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(actor), cycles, { startHeight: 400, endHeight, slope: 20, startCycles: p1.blastStart }));
+      this.sound(context, "blastLands", position, cycles);
+      return cycles;
+    };
     for (const player of this.players(context)) {
       const pillarId = this.pillarHiding(player.position);
       if (pillarId) {
@@ -565,19 +598,19 @@ export class VerzikEncounter {
       // WIKI: the prayer counts as the projectile is launched, and the hit cannot be tick-eaten.
       const rolled = rollBetween(this.random, [0, p1.maxHit]);
       const damage = isCorrectProtectionPrayer("magic", player.activePrayer) ? Math.floor(rolled * p1.prayedShare) : rolled;
-      projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(player), p1.playerFlightCycles, { startHeight: 400, endHeight: 100, slope: 20 }));
-      this.sound(context, "blastLands", player.position, p1.playerFlightCycles);
-      this.later(p1.hitTicks, (ctx) => {
+      const cycles = blast(player, player.position, 100);
+      // OBS: player hits 1/3/3/4 ticks after launch at 50/95/110/125 cycles.
+      this.later(Math.floor(cycles / 30), (ctx) => {
         this.hurt(player, "Verzik Vitur's blast", damage);
         this.show(ctx, { graphics: [this.onActor(spotAnims.p1Hit, player)] });
       });
     }
     for (const pillarId of struck) {
       const actor = context.world.getNpc(pillarId);
-      projectiles.push(this.projectile(spotAnims.p1Projectile, from, buildActorVisualTarget(actor), p1.pillarFlightCycles, { startHeight: 400, endHeight: 150, slope: 20 }));
-      this.sound(context, "blastLands", centreOf(actor.position, actor.size), p1.pillarFlightCycles);
+      const cycles = blast(actor, centreOf(actor.position, actor.size), 150);
       const damage = rollBetween(this.random, p1.pillarHit);
-      this.later(Math.ceil(p1.pillarFlightCycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
+      // OBS: most 110-cycle pillar hits take 4 ticks, the 185-cycle hit took 7.
+      this.later(Math.ceil(cycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
     }
     this.show(context, { projectiles });
   }
@@ -740,7 +773,7 @@ export class VerzikEncounter {
     const npc = this.verzik(context);
     if (!player || !npc || this.phase !== "p2") return;
     this.sound(context, "lightningLands", player.position);
-    const others = this.players(context).filter((other) => other.id !== playerId);
+    const others = this.players(context).filter((other) => other.id !== playerId && chebyshev(player.position, other.position) <= p2.lightningRange);
     if (!others.length || bounce === p2.lightningBounces) {
       const boots = player.equipment?.boots === insulatedBootsId || player.equipment?.feet === insulatedBootsId;
       return this.hurt(player, "Verzik Vitur's lightning", [0, boots ? p2.lightningInsulatedMaxHit : p2.lightningMaxHit]);
@@ -969,11 +1002,11 @@ export class VerzikEncounter {
       // A practice action's special comes now and leaves her rotation where it was.
       const name = this.forced.special ?? p3.specials[this.specialIndex++ % p3.specials.length];
       this.forced.special = null;
-      // OBS: the nylocas come with her next attack; the others take its place.
+      // OBS: vaerric AAOXjw1zqyps-L3U742qag, 2210 with nylocas, then four more
+      // attacks through 2238 before webs. The spawn turn does not count toward the next special.
       if (name === "nylocas") this.spawnNylocas(context);
       else return { webs: () => this.throwWebsSpecial(npc, context), yellows: () => this.yellows(npc, context), greenBall: () => this.greenBall(npc, context) }[name]();
-    }
-    this.autos++;
+    } else this.autos++;
     const players = this.players(context);
     const beside = (player) => edgeDistance(npc.position, npc.size, player.position) === 1;
     // OBS (25 raids): her first attack of the phase is never a swing (0 of 15 with her target beside her).
@@ -1028,6 +1061,20 @@ export class VerzikEncounter {
     if (this.special.thereAt === null) this.special.thereAt = this.now;
     if (this.now <= this.special.thereAt) return;
     this.special.castAt = this.now;
+    // OBS: frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q, 2832–2863. Players can step
+    // under her again 31 ticks from the cast, before her next regular attack.
+    this.special.solidUntil = this.now + p3.websThrowFrom + p3.websThrowTicks;
+    // OBS: vaerric Wn6fybKKdTByz_shIQruCg tick 2157 and 5RUD1_2obS0KtnzjOkfsVA
+    // tick 2582. She pushes players to a side's midpoint. Inferred: nearest, west first on ties.
+    const [cx, cy] = centreOf(npc.position, npc.size);
+    const radius = Math.ceil(npc.size / 2);
+    const exits = [[cx - radius, cy], [cx + radius, cy], [cx, cy - radius], [cx, cy + radius]];
+    for (const player of this.players(context)) {
+      if (!inFootprint(npc.position, npc.size, player.position)) continue;
+      const nearest = exits.reduce((a, b) => chebyshev(player.position, b) < chebyshev(player.position, a) ? b : a);
+      context.teleportPlayer(nearest, player.facing ?? 0, context.players ? player.id : undefined);
+    }
+    this.refreshArena();
     this.nextAttackAt = this.now + p3.websNextAttack;
     npc.untargetable = false;
     this.clip(context, npc.id, "webs");
@@ -1072,7 +1119,16 @@ export class VerzikEncounter {
         if (sameTile(player.position, web.position) && !this.held.has(player.id)) this.held.set(player.id, { until: web.until, web: web.id });
       }
       if (this.now < web.until) continue;
-      for (const [playerId, hold] of this.held) if (hold.web === web.id) this.hurt(this.player(playerId, context), "Verzik Vitur's web", [0, p3.webSnapMaxHit]);
+      for (const [playerId, hold] of this.held) {
+        if (hold.web !== web.id) continue;
+        const player = this.player(playerId, context);
+        if (!player) continue;
+        // WIKI: the boots prevent the snap, not the initial bind.
+        if (getCanonicalEquipmentId(player.equipment?.boots) === araneaBootsId && this.now >= (this.araneaReady.get(playerId) ?? 0)) {
+          this.araneaReady.set(playerId, this.now + p3.araneaCooldown);
+          this.message(context, "Your Aranea boots let you avoid the spider-based attack.");
+        } else this.hurt(player, "Verzik Vitur's web", [0, p3.webSnapMaxHit]);
+      }
       this.webs.delete(tile);
       this.despawn(context, web.id);
     }
@@ -1085,8 +1141,9 @@ export class VerzikEncounter {
     const players = this.players(context);
     const pools = [];
     for (let tries = 0; pools.length < players.length && tries < 200; tries++) {
-      // inferred: anywhere on the floor within 10 tiles of the middle, not under her, 3 tiles from another pool.
-      const tile = [32 + rollBetween(this.random, [-10, 10]), 26 + rollBetween(this.random, [-8, 8])];
+      // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg tick 2223 (44,17), frog_ntoad
+      // KAUvfhCgGPOTTbe9FE8i0Q tick 2900 (40,15). Inferred: sample the floor uniformly, 3 tiles apart.
+      const tile = [rollBetween(this.random, [floor.minX, floor.maxX]), rollBetween(this.random, [floor.minY, floor.maxY])];
       if (isArenaTileWalkable(tile[0], tile[1]) && !inFootprint(npc.position, npc.size, tile) && pools.every((other) => chebyshev(other, tile) >= 3)) pools.push(tile);
     }
     this.pools = pools;
@@ -1158,19 +1215,19 @@ export class VerzikEncounter {
     if (this.phase !== "p3" || !this.player(playerId, context)) return;
     const id = `verzik-tornado-${this.nextId++}`;
     context.spawnNpc(this.prop(id, npcTypeIds.tornado, 1, position));
-    this.tornadoes.set(id, playerId);
+    this.tornadoes.set(id, { playerId, goneAt: null });
   }
   tickTornadoes(context) {
     const npc = this.verzik(context);
-    for (const [id, playerId] of this.tornadoes) {
+    for (const [id, { playerId, goneAt }] of this.tornadoes) {
       const tornado = context.world.getNpc(id);
-      const player = this.player(playerId, context);
-      if (!tornado || !player) {
+      if (!tornado || (goneAt !== null && this.now >= goneAt)) {
         this.despawn(context, id);
         this.tornadoes.delete(id);
         continue;
       }
-      if (!sameTile(tornado.position, player.position)) continue;
+      const player = this.player(playerId, context);
+      if (goneAt !== null || !player || !sameTile(tornado.position, player.position)) continue;
       const damage = Math.max(p3.tornadoMinimum, Math.floor(player.vitals.hp * p3.tornadoShare));
       this.hurt(player, "Verzik Vitur's tornado", damage);
       this.message(context, "Verzik Vitur saps your health and powers up!");
@@ -1183,6 +1240,7 @@ export class VerzikEncounter {
     }
   }
   tickPhase3(context) {
+    if (this.now === this.special?.solidUntil) this.refreshArena();
     this.tickNylocas(context);
     this.tickWebs(context);
     this.tickTornadoes(context);

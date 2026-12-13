@@ -21,7 +21,7 @@ async function ticksOf(name, each) {
       const visuals = events.filter((event) => event.type === "inferno_visual");
       ticks[tick] = {
         clips: visuals.flatMap((event) => (event.animations ?? []).map((a) => a.actorId + ":" + a.clipId)),
-        projectiles: visuals.flatMap((event) => (event.projectiles ?? []).map((p) => ({ id: p.spotAnimId, to: p.target.kind === "actor" ? p.target.actorId : p.target.position }))),
+        projectiles: visuals.flatMap((event) => (event.projectiles ?? []).map((p) => ({ id: p.spotAnimId, to: p.target.kind === "actor" ? p.target.actorId : p.target.position, cycles: p.endDelayCycles }))),
         graphics: visuals.flatMap((event) => (event.graphics ?? []).map((g) => g.spotAnimId)),
         sounds: visuals.flatMap((event) => (event.verzikSounds ?? []).map((sound) => sound.id)),
         drain: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.debuffs?.defenceDrain ?? 0])),
@@ -53,13 +53,20 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
 // --- Phase 1 with the Dawnbringer -----------------------------------------------------------------------------
 {
   const ticks = await ticksOf("p1-dawnbringer");
-  // OBS: her sequence 2 ticks before each blast, the first 20 ticks into the fight, then every 14; the hit a tick on.
+  // OBS: her sequence 2 ticks before each blast, the first 20 ticks into the fight, then every 14.
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(blasts.slice(0, 4), [20, 34, 48, 62]);
   assert.deepEqual(clipTicks(ticks, P1 + ":attack").slice(0, 3), [18, 32, 46]);
   assert.deepEqual(ticks[20].sounds, [3887], "OBS: the sound of the blast landing, sent with it");
   // WIKI: up to 137, halved by Protect from Magic (he has it on from tick 1): no hit over 68.
-  for (const tick of blasts.slice(0, 4)) assert.ok(hitsOn(ticks[tick + 1], "player").every((amount) => amount <= 68), "a prayed blast");
+  for (const tick of blasts.slice(0, 4)) {
+    // Inferred from the recorded flight times: 11 tiles from (32,36) at launch.
+    assert.deepEqual(ticks[tick].player, [32, 25]);
+    assert.equal(ticks[tick].projectiles.find((p) => p.id === 1580).cycles, 185);
+    const hits = hitsOn(ticks[tick + 6], "player");
+    assert.equal(hits.length, 1);
+    assert.ok(hits[0] <= 68, "a prayed blast");
+  }
   // WIKI, OBS: the Dawnbringer's special deals 75 to 150 to her shield and never misses; its own attack up to 15 at Magic 99.
   // (The hit that breaks her shield is cut to what was left of it: left out.)
   const onHer = ticks.flatMap((tick) => (tick && tick.hp[P1] > 0 ? hitsOn(tick, P1) : []));
@@ -82,6 +89,16 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   assert.equal(ticks[broken + 3].state.pillars.length, 6);
   assert.equal(ticks[broken + 4].state.pillars.length, 0);
   assert.equal(ticksWith(ticks, (tick) => tick.clips.some((clip) => clip === P2 + ":attack" || clip === P2 + ":slam"))[0], broken + 20);
+}
+
+// OBS: Outside frog_ntoad _CKSOnJGxD8-mIagtxnfow and vaerric Wn6fybKKdTByz_shIQruCg.
+// At the throne and farther south, check the first hitsplat as well as the visual.
+for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [[29, 30], 110, 3], [[27, 29], 125, 4]]) {
+  const ticks = await ticksOf("p1-pillar", (tick, engine) => {
+    if (tick === 19) engine.player().position = [...position];
+  });
+  assert.equal(ticks[20].projectiles.find((p) => p.id === 1580 && p.to === "player")?.cycles, cycles, String(position));
+  assert.equal(ticks.findIndex((tick) => tick && hitsOn(tick, "player").length), 20 + delay);
 }
 
 // --- Phase 1 behind a pillar ----------------------------------------------------------------------------------
@@ -110,7 +127,8 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   // With the pillar gone her next blast is his.
   const next = blasts.find((tick) => tick > fallen);
   assert.deepEqual(ticks[next].projectiles.map((p) => p.to), ["player"]);
-  assert.equal(hitsOn(ticks[next + 1], "player").length, 1);
+  const delay = Math.floor(ticks[next].projectiles[0].cycles / 30);
+  assert.equal(hitsOn(ticks[next + delay], "player").length, 1);
 }
 
 // --- Phase 1: no shot at her from behind a pillar -----------------------------------------------------------------
@@ -246,7 +264,7 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   const ticks = await ticksOf("p3");
   const autos = ticksWith(ticks, (tick) => tick.clips.some((clip) => /^verzik-p3:(magic|ranged|melee)$/.test(clip)) && !tick.messages.some((text) => text.startsWith("Verzik Vitur fires")));
   // OBS: an attack every 7 ticks; the nylocas come with the fifth and take no slot.
-  assert.deepEqual(autos.slice(0, 8), [6, 13, 20, 27, 34, 41, 48, 55]);
+  assert.deepEqual(autos.slice(0, 9), [6, 13, 20, 27, 34, 41, 48, 55, 62]);
   assert.equal(ticks[33].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 0);
   assert.equal(ticks[34].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
   // WIKI: a magic or ranged projectile, up to 33. OBS: the ranged one is 1593 with her sequence 8125 (the clip
@@ -261,7 +279,7 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   // OBS: the webs after four more: immune, she walks to the middle a tile a tick and plays her sequence the tick
   // after she is there; from it she throws three a tick from 3 ticks on for 28 ticks, and attacks again 40 on.
   const websAt = ticksWith(ticks, (tick) => tick.state.special === "webs")[0];
-  assert.equal(websAt, 62);
+  assert.equal(websAt, 69);
   const there = ticksWith(ticks, (tick, n) => tick.position[P3]?.[0] === 29 && tick.position[P3][1] === 21).find((tick) => tick >= websAt);
   const cast = clipTicks(ticks, P3 + ":webs")[0];
   assert.equal(cast, there + 1);
@@ -279,6 +297,8 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   const yellowsAt = clipTicks(ticks, P3 + ":yellows")[0];
   assert.equal(yellowsAt, autos.filter((tick) => tick < yellowsAt).at(-1) + 7);
   assert.equal(ticks[yellowsAt].state.pools.length, 1);
+  // OBS: pools can reach the edges (44,17 and 19,32). This seed reaches the east side.
+  assert.ok(clipTicks(ticks, P3 + ":yellows").some((t) => ticks[t].state.pools.some(([x]) => x > 42)));
   assert.ok(ticks[yellowsAt].graphics.includes(1595));
   const blast = hitsOn(ticks[yellowsAt + 14], "player");
   assert.ok(blast.length === 1 && blast[0] <= 80, "the power blast: " + blast);
@@ -288,6 +308,9 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   assert.deepEqual(ticks[ballAt].projectiles.map((p) => p.id), [1598]);
   assert.ok(hitsOn(ticks[ballAt + 8], "player").includes(74));
   assert.equal(autos.find((tick) => tick > ballAt), ballAt + 12);
+  // OBS: Outside vaerric dSlFhpBrEMMwa8LBD3RP2g, 2617–2657, nine again after green ball.
+  const secondWebs = clipTicks(ticks, P3 + ":webs")[1];
+  assert.equal(autos.filter((tick) => tick > ballAt && tick < secondWebs).length, 9);
   // The four in order, and round again.
   const order = ticks.map((tick) => tick?.state.special).filter((name, n, all) => name && name !== all[n - 1]);
   assert.deepEqual(order.slice(0, 4), ["webs", "yellows", "greenBall", "webs"]);
@@ -295,9 +318,10 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   const enrage = ticksWith(ticks, (tick) => tick.said.includes("I'm not finished with you just yet!"))[0];
   assert.equal(enrage, 300);
   assert.equal(ticks[enrage].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 1);
-  // OBS: her next attack 5 ticks after the shout, whenever her last was.
+  // The shout during webs preserves their recovery, then attacks are 5 ticks apart.
+  assert.equal(ticks[enrage].state.special, "webs");
   const enraged = autos.filter((tick) => tick > enrage);
-  assert.deepEqual(enraged.slice(0, 2), [enrage + 5, enrage + 10], "every 5 ticks: " + enraged.slice(0, 4));
+  assert.deepEqual(enraged.slice(0, 2), [secondWebs + 40, secondWebs + 45]);
   // WIKI: a tornado that reaches him takes half his hitpoints (49 of 99) and heals her three times that.
   const sapped = ticksWith(ticks, (tick) => tick.messages.includes("Verzik Vitur saps your health and powers up!"))[0];
   assert.ok(hitsOn(ticks[sapped], "player").includes(49));
@@ -384,6 +408,8 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   const enrage = ticksWith(ticks, (tick) => tick.said.includes("I'm not finished with you just yet!"))[0];
   assert.ok(enrage === 60 || enrage === 61, "the enrage: " + enrage);
   assert.ok(ticks[enrage].hp[P3] > 2000);
+  // OBS: outside a special, the shout resets the next attack to five ticks later.
+  assert.equal(ticks[enrage].state.nextAttackAt, enrage + 5);
   // WIKI: her Defence cannot be lowered: the Dragon warhammer's special, used on tick 1, drains nothing.
   assert.ok(ticks.every((tick) => !tick || (tick.drain[P3] ?? 0) === 0));
 }
