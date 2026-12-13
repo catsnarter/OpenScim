@@ -23,7 +23,7 @@
 //
 import { defineNpc } from "../shared/npcDefinitions.js";
 import { healNpc, buildActorVisualTarget } from "../shared/npcHelpers.js";
-import { voidBombs, siphonShot, bossSize, isFloor } from "./ids.js";
+import { voidBombs, voidVine, siphonShot, bossSize, isFloor } from "./ids.js";
 import { islandOf } from "./voidGeometry.js";
 import { attackKindOf } from "./censers.js";
 
@@ -275,8 +275,13 @@ function bombStats(type) {
     freezeResistance: 100,
     poisonResistance: 0,
     attributes: [],
-    levels: { attack: 1, strength: 1, defence: 175, ranged: 1, magic: 300 }, // WIKI
+    // WIKI DPS calculator lists zeroes for the vine. Inferred until measured.
+    levels: type === voidVine
+      ? { attack: 0, strength: 0, defence: 0, ranged: 0, magic: 0 }
+      : { attack: 1, strength: 1, defence: 175, ranged: 1, magic: 300 }, // WIKI
     offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
-    defensive: { ...type.defensive }, // WIKI
+    defensive: type === voidVine
+      ? { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 }
+      : { ...type.defensive }, // WIKI
   };
 }

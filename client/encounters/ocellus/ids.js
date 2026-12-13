@@ -80,6 +80,10 @@ export const voidSeqs = {
 };
 export const voidWalk = 14849; // OBS (REC): his pose as he moves in his third form
 export const voidSpots = {
+  // CACHE: VFX_OCELLUS_SPELL_ENTANGLE01_START, IDLE and END.
+  vineStart: 4290,
+  vineIdle: 4291,
+  vineEnd: 4292,
   voidShotCast: 4294, // OBS (REC): on him, 30 cycles on
   voidShot: 4297, // OBS (REC): the projectile, at each player
   sweep: 4335, // OBS (REC): the sweep's band, ring by ring
@@ -336,6 +340,8 @@ export const empoweredAttackSpeed = 4;
 // WIKI: 44 hitpoints, Defence 175, Magic 300, no attack). OBS (REC, 73 in 6 raids): each comes with its own animation
 // and, a tick later, 12643 on its tile (range 7); killed, a tick later its death animation and 12640 (range 7), and it is
 // gone 3 ticks after its death.
+// CACHE: TFA_OCELLUS_P3_VOID_VINE. The entangle graphics supply its visible animation.
+export const voidVine = { npcTypeId: 16681, name: "Void Vine" };
 export const voidBombs = {
   rift: { npcTypeId: 16678, name: "Void Rift", stand: 14895, spawn: 14896, death: 14897, defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 } },
   siphon: { npcTypeId: 16679, name: "Void Siphon", stand: 14899, spawn: 14900, death: 14901, defensive: { stab: 50, slash: 50, crush: 50, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 } },

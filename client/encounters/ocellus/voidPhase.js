@@ -28,7 +28,7 @@ import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
-import { voidBombs, voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile, islandMarks } from "./ids.js";
+import { voidVine, voidSpots, voidLocs, spotAnims, quadrants, isFloor, bossSize, playerJump, sameTile, islandMarks } from "./ids.js";
 import { islands, islandOf, counterClockwise, arms, landing, sweepTiles, sweepDirection, insolenceTiles, meleeReach, footprintIn, covers, orientation } from "./voidGeometry.js";
 
 // OBS (REC, 6 of 6), ticks from his third form.
@@ -56,13 +56,14 @@ const specials = {
 // takes the prayer down and the explosion hits); on it, Protect from Melee. Rubble falls on the player's tile (3 ticks
 // in, from his second quadrant 6) and lands 5 ticks later, leaving debris.
 // OBS (REC): 16 of 16 binds three ticks after his line. WIKI: 50+ damage if unbroken.
-// Inferred solo window and damage, 44 HP per OSRS Boss Helper. CACHE 16681 has
-// no usable model in the trimmed cache, so use the Rift's appearance and stats.
-const vineHp = 44; // inferred from OSRS Boss Helper
+// Inferred solo window and damage.
+const vineHp = 44; // WIKI: Void Vine
 const vineDelay = 3;
 const vineDuration = 30;
+const vineStartTicks = 1; // CACHE: 14888 lasts 30 cycles
+const vineIdleCycles = 36; // CACHE: 14889
+const cyclesPerTick = 30; // CACHE
 const vineDamage = [50, 50];
-const vineType = { ...voidBombs.rift, name: "Void Vine" };
 const spinHitTicks = 1;
 const spinExplosions = (quadrantsDone) => [5, 8, 11].slice(0, quadrantsDone + 1);
 const spinDamage = [14, 27]; // WIKI: up to 30; OBS (REC, 14 hits on players without the prayer): 14 to 27
@@ -432,8 +433,16 @@ export class VoidPhase {
     const tile = choices.find((t) => !covers(this.e.boss(context.world).position, t)) ?? choices[0];
     if (!tile) return;
     const id = "ocellus-vine-" + context.tick;
-    this.e.bombs.spawnTarget(context, id, tile, vineType, vineHp);
+    this.e.bombs.spawnTarget(context, id, tile, voidVine, vineHp);
     this.vine = { id, tile, expires: context.tick + vineDuration };
+    this.e.visual(context, { graphics: [this.e.onTile(voidSpots.vineStart, tile)] });
+    const idle = (ctx, delay = 0) => {
+      if (this.vine?.id !== id || ctx.tick >= this.vine.expires) return;
+      this.e.visual(ctx, { graphics: [this.e.onTile(voidSpots.vineIdle, tile, delay)] });
+      const next = delay + vineIdleCycles;
+      this.e.later(Math.floor(next / cyclesPerTick), (c) => idle(c, next % cyclesPerTick));
+    };
+    this.e.later(vineStartTicks, (ctx) => idle(ctx));
     this.e.later(vineDuration, (ctx) => {
       if (this.vine?.id !== id) return;
       const alive = ctx.world.getNpc(id)?.alive;
@@ -443,8 +452,9 @@ export class VoidPhase {
   }
   releaseVine(context) {
     if (!this.vine) return;
-    const { id } = this.vine;
+    const { id, tile } = this.vine;
     this.vine = null;
+    this.e.visual(context, { graphics: [this.e.onTile(voidSpots.vineEnd, tile)] });
     if (context.world.getNpc(id)) context.despawnNpc(id);
   }
   voidSpin(boss, context) {

@@ -877,13 +877,21 @@ const toVoid = (engine, stand = [40, 49]) => {
 }
 // OBS: the bind follows the Spin line by three ticks. Inferred solo escape and expiry.
 for (const outcome of ["kill", "expire", "charge"]) {
-  const engine = fight({ seed: 4, startAt: "void" });
+  // Use the encounter's crossbows for the escape. A Twisted bow scales poorly
+  // against the vine's provisional zero Magic level.
+  const engine = fight({ seed: 4, startAt: "void", equipment: loadouts.max.equipment, ammo: loadouts.max.supplies.equippedAmmo?.id });
   until(engine, (e) => VOID(e).special === "spin");
   until(engine, (e) => VOID(e).special === null);
   const line = engine.worldState.tick;
   until(engine, (e) => VOID(e).vine, 3);
   assert.equal(engine.worldState.tick - line, 3);
   const { id, expires } = VOID(engine).vine;
+  const vine = engine.worldState.actors.get(id);
+  assert.equal(vine.npcTypeId, 16681); // CACHE
+  assert.equal(vine.vitals.hp, 44); // WIKI
+  assert.equal(vine.formulaStats.elementalWeakness, null);
+  assert.equal(vine.formulaStats.levels.defence, 0); // inferred
+  assert.ok(played.has(4290)); // CACHE: entangle start
   const home = [...engine.player().position];
   const step = [home[0] - 1, home[1]];
   tick(engine, step);
@@ -892,8 +900,11 @@ for (const outcome of ["kill", "expire", "charge"]) {
   if (outcome === "charge") boss(engine).vitals.hp = 3900; // inferred test threshold
   until(engine, (e) => !VOID(e).vine, 30);
   assert.equal(engine.worldState.actors.has(id), false);
-  if (outcome === "expire") assert.equal(engine.worldState.tick, expires);
-  else assert.ok(engine.worldState.tick < expires, outcome);
+  assert.ok(played.has(4292)); // CACHE: entangle end
+  if (outcome === "expire") {
+    assert.ok(played.has(4291)); // CACHE: entangle idle
+    assert.equal(engine.worldState.tick, expires);
+  } else assert.ok(engine.worldState.tick < expires, outcome);
   tick(engine, step);
   assert.deepEqual(engine.player().position, step);
   if (outcome !== "charge") until(engine, (e) => e.worldState.tick > expires);
