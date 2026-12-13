@@ -874,6 +874,27 @@ await run({
   }
 }
 
+// OBS: Outside EoxO6hOlK6iPQ5Zk121ncw 10349 and 12321. Check the
+// edge of sight and the blocked corner using the real chamber collision map.
+await run({ ticks: 2 }, (tick, engine) => {
+  if (tick !== 1) return;
+  const olm = engine.encounter;
+  for (const side of ["west", "east"]) {
+    const north = side === "west" ? "left" : "right";
+    for (const [facing, y, casts] of [
+      [north, 44, false], [north, 45, true], [north, 50, true], [north, 51, false],
+      ["mid", 44, true], ["mid", 48, true], ["mid", 49, false],
+    ]) {
+      const ctx = { tick, world: { getPlayer: () => ({ position: [32, y] }) } };
+      const test = Object.create(olm);
+      Object.assign(test, { side, facing, tasks: [], floor: olm.newFloor(), animate() {} });
+      test.flameWall(ctx);
+      assert.equal(!!test.floor.wall, casts, `${side} ${facing} row ${y}`);
+      if (!casts) assert.equal(test.tasks.length, 0);
+    }
+  }
+});
+
 // OBS: bjNXGuNOT-6ao4RxdC03KQ 3340–3342. Only the two flame rows clear.
 {
   const { registry } = await loadEnvironment();
@@ -881,6 +902,8 @@ await run({
   olm.reset({ encounterSeed: 4 });
   const player = { alive: true, position: [32, 50] };
   const ctx = { tick: 3340, world: { getPlayer: () => player } };
+  olm.side = "west";
+  olm.facing = "left";
   olm.now = ctx.tick;
   olm.animate = olm.updateArena = () => {};
   for (const y of [49, 50, 51, 52]) olm.addPool([33, y], 3332);

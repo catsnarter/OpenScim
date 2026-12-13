@@ -375,6 +375,15 @@ export const powers = {
     const y = player.position[1];
     if (!onFloor(player.position) || y - 1 < floorY[0] || y + 1 > floorY[1]) return;
     const rows = [y - 1, y + 1];
+    // Inferred from 55 walls and 22 head animations without projectiles:
+    // both rows must be in sight and clear across the floor. OBS: Outside
+    // EoxO6hOlK6iPQ5Zk121ncw 12321, row 51 would cross the blocked corner.
+    for (const row of rows) {
+      if (!this.sees(this.facing, [player.position[0], row])) return;
+      for (let x = floorX[0]; x <= floorX[1]; x++) {
+        if (!isArenaFootprintWalkable([x, row], 1)) return;
+      }
+    }
     const mouth = this.mouth(this.facing);
     const far = this.side === "west" ? floorX[1] : floorX[0];
     const shots = rows.map((row) => thrown(spotAnims.flameWall, mouth, this.mouthHeight(), [far, row], 60));
