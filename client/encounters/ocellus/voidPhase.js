@@ -697,7 +697,7 @@ export class VoidPhase {
       destroyedAt: { ...this.destroyedAt },
       rocks: Object.entries(arms).flatMap(([name, arm]) => (this.fallenArms.includes(name) ? [] : arm.rocks.map((tile, i) => ({ tile: [...tile], arm: name, index: i, locId: arm.locIds[i], fallingAt: this.fallingArms.find((f) => f.name === name)?.at ?? null })))),
       // For a script: the next action and when, the sweep about to hit, his charge.
-      next: this.obliterating || this.e.curse.active ? null : { action: cycle[this.step], inTicks: this.nextAt - now },
+      next: this.obliterating || this.e.phase === "curses" ? null : { action: cycle[this.step], inTicks: this.nextAt - now },
       sweep: this.sweep ? { tiles: this.sweep.tiles.map((tile) => [...tile]), inTicks: this.sweep.at - now } : null,
       obliterating: this.obliterating ? { quadrant: this.obliterating.quadrant, destroyInTicks: this.obliterating.startedAt + obliteration.destroy - now } : null,
       special: this.special?.name ?? null,

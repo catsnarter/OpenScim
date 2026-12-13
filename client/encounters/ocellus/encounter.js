@@ -786,6 +786,7 @@ class OcellusEncounter {
     return {
       // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
+      onPlayerDamageTaken: (hit) => this.curse.onPlayerDamageTaken(hit),
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       // The Bandosian and Armadylean Censers' attack (censers.js): a max hit, at 4 ticks' speed.
       // A void bomb's max hit by its style (bombs.js), else the Bandosian and Armadylean Censers' (censers.js).
@@ -812,6 +813,7 @@ class OcellusEncounter {
     if (isBombId(defeat.npcId)) return this.bombs.defeated(context, defeat.npcId);
     if (defeat.npcId !== bossActorId || this.dead) return;
     this.dead = true;
+    this.curse.finish(context);
     this.bombs.clear(context);
     this.dropTasks();
     this.pending = [];
@@ -839,7 +841,7 @@ class OcellusEncounter {
   // The replay's auto markers (client/replay/markers.js).
   getAutoMarkers() {
     if (this.phase === "centre") return [{ id: "centre", label: "centre" }];
-    if (this.curse.active) return [{ id: "curses", label: "Ancient Curses" }];
+    if (this.phase === "curses") return [{ id: "curses", label: "Ancient Curses" }];
     if (this.void.active) return [{ id: "void", label: "the void" }];
     if (this.blade.active) return [{ id: "blade", label: "the Blade" }];
     return this.shieldBroken ? [{ id: "shield-broken", label: "shield broken" }] : [];

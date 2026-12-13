@@ -18,8 +18,7 @@
 // Strategies, Ocellus: Phase 4). Numbers no source gives are marked inferred.
 //
 // The Void Rifts that come at each cycle's end are bombs.js's.
-//
-// Left out: a dodged chain shortening the player's next attack (WIKI).
+
 import { healNpc } from "../shared/npcHelpers.js";
 import { Prayer } from "../../engine/prayerTables.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
@@ -52,6 +51,11 @@ const chainCrashes = 6; // WIKI, OBS (REC)
 const chainFirstTicks = 3;
 const chainEveryTicks = 2;
 const chainDamage = [14, 16]; // WIKI: "~15"; OBS (REC: 2 hits): 15 and 16
+// WIKI: a chain dodge shortens the current attack cooldown. The exact window
+// and reduction are inferred from https://pay.bald.gg/blog/osrs-raids-4-fractured-archive-guide
+// (one tile on the crash, three ticks). The engine never banks or stacks a speedup.
+const dodgeDistance = 1;
+const dodgeSpeedup = 3;
 const blastHitTicks = 5;
 const fragmentSteps = 7; // OBS (REC): see farSide()
 const fragmentTicks = 19; // OBS (REC, 30 fragments): taken 6 to 19 ticks after the siphon's hit; WIKI: after the sixth chain it heals him
@@ -152,7 +156,7 @@ export class CursePhase {
     }
     this.chains(context, t, player);
     this.fragmentTick(context, t, player, boss);
-    if (this.blast && context.tick === this.blast.hitAt) this.blastHits(context, boss, player);
+    if (this.blast && context.tick === this.blast.hitAt) this.blastHits(player);
   }
   // OBS (REC): the void's tiles, by where the players stood: under him and beside him as he floats; all but under and
   // beside him from his first blast to his second. A player on a tile turning to void is put on the nearest one left
@@ -270,7 +274,12 @@ export class CursePhase {
   // he stood on as the tick began; a player still there a tick later is hit.
   chains(context, t, player) {
     if (this.chain && context.tick === this.chain.hitAt) {
-      if (player.alive && sameTile(player.position, this.chain.tile)) this.e.hurt("Void chain", chainDamage);
+      if (player.alive) {
+        const [x, y] = this.chain.tile;
+        const distance = Math.max(Math.abs(player.position[0] - x), Math.abs(player.position[1] - y));
+        if (!distance) this.e.hurt("Void chain", chainDamage);
+        else if (distance === dodgeDistance) context.grantNextAttackSpeedup(player.id, dodgeSpeedup);
+      }
       this.chain = null;
     }
     if (this.chainsLeft <= 0) return;
@@ -288,17 +297,35 @@ export class CursePhase {
     this.e.visual(context, { animations: [["ocellus", "curseBlast"]], graphics: [this.e.onActor(kind.spot, boss)] });
   }
   // WIKI: prayed against, 5 to 10 and no heal; else 40 to 60, and it heals him (inferred: by what it dealt).
-  blastHits(context, boss, player) {
-    const blast = this.blast;
-    this.blast = null;
-    if (!player.alive) return;
-    if (player.activePrayer === blast.prayer) {
+  blastHits(player) {
+    if (!player.alive) {
+      this.blast = null;
+      return;
+    }
+    if (player.activePrayer === this.blast.prayer) {
+      this.blast = null;
       this.e.hurt("Void Blast", blastPrayed);
       return;
     }
     const damage = blastDamage[0] + Math.floor(this.e.random() * (blastDamage[1] - blastDamage[0] + 1));
     this.e.hurt("Void Blast", [damage, damage]);
-    healNpc(boss, Math.min(damage, player.vitals.hp), context.tickEvents);
+  }
+  // An unprotected Blast stays pending until its damage resolves, after any
+  // simultaneous Rift hits. Infinite health still simulates the hit.
+  onPlayerDamageTaken(hit) {
+    if (hit.source !== "Void Blast" || this.blast?.hitAt !== hit.tick) return;
+    this.blast = null;
+    const { world, tickEvents } = this.e.context;
+    healNpc(this.e.boss(world), Math.min(hit.effectiveDamage, hit.hpBefore), tickEvents);
+  }
+
+  finish(context) {
+    if (!this.active) return;
+    this.reset();
+    // Remove only the curse restriction. Destroyed islands must stay gone.
+    this.e.void.updateArena();
+    const boss = this.e.boss(context.world);
+    if (boss) boss.overheadPrayers = undefined;
   }
 
   // --- his hitpoints --------------------------------------------------------------------------

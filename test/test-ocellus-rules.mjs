@@ -953,6 +953,31 @@ const toCurses = (seed = 3) => {
   assert.equal(chained(true).length, 0);
 }
 {
+  // Inferred: dodge one tile on the crash to cut three ticks from the
+  // current attack, never the next one. OBS: first crash at cycle tick 9.
+  for (const [steps, attacking] of [[0, true], [1, true], [2, true], [1, false]]) {
+    const engine = toCurses();
+    until(engine, (e) => CURSE(e).cycleTick === 7);
+    if (attacking) engine.injectAction({ type: "attackTarget", targetId: BOSS });
+    tick(engine);
+    const player = engine.player();
+    const ready = engine.getPlayerNextAttackTick(player.id);
+    if (attacking) assert.equal(ready, engine.worldState.tick + 5); // WIKI: twisted bow on Rapid
+    player.attackTarget = null;
+    const [x, y] = player.position;
+    tick(engine, [x, y + steps]);
+    assert.deepEqual(player.position, [x, y + steps]);
+    tick(engine);
+    assert.equal(hits(engine, "Void chain").length, steps === 0 ? 1 : 0);
+    assert.equal(engine.getPlayerNextAttackTick(player.id), attacking && steps === 1 ? ready - 3 : ready);
+    if (!attacking) {
+      engine.injectAction({ type: "attackTarget", targetId: BOSS });
+      tick(engine);
+      assert.equal(engine.getPlayerNextAttackTick(player.id), engine.worldState.tick + 5);
+    }
+  }
+}
+{
   // The Void Blast 24 ticks in, hitting 5 later: through the right prayer 5 to 10, and he is not healed; without it,
   // 40 to 60, and he heals what it dealt.
   const blasted = (pray) => {
@@ -972,6 +997,24 @@ const toCurses = (seed = 3) => {
   const open = blasted(false);
   assert.ok(open.hit.effectiveDamage >= 40 && open.hit.effectiveDamage <= 60);
   assert.equal(open.healed, open.hit.effectiveDamage);
+}
+{
+  // OBS: the first two Rifts expire with the next cycle's first Blast. The
+  // Blast can heal only the HP left after both Rift hits (inferred).
+  const engine = toCurses();
+  until(engine, (e) => CURSE(e).cycleTick === 59);
+  until(engine, (e) => CURSE(e).cycleTick === 28);
+  engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: false });
+  const before = boss(engine).vitals.hp;
+  tick(engine);
+  const now = engine.worldState.tick;
+  const rifts = hits(engine, "Void Rift", now);
+  const [blast] = hits(engine, "Void Blast", now);
+  assert.equal(rifts.length, 2);
+  assert.equal(blast.hpBefore, rifts[1].hpAfter);
+  assert.ok(blast.hpBefore > 0 && blast.hpBefore < blast.effectiveDamage);
+  assert.equal(boss(engine).vitals.hp - before, blast.hpBefore);
+  assert.deepEqual(engine.getLastTickEvents().filter((v) => v.targetId === BOSS && v.hitsplatType === "heal").map((v) => v.amount), [blast.hpBefore]);
 }
 {
   // After his first blast: Deflect Ranged, and everything but the ring round him void; the player there is put beside
@@ -1016,6 +1059,24 @@ const toCurses = (seed = 3) => {
       return ring === "outer" ? e.player().position : [33, 39];
     });
     assert.equal(seen, 5, `${seed}`); // siphons 3 and 34 ticks into each cycle
+  }
+}
+{
+  // OBS: end the fight during each chain sequence and while a Blast is charging.
+  for (const at of [9, 24, 40, 52]) {
+    const engine = toCurses();
+    until(engine, (e) => CURSE(e).cycleTick === at);
+    assert.ok(CURSE(engine).chain || CURSE(engine).blast);
+    engine.setBossHp(0);
+    until(engine, (e) => e.getEncounterOutcome().phase === "victory", 24);
+    const c = CURSE(engine);
+    assert.equal(c.active, false);
+    assert.equal(c.chainsLeft, 0);
+    for (const key of ["chain", "fragment", "blast", "cycleTick", "deflect", "ring"]) assert.equal(c[key], null, key);
+    const arena = engine.encounter.getArenaConfig();
+    assert.deepEqual(engine.encounter.refineArenaConfig(arena).walkableTiles, engine.encounter.void.refine(arena).walkableTiles);
+    assert.equal(state(engine).bossPose, null);
+    assert.equal(VOID(engine).next, null);
   }
 }
 {
