@@ -10,6 +10,7 @@
 // (tools/determinism/scenarios/ocellus.mjs) and fought out in
 // test/test-ocellus-rules.mjs.
 import assert from "node:assert/strict";
+import { build } from "vite";
 import { chromium } from "playwright-core";
 import { browserOptions } from "../tools/browser.mjs";
 
@@ -18,7 +19,7 @@ const browser = await chromium.launch(browserOptions);
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
-  // Cold module loads can take longer than Playwright’s default on a busy test host.
+  // Bound each startup stage separately on busy hosts.
   const loadTimeout = 300_000;
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.stack));
@@ -34,52 +35,58 @@ try {
       return start.apply(this, args);
     };
   });
-  for (const [path, marker, probe] of [
-    ["**/application.js*", "this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"],
-    ["**/engine/SimulationEngine.js*", "this.encounter = options.encounter;", "if (options.encounter.kind === 'ocellus') window.engine = this;"],
-    // The first scene built is the fight's (a second, which draws nothing, follows it).
-    ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
-  ]) {
-    await page.route(path, async (route) => {
-      const response = await route.fetch({ timeout: loadTimeout });
-      const body = await response.text();
-      assert.ok(body.includes(marker));
-      await route.fulfill({ response, body: body.replace(marker, marker + probe) });
-    });
+  // Build the real page in memory. Routing each source module through
+  // Playwright on a cold Vite server can stall before React even mounts.
+  const probes = new Map([
+    ["/assets/application.js", ["this.bufferCache.set(h2, h8);", "soundIds.set(h8,h2);"]],
+    ["/engine/SimulationEngine.js", ["this.encounter = options.encounter;", "if (options.encounter.kind === 'ocellus') window.engine = this;"]],
+    ["/encounters/shared/buildScene.js", ["const scene = new Scene();", "window.scene ??= scene;"]],
+  ]);
+  const { output } = await build({
+    // Skip the repository's disk-writing production plugins.
+    root: "client", configFile: false, publicDir: false, logLevel: "error",
+    build: { write: false, minify: false, reportCompressedSize: false },
+    plugins: [{
+      name: "ocellus-test-probes",
+      enforce: "pre",
+      transform(code, id) {
+        for (const [path, [marker, probe]] of probes) {
+          if (!id.endsWith(path)) continue;
+          assert.ok(code.includes(marker), path);
+          probes.delete(path);
+          return code.replace(marker, marker + probe);
+        }
+      },
+    }],
+  });
+  assert.equal(probes.size, 0, "Missing Ocellus test probes: " + [...probes.keys()]);
+  // Serve only this build's outputs. Runtime assets still come from TEST_ORIGIN.
+  for (const file of output) {
+    const path = file.fileName === "index.html" ? "ocellus/" : file.fileName;
+    const contentType = file.type === "chunk" ? "text/javascript"
+      : file.fileName === "index.html" ? "text/html"
+      : path.endsWith(".css") ? "text/css" : "application/octet-stream";
+    const body = file.type === "chunk" ? file.code : Buffer.from(file.source);
+    await page.route(origin + "/" + path, (route) => route.fulfill({ contentType, body }));
   }
-
-  // Let the module graph load before starting the wait for the encounter and scene.
-  // A cold module graph can still be arriving after navigation. Allow extra
-  // time only while new local resources finish. Repeated requests don't count.
-  const loaded = new Set();
-  let lastLoad = Date.now();
-  const trackLoad = (request) => {
-    const url = new URL(request.url());
-    if (url.origin !== new URL(origin).origin || loaded.has(url.pathname)) return;
-    loaded.add(url.pathname);
-    lastLoad = Date.now();
-  };
-  page.on("requestfinished", trackLoad);
+  // Cosmetic item icon fallbacks are external to the encounter and can
+  // hold the page load open on offline test hosts.
+  await page.route("https://static.runelite.net/cache/item/icon/**", (route) => route.abort());
+  const failed = [];
+  page.on("requestfailed", (request) => {
+    if (request.url().startsWith(origin + "/")) failed.push([request.url(), request.failure()?.errorText]);
+  });
+  await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
   try {
-    // Deferred modules can delay DOMContentLoaded. Start tracking readiness
-    // once the document response arrives so their progress counts too.
-    await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
-    lastLoad = Date.now();
-    const deadline = lastLoad + 2 * loadTimeout;
-    let timeout = loadTimeout;
-    for (;;) {
-      try {
-        await page.waitForFunction(() => !!(window.engine && window.scene), null, { timeout });
-        break;
-      } catch (error) {
-        timeout = Math.min(deadline, lastLoad + loadTimeout) - Date.now();
-        if (error.name !== "TimeoutError" || timeout <= 0 || errors.length) throw error;
-      }
-    }
-  } finally {
-    page.off("requestfinished", trackLoad);
+    await page.waitForFunction(() => !!window.engine, null, { polling: 250, timeout: loadTimeout });
+    await page.waitForFunction(() => !!window.scene, null, { polling: 250, timeout: loadTimeout });
+    await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
+  } catch (error) {
+    console.error("Ocellus startup", errors, failed, await page.evaluate(() => ({
+      engine: !!window.engine, scene: !!window.scene, text: document.body?.innerText.slice(0, 300),
+    })));
+    throw error;
   }
-  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   assert.equal(new URL(page.url()).pathname, "/ocellus/");
   // A click lets the page's audio start, as a player's would.
   await page.mouse.click(640, 700);
