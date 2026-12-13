@@ -60,6 +60,43 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(rose - entered, 7, "it rises 7 ticks after he comes in");
 }
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA, east wall, row 38 at activation,
+// row 42 before the shot at 2817. Mirror the boundary and cross out of
+// the opening facing to check that a second turn spends the catch-up.
+for (const side of ["east", "west"]) {
+  const row = (y) => side === "east" ? y : 88 - y;
+  for (const [opening, destination, facing, fires] of [
+    [38, 42, "left", true],
+    [39, 42, "mid", false],
+    [49, 46, "mid", false],
+    [50, 46, "right", true],
+    [38, 45, "mid", false],
+  ]) {
+    await run({
+      ticks: 24, mechanics: { greatOlmFirstWall: side, infiniteHealth: true },
+      script(tick, api) {
+        if (tick === 1) api.moveTo(32, row(opening));
+        if (tick === 20) api.moveTo(32, row(destination));
+      },
+    }, (tick, engine) => {
+      const olm = engine.encounter;
+      if (tick === 19) assert.equal(engine.player().position[1], row(opening));
+      if (tick === 20) {
+        assert.equal(olm.facing, opening === 38 ? "left" : opening === 50 ? "right" : "mid");
+        assert.equal(olm.catchUp, opening === 38 || opening === 50);
+        assert.equal(olm.looks.head.seqId, olm.headSeqs().stance[olm.facing]);
+      }
+      if (tick === 23) assert.equal(engine.player().position[1], row(destination));
+      if (tick === 24) {
+        assert.equal(olm.facing, facing);
+        assert.equal(olm.catchUp, false);
+        assert.equal(olm.stepIndex, 1);
+        assert.equal(engine.getLastTickEvents().some(e => e.type === "attack_started" && e.sourceId === HEAD), fires);
+      }
+    });
+  }
+}
+
 // --- the zones: north of the head's row it faces its left (the west wall's north), and shoots only there ---
 {
   const facings = new Map();

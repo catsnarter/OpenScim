@@ -391,10 +391,15 @@ class GreatOlmEncounter {
       this.phase = "active";
       this.facing = "mid";
       this.followingClaw = false;
-      this.catchUp = false;
+      // OBS: Outside cEhyuva1WCW_xiAkqWPluA (2812–2817) and bjNXGuNOT-6ao4RxdC03KQ
+      // opened facing left and fired on the empty beat. Inferred: the first phase
+      // scans as it becomes active. Only a missed scan owes a shot on that beat.
+      const player = ctx.world.getPlayer();
+      this.catchUp = this.phaseIndex === 0 && this.inRoom && player.alive && !this.sees("mid", player.position);
+      if (this.catchUp) this.facing = this.turnTowards(player.position);
       this.stepIndex = 0;
       this.clawIndex = 0;
-      this.look("head", "active", this.headSeqs().stance.mid);
+      this.look("head", "active", this.headSeqs().stance[this.facing]);
       const olm = ctx.world.getNpc(headActorId);
       if (olm) olm.untargetable = !this.headAttackable();
       this.nextStepAt = ctx.tick + firstStepAfterActive;
