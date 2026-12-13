@@ -319,6 +319,7 @@ class OcellusEncounter {
   // His third and fourth phases take floor away (voidPhase.js, cursePhase.js); the engine takes this again as a replay
   // is rebuilt.
   refineArenaConfig(arena) {
+    if (this.blade.active) return this.blade.refine(arena);
     return this.curse.refine(this.void.refine(arena));
   }
   configureRunStart(mechanics, context) {
@@ -737,6 +738,7 @@ class OcellusEncounter {
   // OBS (REC, 6 of 6): his third form, 116 ticks into the second phase (voidPhase.js).
   endPhaseTwo(context) {
     const boss = this.boss(context.world);
+    this.blade.reset();
     this.phase = "void";
     boss.npcTypeId = npcTypeIds.phase3;
     this.visual(context, { animations: [[bossActorId, "phase3Start"]], graphics: [onActor(spotAnims.thirdForm, boss, 0, thirdFormHeight)] });

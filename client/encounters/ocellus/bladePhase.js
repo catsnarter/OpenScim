@@ -18,9 +18,10 @@
 //
 // The purple pools hurt a player still on one 3 ticks on (encounter.js, poolsCome).
 //
-// Left out: the borders as walls (the game's players
-// cross by the orange portal; here the lanes fire on whichever quadrant the player
-// is in, so walking across gains nothing).
+// Inferred: the borders block walking from the Blade's arrival until it goes.
+// Orange portals take the player across them. The entrance behind the vines
+// and the borders themselves are outside the four playable quadrants.
+import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { defineNpc } from "../shared/npcDefinitions.js";
 import { bladeLocs, npcTypeIds, spotAnims, centre, isFloor } from "./ids.js";
 
@@ -74,6 +75,11 @@ const portalBeside = 16 / 26; // OBS (REC): see openPortal()
 
 export const quadrantOf = ([x, y]) => (y < middle[1] ? (x < middle[0] ? "southWest" : "southEast") : x < middle[0] ? "northWest" : "northEast");
 
+// OBS: six lanes two tiles wide on either side of the middle. Use the same
+// footprint for walking, targeted pools, portal placement and landing.
+const inside = ([x, y]) => x !== middle[0] && y !== middle[1] &&
+  Math.abs(x - middle[0]) <= 2 * lanesPerBorder && Math.abs(y - middle[1]) <= 2 * lanesPerBorder && isFloor([x, y]);
+
 // A border portal at place i from the middle, on the border beside a quadrant: OBS (REC) the vertical border's at
 // x 31, y 40 down to 30 and 43 up to 53; the horizontal border's at y 41, x 30 down to 20 and 33 up to 43. Each fires
 // the two rows (or columns) at and below (left of) it, OBS (REC: 32,30 fires along 29 to 30).
@@ -119,14 +125,42 @@ export class BladePhase {
     this.enoughAt = null; // the tick of "This... is enough..." (and the sword gone)
     this.stored = 0;
     this.patternStart = 0;
+    delete this.next; // Drop any queued set on restart, preserving the initial replay state.
     this.charging = []; // the border portals charging, as tiles
     this.pending = []; // sets fired, waiting to see who stood still: { quadrant, lanes, checkAt, tile }
-    this.orangePortal = null; // { tile, quadrant, closesAt }
+    this.orangePortal = null; // { tile, quadrant, openedAt, closesAt }
     this.turnQuadrant = null;
     this.spentClick = null; // the tile of the orange portal he went through, while he still holds it as his destination
   }
   get active() {
     return this.started !== null;
+  }
+  refine(base) {
+    if (this.cameAt === null || this.e.now >= this.started + script.bladeGone) return base;
+    const walkableTiles = new Set([...base.walkableTiles].filter((key) => inside(key.split(",").map(Number))));
+    return { ...base, walkableTiles };
+  }
+  updateArena() {
+    setArenaConfig(this.e.refineArenaConfig(this.e.getArenaConfig()), getArenaDefaultWalkable());
+  }
+  // Inferred: when the portals open under a player (including the practice
+  // start), move to the nearest floor tile on their side of both borders.
+  clearBorders(context) {
+    const position = context.world.getPlayer().position;
+    if (inside(position)) return;
+    const quadrant = quadrantOf(position);
+    let best = Infinity;
+    let landing = null;
+    for (const key of this.e.getArenaConfig().walkableTiles) {
+      const tile = key.split(",").map(Number);
+      if (!inside(tile) || quadrantOf(tile) !== quadrant) continue;
+      const distance = (tile[0] - position[0]) ** 2 + (tile[1] - position[1]) ** 2;
+      if (distance < best) {
+        best = distance;
+        landing = tile;
+      }
+    }
+    if (landing) context.teleportPlayer(landing);
   }
   // OBS (REC): his second form, 16675, 7 ticks after he breaks.
   start(context) {
@@ -156,6 +190,7 @@ export class BladePhase {
       if (turn.enough !== undefined) at(turn.enough, (ctx) => this.enough(ctx));
     });
     at(script.bladeGone, (ctx) => {
+      this.updateArena();
       if (ctx.world.getNpc(bladeActorId)) ctx.despawnNpc(bladeActorId);
     });
     at(script.thirdForm, (ctx) => e.endPhaseTwo(ctx));
@@ -163,6 +198,8 @@ export class BladePhase {
   bladeComes(context) {
     const e = this.e;
     this.cameAt = context.tick;
+    this.updateArena();
+    this.clearBorders(context);
     e.say(context, e.boss(context.world), "Your time... comes..."); // OBS (REC, 6 of 6)
     context.spawnNpc(bladeDefinition.createActor(
       {
@@ -232,9 +269,10 @@ export class BladePhase {
       if (context.tick >= portal.closesAt) {
         this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortalClose, portal.tile)] });
         this.orangePortal = null;
-      } else {
+      } else if (player.alive && player.position[0] === portal.tile[0] && player.position[1] === portal.tile[1]) {
+        this.travel(context, portal);
+      } else if (context.tick > portal.openedAt) {
         this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortal, portal.tile)] });
-        if (player.alive && player.position[0] === portal.tile[0] && player.position[1] === portal.tile[1]) this.travel(context, portal);
       }
     }
   }
@@ -244,7 +282,7 @@ export class BladePhase {
     const quadrant = this.turnQuadrant;
     const player = context.world.getPlayer();
     const tiles = [];
-    for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) if (isFloor([x, y]) && quadrantOf([x, y]) === quadrant && x !== middle[0] && y !== middle[1] && Math.abs(x - middle[0]) <= 12 && Math.abs(y - middle[1]) <= 12) tiles.push([x, y]);
+    for (let x = 0; x < 64; x++) for (let y = 0; y < 64; y++) if (inside([x, y]) && quadrantOf([x, y]) === quadrant) tiles.push([x, y]);
     const chosen = [];
     const under = player.alive ? tiles.findIndex(([x, y]) => x === player.position[0] && y === player.position[1]) : -1;
     if (under >= 0) chosen.push(tiles.splice(under, 1)[0]);
@@ -264,16 +302,16 @@ export class BladePhase {
       const beside = [];
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
         const near = [player.position[0] + ox, player.position[1] + oy];
-        if ((ox || oy) && isFloor(near) && quadrantOf(near) === quadrant && near[0] !== middle[0] && near[1] !== middle[1]) beside.push(near);
+        if ((ox || oy) && inside(near) && quadrantOf(near) === quadrant) beside.push(near);
       }
       if (beside.length) tile = beside[Math.floor(this.e.random() * beside.length)];
     }
     for (let tries = 0; tries < 20 && !tile; tries++) {
       const candidate = [middle[0] + sx * this.e.randomInt(portalReach.across), middle[1] + sy * this.e.randomInt(portalReach.along)];
-      if (isFloor(candidate) && !(candidate[0] === player.position[0] && candidate[1] === player.position[1])) tile = candidate;
+      if (inside(candidate) && !(candidate[0] === player.position[0] && candidate[1] === player.position[1])) tile = candidate;
     }
     tile ??= [middle[0] + sx * 6, middle[1] + sy * 5];
-    this.orangePortal = { tile, quadrant, closesAt: context.tick + script.portalOpenTicks };
+    this.orangePortal = { tile, quadrant, openedAt: context.tick, closesAt: context.tick + script.portalOpenTicks };
     this.e.visual(context, { graphics: [this.e.onTile(spotAnims.orangePortalOpen, tile)] });
   }
   // Through the orange portal to the next quadrant clockwise. OBS (REC, 10 crossings of the recorders in 5 raids): he
@@ -284,10 +322,10 @@ export class BladePhase {
     const [dx, dy] = [portal.tile[0] - middle[0], portal.tile[1] - middle[1]];
     const turned = [middle[0] + dy, middle[1] - dx];
     const next = clockwiseOrder[(clockwiseOrder.indexOf(portal.quadrant) + 1) % clockwiseOrder.length];
-    const inside = ([x, y]) => isFloor([x, y]) && quadrantOf([x, y]) === next && x !== middle[0] && y !== middle[1];
+    const canLand = (tile) => inside(tile) && quadrantOf(tile) === next;
     let near = [];
     for (let reach = landingReach; near.length === 0 && reach < 12; reach++) {
-      for (let ox = -reach; ox <= reach; ox++) for (let oy = -reach; oy <= reach; oy++) if (inside([turned[0] + ox, turned[1] + oy])) near.push([turned[0] + ox, turned[1] + oy]);
+      for (let ox = -reach; ox <= reach; ox++) for (let oy = -reach; oy <= reach; oy++) if (canLand([turned[0] + ox, turned[1] + oy])) near.push([turned[0] + ox, turned[1] + oy]);
     }
     const landing = near.length ? near[Math.floor(this.e.random() * near.length)] : turned;
     this.orangePortal = null;
@@ -361,7 +399,7 @@ export class BladePhase {
       came: this.cameAt !== null,
       sword: this.sword(this.e.now),
       stored: this.stored,
-      portalsPlaced: this.active,
+      portalsPlaced: this.active && this.e.now >= this.started + script.portalsPlaced,
       portalsClosing: this.enoughAt !== null && this.e.now >= this.enoughAt + script.portalsClose ? this.enoughAt + script.portalsClose : null,
       charging: this.charging.map((tile) => [...tile]),
       orangePortal: this.orangePortal ? [...this.orangePortal.tile] : null,

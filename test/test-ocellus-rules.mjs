@@ -325,6 +325,74 @@ const toBlade = (engine) => {
   assert.equal(boss(engine).vitals.hp, 5250 - 750);
 }
 
+// Phase 2 practice and restart. OBS: borders appear at +2, then open at +7.
+{
+  const engine = fight({ seed: 4, startAt: "blade" });
+  until(engine, (e) => state(e).phase === "blade", 6);
+  assert.equal(state(engine).blade.portalsPlaced, false);
+  tick(engine);
+  assert.equal(state(engine).blade.portalsPlaced, false);
+  tick(engine);
+  assert.equal(state(engine).blade.portalsPlaced, true);
+  until(engine, (e) => state(e).blade.nextLanes !== null, 12);
+  engine.reset([...engine.player().position]);
+  tick(engine);
+  assert.equal(state(engine).blade.nextLanes, null);
+  assert.deepEqual(state(engine).blade.charging, []);
+  assert.equal(state(engine).blade.portalsPlaced, false);
+}
+// Inferred movement rule: neither a two-tile run nor an ordinary walk can cross
+// a portal border. The old quadrant's sweep still catches a player who stays.
+{
+  const engine = fight({ seed: 4, startAt: "blade" });
+  until(engine, (e) => state(e).phase === "blade");
+  const start = engine.worldState.tick;
+  for (let i = 0; i < 39; i++) tick(engine, [30, 36]);
+  assert.deepEqual(engine.player().position, [30, 36]);
+  assert.ok(state(engine).blade.orangePortal);
+  for (let i = 0; i < 10; i++) tick(engine, [34, 36]);
+  assert.deepEqual(engine.player().position, [30, 36]);
+  assert.deepEqual(hits(engine, "Portal", start + 46).map((h) => h.tick - start), [48]);
+  for (let i = 0; i < 6; i++) tick(engine, [30, 45]);
+  assert.equal(quadrantOf(engine.player().position), "southWest");
+}
+// The practice spawn, the entrance and an ordinary tile all receive a pool.
+// OBS: 13 warnings, catch after three ticks, damage one tick later.
+for (const tile of [undefined, [30, 27], [29, 25], [25, 36]]) {
+  const engine = fight({ seed: 4, startAt: "blade" });
+  until(engine, (e) => state(e).phase === "blade");
+  for (let i = 0; i < 34; i++) tick(engine, tile);
+  const pools = playedGraphics(engine).filter(({ id }) => id === 4270).map(({ on }) => on);
+  assert.equal(new Set(pools).size, 13);
+  assert.ok(pools.includes(engine.player().position.join()));
+  assert.ok(engine.player().position[1] >= 29 && engine.player().position[0] !== 31);
+  run(engine, 5);
+  assert.equal(hits(engine, "Void pool").length, 1);
+}
+// OBS: opening, idle and closing are separate graphics, even with early travel.
+for (const cross of [false, true]) {
+  const engine = fight({ seed: 4, startAt: "blade" });
+  until(engine, (e) => state(e).phase === "blade");
+  for (let i = 0; i < 39; i++) tick(engine, [25, 36]);
+  const portal = state(engine).blade.orangePortal;
+  const graphics = () => playedGraphics(engine).filter(({ on }) => on === portal.join()).map(({ id }) => id);
+  assert.deepEqual(graphics(), [4271]);
+  for (let i = 0; i < (cross ? 1 : 6); i++) {
+    tick(engine, cross ? portal : undefined);
+    assert.deepEqual(graphics(), [4272]);
+  }
+  tick(engine, cross ? portal : undefined);
+  assert.deepEqual(graphics(), [4273]);
+  assert.equal(quadrantOf(engine.player().position), cross ? "northWest" : "southWest");
+  if (cross) {
+    // A second clockwise crossing still works after the old click is spent.
+    until(engine, (e) => state(e).blade.orangePortal !== null, 40);
+    const next = state(engine).blade.orangePortal;
+    for (let i = 0; i < 7; i++) tick(engine, next);
+    assert.equal(quadrantOf(engine.player().position), "northEast");
+  }
+}
+
 // --- the portals' lanes ----------------------------------------------------------------------------------------------
 {
   // OBS (REC: outside.wiki/vaerric/fight/4s6ZkBsFJJ86HEwjhtL6lw, its first set): in the south-west, the vertical border's
@@ -777,6 +845,13 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.equal(state(engine).blade.portalsClosing, came + 103);
   until(engine, (e) => state(e).phase === "void", 10);
   assert.equal(engine.worldState.tick - came, 109);
+  const ended = state(engine).blade;
+  assert.equal(ended.active, false);
+  assert.equal(ended.portalsPlaced, false);
+  assert.equal(ended.portalsClosing, null);
+  assert.equal(ended.quadrant, null);
+  assert.equal(ended.nextLanes, null);
+  assert.equal(ended.sword, null);
   assert.ok(playedGraphics(engine).some(({ id, on, height }) => id === 4345 && on === BOSS && height === 154));
 }
 {
