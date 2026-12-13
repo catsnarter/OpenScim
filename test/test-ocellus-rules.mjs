@@ -138,7 +138,6 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.ok(path.length >= 5);
   assert.deepEqual(path, expected.slice(-path.length));
   assert.deepEqual(boss(engine).position, destination);
-  tick(engine);
   assert.equal(boss(engine).overheadPrayers, undefined); // WIKI: he drops it to gather
   assert.equal(rules.isPlayerAttackProtected("melee", boss(engine)), false);
 }
@@ -248,6 +247,7 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   run(engine, 2);
   engine.setBossHp(1600);
   until(engine, (e) => state(e).phase === "charge");
+  assert.equal(boss(engine).overheadPrayers, undefined); // no lingering travel prayer on the charge tick
   const charged = engine.worldState.tick;
   until(engine, (e) => boss(e).position[0] === 30 && boss(e).position[1] === 40);
   assert.equal(engine.worldState.tick - charged, 4); // OBS (REC): 4 ticks
@@ -1697,6 +1697,75 @@ const toCurses = (seed = 3) => {
   }
   const want = (t) => (t < 25 ? "deflectMelee" : t < 30 ? "soulSplit" : t === 30 ? null : t < 53 ? "deflectRange" : t < 59 ? "soulSplit" : null);
   assert.deepEqual(shown, Array.from({ length: 60 }, (_, t) => want(t)));
+}
+
+// Exercise the same action as Jump to phase, including reads while paused.
+const preset = (engine, index) => engine.injectAction({ type: "applyBossHpPreset", hp: ocellusDefinition.controls.bossHpPresets[index].hp });
+const shieldBar = (engine) => engine.getState().npcs.find((npc) => npc.id === BOSS).shieldBar;
+for (const startAt of ["blade", "void", "curses"]) {
+  const engine = fight({ startAt });
+  preset(engine, 3);
+  assert.equal(boss(engine).vitals.hp, 2500); // WIKI: shield before the practice start
+  run(engine, 10);
+  const before = boss(engine).vitals.hp;
+  for (const index of [0, 1, 2, 3]) {
+    preset(engine, index);
+    assert.equal(boss(engine).vitals.hp, before, startAt);
+    assert.equal(state(engine).phase, startAt);
+  }
+  engine.injectAction({ type: "setBossHp", hp: before - 1 });
+  assert.equal(boss(engine).vitals.hp, before - 1);
+  assert.equal(shieldBar(engine), undefined);
+}
+{
+  const engine = fight();
+  run(engine, 10);
+  preset(engine, 2);
+  assert.deepEqual(shieldBar(engine), { value: 625, max: 2500, ratio: 0.25 }); // WIKI: second centre
+  engine.setBossHp(1600);
+  assert.equal(shieldBar(engine).value, 1600);
+  assert.equal(state(engine).thresholdsPassed, 1);
+}
+for (const index of [1, 2]) {
+  const engine = fight();
+  until(engine, (e) => state(e).cracks.length > 0);
+  preset(engine, index);
+  assert.deepEqual(state(engine).cracks, []);
+  assert.deepEqual(boss(engine).overheadPrayers, ["melee"]);
+  tick(engine);
+  assert.equal(state(engine).phase, "charge");
+  assert.equal(boss(engine).overheadPrayers, undefined);
+  until(engine, (e) => state(e).phase === "centre", 10);
+  assert.equal(state(engine).shield, ocellusDefinition.controls.bossHpPresets[index].hp);
+  assert.deepEqual([state(engine).thresholdsPassed, state(engine).centresDone], [index, index - 1]);
+}
+for (const from of ["charge", "centre", "release"]) {
+  const engine = fight();
+  run(engine, 2);
+  preset(engine, 1);
+  until(engine, (e) => from === "release" ? state(e).release !== null : state(e).phase === from);
+  const before = engine.worldState.tick;
+  preset(engine, 0);
+  assert.deepEqual(state(engine).cracks, []);
+  assert.equal(state(engine).release, null);
+  assert.equal(state(engine).phase, "travel");
+  run(engine, 55);
+  assert.equal(hits(engine, "Release", before).length, 0);
+  assert.deepEqual([state(engine).thresholdsPassed, state(engine).centresDone], [0, 0]);
+}
+{
+  const engine = fight({ seed: 6 });
+  tick(engine);
+  preset(engine, 3);
+  until(engine, (e) => state(e).phase === "breaking", 60, (e) => {
+    if (e.player().attackTarget !== BOSS) e.injectAction({ type: "attackTarget", targetId: BOSS });
+  });
+  assert.equal(boss(engine).overheadPrayers, undefined);
+  const hp = boss(engine).vitals.hp;
+  preset(engine, 0);
+  assert.equal(boss(engine).vitals.hp, hp);
+  until(engine, (e) => state(e).phase === "blade", 20);
+  assert.equal(shieldBar(engine), undefined);
 }
 
 // Practice presets account for the centres before the one requested.

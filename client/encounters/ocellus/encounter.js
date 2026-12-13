@@ -366,7 +366,6 @@ class OcellusEncounter {
       if (this.void.active || this.curse.active) this.bombs.tick(context);
       if (this.curse.active) this.curse.tick(context);
       if (this.curse.active) boss.overheadPrayers = this.curse.overhead(context.tick);
-      if (!this.curse.active) boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
       this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
     }
@@ -376,7 +375,10 @@ class OcellusEncounter {
   }
   processPostTick(context) {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
-    this.syncShieldBar(this.boss(context.world));
+    // Arrival, charging and a shield break can all happen after resolveHazards.
+    const boss = this.boss(context.world);
+    if (boss?.alive && !this.curse.active) boss.overheadPrayers = this.prayingMelee ? ["melee"] : undefined;
+    this.syncShieldBar(boss);
     return [];
   }
   // The boss bar shows his shield in the shield's colour, and a shield bar stands over him (as the Archive
@@ -832,11 +834,26 @@ class OcellusEncounter {
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
   }
-  // The boss hitpoints control (and setBossHp): what it sets is his shield.
-  syncBossHp() {}
-  // Practice presets skip earlier centres. Ordinary HP changes preserve the fight history.
-  enterBossHpPhase(hp) {
-    if (this.shieldBroken || !["dormant", "waiting", "travel", "gather"].includes(this.phase)) return;
+  // Only the shield form has these presets. A manual HP edit remains available
+  // in every phase and does not change the attack sequence or centre counters.
+  canApplyBossHpPreset() {
+    return !this.shieldBroken && !this.dead && (this.phase !== "dormant" || this.startPhase === "phase1");
+  }
+  syncBossHp(hp, { world }) {
+    this.syncShieldBar(this.boss(world));
+  }
+  enterBossHpPhase(hp, context) {
+    // A practice jump supersedes the current gather or centre. Cancel the
+    // old cracks, heals, slam and release, but keep independent censer effects.
+    if (["gather", "charge", "centre"].includes(this.phase)) {
+      this.dropTasks();
+      this.cracks = [];
+      this.setOff(context);
+      this.boss(context.world).overheadPrayers = ["melee"];
+    }
+    this.chargedIn = null;
+    this.centreUnblocked = 0;
+    this.lastRelease = null;
     const skipped = thresholds.filter((fraction) => hp < Math.floor(shieldHitpoints * fraction)).length;
     this.thresholdsPassed = skipped;
     this.centresDone = skipped;
