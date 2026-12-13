@@ -99,7 +99,7 @@ export class Censers {
       ctx.tickEvents.emit({ type: "ocellus_censer", god: this.corners[quadrant] });
       if (god.empowers) this.empowered = { kind: god.empowers, until: ctx.tick + empowerTicks };
       if (god.special) player.specialAttack.energy = Math.min(100, player.specialAttack.energy + god.special);
-      if (god.hitpoints) player.vitals = { ...player.vitals, hp: Math.min(player.vitals.maxHp, player.vitals.hp + god.hitpoints) };
+      if (god.hitpoints) e.healPlayer(player, god.hitpoints);
       if (god.prayer) player.prayerState.points = Math.min(player.prayerState.maxPoints, player.prayerState.points + god.prayer);
     }, true);
   }
@@ -121,7 +121,7 @@ export class Censers {
   // For the scene (presentation.js): each censer, ready (with its option) or used (14835 from its use, its spent
   // form from 3 ticks on).
   snapshot(now) {
-    return Object.entries(this.corners).map(([quadrant, name]) => {
+    return Object.entries(this.corners).filter(([quadrant]) => !this.e.void.destroyed.includes(quadrant)).map(([quadrant, name]) => {
       const god = censers[name];
       const at = this.usedAt[quadrant];
       const tile = [...censerCorners[quadrant]];

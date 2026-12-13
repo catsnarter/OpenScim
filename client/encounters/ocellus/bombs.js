@@ -62,7 +62,6 @@ export class VoidBombs {
     this.bombs = []; // { id, kind, island, at, explodesAt, dyingAt }
     this.wave = null; // { island, kind, at, n } the next wave in this quadrant
     this.riftWave = 0;
-    this.riftReset = false; // a Rift killed: the player's next attack on cooldown starts at once
   }
   // A new fight: the quadrants' types and the bombs' tiles from draws of their own (the fight's others stay as they were).
   place(random) {
@@ -205,8 +204,9 @@ export class VoidBombs {
     }, true);
     const player = context.world.getPlayer();
     if (!player.alive) return;
-    if (bomb.kind === "rift") this.riftReset = true;
-    if (bomb.kind === "siphon") player.vitals = { ...player.vitals, hp: Math.min(player.vitals.maxHp, player.vitals.hp + siphonHealOnKill) };
+    // WIKI: reset the current cooldown. Nothing carries over to a later attack.
+    if (bomb.kind === "rift") context.grantNextAttackSpeedup(player.id, context.getPlayerWeaponState().cooldown);
+    if (bomb.kind === "siphon") this.e.healPlayer(player, siphonHealOnKill);
     if (bomb.kind === "augmenter") {
       const boost = (stat, flat, share) => {
         const s = player.stats[stat];
@@ -229,12 +229,6 @@ export class VoidBombs {
   maxHitOn(player, world) {
     const bomb = this.bombs.find((each) => each.id === player.attackTarget);
     return bomb !== undefined && maxHitKinds[bomb.kind].includes(attackKindOf(player)) && world.getNpc(bomb.id)?.alive === true;
-  }
-  // A Rift killed: the next attack starts at once.
-  attackOnCooldown() {
-    if (!this.riftReset) return undefined;
-    this.riftReset = false;
-    return { keepCooldown: false };
   }
   snapshot(now) {
     return this.bombs.map(({ id, kind, island, at, explodesAt, dyingAt }) => ({ id, kind, island, age: now - at, explodesIn: explodesAt - now, dying: dyingAt !== null }));

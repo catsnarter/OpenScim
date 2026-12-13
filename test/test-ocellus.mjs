@@ -18,6 +18,8 @@ const browser = await chromium.launch(browserOptions);
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+  // Cold module loads can take longer than Playwright’s default on a busy test host.
+  const loadTimeout = 180000;
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.stack));
   // A model, an animation or a map square missing from the trimmed cache is logged, not thrown.
@@ -39,16 +41,16 @@ try {
     ["**/encounters/shared/buildScene.js*", "const scene = new Scene();", "window.scene ??= scene;"],
   ]) {
     await page.route(path, async (route) => {
-      const response = await route.fetch();
+      const response = await route.fetch({ timeout: loadTimeout });
       const body = await response.text();
       assert.ok(body.includes(marker));
       await route.fulfill({ response, body: body.replace(marker, marker + probe) });
     });
   }
 
-  await page.goto(origin + "/ocellus/");
-  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: 60000 });
-  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
+  await page.goto(origin + "/ocellus/", { waitUntil: "commit", timeout: loadTimeout });
+  await page.waitForFunction(() => window.engine && window.scene, null, { timeout: loadTimeout });
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: loadTimeout });
   assert.equal(new URL(page.url()).pathname, "/ocellus/");
   // A click lets the page's audio start, as a player's would.
   await page.mouse.click(640, 700);

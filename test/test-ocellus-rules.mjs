@@ -1076,8 +1076,16 @@ const toCurses = (seed = 3) => {
     if (kind === "augmenter") assert.deepEqual([player.stats.attack.current, player.stats.ranged.current], [Math.max(before.attack, player.stats.attack.max + 5 + Math.floor(player.stats.attack.max * 0.15)), Math.max(before.ranged, player.stats.ranged.max + 4 + Math.floor(player.stats.ranged.max * 0.1))]);
     if (kind === "siphon") assert.ok(player.vitals.hp >= 72, String(player.vitals.hp));
     if (kind === "rift") {
-      assert.deepEqual(engine.encounter.getEngineRules().playerAttackOnCooldown(), { keepCooldown: false });
-      assert.equal(engine.encounter.getEngineRules().playerAttackOnCooldown(), undefined);
+      // WIKI: a Rift resets the current cooldown. Waiting cannot bank another attack.
+      assert.ok(engine.getPlayerNextAttackTick(player.id) <= died);
+      run(engine, 6);
+      engine.injectAction({ type: "attackTarget", targetId: BOSS });
+      tick(engine);
+      const next = engine.getPlayerNextAttackTick(player.id);
+      assert.ok(next > engine.worldState.tick + 1);
+      tick(engine);
+      assert.equal(engine.getPlayerNextAttackTick(player.id), next);
+      assert.ok(!engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === player.id));
     }
   }
 }
@@ -1410,6 +1418,64 @@ const toCurses = (seed = 3) => {
   }
   const want = (t) => (t < 25 ? "deflectMelee" : t < 30 ? "soulSplit" : t === 30 ? null : t < 53 ? "deflectRange" : t < 59 ? "soulSplit" : null);
   assert.deepEqual(shown, Array.from({ length: 60 }, (_, t) => want(t)));
+}
+
+// Practice presets account for the centres before the one requested.
+{
+  const engine = fight();
+  run(engine, 2);
+  const presets = ocellusDefinition.controls.bossHpPresets;
+  engine.applyBossHpPreset(presets[2].hp);
+  until(engine, (e) => state(e).phase === "centre");
+  assert.deepEqual([state(engine).thresholdsPassed, state(engine).centresDone], [2, 1]);
+  until(engine, (e) => state(e).phase === "travel");
+  engine.applyBossHpPreset(presets[0].hp);
+  assert.equal(state(engine).thresholdsPassed, 0);
+  engine.applyBossHpPreset(presets[1].hp);
+  until(engine, (e) => state(e).phase === "centre");
+  assert.deepEqual([state(engine).thresholdsPassed, state(engine).centresDone], [1, 0]);
+}
+{
+  const engine = fight();
+  until(engine, (e) => state(e).unblocked > 0);
+  const heals = () => engine.getLastTickEvents().filter((event) => event.hitsplatType === "heal" && event.targetId === BOSS);
+  assert.deepEqual(heals(), []);
+  boss(engine).vitals.hp -= 1;
+  until(engine, (e) => state(e).unblocked > 1);
+  assert.deepEqual(heals().map((event) => event.amount), [1]);
+}
+{
+  const engine = toCurses();
+  assert.deepEqual(state(engine).censers.map((c) => c.quadrant), [VOID(engine).quadrant]);
+  walkUntil(engine, (e) => CURSE(e).fragment !== null, 20, (e) => e.player().position);
+  const { tile } = CURSE(engine).fragment;
+  const player = engine.player();
+  player.vitals.hp = player.vitals.maxHp - 4;
+  walkUntil(engine, (e) => CURSE(e).fragment === null, 30, () => tile);
+  assert.equal(player.vitals.hp, player.vitals.maxHp);
+  assert.deepEqual(engine.getLastTickEvents().filter((event) => event.hitsplatType === "heal" && event.targetId === player.id).map((event) => event.amount), [4]);
+}
+{
+  // A ranged attack on a Siphon still spends Armadyl's one attack (WIKI).
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null, 20);
+  const { bombs, censers } = engine.encounter;
+  const player = engine.player();
+  const boosted = player.vitals.maxHp + 16; // inferred test setup: overhealed with a brew
+  player.vitals.hp = boosted;
+  censers.corners[VOID(engine).quadrant] = "saradomin";
+  censers.use(VOID(engine).quadrant);
+  tick(engine);
+  assert.equal(player.vitals.hp, boosted);
+  bombs.spawn(engine.encounter.context, "siphon", VOID(engine).quadrant);
+  const { id } = bombs.bombs.at(-1);
+  const npc = engine.worldState.actors.get(id);
+  npc.vitals.hp = 1;
+  censers.empowered = { kind: "ranged", until: engine.worldState.tick + 10 }; // WIKI: ten ticks
+  engine.injectAction({ type: "attackTarget", targetId: id });
+  until(engine, () => !npc.alive, 12);
+  assert.equal(censers.empowered, null);
+  assert.equal(player.vitals.hp, boosted);
 }
 
 // The scene loads every graphic these fights played (ids.js, sceneSpotAnimIds): one it does not is never drawn.

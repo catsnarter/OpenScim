@@ -20,6 +20,7 @@
 // The Void Rifts that come at each cycle's end are bombs.js's.
 //
 // Left out: a dodged chain shortening the player's next attack (WIKI).
+import { healNpc } from "../shared/npcHelpers.js";
 import { Prayer } from "../../engine/prayerTables.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { curseSpots, isFloor, bossSize, sameTile, edgeDistance } from "./ids.js";
@@ -249,16 +250,14 @@ export class CursePhase {
     if (!fragment) return;
     if (player.alive && sameTile(player.position, fragment.tile)) {
       this.fragment = null;
-      player.vitals = { ...player.vitals, hp: Math.min(player.vitals.maxHp, player.vitals.hp + fragment.amount) };
-      context.tickEvents.emit({ type: "hitsplat_spawned", targetId: player.id, amount: fragment.amount, hitsplatType: "heal" });
+      this.e.healPlayer(player, fragment.amount, context.tickEvents);
       this.e.visual(context, { graphics: [this.e.onTile(curseSpots.fragmentTaken, fragment.tile), this.e.onActor(curseSpots.fragmentBack, player)] });
       return;
     }
     if (context.tick >= fragment.until) {
       // WIKI: not retrieved by the end of the chains, he heals what it held.
       this.fragment = null;
-      boss.vitals = { ...boss.vitals, hp: Math.min(boss.vitals.maxHp, boss.vitals.hp + fragment.amount) };
-      context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: fragment.amount, hitsplatType: "heal" });
+      healNpc(boss, fragment.amount, context.tickEvents);
       return;
     }
     if ((context.tick - fragment.until) % 2 === 0) this.e.visual(context, { graphics: [this.e.onTile(curseSpots.fragmentShown, fragment.tile)] });
@@ -297,9 +296,7 @@ export class CursePhase {
     }
     const damage = blastDamage[0] + Math.floor(this.e.random() * (blastDamage[1] - blastDamage[0] + 1));
     this.e.hurt("Void Blast", [damage, damage]);
-    const healed = Math.min(damage, player.vitals.hp);
-    boss.vitals = { ...boss.vitals, hp: Math.min(boss.vitals.maxHp, boss.vitals.hp + healed) };
-    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: healed, hitsplatType: "heal" });
+    healNpc(boss, Math.min(damage, player.vitals.hp), context.tickEvents);
   }
 
   // --- his hitpoints --------------------------------------------------------------------------

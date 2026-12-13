@@ -43,7 +43,7 @@ import { createSeededRandom } from "../../engine/random.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
-import { buildActorVisualTarget } from "../shared/npcHelpers.js";
+import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
   npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
@@ -588,8 +588,7 @@ class OcellusEncounter {
     this.unblocked++;
     if (this.phase === "centre") this.centreUnblocked++;
     // WIKI: an unblocked crack heals him slightly.
-    boss.vitals = { ...boss.vitals, hp: Math.min(shieldHitpoints, boss.vitals.hp + unblockedHeal) };
-    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: bossActorId, amount: unblockedHeal, hitsplatType: "heal" });
+    healNpc(boss, unblockedHeal, context.tickEvents);
   }
   // OBS (REC): the slam, and a tick later its ring drawn and its hit on a player who was within 2 tiles of his edge
   // as he slammed.
@@ -774,6 +773,14 @@ class OcellusEncounter {
     if (levels && levels.defence < floor) levels.defence = floor;
   }
 
+  // Preserve overheal from food and brews. Only a fragment requests a heal splat.
+  healPlayer(player, amount, tickEvents) {
+    const restored = Math.min(amount, player.vitals.maxHp - player.vitals.hp);
+    if (restored <= 0) return;
+    player.vitals = { ...player.vitals, hp: player.vitals.hp + restored };
+    tickEvents?.emit({ type: "hitsplat_spawned", targetId: player.id, amount: restored, hitsplatType: "heal" });
+  }
+
   // --- the player's hits -------------------------------------------------------------------
   getEngineRules() {
     return {
@@ -782,9 +789,8 @@ class OcellusEncounter {
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       // The Bandosian and Armadylean Censers' attack (censers.js): a max hit, at 4 ticks' speed.
       // A void bomb's max hit by its style (bombs.js), else the Bandosian and Armadylean Censers' (censers.js).
-      consumePlayerGuaranteedMaxHit: (context) => this.bombs.maxHitOn(context.player, context.world) || this.censers.consumeMaxHit(context),
-      // A Void Rift killed: the next attack at once (bombs.js).
-      playerAttackOnCooldown: () => this.bombs.attackOnCooldown(),
+      // Spend a matching censer even when the bomb already guarantees a max hit.
+      consumePlayerGuaranteedMaxHit: (context) => this.censers.consumeMaxHit(context) || this.bombs.maxHitOn(context.player, context.world),
       modifyPlayerCombatParams: (params, context) => this.censers.attackSpeed(params, context),
     };
   }
@@ -820,6 +826,13 @@ class OcellusEncounter {
   }
   // The boss hitpoints control (and setBossHp): what it sets is his shield.
   syncBossHp() {}
+  // Practice presets skip earlier centres. Ordinary HP changes preserve the fight history.
+  enterBossHpPhase(hp) {
+    if (this.shieldBroken || !["dormant", "waiting", "travel", "gather"].includes(this.phase)) return;
+    const skipped = thresholds.filter((fraction) => hp < Math.floor(shieldHitpoints * fraction)).length;
+    this.thresholdsPassed = skipped;
+    this.centresDone = skipped;
+  }
   getOutcome() {
     return this.outcome;
   }
