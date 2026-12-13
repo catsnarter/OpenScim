@@ -789,6 +789,8 @@ class OcellusEncounter {
   // --- the player's hits -------------------------------------------------------------------
   getEngineRules() {
     return {
+      // Only the shield form has presets. Manual HP edits remain available in every phase.
+      canApplyBossHpPreset: () => !this.shieldBroken && !this.dead && (this.phase !== "dormant" || this.startPhase === "phase1"),
       // WIKI: Protect from Melee as he travels; out of melee's reach as he floats (Untether, voidPhase.js).
       playerMovementLocked: () => !!this.void.vine,
       isPlayerAttackProtected: (style, target) => target.id === bossActorId && style === "melee" && (this.prayingMelee || this.void.meleeImmune(this.now)),
@@ -833,11 +835,6 @@ class OcellusEncounter {
     });
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
-  }
-  // Only the shield form has these presets. A manual HP edit remains available
-  // in every phase and does not change the attack sequence or centre counters.
-  canApplyBossHpPreset() {
-    return !this.shieldBroken && !this.dead && (this.phase !== "dormant" || this.startPhase === "phase1");
   }
   syncBossHp(hp, { world }) {
     this.syncShieldBar(this.boss(world));
