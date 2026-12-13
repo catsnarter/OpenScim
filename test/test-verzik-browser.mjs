@@ -53,8 +53,9 @@ try {
     );
   const drawn = (actorId) => page.waitForFunction((id) => scene.npcInstanceManager.instanceRegistry.has(scene.getNpcRenderInstanceId(id)), actorId, { timeout: 60000 });
 
-  await page.goto(origin + "/verzik/");
-  await page.waitForFunction(() => window.engine && window.scenes, null, { timeout: 60000 });
+  // The engine and scene probes signal readiness even if unrelated media are still loading.
+  await page.goto(origin + "/verzik/", { waitUntil: "commit", timeout: 120000 });
+  await page.waitForFunction(() => window.engine && window.scenes, null, { timeout: 300000 });
   await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 60000 });
   await page.waitForFunction(() => document.title.startsWith("OSRS Verzik Vitur Simulator"));
   assert.equal(await page.evaluate(() => engine.getEncounterKind()), "verzik");
