@@ -268,6 +268,9 @@ function intercepts([x, y], [bx, by], [px, py]) {
 
 function bombStats(type) {
   return {
+    // WIKI DPS calculator monster data, NPCs 16678 and 16680. The engine
+    // applies the bonus to both accuracy and damage for standard earth spells.
+    elementalWeakness: type === voidBombs.rift || type === voidBombs.augmenter ? { element: "earth", percent: 75 } : null,
     burnImmunity: null,
     freezeResistance: 100,
     poisonResistance: 0,

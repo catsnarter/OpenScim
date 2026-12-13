@@ -1387,6 +1387,8 @@ const toCurses = (seed = 3) => {
     assert.equal(bombs.maxHitOn(player, engine.worldState), kind !== "augmenter", kind);
     player.attackTarget = null;
     const npc = engine.worldState.actors.get(id);
+    // WIKI DPS calculator: the Siphon has no elemental weakness.
+    assert.deepEqual(npc.formulaStats.elementalWeakness, kind === "siphon" ? null : { element: "earth", percent: 75 });
     player.vitals = { ...player.vitals, hp: 50 };
     const before = { attack: player.stats.attack.current, ranged: player.stats.ranged.current };
     let died = null;
