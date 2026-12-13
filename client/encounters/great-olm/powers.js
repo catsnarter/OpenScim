@@ -179,6 +179,7 @@ export const powers = {
   },
   lightning(context) {
     const count = this.phaseIndex === 2 ? lightningBolts.final : lightningBolts.normal;
+    const first = this.floor.bolts.length;
     const columns = [];
     for (let x = floorX[0]; x <= floorX[1]; x++) columns.push(x);
     for (let i = 0; i < count && columns.length; i++) {
@@ -187,23 +188,26 @@ export const powers = {
       const rows = this.boltRows(x);
       this.floor.bolts.push({ x, y: north ? rows[1] : rows[0], dy: north ? -1 : 1, rows, struck: false, bornAt: context.tick });
     }
-    // OBS: the bolts' first tiles on the claw's own tick (2789, its sequence and the bolts together); a tile a tick
-    // from there, each judged as it comes: the first tile here, the rest in tickBolts.
-    this.strikeBolts(context, this.floor.bolts.filter((bolt) => bolt.bornAt === context.tick));
+    // OBS: Outside bjNXGuNOT-6ao4RxdC03KQ 2312. Fast stance covers two
+    // tiles on launch. The last observed stance predicts 115 of 116 openings.
+    this.strikeBolts(context, this.floor.bolts.slice(first), this.fastStance ? 2 : 1);
   },
   tickBolts(context) {
-    // A bolt thrown this tick has had its first tile already.
+    // New bolts already covered their opening tiles.
     this.strikeBolts(context, this.floor.bolts.filter((bolt) => bolt.bornAt !== context.tick));
   },
-  strikeBolts(context, bolts) {
+  strikeBolts(context, bolts, steps = 1) {
     if (bolts.length === 0) return;
     const player = context.world.getPlayer();
     const graphics = [];
     let struck = false;
     for (const bolt of bolts) {
-      graphics.push(onTile(spotAnims.lightning, [bolt.x, bolt.y]));
-      if (player.alive && sameTile(player.position, [bolt.x, bolt.y])) struck = true;
-      bolt.y += bolt.dy;
+      for (let step = 0; step < steps; step++) {
+        const tile = [bolt.x, bolt.y];
+        graphics.push(onTile(spotAnims.lightning, tile));
+        if (player.alive && sameTile(player.position, tile)) struck = true;
+        bolt.y += bolt.dy;
+      }
     }
     this.animate(context, [], graphics);
     this.floor.bolts = this.floor.bolts.filter((bolt) => bolt.y >= bolt.rows[0] && bolt.y <= bolt.rows[1]);

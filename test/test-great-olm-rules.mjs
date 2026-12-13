@@ -1299,6 +1299,33 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
   assert.deepEqual(markers, [3251, 3253, 3255, 3257].map(t => [t, [37, 35]]));
 }
 
+// OBS: Outside bjNXGuNOT-6ao4RxdC03KQ 2312. A player on the second
+// tile is struck immediately in fast stance and one tick later in slow.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    olm.fastStance = fast;
+    olm.random = () => 0; // first column, north to south
+    const player = { alive: true, position: [28, 51] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+    const drawn = [], hits = [];
+    olm.animate = (context, _, graphics) => {
+      for (const g of graphics) if (g.target.position[0] === 28) drawn.push([context.tick, g.target.position[1]]);
+    };
+    olm.message = () => {};
+    olm.hurt = () => hits.push(ctx.tick);
+    olm.lightning(ctx);
+    olm.fastStance = !fast;
+    olm.tickBolts(ctx);
+    ctx.tick = 1;
+    olm.tickBolts(ctx);
+    assert.deepEqual(drawn, fast ? [[0, 52], [0, 51], [1, 50]] : [[0, 52], [1, 51]]);
+    assert.deepEqual(hits, [fast ? 0 : 1]);
+  }
+}
+
 // --- lightning: a bolt strikes the first tile of its column, on the claw's own tick ---
 {
   let firstTiles = 0;
@@ -1311,8 +1338,7 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
       if (tick > 60 && tick % 12 === 0) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "lightning" } });
     } }, { onTick(tick, engine) {
     const [x, y] = engine.player().position;
-    // A bolt thrown this tick down his column from the floor's last row has stepped on to row 51.
-    const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.y === 51);
+    const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.dy === -1);
     // (Not while a bind still holds him, its last tick included: a bound player is not struck again.)
     if (!born || x !== 32 || y !== 52 || engine.encounter.floor.boundUntil >= tick && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
     firstTiles++;
