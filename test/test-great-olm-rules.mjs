@@ -583,6 +583,59 @@ await run({
   }
 }
 
+// OBS: -25VcTB57JPaaJfR7ONEKA 2730–2748. The doorway holds acid for
+// 15 ticks from its first deposit even if the player stays or doubles back.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, position: [34, 34] };
+  const ctx = { world: { getPlayer: () => player }, tick: 2730 };
+  const hits = [];
+  olm.hurt = (source) => hits.push([source, ctx.tick]);
+  olm.floor.dripUntil = 2734;
+  for (const x of [34, 33, 33, 32]) {
+    player.previousPosition = player.position;
+    player.position = [x, 34];
+    olm.tickAcid(ctx);
+    ctx.tick++;
+  }
+  assert.deepEqual(hits, [["Acid", 2732]]);
+  for (const tile of [[30, 34], [35, 34], [32, 33], [32, 32]]) olm.addPool(tile, ctx.tick);
+  assert.deepEqual(olm.floor.pools.map(({ tile, until }) => [tile, until]),
+    [[[34, 34], 2745], [[33, 34], 2746], [[32, 34], 2748]]);
+  // OBS: cEhyuva1WCW_xiAkqWPluA 3129–3144. Spray landing at +7
+  // must not extend the trail, but a new deposit on expiry is valid.
+  const tile = [36, 44];
+  olm.addPool(tile, 3129);
+  olm.addPool(tile, 3136, 14);
+  ctx.tick = 3144;
+  olm.tickAcid(ctx);
+  assert.equal(olm.floor.pools.length, 0);
+  olm.addPool(tile, 3144);
+  olm.addPool(tile, 3159, 14);
+  ctx.tick = 3159;
+  olm.tickAcid(ctx);
+  assert.deepEqual(olm.floor.pools, [{ tile, until: 3173 }]);
+}
+
+// OBS: bjNXGuNOT-6ao4RxdC03KQ 3340–3342. Only the two flame rows clear.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, position: [32, 50] };
+  const ctx = { tick: 3340, world: { getPlayer: () => player } };
+  olm.now = ctx.tick;
+  olm.animate = olm.updateArena = () => {};
+  for (const y of [49, 50, 51, 52]) olm.addPool([33, y], 3332);
+  olm.flameWall(ctx);
+  assert.equal(olm.floor.pools.length, 4);
+  olm.now = ctx.tick = 3342;
+  for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+  assert.deepEqual(olm.floor.pools.map(({ tile }) => tile), [[33, 50], [33, 52]]);
+}
+
 // OBS: a single leap at +2, fires at +3 or +4, then the burn seven ticks
 // later. Crystal growth shares the fire timing. Cover both seeded timings.
 {
@@ -794,7 +847,7 @@ for (const death of [20, 30, null]) {
 
 // OBS: TD_ZTlJc323oXp2w8tgpdA 3379–3399. Healing ends even if the burst is skipped.
 // If it fires, its animation must survive the end of healing on that same tick.
-for (const skip of [true, false]) {
+for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
   await run({
     ticks: 44, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
     script: (tick, api) => tick === 1 && api.moveTo(31, 44),
@@ -809,14 +862,17 @@ for (const skip of [true, false]) {
       olm.clawSpecial(olm.context);
       left.vitals.hp = 400;
     }
-    if (elapsed === 16) olm.clawSpecial(olm.context, skip);
+    if (elapsed === 16) {
+      olm.fastStance = recovery === 2;
+      olm.clawSpecial(olm.context, skip);
+    }
     assert.equal(state(engine).healingHand, elapsed < 16);
     const look = olm.looks.leftClaw;
     if (elapsed < 16) {
       assert.equal(look.seqId, 7357);
       assert.equal(look.start, 24);
     } else {
-      assert.equal(look.seqId, !skip && elapsed < 19 ? 7356 : 7355);
+      assert.equal(look.seqId, elapsed < 16 + recovery ? 7356 : 7355);
     }
     if (elapsed === 15) {
       assert.equal(olm.playerDamage(5, left, { style: "melee" }), 0);

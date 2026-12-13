@@ -781,8 +781,9 @@ class GreatOlmEncounter {
     if (this.phaseIndex === 2) this.lastPhaseSpecials++;
     this[special](context);
   }
-  // OBS: all 14 healing sequences lasted 16 ticks, including two followed by idle instead
-  // of a burst (TD_ZTlJc323oXp2w8tgpdA 3379–3395, WyrlE3PnDDh3BHUxIVThQg 7541–7557).
+  // OBS: recorded healing poses ended at +16. A burst then takes another 2 or 3
+  // ticks to return to idle (EoxO6hOlK6iPQ5Zk121ncw, 12861 and 12797).
+  // A skipped burst returns directly to idle (TD_ZTlJc323oXp2w8tgpdA, 3379).
   healingHand() {
     this.floor.healingHand = true;
     this.look("leftClaw", "active", locSeqIds.leftClaw.heal);

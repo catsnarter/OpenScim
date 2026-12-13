@@ -16,7 +16,7 @@ import { createSeededRandom, hashInteger } from "../../engine/random.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { olmSoundIds } from "./audio.js";
-import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier } from "./ids.js";
+import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier, roomEntryY } from "./ids.js";
 
 // --- the claw's specials ---------------------------------------------------------
 const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
@@ -317,12 +317,16 @@ export const powers = {
     });
   },
   addPool(tile, tick, duration = dripPoolTicks) {
-    // OBS: the 307 pools recorded are all on the floor (rows 35 to 52); inferred: none in the barrier's row or past it.
-    if (!onFloor(tile)) return;
-    const existing = this.floor.pools.find((pool) => sameTile(pool.tile, tile));
-    const until = tick + duration;
-    if (existing) existing.until = Math.max(existing.until, until);
-    else this.floor.pools.push({ tile: [...tile], until });
+    // OBS: -25VcTB57JPaaJfR7ONEKA, ticks 2730–2733. Drip follows the player
+    // into the doorway. Keep the barrier itself and the antechamber clear.
+    const [x, y] = tile;
+    const doorway = y === roomEntryY && x >= barrier.x[0] && x <= barrier.x[1];
+    if (!onFloor(tile) && !doorway) return;
+    // OBS: a spray over existing acid kept the original expiry (cEhyuva1WCW_xiAkqWPluA
+    // 3129–3144 and EoxO6hOlK6iPQ5Zk121ncw 11425–11440). Repeated drips do too.
+    // A spray can land before tickAcid has removed a pool expiring this tick.
+    if (this.floor.pools.some((pool) => pool.until > tick && sameTile(pool.tile, tile))) return;
+    this.floor.pools.push({ tile: [...tile], until: tick + duration });
   },
   // The acid under the player, and the drip's pools where he stands.
   tickAcid(context) {
@@ -380,7 +384,6 @@ export const powers = {
     // OBS: check once as the flames land. In bjNXGuNOT-6ao4RxdC03KQ the
     // player stood on the row at 3092 and 3093 but took only one hit at 3094.
     const leap = (ctx) => {
-      if (this.floor.wall !== wall) return;
       const you = ctx.world.getPlayer();
       if (!you.alive || !rows.includes(you.position[1]) || !onFloor(you.position)) return;
       // inferred: with no tile beyond the wall to land on (the floor's edge), he leaps the other way, between the walls.
@@ -391,8 +394,12 @@ export const powers = {
       this.hurt("Flame wall", wallLeapDamage);
     };
     this.later(wallFlameTicks, (ctx) => {
+      // OBS: bjNXGuNOT-6ao4RxdC03KQ, tick 3342. Flames clear the acid
+      // on their rows as they land, before this tick's pool damage.
+      if (this.floor.wall !== wall) return;
+      this.floor.pools = this.floor.pools.filter((pool) => !rows.includes(pool.tile[1]));
       leap(ctx);
-      if (this.floor.wall === wall) this.updateArena();
+      this.updateArena();
     });
     this.later(wallFireTicks, (ctx) => {
       if (this.floor.wall !== wall) return;
