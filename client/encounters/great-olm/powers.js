@@ -82,6 +82,7 @@ function fallingShot(spotAnimId, tile, endDelayCycles, [dx, dy]) {
   };
 }
 const key = (tile) => tile.join(",");
+const inDoorway = ([x, y]) => y === roomEntryY && x >= barrier.x[0] && x <= barrier.x[1];
 const onTile = (spotAnimId, position, delayCycles = 0, height = 0) => ({ spotAnimId, target: { kind: "tile", position: [...position] }, height, delayCycles, onGround: true });
 const onActor = (spotAnimId, actor, delayCycles = 0, height = 92) => ({ spotAnimId, target: buildActorVisualTarget(actor), height, delayCycles });
 // OBS: what the head throws at a tile: from its mouth to the floor, 32 cycles on, slope 5, 10 cycles a tile.
@@ -319,9 +320,7 @@ export const powers = {
   addPool(tile, tick, duration = dripPoolTicks) {
     // OBS: -25VcTB57JPaaJfR7ONEKA, ticks 2730–2733. Drip follows the player
     // into the doorway. Keep the barrier itself and the antechamber clear.
-    const [x, y] = tile;
-    const doorway = y === roomEntryY && x >= barrier.x[0] && x <= barrier.x[1];
-    if (!onFloor(tile) && !doorway) return;
+    if (!onFloor(tile) && !inDoorway(tile)) return;
     // OBS: a spray over existing acid kept the original expiry (cEhyuva1WCW_xiAkqWPluA
     // 3129–3144 and EoxO6hOlK6iPQ5Zk121ncw 11425–11440). Repeated drips do too.
     // A spray can land before tickAcid has removed a pool expiring this tick.
@@ -516,18 +515,24 @@ export const powers = {
       else if (distance === 1) this.hurt("Falling crystal", fallingBeside);
     });
   },
-  // OBS: every other tick, one and three by turns (51 in 48 ticks of the final stand, 29 in 28 as it sank); one of
-  // them now and then on the player's tile (7 of 51), inferred as a chance.
+  // OBS: all 1,485 single shots in Outside targeted a player's tile before
+  // movement, including the doorway (bjNXGuNOT-6ao4RxdC03KQ tick 3384).
   rainCrystals(context, headBeat) {
-    // OBS: 1,411 Outside volleys across 34 windows. One on the head's beat,
-    // three halfway between beats (e.g. -25VcTB57JPaaJfR7ONEKA 2065/2067).
     const offset = Math.abs(context.tick - headBeat) % 4;
-    if (offset !== 0 && offset !== 2) return;
-    const count = offset === 0 ? 1 : 3;
-    const player = context.world.getPlayer();
-    for (let i = 0; i < count; i++) {
-      const atPlayer = i === 0 && player.alive && onFloor(player.position) && this.random() < 0.15;
-      this.dropCrystal(context, atPlayer ? [...player.position] : this.randomFloorTile());
+    if (offset === 0) {
+      const player = context.world.getPlayer();
+      const target = player.alive && (onFloor(player.position) || inDoorway(player.position));
+      this.dropCrystal(context, target ? [...player.position] : this.randomFloorTile());
+    } else if (offset === 2) {
+      // OBS: all 1,273 three-shot volleys used distinct tiles. Inferred:
+      // sample the floor without replacement, including the player's tile.
+      const taken = new Set();
+      for (let guard = 0; taken.size < 3 && guard < 64; guard++) {
+        const tile = this.randomFloorTile();
+        if (taken.has(key(tile))) continue;
+        taken.add(key(tile));
+        this.dropCrystal(context, tile);
+      }
     }
   },
 };

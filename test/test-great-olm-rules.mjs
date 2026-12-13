@@ -312,6 +312,73 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   assert.deepEqual(drops, [2065, 2067, 2067, 2067, 2069]);
 }
 
+// OBS: a single shot follows the player's launch tile, including the doorway.
+// The three random shots can also hit the player, but never repeat a tile.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [34, 34] };
+  const world = { getPlayer: () => player };
+  const drops = [];
+  const tiles = [[32, 44], [32, 44], [29, 39], [36, 49], [30, 40], [31, 40]];
+  olm.randomFloorTile = () => tiles.shift();
+  olm.dropCrystal = (_, tile) => drops.push(tile);
+  olm.rainCrystals({ tick: 3384, world }, 3384);
+  player.position.splice(0, 2, 32, 44);
+  olm.rainCrystals({ tick: 3386, world }, 3384);
+  olm.rainCrystals({ tick: 3388, world }, 3384);
+  assert.deepEqual(drops, [[34, 34], [32, 44], [29, 39], [36, 49], [32, 44]]);
+  player.alive = false;
+  olm.rainCrystals({ tick: 3392, world }, 3384);
+  player.alive = true;
+  player.position = [32, 33];
+  olm.rainCrystals({ tick: 3396, world }, 3384);
+  assert.deepEqual(drops.slice(-2), [[30, 40], [31, 40]]);
+}
+
+// WIKI: solo caps. OBS: the launch prayer counts even after a switch in flight.
+// Drive the real hit queue with guaranteed accurate rolls at the maximum.
+for (const style of ["magic", "ranged"]) {
+  const protect = style === "magic" ? "ProtectMagic" : "ProtectRange";
+  const wrong = style === "magic" ? "ProtectRange" : "ProtectMagic";
+  const caps = [27, 27, 28, 29];
+  const hits = [];
+  await run({
+    ticks: 55,
+    script(tick, api) {
+      if (tick === 1) api.moveTo(32, 44);
+      if (tick === 24 || tick === 39 || tick === 41) api.act({ type: "protectionPrayer", prayer: wrong });
+      if (tick === 25 || tick === 40) api.act({ type: "protectionPrayer", prayer: protect });
+    },
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 21) {
+      olm.nextStepAt = 24;
+      olm.stepIndex = 1;
+      olm.clawSpecial = () => {};
+      olm.rainCrystals = () => {};
+      olm.attack = (head, player, ctx) => {
+        const i = (ctx.tick - 24) / 4;
+        olm.phaseIndex = Math.min(i % 4, 2);
+        olm.finalStand = i % 4 === 3;
+        olm.style = style;
+        const random = olm.random;
+        let draws = 0;
+        olm.random = () => draws++ === 0 ? 0 : 0.999999;
+        const attack = olm.standard(head, player, ctx);
+        olm.random = random;
+        assert.equal(attack.rolledDamage, caps[i % 4]);
+        return { npcAttacks: [attack], environmentalDamages: [] };
+      };
+    }
+    if (tick >= 21) olm.stepIndex = 1;
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type === "hit_applied" && event.targetId === "player") hits.push([tick, event.damage]);
+    }
+  });
+  assert.deepEqual(hits, [[26, 27], [30, 6], [34, 7], [38, 7], [42, 6], [46, 27], [50, 28], [54, 29]]);
+}
+
 // Exercise the real power selector with seeded rolls, suppressing downstream effects.
 // OBS: cEhyuva1WCW_xiAkqWPluA sprayed at 3133, 3189 and 3261. Cd7I0k8VVNrSzDj0KXx8Ew
 // repeated drip at 7070 and 7206. bjNXGuNOT-6ao4RxdC03KQ repeated bombs at 2754 and 2802.

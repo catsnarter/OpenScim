@@ -94,8 +94,10 @@ const victoryTicks = 3;
 // rope, where the run starts, 12 ticks after the death (24 of 24); the first step he takes is the tick after.
 const respawnTile = [...playerStart];
 const respawnHeldTicks = 12;
-// WIKI: the standard attacks' max hits by phase, "27 / 28 / 29 (phase 4)". OBS: 28 the most seen (179 hits).
-const standardMaxHits = [27, 28, 29];
+// WIKI: Great Olm and Chambers of Xeric/Strategies. Solo max hit increases
+// with the glowing head and again in the final stand, after both claws fall.
+const standardMaxHits = [27, 27, 28];
+const finalStandMaxHit = 29;
 const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
 const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
@@ -704,9 +706,15 @@ class GreatOlmEncounter {
   standard(head, player, context) {
     const magic = this.style === "magic";
     const { end, ticks } = this.shotTiming(player);
+    const maxHit = this.finalStand ? finalStandMaxHit : standardMaxHits[this.phaseIndex];
     const attack = rollNpcAttack({
       attacker: head, target: player,
-      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic_fire" : "range_arrow", maxHit: standardMaxHits[this.phaseIndex], impactDelayTicks: ticks, sourceDeathPolicy: "persist" },
+      plan: {
+        formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range",
+        attackKind: magic ? "magic_fire" : "range_arrow", maxHit, impactDelayTicks: ticks,
+        // OBS: a switch one tick after launch was too late (jIIXyBbg4WByLo7S_fBFiQ 8305).
+        prayerCheckAt: "launch", sourceDeathPolicy: "persist",
+      },
       random: this.random,
     });
     if (!attack) throw new TypeError("Missing formula stats for the Great Olm");
