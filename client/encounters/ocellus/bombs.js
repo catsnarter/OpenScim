@@ -21,8 +21,6 @@
 // the level for Attack and Strength, 4 + 10% for Magic and Ranged: 118 and 112 from 99), and a bomb gone with its
 // quadrant.
 //
-// Left out: a Siphon's shot on a player in its way (WIKI: heals 6); his sweep
-// hitting a bomb (WIKI: 12 to 18); the earth weakness of the Rift and the Augmenter.
 import { defineNpc } from "../shared/npcDefinitions.js";
 import { healNpc, buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { voidBombs, siphonShot, bossSize, isFloor } from "./ids.js";
@@ -47,6 +45,7 @@ const reachWeights = { 2: 19, 3: 72, 4: 37, 5: 36 };
 const clearOfPlayer = 3;
 const riftWaves = { first: 2, most: 5 }; // OBS (REC, 6 of 6: 2, 3, 4; AuxPIu's: 2, 3, 4, 5, 5); WIKI: up to five
 const siphonHealOnKill = 22; // WIKI (Void Siphon)
+const siphonInterceptHeal = 6; // WIKI (Void Siphon)
 const maxHitKinds = { rift: ["melee", "ranged", "magic"], siphon: ["ranged"], augmenter: ["magic"] }; // WIKI
 
 export class VoidBombs {
@@ -173,9 +172,12 @@ export class VoidBombs {
   siphon(context, npc) {
     const boss = this.e.boss(context.world);
     if (!boss?.alive) return;
+    const player = context.world.getPlayer();
+    const blocked = player.alive && intercepts(npc.position, boss.position, player.position);
     this.e.visual(context, {
-      projectiles: [{ spotAnimId: siphonShot.spotAnimId, sourcePosition: [...npc.position], target: buildActorVisualTarget(boss), startDelayCycles: 0, endDelayCycles: siphonShot.flight, slope: siphonShot.slope, startOffset: 0, startHeight: siphonShot.startHeight, endHeight: siphonShot.endHeight }],
+      projectiles: [{ spotAnimId: siphonShot.spotAnimId, sourcePosition: [...npc.position], target: buildActorVisualTarget(blocked ? player : boss), startDelayCycles: 0, endDelayCycles: siphonShot.flight, slope: siphonShot.slope, startOffset: 0, startHeight: siphonShot.startHeight, endHeight: siphonShot.endHeight }],
     });
+    if (blocked) return this.e.healPlayer(player, siphonInterceptHeal, context.tickEvents);
     healNpc(boss, siphonShot.heal[Math.floor(this.random() * siphonShot.heal.length)], context.tickEvents);
   }
   explode(context, bomb, npc) {
@@ -237,6 +239,19 @@ export class VoidBombs {
   snapshot(now) {
     return this.bombs.map(({ id, kind, island, at, explodesAt, dyingAt }) => ({ id, kind, island, age: now - at, explodesIn: explodesAt - now, dying: dyingAt !== null }));
   }
+}
+
+// Inferred: resolve at launch, tracing the shot one tile per step along
+// its longer axis to the centre of Ocellus. Neither endpoint blocks it.
+function intercepts([x, y], [bx, by], [px, py]) {
+  const centre = (bossSize - 1) / 2;
+  const dx = bx + centre - x;
+  const dy = by + centre - y;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  for (let i = 1; i < steps; i++) {
+    if (Math.round(x + dx * i / steps) === px && Math.round(y + dy * i / steps) === py) return true;
+  }
+  return false;
 }
 
 function bombStats(type) {

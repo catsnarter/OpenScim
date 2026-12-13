@@ -1323,6 +1323,34 @@ const toCurses = (seed = 3) => {
   assert.equal(hits(engine, "Void Siphon", from).length, 1);
 }
 {
+  // WIKI: an intercepted shot heals the player for 6 instead of healing Ocellus.
+  const engine = fight({ seed: 4, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null);
+  const { bombs, context } = engine.encounter;
+  bombs.spawn(context, "siphon", VOID(engine).quadrant);
+  const npc = context.world.getNpc(bombs.bombs[0].id);
+  const player = engine.player();
+  const b = boss(engine);
+  const [x, y] = b.position;
+  b.vitals.hp -= 100;
+  const before = b.vitals.hp;
+  for (const dy of [0, 4]) {
+    npc.position = [x + 5, y + 1 + dy];
+    player.position = [x + 3, y + 1 + dy / 2];
+    player.vitals.hp = 50;
+    bombs.siphon(context, npc);
+    assert.equal(player.vitals.hp, 56);
+    assert.equal(b.vitals.hp, before);
+    player.vitals.hp = player.vitals.maxHp;
+    bombs.siphon(context, npc);
+    assert.equal(b.vitals.hp, before);
+    assert.equal(player.vitals.hp, player.vitals.maxHp);
+  }
+  player.position = [x + 3, y + 2];
+  bombs.siphon(context, npc);
+  assert.ok([12, 14].includes(b.vitals.hp - before));
+}
+{
   // WIKI: killed, its gift: the Augmenter's boost, the Siphon's 22 hitpoints, the Rift's attack at once; max hits by its
   // style (the twisted bow is ranged: the Rift's and the Siphon's, not the Augmenter's). OBS (REC): its death a tick on,
   // gone 3 ticks after it dies.

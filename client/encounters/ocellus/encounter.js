@@ -778,7 +778,7 @@ class OcellusEncounter {
     if (levels && levels.defence < floor) levels.defence = floor;
   }
 
-  // Preserve overheal from food and brews. Only a fragment requests a heal splat.
+  // Preserve overheal from food and brews. Fragments and intercepted shots request a heal splat.
   healPlayer(player, amount, tickEvents) {
     const restored = Math.min(amount, player.vitals.maxHp - player.vitals.hp);
     if (restored <= 0) return;
