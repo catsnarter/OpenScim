@@ -168,6 +168,7 @@ class GreatOlmEncounter {
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     this.phaseIndex = this.startPhase;
+    this.resetStanceTiming();
     // The wall of the first phase: the setup's, or one drawn from the run's seed (by itself, so that the rest of the
     // run is the same on either wall).
     this.firstSide = walls.includes(this.firstWall) ? this.firstWall : walls[createSeededRandom((this.seed ^ 0x9e3779b9) >>> 0)() < 0.5 ? 0 : 1];
@@ -278,6 +279,7 @@ class GreatOlmEncounter {
       this.respawned = false;
       this.message(context, "Oh dear, you are dead!");
     }
+    if (this.phase === "active" || this.phase === "sinking") this.tickStanceTiming();
     if (this.phase !== "dead") this.tickPhase(context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
     if (this.phase !== "dead") {

@@ -473,6 +473,49 @@ await run({
   }
 });
 
+// OBS: Cd7I0k8VVNrSzDj0KXx8Ew switches twice during final stand, and
+// HLXV8xZaq6QvQfxrd753_g switches during transition rain.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [32, 44] };
+  const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+  olm.tickPhase = olm.tickBolts = olm.tickAcid = olm.tickBurn = olm.syncTargets = () => {};
+  olm.look = olm.animate = () => {};
+  for (const phase of ["active", "sinking"]) {
+    olm.reset({ encounterSeed: 3 });
+    olm.phase = phase;
+    let rolls = 0;
+    olm.stanceRandom = () => (++rolls === 2 ? 0.99 : 0);
+    for (const [tick, delay] of [[1, 4], [2, 4], [3, 3]]) {
+      ctx.tick = tick;
+      olm.resolveHazards(ctx);
+      assert.equal(rolls, tick);
+      assert.equal(olm.stanceTicks() + 1, delay);
+      olm.dropCrystal(ctx, [28, 50]);
+      if (phase === "active") {
+        olm.attackLook();
+        assert.equal(olm.tasks.at(-1).tick, tick + delay - 1);
+      }
+    }
+    // A change affects only new launches. Two different delays can land together.
+    assert.deepEqual(olm.floor.shadows.map((s) => s.landsAt), [5, 6, 6]);
+  }
+  const trace = () => {
+    olm.reset({ encounterSeed: 42 });
+    return Array.from({ length: 4000 }, () => {
+      olm.tickStanceTiming();
+      return olm.stanceTicks();
+    });
+  };
+  const first = trace();
+  assert.equal(new Set(first).size, 2);
+  const combatRoll = olm.random();
+  assert.deepEqual(trace(), first);
+  olm.reset({ encounterSeed: 42 });
+  assert.equal(olm.random(), combatRoll);
+}
+
 // OBS: a single leap at +2, fires at +3 or +4, then the burn seven ticks
 // later. Crystal growth shares the fire timing. Cover both seeded timings.
 {
@@ -489,6 +532,10 @@ await run({
     olm.hurt = (source, damage) => burns.push([source, ctx.tick, damage]);
     olm.crystalBurst(ctx);
     olm.flameWall(ctx);
+    // Change timing while both casts are pending. Their original deadlines stand.
+    olm.stanceRandom = () => 0;
+    olm.tickStanceTiming();
+    assert.notEqual(olm.stanceTicks() + 1, delay);
     player.position = [32, 45];
     for (let tick = 1; tick <= delay + 7; tick++) {
       ctx.tick = olm.now = tick;
@@ -927,6 +974,43 @@ for (const skip of [true, false]) {
         assert.equal(shot.target.position[0], side === "west" ? 36 - i : 29 + i);
         assert.deepEqual([shot.startDelayCycles, shot.endDelayCycles], [60, 90]);
       });
+    }
+  }
+}
+
+// OBS: roof crystals can land on either tick. Check the tile at impact, before movement.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, delay] of [[3, 3], [4, 4]]) {
+    for (const path of ["enter", "leave", "beside", "victory"]) {
+      const olm = registry.factories.get(KIND)();
+      olm.reset({ encounterSeed: seed });
+      const tile = [28, 50];
+      const player = { alive: true, position: path === "enter" ? [30, 50] : tile };
+      const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+      const hits = [];
+      olm.animate = olm.look = olm.message = () => {};
+      olm.hurt = (source, range) => hits.push([ctx.tick, source, range]);
+      olm.context = ctx;
+      olm.now = 0;
+      olm.dropCrystal(ctx, tile);
+      assert.equal(olm.floor.shadows[0].landsAt, delay);
+      for (let tick = 1; tick <= delay + 1; tick++) {
+        olm.now = ctx.tick = tick;
+        if (tick === delay - 1 && path === "victory") olm.headDefeated({ tick }, ctx, "encounter-owned");
+        if (tick === delay) {
+          if (path === "enter") player.position = tile;
+          if (path === "leave") player.position = [30, 50];
+          if (path === "beside") player.position = [29, 51];
+        }
+        for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+        if (tick === delay) {
+          assert.equal(olm.floor.shadows.length, 0);
+          player.position = [30, 50];
+        }
+      }
+      const range = path === "enter" ? [16, 25] : path === "beside" ? [10, 16] : null;
+      assert.deepEqual(hits, range ? [[delay, "Falling crystal", range]] : [], path);
     }
   }
 }

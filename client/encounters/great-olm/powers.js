@@ -12,7 +12,7 @@
 //
 // Sources: OBS the recorder's solo raid (ids.js); WIKI Great Olm (read 30
 // November 2026). Counts are of that raid.
-import { hashInteger } from "../../engine/random.js";
+import { createSeededRandom, hashInteger } from "../../engine/random.js";
 import { isArenaFootprintWalkable } from "../shared/npcMovement.js";
 import { buildActorVisualTarget } from "../shared/npcHelpers.js";
 import { olmSoundIds } from "./audio.js";
@@ -64,7 +64,6 @@ const burnDrain = 2; // OBS: Attack, Strength, Defence, Ranged and Magic, 2 each
 const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the pools
 const siphonDamage = [10, 21]; // OBS: 21 and 10 (at 46 hitpoints, so not cut short); WIKI "moderate damage"
 const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
-const shadowTicks = 4; // OBS: a crystal lands 4 ticks after its shadow
 const fallingDirect = [16, 25]; // WIKI: 16-25 on its tile; OBS: 22
 const fallingBeside = [10, 16]; // WIKI: 10-16 beside it; OBS: 10 to 16 (9 hits)
 
@@ -91,12 +90,22 @@ const thrown = (spotAnimId, from, startHeight, to, end) => ({
 });
 
 export const powers = {
-  // OBS: in 27 Outside recordings, 105/238 bursts grew and 38/82 walls
-  // spawned fires at +3, the rest at +4. Both follow the return to idle by
-  // one tick. Inferred: hold a seeded timing per phase; the cause of
-  // occasional within-phase changes is unknown. Keep combat rolls independent.
+  // OBS: 143 of 320 Outside bursts and walls resolved after 3 ticks, the rest after 4.
+  // Inferred: start from that split and use a separate stream so timing cannot consume combat rolls.
+  resetStanceTiming() {
+    this.fastStance = hashInteger(this.seed ^ this.startPhase) % 320 < 143;
+    this.stanceRandom = createSeededRandom(hashInteger(this.seed ^ 0x6f6c6d));
+  },
+  tickStanceTiming() {
+    // OBS: between nearby head actions in 17 raids, 18 changes over 7,636 fast ticks
+    // and 16 over 8,796 slow ticks. Changes also occur during transition rain.
+    // Inferred: constant chance per tick; the trigger is unknown. Already scheduled
+    // impacts keep the delay sampled at launch.
+    const chance = this.fastStance ? 18 / 7636 : 16 / 8796;
+    if (this.stanceRandom() < chance) this.fastStance = !this.fastStance;
+  },
   stanceTicks() {
-    return hashInteger(this.seed ^ this.phaseIndex) % 320 < 143 ? 2 : 3;
+    return this.fastStance ? 2 : 3;
   },
   newFloor() {
     return {
@@ -475,12 +484,15 @@ export const powers = {
       this.healHead(ctx, damage * siphonHealMultiplier);
     });
   },
-  // A crystal falling from the roof: its shadow, then 4 ticks on the crystal. While the Olm sinks and in its final stand.
+  // Roof crystals fall during the transition and final stand.
   dropCrystal(context, tile) {
     // OBS (348 of 350): from 1,000 high over a tile beside its own, 120 cycles, as its shadow appears.
     const offset = crystalOffsets[Math.floor(this.random() * crystalOffsets.length)];
     const falling = fallingShot(spotAnims.bomb, tile, 120, offset);
     this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)], [falling]);
+    // OBS: 3,258 impacts after 3 ticks and 2,788 after 4 (Outside, 1357 to 1358).
+    // Inferred from the preceding head stance, as for burst. Keep the recorded flight cycles.
+    const shadowTicks = this.stanceTicks() + 1;
     this.floor.shadows.push({ tile, landsAt: context.tick + shadowTicks });
     this.later(shadowTicks, (ctx) => {
       this.floor.shadows = this.floor.shadows.filter((shadow) => shadow.tile !== tile);
