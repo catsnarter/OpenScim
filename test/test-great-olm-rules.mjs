@@ -1027,10 +1027,13 @@ for (const hp of [1, 99]) {
 
 // OBS: frog_ntoad 6620 ended in a zero and animated immediately.
 // Outside 5UJYZEdA 4687 had a single hit and animated one tick later.
-for (const mode of ["single", "trailing zero", "in flight", "other target"]) {
+// OBS: frog_ntoad 6202 had a splash due at +2, RxdC03KQ 2463 at +3.
+for (const [mode, start] of [
+  ["single", 26], ["trailing zero", 25], ["in flight", 25], ["other target", 26],
+  ["splash +2", 25], ["splash +3", 26], ["accurate zero +3", 25], ["mixed", 25],
+]) {
   const id = mode === "trailing zero" ? LEFT : RIGHT;
   const name = id === LEFT ? "leftClaw" : "rightClaw";
-  const start = mode === "single" || mode === "other target" ? 26 : 25;
   await run({
     ticks: 30, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
     script: (tick, api) => tick === 1 && api.moveTo(31, 44),
@@ -1040,17 +1043,21 @@ for (const mode of ["single", "trailing zero", "in flight", "other target"]) {
     if (tick === 24) {
       olm.nextStepAt = Infinity;
       world.getNpc(id).vitals.hp = 1;
-      const queue = (targetId, impactTick, rolledDamage) => {
+      const queue = (targetId, impactTick, rolledDamage, accuracySucceeded = true) => {
         engine.combatSystem.queuePendingHit(world, {
           sourceId: "player", targetId, style: id === LEFT ? "melee" : "magic",
           attackKind: id === LEFT ? "melee_stab" : "magic", launchTick: tick,
-          impactTick, rolledDamage, accuracySucceeded: true, sourceDeathPolicy: "persist",
+          impactTick, rolledDamage, accuracySucceeded, sourceDeathPolicy: "persist",
         }, { source: engine.player(), target: world.getNpc(targetId) });
       };
       queue(id, 25, 20);
       if (mode === "trailing zero") queue(id, 25, 0);
       if (mode === "in flight") queue(id, 27, 10);
       if (mode === "other target") queue(LEFT, 27, 10);
+      if (mode === "splash +2") queue(id, 27, 0, false);
+      if (mode === "splash +3" || mode === "mixed") queue(id, 28, 0, false);
+      if (mode === "accurate zero +3") queue(id, 28, 0);
+      if (mode === "mixed") queue(id, 28, 10);
     }
     if (tick < 25) return;
     const look = olm.looks[name];

@@ -523,10 +523,14 @@ class GreatOlmEncounter {
     const last = context.tickEvents?.eventBuffer?.findLast(event =>
       event.tick === tick && event.type === "hitsplat_spawned" && event.targetId === id);
     if (last?.amount === 0) return tick;
-    // Inferred: a projectile still approaching the magic claw also advances
-    // its animation (24/27 in Outside). A hit on the other claw doesn't count.
-    if (id === rightClawActorId && context.world.pendingHits?.some(hit =>
-      hit.targetId === id && hit.impactTick > tick && (hit.style === "magic" || hit.style === "range"))) return tick;
+    // Inferred from Outside: a pending hit advances the magic claw's animation,
+    // including Blood Barrage without a projectile (nUVpLsgA 6015). A splash
+    // counts at +2 (frog_ntoad 6202) but not +3 (RxdC03KQ 2463 and 3336).
+    if (id === rightClawActorId && context.world.pendingHits?.some(hit => {
+      if (hit.targetId !== id || hit.impactTick <= tick) return false;
+      if (hit.style === "magic") return hit.accuracySucceeded !== false || hit.impactTick - tick <= 2;
+      return hit.style === "range";
+    })) return tick;
     return tick + 1; // OBS: otherwise the animation normally starts next tick.
   }
   onNpcDefeated(defeat, context, completionOwnership) {
