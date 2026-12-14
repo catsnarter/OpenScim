@@ -990,6 +990,41 @@ for (const hp of [1, 99]) {
   }
 }
 
+// OBS: frog_ntoad 6620 ended in a zero and animated immediately.
+// Outside 5UJYZEdA 4687 had a single hit and animated one tick later.
+for (const mode of ["single", "trailing zero", "in flight", "other target"]) {
+  const id = mode === "trailing zero" ? LEFT : RIGHT;
+  const name = id === LEFT ? "leftClaw" : "rightClaw";
+  const start = mode === "single" || mode === "other target" ? 26 : 25;
+  await run({
+    ticks: 30, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+    script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    const world = engine.worldState;
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      world.getNpc(id).vitals.hp = 1;
+      const queue = (targetId, impactTick, rolledDamage) => {
+        engine.combatSystem.queuePendingHit(world, {
+          sourceId: "player", targetId, style: id === LEFT ? "melee" : "magic",
+          attackKind: id === LEFT ? "melee_stab" : "magic", launchTick: tick,
+          impactTick, rolledDamage, accuracySucceeded: true, sourceDeathPolicy: "persist",
+        }, { source: engine.player(), target: world.getNpc(targetId) });
+      };
+      queue(id, 25, 20);
+      if (mode === "trailing zero") queue(id, 25, 0);
+      if (mode === "in flight") queue(id, 27, 10);
+      if (mode === "other target") queue(LEFT, 27, 10);
+    }
+    if (tick < 25) return;
+    const look = olm.looks[name];
+    assert.equal(look.seqId === (id === LEFT ? 7370 : 7352), tick >= start && tick < start + 3, mode);
+    assert.equal(look.stage === "socket", tick >= start + 3, mode);
+    assert.equal(Boolean(world.getNpc(id)), tick < start + 3, mode);
+  });
+}
+
 // OBS: regrowth starts at +34. Outside frog_ntoad 6620/6621, the second
 // claw animates at 6622 and final stand starts on the half-step at 6626.
 // Inferred: if both claws died before regrowth starts, neither can come back during that delay.

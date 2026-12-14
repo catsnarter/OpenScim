@@ -84,7 +84,7 @@ const sinkAfterDeath = 4; // OBS (3 of 3): the head sinks 4 ticks after the last
 const socketAfterSink = 2; // OBS: and is gone into its socket 2 ticks after
 const riseAfterDeath = 38; // OBS (2 of 2): it rises 38 ticks after the last claw of a phase
 const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks after it
-const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
+const clawGoneAfterAnimation = 3; // OBS: Outside, 103/103 claws disappeared three ticks after 7352 or 7370 began.
 const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471, one HP lost then restored.
 // Inferred: the same delay for larger hits and in solo.
@@ -517,6 +517,18 @@ class GreatOlmEncounter {
       if (!left && this.claws.leftClaw === "up" && this.now >= this.clenchedUntil && !this.floor.healingHand) this.look("leftClaw", "active", locSeqIds.leftClaw.idle);
     });
   }
+  clawDeathAnimationAt(id, tick, context) {
+    // OBS: all 40 deaths with a trailing zero animated on the kill tick.
+    // Defeats are flushed after combat, before this tick's events are flushed.
+    const last = context.tickEvents?.eventBuffer?.findLast(event =>
+      event.tick === tick && event.type === "hitsplat_spawned" && event.targetId === id);
+    if (last?.amount === 0) return tick;
+    // Inferred: a projectile still approaching the magic claw also advances
+    // its animation (24/27 in Outside). A hit on the other claw doesn't count.
+    if (id === rightClawActorId && context.world.pendingHits?.some(hit =>
+      hit.targetId === id && hit.impactTick > tick && (hit.style === "magic" || hit.style === "range"))) return tick;
+    return tick + 1; // OBS: otherwise the animation normally starts next tick.
+  }
   onNpcDefeated(defeat, context, completionOwnership) {
     if (defeat.npcId === headActorId) return this.headDefeated(defeat, context, completionOwnership);
     const name = defeat.npcId === leftClawActorId ? "leftClaw" : defeat.npcId === rightClawActorId ? "rightClaw" : null;
@@ -533,9 +545,12 @@ class GreatOlmEncounter {
     }
     const seqs = name === "leftClaw" ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     const id = defeat.npcId;
-    const deathAnimationAt = defeat.tick + 1;
-    this.tasks.push({ tick: deathAnimationAt, task: () => this.look(name, "active", seqs.death) });
-    this.tasks.push({ tick: defeat.tick + clawGoneAfterDeath, task: (ctx) => {
+    const deathAnimationAt = this.clawDeathAnimationAt(id, defeat.tick, context);
+    const animateDeath = () => this.look(name, "active", seqs.death, deathAnimationAt);
+    // The task pass has already finished when the engine reports a kill.
+    if (deathAnimationAt === defeat.tick) animateDeath();
+    else this.tasks.push({ tick: deathAnimationAt, task: animateDeath });
+    this.tasks.push({ tick: deathAnimationAt + clawGoneAfterAnimation, task: (ctx) => {
       if (this.claws[name] !== "dead") return;
       this.claws[name] = "down";
       this.look(name, "socket", -1);
@@ -567,7 +582,10 @@ class GreatOlmEncounter {
       } else if (!this.finalStand) {
         // OBS: 16/16 final stands follow the last claw's death animation
         // by 3 or 4 ticks on a head half-step (frog_ntoad 6622 -> 6626).
-        this.tasks.push({ tick: this.clawChangeAt(deathAnimationAt), task: (ctx) => this.startFinalStand(ctx) });
+        // Inferred: simultaneous kills wait for the later animation in either defeat order.
+        const otherPending = this.claws[other] === "dead" && this.looks[other]?.seqId !== locSeqIds[other].death;
+        const lastAnimation = otherPending ? defeat.tick + 1 : deathAnimationAt;
+        this.tasks.push({ tick: this.clawChangeAt(lastAnimation), task: (ctx) => this.startFinalStand(ctx) });
       }
       return;
     }
