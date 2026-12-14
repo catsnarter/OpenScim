@@ -102,7 +102,7 @@ const p2 = {
   lightningBounces: 4, // WIKI
   // WIKI (Strategies): a distant teammate cannot take the ball. OBS: 55 player-to-player
   // bounces, longest 9 tiles (Outside vaerric Wn6fybKKdTByz_shIQruCg tick 1984).
-  lightningRange: 9, // inferred cutoff; no measured miss at 10
+  lightningRange: 9, // inferred cutoff; OBS: stops at 10 if the previous sender is excluded
   lightningMaxHit: 48, // WIKI: with no one to bounce to, or on the fourth bounce
   lightningInsulatedMaxHit: 25, // WIKI: wearing insulated boots
   lightningBounceHit: [3, 7], // OBS: all 27 hits on a player it went on from (Normal Mode); Entry Mode's were 4 to 6
@@ -832,12 +832,15 @@ export class VerzikEncounter {
     this.sound(context, "lightningCast", from, 21);
     this.later(ticks, (ctx) => this.lightningLands(ctx, target.id, 1));
   }
-  lightningLands(context, playerId, bounce) {
+  lightningLands(context, playerId, bounce, senderId) {
     const player = this.player(playerId, context);
     const npc = this.verzik(context);
     if (!player || !npc || this.phase !== "p2") return;
     this.sound(context, "lightningLands", player.position);
-    const others = this.players(context).filter((other) => other.id !== playerId && chebyshev(player.position, other.position) <= p2.lightningRange);
+    // OBS: Outside vaerric 7C85Sw_r89sClSngCsxwUw 2166 and 5RUD1_2obS0KtnzjOkfsVA 2312
+    // stop with only the sender in range. Inferred: earlier recipients remain eligible.
+    const others = this.players(context).filter((other) =>
+      other.id !== playerId && other.id !== senderId && chebyshev(player.position, other.position) <= p2.lightningRange);
     if (!others.length || bounce === p2.lightningBounces) {
       const boots = player.equipment?.boots === insulatedBootsId || player.equipment?.feet === insulatedBootsId;
       return this.hurt(player, "Verzik Vitur's lightning", [0, boots ? p2.lightningInsulatedMaxHit : p2.lightningMaxHit]);
@@ -861,7 +864,7 @@ export class VerzikEncounter {
     // OBS (18 raids, 148 of 148): from player to player as her own (flightTicks), but a tick to one 1 or 2 tiles off.
     const ticks = flightTicks(chebyshev(player.position, next.position), 1);
     this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, buildActorVisualTarget(next), ticks * 30, { startHeight: 96, endHeight: 96, slope: 32 })] });
-    this.later(ticks, (ctx) => this.lightningLands(ctx, next.id, bounce + 1));
+    this.later(ticks, (ctx) => this.lightningLands(ctx, next.id, bounce + 1, playerId));
   }
   // The nylocas and the purple projectile (OBS: one nylocas a player).
   summon(npc, context) {

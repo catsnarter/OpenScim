@@ -118,6 +118,36 @@ for (const [distance, bounces] of [[9, true], [10, false]]) {
   assert.deepEqual(fight.flush()[0].baseDamage, bounces ? [3, 7] : [0, 48]);
 }
 
+// OBS: Outside vaerric 7C85Sw_r89sClSngCsxwUw 2166. Inferred: skip only the
+// immediate sender, even when that leaves no other player in a duo.
+for (const distance of [null, 9, 10]) {
+  const { fight, context, players: [a, b], events } = room("p2");
+  a.position = [22, 19];
+  b.position = [25, 19];
+  fight.lightningLands(context, a.id, 1);
+  const advance = () => {
+    fight.now = fight.tasks[0].tick;
+    fight.runTasks(context);
+  };
+  const targets = () => events.flatMap((e) => e.projectiles ?? []).map((p) => p.target.actorId);
+  assert.deepEqual(targets(), [b.id]);
+  fight.flush();
+  if (distance !== null) context.players.push({ ...a, id: "third", position: [25 + distance, 19] });
+  advance();
+  if (distance === 9) {
+    assert.deepEqual(targets(), [b.id, "third"]);
+    a.position = [33, 19];
+    advance();
+    assert.deepEqual(targets(), [b.id, "third", a.id]);
+    advance();
+    assert.equal(targets().length, 3);
+  } else {
+    assert.deepEqual(targets(), [b.id]);
+  }
+  assert.deepEqual(fight.flush().at(-1).baseDamage, [0, 48]);
+  assert.equal(fight.tasks.length, 0);
+}
+
 // OBS: the south and west pushes, and re-entry before her next attack.
 {
   const { fight, context, boss, players: [a, b] } = room("p3");
