@@ -82,12 +82,12 @@ const burnEvery = 8; // OBS: a burn every 8 ticks
 const burnDamage = 5; // OBS, WIKI
 const burnDrain = 2; // OBS: Attack, Strength, Defence, Ranged and Magic, 2 each burn; WIKI "by 2"
 const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the pools
-// Inferred from Outside: take a fifth of current HP, then add an eighth
-// of that rounded-down amount. OBS: 59 -> 12, 70 -> 15, 79 -> 16,
-// 92 -> 20 and 99 -> 21. The rounding and low-HP behaviour are inferred.
+// Inferred: take a fifth of current HP, then add a ninth of that integer.
+// OBS: 79 -> 16, frog_ntoad 6732 80 -> 17, 91 -> 20, 99 -> 21.
+// The exact breakpoint between 80 and 91 and low-HP behaviour are inferred.
 function siphonDamage(hp) {
   const fifth = Math.floor(hp / 5);
-  return fifth + Math.floor(fifth / 8);
+  return fifth + Math.floor(fifth / 9);
 }
 const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
 const fallingDirect = [16, 25]; // WIKI: 16-25 on its tile; OBS: 22

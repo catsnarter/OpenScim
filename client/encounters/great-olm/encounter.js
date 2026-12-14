@@ -138,9 +138,9 @@ const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deep
 const powerReuseTicks = {
   acidSpray: 48, crystalBombs: 48,
   acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80,
-  // Inferred: no repeat in 120 Outside attack opportunities inside 80 ticks.
-  // The shortest observed repeat was 88 ticks, so the precise cutoff is uncertain.
-  lifeSiphon: 80,
+  // Inferred from the shortest Outside repeat (uuHn1a_w 5883 -> 5971).
+  // None of nine attacks at +80 repeated Siphon. An earlier cutoff is possible.
+  lifeSiphon: 88,
 };
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): 5% of max HP over eight ticks. OBS: 2w8tgpdA

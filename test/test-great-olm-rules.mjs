@@ -524,8 +524,8 @@ for (const style of ["magic", "ranged"]) {
     if (transition) assert.equal(shot(160, 0), "sphere");
     assert.equal(shot(168, 0, 0), "fallingCrystals");
   }
-  // Inferred 80-tick reuse even after a different power. Siphon can
-  // still bypass the shared cooldown when its own deadline arrives.
+  // OBS: uuHn1a_w 5883, falling crystals at +80, Siphon again at +88.
+  // Inferred: its own timer blocks +80 even when the shared cooldown is over.
   olm.finalStand = true;
   assert.equal(shot(176, 0, .99), "lifeSiphon");
   shot(184, .99);
@@ -534,7 +534,8 @@ for (const style of ["magic", "ranged"]) {
   shot(208, .99);
   shot(216, .99);
   assert.notEqual(shot(248, 0, .99), "lifeSiphon");
-  assert.equal(shot(256, 0, .99), "lifeSiphon");
+  assert.notEqual(shot(256, 0, .99), "lifeSiphon");
+  assert.equal(shot(264, 0, .99), "lifeSiphon");
 }
 
 // Inferred Outside weights: Siphon has half a share, late Drip three.
@@ -968,10 +969,11 @@ for (const protect of [true, false]) {
   const olm = registry.factories.get(KIND)();
   for (const [hp, expected, protectedAtImpact] of [
     [46, 10], [55, 12], [59, 12], [65, 14], [69, 14], [70, 15],
-    [79, 16], [91, 20], [92, 20], [99, 21], [99, 0, true],
+    [79, 16], [80, 17], [91, 20], [92, 20], [99, 21], [99, 0, true],
   ]) {
     olm.reset({ encounterSeed: 4 });
-    const player = { alive: true, position: [31, 44], vitals: { hp: 80 } };
+    // OBS: frog_ntoad 6724-6732 regenerated from 79 to 80 during the cast.
+    const player = { alive: true, position: [31, 44], vitals: { hp: 79 } };
     const ctx = { tick: 10, world: { getPlayer: () => player, getNpc: () => null } };
     Object.assign(olm, { now: ctx.tick, phase: "active", inRoom: true, side: "west", facing: "mid" });
     const tiles = [[36, 44], [30, 48]];
