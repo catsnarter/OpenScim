@@ -749,6 +749,52 @@ for (const [phaseIndex, finalStand, duration] of [[0, false, 20], [1, false, 20]
   assert.ok(!olm.floor.pools.some(p => p.tile[0] === 34));
 }
 
+// OBS: Outside Zk121ncw 11195 ran off an expiring pool. Re-entered
+// tiles can receive fresh acid on expiry (fR7ONEKA 2439, AkqWPluA 3335).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, previousPosition: [30, 52], position: [28, 51],
+    movementPath: [[29, 52], [28, 51]] };
+  const ctx = { tick: 11195, world: { getPlayer: () => player } };
+  olm.context = ctx;
+  olm.floor.dripStart = 11176;
+  olm.floor.dripUntil = 11196;
+  for (const tile of [player.previousPosition, ...player.movementPath]) olm.addPool(tile, 11180);
+  olm.tickAcid(ctx);
+  assert.deepEqual(olm.floor.pools.map(pool => pool.tile), player.movementPath);
+  assert.equal(olm.pending.length, 1);
+}
+
+// OBS: Outside UxIVThQg 7513, swapped at +22. Only [30,45] received
+// acid, not the pre-swap [30,46]. Replay the displacement with a solo portal.
+await run({
+  ticks: 48, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+  script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 24) {
+    olm.nextStepAt = Infinity;
+    olm.acidDrip(olm.context, 1);
+  }
+  if (tick === 38) {
+    const randomTile = olm.randomFloorTile;
+    olm.randomFloorTile = () => [30, 45];
+    olm.teleport(olm.context);
+    olm.randomFloorTile = randomTile;
+  }
+  if (tick === 45) {
+    Object.assign(engine.player(), {
+      previousPosition: [30, 44], movementPath: [[30, 45], [30, 46]], position: [30, 46],
+    });
+  }
+  if (tick >= 46) {
+    assert.deepEqual(olm.floor.pools.filter(p => p.tile[0] === 30).map(p => p.tile), [[30, 45]]);
+    assert.equal(state(engine).dripping, tick <= 47);
+  }
+});
+
 // OBS: Outside -25VcTB57JPaaJfR7ONEKA 2337 and hUTG_Aqw 3543.
 // Opposite prayer changes between the landing graphic and the hitsplat.
 for (const protectedOnLanding of [true, false]) {

@@ -70,8 +70,8 @@ const poolDamage = [3, 6]; // OBS: 105 hits of 3 to 6, in the poison hitsplat; W
 // not know of itself.
 const poolPoison = 10;
 const serpentineHelms = new Set([12931, 13197, 13199]); // Serpentine, Tanzanite and Magma helms
-// OBS: Outside, 29 drips. Inferred cutoffs matched 198/199 clear late ticks
-// (cEhyuva1WCW_xiAkqWPluA 3109, bjNXGuNOT-6ao4RxdC03KQ 3316 and 3484).
+// OBS: Outside AkqWPluA 3109, RxdC03KQ 3316 and 3484. UxIVThQg 7535
+// placed acid at the teleport destination before the last glowing tick.
 const dripTicks = { normal: 20, glowing: 23, finalStand: 24 };
 const wallFlameTicks = 2; // OBS (4 of 4): the flames 2 ticks after the throw
 const wallFireDuration = 7; // OBS: burn at +10 or +11, seven ticks after the fires appear
@@ -411,13 +411,12 @@ export const powers = {
       if (floor.lastAcid && floor.lastAcid.pool === pool && floor.lastAcid.tick === context.tick - 1) floor.acidBackToBack = true;
       floor.lastAcid = { pool, tick: context.tick };
     }
-    // OBS: cEhyuva1WCW_xiAkqWPluA 3022 excludes the tile left before the drip
-    // landed. bjNXGuNOT-6ao4RxdC03KQ 3498 ran via [35,37], not [35,38].
-    // Follow the engine's completed steps, including the middle tile of a run.
-    if (context.tick < floor.dripUntil) {
+    // OBS: Zk121ncw 11195 left [30,52] as its pool expired. Drip did
+    // not replace it. Only deposit on tiles entered, including the middle
+    // of a run (fR7ONEKA 2439), or under a stationary player.
+    if (context.tick >= floor.dripStart && context.tick < floor.dripUntil) {
       const path = player.movementPath;
       if (path?.length && sameTile(path.at(-1), player.position)) {
-        if (context.tick > floor.dripStart) this.addPool(player.previousPosition, context.tick);
         for (let i = 0; i < path.length - 1; i++) this.addPool(path[i], context.tick);
       }
       this.addPool(player.position, context.tick);
