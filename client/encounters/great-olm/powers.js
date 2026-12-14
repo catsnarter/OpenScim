@@ -296,7 +296,8 @@ export const powers = {
     for (let i = 0; i < fallingCrystalCount; i++) {
       this.later(first + i * fallingCrystalEvery, (ctx) => {
         const you = ctx.world.getPlayer();
-        if (!you.alive || this.phase !== "active" || !this.inRoom || this.deaths !== life) return;
+        // OBS: nUVpLsgA 6287/6289, an ongoing volley finishes during collapse.
+        if (!you.alive || (this.phase !== "active" && this.phase !== "dead") || !this.inRoom || this.deaths !== life) return;
         // OBS: aimed at the player's tile, landing 60 cycles on. Infer the direction from the seed and tick
         // so that this cosmetic choice never consumes a combat roll.
         const tile = [...you.position];
@@ -304,12 +305,12 @@ export const powers = {
         this.animate(ctx, [], [], [fallingShot(spotAnims.fallingCrystal, tile, 60, offset)]);
         this.later(2, (landed) => {
           this.animate(landed, [], [onTile(spotAnims.fallingCrystalImpact, tile)]);
-          if (sameTile(landed.world.getPlayer().position, tile)) {
+          if (this.phase !== "dead" && sameTile(landed.world.getPlayer().position, tile)) {
             this.message(landed, "The falling crystal shatters into you.");
             this.hurt("Falling crystal", fallingCrystalDamage);
           }
-        });
-      });
+        }, { duringCollapse: true });
+      }, { duringCollapse: true });
     }
   },
   // OBS (four recordings): what the head throws leaves its mouth as it faces, 2 rows to that side, as its orbs do
@@ -367,7 +368,7 @@ export const powers = {
       // OBS: 10 cycles a tile from 46, as the bombs; the pool is down as it lands.
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
       projectiles.push(thrown(spotAnims.acid, mouth, this.mouthHeight(), tile, end));
-      this.later(Math.ceil(end / 30) - early, (ctx) => this.addPool(tile, ctx.tick, sprayPoolTicks));
+      this.later(Math.ceil(end / 30) - early, (ctx) => this.addPool(tile, ctx.tick, sprayPoolTicks), { duringCollapse: true });
     }
     this.animate(context, [], [], projectiles);
   },
@@ -552,7 +553,7 @@ export const powers = {
     this.animate(context, [], [onActor(spotAnims.burning, player)]);
     // OBS: the hit a tick after the shout, an ordinary hitsplat.
     const life = this.deaths; // a death in between ends the burn with its hit
-    this.later(1, () => this.deaths === life && this.hurt("Deep Burn", burnDamage, { noBlockAnimation: true }));
+    this.later(1, () => this.deaths === life && this.hurt("Deep Burn", burnDamage, { noBlockAnimation: true }), { duringCollapse: true });
     this.pendingDrain = burnDrain;
     burn.left--;
     burn.next = context.tick + burnEvery;
@@ -593,12 +594,15 @@ export const powers = {
     this.later(shadowTicks, (ctx) => {
       this.floor.shadows = this.floor.shadows.filter((shadow) => shadow.tile !== tile);
       this.animate(ctx, [], [onTile(spotAnims.crystalImpact, tile)]);
+      // OBS: 47 post-kill impacts. Adjacent players at 7S_fBFiQ 9478
+      // and 2w8tgpdA 3816 lost no HP. Infer visual-only on the tile too.
+      if (this.phase === "dead") return;
       const you = ctx.world.getPlayer();
       if (!you.alive) return;
       const distance = chebyshev(you.position, tile);
       if (distance === 0) this.hurt("Falling crystal", fallingDirect);
       else if (distance === 1) this.hurt("Falling crystal", fallingBeside);
-    });
+    }, { duringCollapse: true });
   },
   // OBS: all 1,485 single shots in Outside targeted a player's tile before
   // movement, including the doorway (bjNXGuNOT-6ao4RxdC03KQ tick 3384).

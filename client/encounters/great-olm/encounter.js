@@ -261,8 +261,10 @@ class GreatOlmEncounter {
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
   }
-  later(ticks, task) {
-    this.tasks.push({ tick: this.now + ticks, task });
+  later(ticks, task, { duringCollapse = false } = {}) {
+    const entry = { tick: this.now + ticks, task };
+    if (duringCollapse) entry.duringCollapse = true;
+    this.tasks.push(entry);
   }
   get world() {
     return this.context?.world;
@@ -329,12 +331,14 @@ class GreatOlmEncounter {
     if (this.phase === "active" || this.phase === "sinking") this.tickStanceTiming();
     if (this.phase !== "dead") this.tickPhase(context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
-    if (this.phase !== "dead") {
-      this.tickBolts(context);
+    if (this.phase !== "dead") this.tickBolts(context);
+    // OBS: hUTG_Aqw 3742 and 2KxqFaAg 4875, acid still hits during
+    // collapse. Zk121ncw 13332/13333, Deep Burn shouts and then hits.
+    if (this.phase !== "dead" || context.tick <= this.floor.collapseUntil) {
       this.tickAcid(context);
       this.tickBurn(context);
-      if (this.finalStand) this.rainCrystals(context, this.nextStepAt);
     }
+    if (this.phase !== "dead" && this.finalStand) this.rainCrystals(context, this.nextStepAt);
     this.syncTargets(context);
     const damages = this.pending;
     this.pending = [];
@@ -363,7 +367,11 @@ class GreatOlmEncounter {
     }
     // After the player's step: the game says he passed the barrier on the tick he steps onto row 34.
     this.tickEntry(context);
-    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    if (this.floor.collapseUntil !== undefined && context.tick >= this.floor.collapseUntil) {
+      this.tasks = [];
+      this.floor = { ...this.newFloor(), acidBackToBack: this.floor.acidBackToBack };
+      if (this.outcome.phase === "resolving") this.outcome = { ...this.outcome, phase: "victory" };
+    }
     return [];
   }
   takeDueTask() {
@@ -599,10 +607,15 @@ class GreatOlmEncounter {
   headDefeated(defeat, context, completionOwnership) {
     this.phase = "dead";
     this.nextStepAt = Infinity;
-    this.tasks = [];
+    // Only effects already in play survive. OBS: xrd753_g's bombs
+    // remained until the exit opened, with no recorded explosion.
+    this.tasks = this.tasks.filter(entry => entry.duringCollapse);
     this.pending = [];
     this.clearWall(context);
-    this.floor = { ...this.newFloor(), healingHand: false };
+    const { pools, dripStart, dripUntil, lastAcid, acidBackToBack, burn, shadows, bombs } = this.floor;
+    this.floor = { ...this.newFloor(), pools, dripStart, dripUntil, lastAcid, acidBackToBack, burn, shadows, bombs };
+    // Stop the effects even when an external controller owns the outcome.
+    this.floor.collapseUntil = defeat.tick + victoryTicks;
     this.look("head", "active", this.headSeqs().sink, defeat.tick + 1);
     this.tasks.push({ tick: defeat.tick + victoryTicks, task: (ctx) => {
       this.look("head", "socket", -1);

@@ -1920,6 +1920,39 @@ for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
   }
 }
 
+// OBS: Zk121ncw 13332/13333, burn during collapse. hUTG_Aqw 3742,
+// acid damage after the kill. nUVpLsgA 6287/6289, targeted impacts.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", alive: true, position: [32, 44] };
+  const ctx = { tick: 100, world: { getPlayer: () => player, getNpc: () => null } };
+  Object.assign(olm, { now: 100, context: ctx, phase: "active", finalStand: true, inRoom: true, fastStance: true });
+  const effects = [];
+  olm.animate = (c, a, graphics, shots) => {
+    for (const effect of [...graphics, ...(shots ?? [])]) effects.push([c.tick, effect.spotAnimId]);
+  };
+  olm.message = olm.say = olm.sound = () => {};
+  olm.rainCrystals = () => assert.fail("no new roof volleys after the kill");
+  olm.fallingCrystals(ctx);
+  olm.floor.burn = { next: 102, left: 2 };
+  olm.addPool(player.position, ctx.tick);
+  olm.later(1, () => assert.fail("unrelated scheduled work survived collapse"));
+  olm.onNpcDefeated({ npcId: HEAD, tick: 100 }, ctx, "encounter-owned");
+  for (let tick = 101; tick <= 104; tick++) {
+    ctx.tick = tick;
+    const hits = [...olm.resolveHazards(ctx)].map(hit => hit.source);
+    assert.deepEqual(hits, tick === 104 ? [] : tick === 103 ? ["Deep Burn", "Acid"] : ["Acid"]);
+    olm.processPostTick(ctx);
+    assert.equal(olm.getOutcome().phase, tick < 103 ? "resolving" : "victory");
+  }
+  assert.ok(effects.some(([tick, id]) => tick === 103 && id === 1353));
+  assert.equal(olm.tasks.length, 0);
+  assert.equal(olm.floor.burn, null);
+  assert.equal(olm.floor.pools.length, 0);
+}
+
 // OBS: roof crystals can land on either tick. Check the tile at impact, before movement.
 {
   const { registry } = await loadEnvironment();
@@ -1931,7 +1964,11 @@ for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
       const player = { alive: true, position: path === "enter" ? [30, 50] : tile };
       const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
       const hits = [];
-      olm.animate = olm.look = olm.message = () => {};
+      const impacts = [];
+      olm.animate = (c, a, graphics) => {
+        if (graphics.some(g => g.spotAnimId === 1358)) impacts.push(c.tick);
+      };
+      olm.look = olm.message = () => {};
       olm.hurt = (source, range) => hits.push([ctx.tick, source, range]);
       olm.context = ctx;
       olm.now = 0;
@@ -1952,6 +1989,7 @@ for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
         }
       }
       const range = path === "enter" ? [16, 25] : path === "beside" ? [10, 16] : null;
+      assert.deepEqual(impacts, [delay], path);
       assert.deepEqual(hits, range ? [[delay, "Falling crystal", range]] : [], path);
     }
   }
