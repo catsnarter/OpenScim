@@ -23,6 +23,7 @@ const { quadrants, isFloor, sceneSpotAnimIds, bossSize } = await import("../clie
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
 const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick, footprintIn, islands } = await import("../client/encounters/ocellus/voidGeometry.js");
 const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
+const { resolveAttackResources } = await import("../client/engine/attackResources.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -70,14 +71,14 @@ const fight = ({ seed = 2, ...rest } = {}) => {
     Math.random = random;
   }
 };
-const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, startAt = "phase1" } = {}) =>
+const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, startAt = "phase1", inventory = [], supplies } = {}) =>
   engineModule.createSimulationEngine({
     encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: true, ocellusStartPhase: startAt } },
     objTypeLoader,
     combatSeed: seed,
-    inventory: [],
+    inventory: inventory.map((id) => ({ id })),
     equipment,
-    combatSupplies: { ...engineModule.createEmptyCombatSupplies(), equippedAmmo: ammo === null ? null : { id: ammo } },
+    combatSupplies: { ...engineModule.createEmptyCombatSupplies(), equippedAmmo: ammo === null ? null : { id: ammo }, ...supplies },
   });
 const state = (engine) => engine.getEncounterSnapshot().state;
 const boss = (engine) => engine.worldState.actors.get(BOSS);
@@ -106,6 +107,35 @@ const playedGraphics = (engine) => engine.getLastTickEvents().filter((event) => 
   .map(({ spotAnimId, target, height }) => ({ id: spotAnimId, on: target?.kind === "tile" ? target.position.join() : target?.actorId, height }));
 const said = (engine, text) => engine.getLastTickEvents().some((event) => event.type === "overhead_text" && event.overheadText === text);
 const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) => entry.source === source && entry.tick >= from);
+
+// OBS: both bolt types from the Recorded setup. CACHE: weapon and arrow IDs.
+{
+  const engine = fight(structuredClone(loadouts.recorded));
+  const player = engine.player();
+  const equip = (itemId, type = "equipFromInventory") => {
+    const inventoryIndex = player.inventory.findIndex((item) => item?.id === itemId);
+    assert.ok(inventoryIndex >= 0, "missing switch " + itemId);
+    engine.injectAction({ type, inventoryIndex, itemId, slot: "weapon" });
+    tick(engine);
+  };
+  const checkAmmo = (weaponId, ammoId) => {
+    assert.equal(player.equipment.weapon, weaponId);
+    const resources = resolveAttackResources({ weaponId, supplies: player.combatSupplies, formulaStyle: "ranged", equipment: player.equipment });
+    assert.equal(resources.ammoId, ammoId);
+  };
+  checkAmmo(34681, 34696);
+  equip(11212, "equipAmmoFromInventory");
+  for (const bow of [20997, 27610]) {
+    equip(bow);
+    checkAmmo(bow, 11212);
+  }
+  equip(26374);
+  checkAmmo(26374, 9242);
+  equip(34696, "equipAmmoFromInventory");
+  equip(34681);
+  checkAmmo(34681, 34696);
+  assert.ok(player.inventory.some((item) => item?.id === 11212));
+}
 
 // --- the start, and his travel ---------------------------------------------------------
 {

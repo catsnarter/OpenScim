@@ -99,6 +99,7 @@ export const ocellusLoadouts = {
       superRestore, superRestore, superRestore,
       10925, // Sanfew serum(4)
       27281, // Divine rune pouch (the recording's (l) one)
+      11212, // CACHE: Dragon arrows. Inferred addition in the empty slot for the Twisted and Venator bows.
     ],
     supplies: {
       equippedAmmo: { id: 34696 }, // Diamond ascension bolts (e)
