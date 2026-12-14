@@ -627,6 +627,36 @@ for (const protectedOnLanding of [true, false]) {
   }
 }
 
+// OBS: Outside 5UJYZEdA 4804, j0KXx8Ew 7798, MBd3Q6gA 2733 and
+// 2w8tgpdA 3703. Life Siphon checks current HP and protection at resolution.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const [hp, expected, protectedAtImpact] of [
+    [46, 10], [55, 12], [59, 12], [65, 14], [69, 14], [70, 15],
+    [79, 16], [91, 20], [92, 20], [99, 21], [99, 0, true],
+  ]) {
+    olm.reset({ encounterSeed: 4 });
+    const player = { alive: true, position: [31, 44], vitals: { hp: 80 } };
+    const ctx = { tick: 10, world: { getPlayer: () => player, getNpc: () => null } };
+    Object.assign(olm, { now: ctx.tick, phase: "active", inRoom: true, side: "west", facing: "mid" });
+    const tiles = [[36, 44], [30, 48]];
+    olm.randomFloorTile = () => tiles.shift();
+    olm.message = olm.animate = () => {};
+    let healed = 0;
+    olm.healHead = (_, amount) => { healed += amount; };
+    olm.lifeSiphon(ctx);
+    for (ctx.tick++; ctx.tick < 18; ctx.tick++) assert.deepEqual(olm.resolveHazards(ctx), []);
+    player.vitals.hp = hp;
+    if (protectedAtImpact) player.position = [30, 48];
+    const hits = olm.resolveHazards(ctx);
+    assert.deepEqual(hits.map(({ source, baseDamage }) => [source, baseDamage]),
+      protectedAtImpact ? [] : [["Life Siphon", expected]], `Siphon at ${hp} HP`);
+    assert.equal(healed, expected * 5);
+    assert.equal(olm.floor.siphon, null);
+  }
+}
+
 // --- the last phase: a claw killed while the other lives grows back ---
 {
   let regrown = null;

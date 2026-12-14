@@ -65,7 +65,13 @@ const burnEvery = 8; // OBS: a burn every 8 ticks
 const burnDamage = 5; // OBS, WIKI
 const burnDrain = 2; // OBS: Attack, Strength, Defence, Ranged and Magic, 2 each burn; WIKI "by 2"
 const siphonTicks = 8; // OBS (1): "Your health is sapped!" 8 ticks after the pools
-const siphonDamage = [10, 21]; // OBS: 21 and 10 (at 46 hitpoints, so not cut short); WIKI "moderate damage"
+// Inferred from Outside: take a fifth of current HP, then add an eighth
+// of that rounded-down amount. OBS: 59 -> 12, 70 -> 15, 79 -> 16,
+// 92 -> 20 and 99 -> 21. The rounding and low-HP behaviour are inferred.
+function siphonDamage(hp) {
+  const fifth = Math.floor(hp / 5);
+  return fifth + Math.floor(fifth / 8);
+}
 const siphonHealMultiplier = 5; // OBS: 21 taken, 105 healed; WIKI 5x
 const fallingDirect = [16, 25]; // WIKI: 16-25 on its tile; OBS: 22
 const fallingBeside = [10, 16]; // WIKI: 10-16 beside it; OBS: 10 to 16 (9 hits)
@@ -516,7 +522,7 @@ export const powers = {
       const you = ctx.world.getPlayer();
       if (!you.alive || !this.inRoom || tiles.some((tile) => sameTile(tile, you.position))) return;
       this.message(ctx, "Your health is sapped!");
-      const damage = this.randomInt(siphonDamage);
+      const damage = siphonDamage(you.vitals.hp);
       this.hurt("Life Siphon", damage);
       this.healHead(ctx, damage * siphonHealMultiplier);
     });
