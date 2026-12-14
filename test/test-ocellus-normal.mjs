@@ -1,4 +1,4 @@
-// One solo clear using player inputs only. No HP edits, phase presets or resupplies.
+// Two solo clears using player inputs only. No HP edits, phase presets or resupplies.
 // The equipment is the replay harness's Twisted bow setup. The 28-slot inventory,
 // dosing thresholds and route are an inferred test strategy, not a gear recommendation.
 import assert from "node:assert/strict";
@@ -18,7 +18,9 @@ const brew = [6685, 6687, 6689, 6691];
 // Inferred test loadout of ranging potions, super restores and Saradomin brews.
 const inventory = [...Array(3).fill(ranging[0]), ...Array(11).fill(restore[0]), ...Array(14).fill(brew[0])];
 
-function start(seed) {
+const obligator = 34715; // CACHE: charged Obligator, the Max preset's melee switch
+
+function start(seed, switchMelee) {
   // As in the harness, seed the encounter's initial draw as well as its combat rolls.
   const original = Math.random;
   try {
@@ -27,7 +29,8 @@ function start(seed) {
       encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: false, autoPrepot: true } },
       objTypeLoader,
       combatSeed: seed,
-      inventory: inventory.map((id) => ({ id })),
+      // Trade one brew for the switch, keeping the same 28-slot limit.
+      inventory: (switchMelee ? inventory.with(-1, obligator) : inventory).map((id) => ({ id })),
       equipment: { ...setup.equipment },
       combatSupplies: { ...engineModule.createEmptyCombatSupplies(), ...structuredClone(setup.supplies) },
     });
@@ -57,8 +60,9 @@ const protections = { melee: "ProtectMelee", magic: "ProtectMagic", range: "Prot
 const distance = ([x, y], [a, b]) => Math.max(Math.abs(x - a), Math.abs(y - b));
 const floor = Array.from({ length: 23 * 23 }, (_, i) => [20 + (i % 23), 30 + Math.floor(i / 23)]).filter(isFloor);
 
-function playEncounter(seed) {
-  const engine = start(seed);
+function playEncounter(seed, switchMelee) {
+  const engine = start(seed, switchMelee);
+  const attacks = new Set();
   engine.applyPrepot();
   const player = engine.player();
   const act = (action) => engine.injectAction(action);
@@ -78,6 +82,17 @@ function playEncounter(seed) {
     const boss = engine.worldState.getNpc("ocellus");
     const here = player.position;
     const edge = (tile) => distance([boss.position[0] + 1, boss.position[1] + 1], tile) - 1;
+    const bomb = bombs.find((target) => !target.dying);
+    // WIKI: his melee protection drops during gathering. In the final ring
+    // switch while he deflects ranged, keeping the bow for distant bombs.
+    const melee = switchMelee && (phase === "gather" || (phase === "curses" && curse.deflect === "range" && !bomb));
+    const itemId = melee ? obligator : setup.equipment.weapon;
+    if (player.equipment.weapon !== itemId) {
+      const inventoryIndex = player.inventory.findIndex((item) => item?.id === itemId);
+      assert.ok(inventoryIndex >= 0, "missing weapon switch " + itemId);
+      act({ type: "equipFromInventory", inventoryIndex, itemId, slot: "weapon" });
+      act({ type: "offensivePrayer", prayer: melee ? "Piety" : "Rigour" });
+    }
     let destination = here;
     const walk = (to) => {
       attack(null);
@@ -107,7 +122,6 @@ function playEncounter(seed) {
       }
     }
     // Prioritize active bombs over Ocellus and hold shots going into Deflect Ranged.
-    const bomb = bombs.find((target) => !target.dying);
     if (["waiting", "travel", "charge", "centre", "gather"].includes(phase)) {
       pray(protection);
       const crack = cracks.find((c) => c.inTicks >= 2);
@@ -155,24 +169,35 @@ function playEncounter(seed) {
         if (step) walk(step);
       } else {
         const hold = curse.deflect === "range" || [29, 30].includes(curse.cycleTick);
-        attack(bomb?.id ?? (hold ? null : "ocellus"));
+        attack(bomb?.id ?? (hold && !melee ? null : "ocellus"));
       }
     }
     engine.advanceTick(destination);
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type === "attack_started" && event.sourceId === player.id && event.targetId === "ocellus") {
+        attacks.add(phase + ":" + event.style);
+      }
+    }
     if (phase === "blade" && blade.orangePortal && distance(here, player.position) > 2) portals++;
     if (engine.getEncounterOutcome().phase === "victory") break;
   }
   const state = engine.getEncounterSnapshot().state;
-  return { engine, player, state, portals };
+  return { engine, player, state, portals, attacks };
 }
 
-const { engine, player, state, portals } = playEncounter(4);
-assert.equal(engine.mechanicsConfig.infiniteHealth, false);
-assert.equal(engine.getEncounterOutcome().phase, "victory", "Failed to clear Ocellus at tick " + engine.worldState.tick);
-assert.ok(player.alive && player.vitals.hp > 0);
-assert.equal(state.centresDone, 2);
-assert.equal(portals, 2);
-assert.equal(state.void.destroyed.length, 3);
-assert.equal(state.phase, "curses");
-assert.deepEqual(state.bombs, []);
-console.log("Ocellus solo victory with normal health", engine.worldState.tick, "ticks,", player.vitals.hp, "HP remaining");
+for (const switchMelee of [false, true]) {
+  const { engine, player, state, portals, attacks } = playEncounter(4, switchMelee);
+  const route = switchMelee ? "melee switches" : "ranged";
+  assert.equal(engine.mechanicsConfig.infiniteHealth, false);
+  assert.equal(engine.getEncounterOutcome().phase, "victory", route + " failed at tick " + engine.worldState.tick);
+  assert.ok(player.alive && player.vitals.hp > 0);
+  assert.equal(state.centresDone, 2);
+  assert.equal(portals, 2);
+  assert.equal(state.void.destroyed.length, 3);
+  assert.equal(state.phase, "curses");
+  assert.deepEqual(state.bombs, []);
+  assert.ok(attacks.has("travel:range") && attacks.has("void:range") && attacks.has("curses:range"));
+  assert.equal(attacks.has("gather:melee"), switchMelee);
+  assert.equal(attacks.has("curses:melee"), switchMelee);
+  console.log("Ocellus solo victory with normal health", route, engine.worldState.tick, "ticks,", player.vitals.hp, "HP remaining");
+}
