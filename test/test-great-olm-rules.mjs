@@ -895,6 +895,7 @@ for (const hp of [1, 99]) {
     if (tick === 24) {
       engine.encounter.nextStepAt = Infinity;
       engine.player().vitals.hp = hp;
+      engine.syncVitalsToStats();
       engine.encounter.hurt("Crystal burst", 25);
       engine.encounter.hurt("Acid", 5);
     }
@@ -2018,7 +2019,10 @@ for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
     const olm = engine.encounter;
     const player = engine.player();
     const world = olm.context?.world;
-    if (step < 3 && player.alive) player.vitals.hp = player.vitals.maxHp;
+    if (step < 3 && player.alive) {
+      player.vitals.hp = player.vitals.maxHp;
+      engine.syncVitalsToStats();
+    }
     if (step === 0 && state(engine).phase === "active" && tick > 40) {
       for (const id of [LEFT, RIGHT]) olm.onNpcDefeated({ npcId: id, tick }, olm.context, "encounter-owned");
       step = 1;
@@ -2026,6 +2030,7 @@ for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
     if (step === 1 && state(engine).finalStand) step = 2;
     if (step === 2 && shotsOf(engine).some((shot) => shot.impactTick > tick + 1)) {
       player.vitals.hp = 1;
+      engine.syncVitalsToStats();
       world.getNpc(HEAD).alive = false;
       olm.onNpcDefeated({ npcId: HEAD, tick }, olm.context, "encounter-owned");
       step = 3;
