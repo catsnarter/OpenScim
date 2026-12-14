@@ -104,6 +104,9 @@ const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 thro
 const styleSwitchChance = 0.2; // OBS: 204 switches in 1,021 consecutive standard attacks across 17 raids.
 const openingStyleChance = 0.5; // Inferred fresh choice per phase. OBS: 10/17 opened magic, 17/33 changed across phases.
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
+// Inferred from 17 Outside raids: no sphere in 201 opportunities before
+// +24, eight at +24. Only five shots distinguish this from skipping two attacks.
+const sphereReuseTicks = 24;
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 // Inferred from 15 Outside team raids, unconfirmed in solo. Among eligible
 // final-stand power selections, Drip occurred 1/21 before +56 and 18/35
@@ -818,7 +821,8 @@ class GreatOlmEncounter {
       }
     }
     this.powerCooldown--;
-    if (this.random() < sphereChance) {
+    if (context.tick >= (this.powerReadyAt.sphere ?? 0) && this.random() < sphereChance) {
+      this.powerReadyAt.sphere = context.tick + sphereReuseTicks;
       this.sphere(player, context);
       return none;
     }

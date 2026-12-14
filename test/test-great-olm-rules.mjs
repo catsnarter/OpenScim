@@ -655,6 +655,30 @@ for (const style of ["magic", "ranged"]) {
   assert.equal(olm.powerReadyAt.flameWall, 4935);
 }
 
+// OBS: UxIVThQg 7205–7225 had three attacks in 20 ticks. RxdC03KQ
+// 3212/3236 repeated a sphere at +24. Force a sphere whenever eligible.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = () => {};
+  const spheres = [];
+  const standards = [];
+  olm.sphere = (_, ctx) => spheres.push(ctx.tick);
+  olm.standard = (_, player, ctx) => standards.push(ctx.tick);
+  function shot(tick) {
+    const rolls = [.99, 0, .99];
+    olm.random = () => rolls.shift();
+    olm.attack({}, {}, { tick });
+  }
+  olm.reset({ encounterSeed: 4 });
+  for (const tick of [7205, 7209, 7217, 7225, 7229, 7281]) shot(tick);
+  assert.deepEqual(standards, [7209, 7217, 7225]);
+  assert.deepEqual(spheres, [7205, 7229, 7281]);
+  olm.reset({ encounterSeed: 4 });
+  shot(1);
+  assert.equal(spheres.at(-1), 1);
+}
+
 // OBS: 204/1021 direct switches. Inferred: with one hidden roll, exactly
 // one flip in two changes the visible style (2 * .2 * .8 = .32).
 {
@@ -667,7 +691,7 @@ for (const style of ["magic", "ranged"]) {
       assert.ok(rolls.length);
       return rolls.shift();
     };
-    olm.attack({}, {}, {});
+    olm.attack({}, {}, { tick: ++olm.now });
     assert.equal(rolls.length, 0);
     return olm.style;
   }
@@ -679,7 +703,7 @@ for (const style of ["magic", "ranged"]) {
       if (special === "power") shot(0, 0);
       const chance = special === "none" ? .2 : .32;
       const roll = chance + (flips ? -.001 : .001);
-      const style = special === "power" ? shot(.9, roll) : shot(.9, .9, roll);
+      const style = special === "none" ? shot(.9, .9, roll) : shot(.9, roll);
       assert.equal(style, flips ? "ranged" : "magic", special);
     }
   }
