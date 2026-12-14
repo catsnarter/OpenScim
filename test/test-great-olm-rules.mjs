@@ -1263,6 +1263,28 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
   assert.ok(most > 0 && most <= 30, `the bow does a third on the left claw: at most ${most}`);
 }
 
+// OBS: Cd7I0k8VVNrSzDj0KXx8Ew 6505-6506. A fresh click after
+// the shunt takes effect on the next tick, including a diagonal step.
+{
+  let shuntedAt = null;
+  let after = null;
+  await run({
+    ticks: 40,
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(32, 41);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "crystalBurst" } });
+      if (shuntedAt !== null && tick === shuntedAt + 1) api.moveTo(32, 41);
+    },
+  }, (tick, engine) => {
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /shunts you/.test(event.segments[0].text))) {
+      shuntedAt = tick;
+      assert.notDeepEqual(engine.player().position, [32, 41]);
+    }
+    if (shuntedAt !== null && tick === shuntedAt + 1) after = [...engine.player().position];
+  });
+  assert.deepEqual(after, [32, 41], "the shunt clears the old click but accepts a new one");
+}
+
 // --- moved by the Olm, he stays moved: a crystal burst shunts him off the tile he clicked, and he does not walk back ---
 {
   let shuntedAt = null;

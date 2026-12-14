@@ -19,7 +19,9 @@ import { olmSoundIds } from "./audio.js";
 import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier, roomEntryY } from "./ids.js";
 
 // --- the claw's specials ---------------------------------------------------------
-const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
+// OBS: 28 Outside shunts for 20-40. The 16 at TVY-_WiA 8678 killed
+// the player at 0 HP. Inferred: the same range in solo.
+const burstDamage = [20, 40];
 const lightningBolts = { normal: 4, final: 5 }; // OBS: 4 bolts in the first two phases (6 of 6), 5 in the last (4 of 5)
 // OBS: 5 in solo (cEhyuva1WCW_xiAkqWPluA 3051), 16 in a team of
 // five (9QVnHWI21O2QgM5UJYZEdA 4626, HP 90 to 74). Solo maximum inferred.
@@ -159,7 +161,9 @@ export const powers = {
       if (player.alive && sameTile(player.position, tile)) {
         this.message(ctx, "The crystal beneath your feet grows rapidly and shunts you to the side.");
         const to = this.shuntTile(tile);
-        if (to) this.movePlayer(ctx, to);
+        // OBS: Cd7I0k8VVNrSzDj0KXx8Ew 6505, 7253, 7317 and 7381:
+        // each new destination after a shunt moved the player on the next tick.
+        if (to) this.movePlayer(ctx, to, { allowNextInput: true });
         this.hurt("Crystal burst", burstDamage);
       }
       this.later(1, (next) => {

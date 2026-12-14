@@ -211,6 +211,7 @@ class GreatOlmEncounter {
     this.deaths = 0;
     this.respawned = false;
     this.forcedMoveAt = -2;
+    this.discardInputAt = -1;
     this.heldUntil = -1; // after a death: the ticks he is gone, up the rope and back down
     this.passedOn = null; // the barrier's tile he was let through on, while the interface still hands it in
     this.clawHp = { leftClaw: null, rightClaw: null };
@@ -855,11 +856,12 @@ class GreatOlmEncounter {
     return {
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       playerAlwaysAccurate: (context, attack) => this.floor.fires.includes(attack.target?.id),
-      // A bind holds his step; so does the Olm moving him (a shunt, a portal, the flame wall), and the tick after it the
-      // clicked tile is dropped (the input lock): he does not walk back to it, as in the game.
+      // Forced movement consumes this step. A portal or flame wall also drops
+      // the next input. After a crystal shunt the player can click immediately.
       // After a death he is held where he comes back down until he would be there (respawn).
       playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil || rules.tick === this.forcedMoveAt,
-      playerInputLocked: (rules) => rules.tick === this.forcedMoveAt + 1 || rules.tick <= this.heldUntil,
+      clearWalkTarget: (rules) => rules.tick === this.forcedMoveAt && this.discardInputAt === -1,
+      playerInputLocked: (rules) => rules.tick === this.discardInputAt || rules.tick <= this.heldUntil,
       playerRespawn: (rules) => this.respawn(rules.tick),
       onTickStart: () => this.takeRuleOutcome(),
     };
@@ -906,10 +908,11 @@ class GreatOlmEncounter {
     place([x, barrier.row + across], across > 0 ? 1024 : 0);
     return true;
   }
-  movePlayer(context, tile) {
+  movePlayer(context, tile, { allowNextInput = false } = {}) {
     const player = context.world.getPlayer();
     context.teleportPlayer(tile, player.facing);
     this.forcedMoveAt = context.tick;
+    this.discardInputAt = allowNextInput ? -1 : context.tick + 1;
   }
   takeRuleOutcome() {
     const outcome = {};
