@@ -537,6 +537,36 @@ for (const style of ["magic", "ranged"]) {
   assert.equal(shot(256, 0, .99), "lifeSiphon");
 }
 
+// Inferred Outside weights: Siphon has half a share, late Drip three.
+// Sweep the midpoints of equal-sized shares through the actual selector.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.message = olm.attackLook = olm.standard = olm.sphere = () => {};
+  function distribution(elapsed, samples, cooldown = 0, blocked = {}) {
+    const counts = {};
+    olm.usePower = name => { counts[name] = (counts[name] ?? 0) + 1; };
+    for (let i = 0; i < samples; i++) {
+      olm.reset({ encounterSeed: 4 });
+      olm.phaseIndex = 2;
+      olm.startFinalStand({ tick: 100, world: { getNpc: () => null } });
+      olm.powerCooldown = cooldown;
+      olm.powerReadyAt = { ...blocked };
+      const rolls = [0, (i + .5) / samples];
+      olm.random = () => rolls.shift() ?? .99;
+      olm.attack({}, {}, { tick: 100 + elapsed });
+    }
+    return counts;
+  }
+  const early = { fallingCrystals: 2, crystalBombs: 2, acidSpray: 2, acidDrip: 2, flameWall: 2, deepBurn: 2, lifeSiphon: 1 };
+  assert.deepEqual(distribution(55, 13), early);
+  assert.deepEqual(distribution(56, 17), { ...early, acidDrip: 6 });
+  const { acidDrip, ...withoutDrip } = early;
+  assert.deepEqual(distribution(56, 11, 0, { acidDrip: 157 }), withoutDrip);
+  assert.deepEqual(distribution(56, 7, 1), { lifeSiphon: 1 });
+  assert.deepEqual(distribution(56, 7, 1, { lifeSiphon: 157 }), {});
+}
+
 // Exercise the real power selector with seeded rolls, suppressing downstream effects.
 // OBS: cEhyuva1WCW_xiAkqWPluA sprayed at 3133, 3189 and 3261. Cd7I0k8VVNrSzDj0KXx8Ew
 // repeated drip at 7070 and 7206. bjNXGuNOT-6ao4RxdC03KQ repeated bombs at 2754 and 2802.

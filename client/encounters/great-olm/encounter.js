@@ -105,6 +105,26 @@ const styleSwitchChance = 0.2; // OBS: 204 switches in 1,021 consecutive standar
 const openingStyleChance = 0.5; // Inferred fresh choice per phase. OBS: 10/17 opened magic, 17/33 changed across phases.
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
+// Inferred from 15 Outside team raids, unconfirmed in solo. Among eligible
+// final-stand power selections, Drip occurred 1/21 before +56 and 18/35
+// thereafter. Siphon occurred 4/63 outside the shared cooldown.
+const lateDripTicks = 56;
+const lateDripWeight = 3;
+const siphonWeight = 0.5;
+
+function weightedFinalPower(pool, roll, elapsed) {
+  const weights = pool.map(name => {
+    if (name === "lifeSiphon") return siphonWeight;
+    if (name === "acidDrip" && elapsed >= lateDripTicks) return lateDripWeight;
+    return 1;
+  });
+  let remaining = roll * weights.reduce((sum, weight) => sum + weight, 0);
+  for (let i = 0; i < pool.length; i++) {
+    remaining -= weights[i];
+    if (remaining < 0) return pool[i];
+  }
+  return pool.at(-1);
+}
 // OBS: consecutive powers of the same kind, with regular shots between them.
 // Outside cEhyuva1WCW_xiAkqWPluA 3133/3189/3261, Cd7I0k8VVNrSzDj0KXx8Ew
 // 7070/7206 and bjNXGuNOT-6ao4RxdC03KQ 2754/2802.
@@ -198,6 +218,7 @@ class GreatOlmEncounter {
     this.phasePowers = [first, names[Math.floor(this.random() * names.length)]];
     this.phase = "rising"; // "rising" | "active" | "sinking" | "dead"
     this.finalStand = false;
+    this.finalStandAt = Infinity;
     this.floor = this.newFloor();
     this.floor.healingHand = false;
     this.fireCount = 0;
@@ -562,6 +583,7 @@ class GreatOlmEncounter {
   startFinalStand(context) {
     if (this.finalStand || this.phase === "dead") return;
     this.finalStand = true;
+    this.finalStandAt = context.tick;
     this.message(context, "The Great Olm is giving its all. This is its final stand.");
     this.healHeadNow(context);
     const head = context.world.getNpc(headActorId);
@@ -777,7 +799,14 @@ class GreatOlmEncounter {
       const pool = powers.filter((name) =>
         (name !== this.lastPower || repeatablePowers.has(name)) &&
         (this.powerReadyAt[name] === undefined || context.tick >= this.powerReadyAt[name]));
-      const power = pool.length ? pool[Math.floor(this.random() * pool.length)] : null;
+      // Keep the uniform roll during cooldown, when only Siphon can fire.
+      let power = null;
+      if (pool.length) {
+        const roll = this.random();
+        power = this.finalStand && ready
+          ? weightedFinalPower(pool, roll, context.tick - this.finalStandAt)
+          : pool[Math.floor(roll * pool.length)];
+      }
       if (power && (ready || power === "lifeSiphon")) {
         // OBS: nUVpLsgA 4847/4855. A failed wall leaves the next cast available.
         if (this.usePower(power, player, context) !== false) {
