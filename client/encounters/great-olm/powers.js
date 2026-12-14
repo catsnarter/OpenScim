@@ -44,7 +44,14 @@ const portalReach = 10; // WIKI (Strategies): a random tile up to ten tiles from
 const fallingCrystalCount = 11; // OBS (9 of 11 cries; WIKI 11)
 const fallingCrystalEvery = 2; // OBS: two ticks between shots in all 61 Outside volleys.
 const fallingCrystalDamage = [10, 20]; // OBS: 10 to 20 on the tile (25 hits); WIKI "up to 15-20"
-const bombCount = 2; // OBS (7 of 7); WIKI two for small teams
+// OBS: Outside, 32 single casts in phases one and two. All 37 phase-three
+// casts split the facing's rows into two bands, including after claw deaths.
+// Inferred centre split from 2w8tgpdA 3383 (rows 43 and 45).
+const bombRows = {
+  south: [[35, 39], [40, 44]],
+  mid: [[39, 44], [45, 49]],
+  north: [[44, 47], [48, 52]],
+};
 const bombExplosionTicks = 11; // OBS: from launch, 61 slow throws at +11 and 75 fast at +10.
 const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or more off. WIKI "+15 per tile closer"
 const bombReach = 4;
@@ -125,7 +132,7 @@ export const powers = {
   },
   newFloor() {
     return {
-      pools: [], // { tile, until }
+      pools: [], // { tile, until, drip }
       dripStart: -1,
       dripUntil: -1,
       bombs: [], // { tile, landsAt, explodesAt }
@@ -303,8 +310,11 @@ export const powers = {
     // Bombs thrown together disappear together even when their flights differ.
     const early = this.fastStance ? 1 : 0;
     const explodesAt = context.tick + bombExplosionTicks - early;
-    for (let i = 0; i < bombCount; i++) {
-      const tile = this.randomFloorTile();
+    const direction = this.facing === "mid" ? "mid" : this.sees(this.facing, [floorX[0], floorY[0]]) ? "south" : "north";
+    const bands = bombRows[direction];
+    const rows = this.phaseIndex === 2 ? bands : [[bands[0][0], bands[1][1]]];
+    for (const y of rows) {
+      const tile = this.randomFloorTile({ x: floorX, y });
       const end = 32 + 14 + 10 * chebyshev(mouth, tile);
       this.animate(context, [], [], [thrown(spotAnims.bomb, mouth, this.mouthHeight(), tile, end)]);
       const bomb = { tile, landsAt: context.tick + Math.ceil(end / 30) - early, explodesAt };
@@ -356,15 +366,18 @@ export const powers = {
     // 3129–3144 and EoxO6hOlK6iPQ5Zk121ncw 11425–11440). Repeated drips do too.
     // A spray can land before tickAcid has removed a pool expiring this tick.
     if (this.floor.pools.some((pool) => pool.until > tick && sameTile(pool.tile, tile))) return;
-    this.floor.pools.push({ tile: [...tile], until: tick + duration });
+    this.floor.pools.push({ tile: [...tile], until: tick + duration, drip: duration === dripPoolTicks });
   },
   // The acid under the player, and the drip's pools where he stands.
   tickAcid(context) {
     const floor = this.floor;
-    floor.pools = floor.pools.filter((pool) => pool.until > context.tick);
+    // OBS: t3Evy97Q 3529, damage on removal even without a new drip.
+    // AkqWPluA 3335, just one hit when a fresh pool replaces it.
+    const active = floor.pools;
+    floor.pools = active.filter((pool) => pool.until > context.tick);
     const player = context.world.getPlayer();
     if (!player.alive) return;
-    const pool = floor.pools.find((each) => sameTile(each.tile, player.position));
+    const pool = active.find((each) => (each.until > context.tick || (each.drip && each.until === context.tick)) && sameTile(each.tile, player.position));
     if (pool) {
       const immune = serpentineHelms.has(player.equipment?.head);
       if (!immune && player.poisonState?.poisonVarp === 0) this.message(context, "You have been poisoned!");
@@ -428,7 +441,15 @@ export const powers = {
       // inferred: with no tile beyond the wall to land on (the floor's edge), he leaps the other way, between the walls.
       const away = you.position[1] > y ? 1 : -1;
       const out = [[you.position[0], you.position[1] + away], [you.position[0], y]].find((tile) => isArenaFootprintWalkable(tile, 1));
-      if (out) this.movePlayer(ctx, out);
+      // OBS: MBd3Q6gA 2675, uuHn1a_w 5473 and QsO0PodA 5131.
+      // Scorch now, displace next tick only if still on the flame row.
+      const life = this.deaths;
+      if (out) this.later(1, (next) => {
+        const player = next.world.getPlayer();
+        if (this.floor.wall === wall && this.deaths === life && player.alive && rows.includes(player.position[1])) {
+          this.movePlayer(next, out, { allowNextInput: true });
+        }
+      });
       this.message(ctx, "You leap away from the flame, getting slightly scorched in the process.");
       this.hurt("Flame wall", wallLeapDamage);
     };

@@ -881,6 +881,29 @@ await run({
   assert.equal(olm.random(), combatRoll);
 }
 
+// OBS: RxdC03KQ 2626 and 2698, single bombs. Phase three splits
+// the rows (3012 and 3220). Mirror the facing on the opposite wall.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const side of ["west", "east"]) for (const facing of ["left", "right", "mid"]) {
+    for (const phaseIndex of [0, 1, 2]) {
+      olm.reset({ encounterSeed: 4 });
+      Object.assign(olm, { side, facing, phaseIndex, now: 0 });
+      olm.animate = () => {};
+      const north = (side === "west") === (facing === "left");
+      const rows = facing === "mid" ? [44, 45] : north ? [47, 48] : [39, 40];
+      const rolls = [0.5, 0.999, 0.5, 0];
+      olm.random = () => rolls.shift();
+      olm.crystalBombs({ tick: 0 });
+      const bombs = olm.floor.bombs;
+      assert.ok(bombs.every(b => olm.sees(facing, b.tile)));
+      if (phaseIndex === 2) assert.deepEqual(bombs.map(b => b.tile[1]), rows);
+      else assert.equal(bombs.length, 1);
+    }
+  }
+}
+
 // OBS: Outside 29766, fast +10 and slow +11 from launch. Near and far
 // bombs appear separately but detonate together, even after a stance flip.
 {
@@ -891,14 +914,15 @@ await run({
     const player = { alive: true, position: [28, 44] };
     const ctx = { tick: 100, world: { getPlayer: () => player, getNpc: () => null } };
     Object.assign(olm, { now: ctx.tick, side: "west", facing: "mid", phase: "active", fastStance: fast });
-    const rolls = [0, .5, .85, .99];
+    olm.phaseIndex = 2;
+    const rolls = [0, .99, .85, .99];
     const hits = [];
     olm.random = () => rolls.shift() ?? .5;
     olm.animate = () => {};
     olm.hurt = (source, damage) => hits.push([ctx.tick, source, damage]);
     olm.crystalBombs(ctx);
     olm.fastStance = !fast;
-    const near = [28, 44], far = [36, 52];
+    const near = [28, 44], far = [36, 49];
     const first = fast ? 101 : 102; // OBS: 56 cycles at one tile
     const second = fast ? 104 : 105; // OBS: 136 cycles at nine tiles
     const explosion = fast ? 110 : 111;
@@ -1003,16 +1027,19 @@ await run({
   // OBS: cEhyuva1WCW_xiAkqWPluA 3129–3144. Spray landing at +7
   // must not extend the trail, but a new deposit on expiry is valid.
   const tile = [36, 44];
+  player.position = tile;
   olm.addPool(tile, 3129);
   olm.addPool(tile, 3136, 14);
   ctx.tick = 3144;
   olm.tickAcid(ctx);
+  assert.deepEqual(hits.at(-1), ["Acid", 3144]);
   assert.equal(olm.floor.pools.length, 0);
   olm.addPool(tile, 3144);
   olm.addPool(tile, 3159, 14);
   ctx.tick = 3159;
   olm.tickAcid(ctx);
-  assert.deepEqual(olm.floor.pools, [{ tile, until: 3173 }]);
+  assert.equal(hits.filter(([, tick]) => tick === 3159).length, 1);
+  assert.deepEqual(olm.floor.pools, [{ tile, until: 3173, drip: false }]);
 }
 
 // OBS: the first targeted crystal follows the cry by one or two ticks,
@@ -1094,7 +1121,9 @@ await run({ ticks: 2 }, (tick, engine) => {
     const ctx = { world: { getPlayer: () => player, getNpc: () => null }, tick: 0 };
     const burns = [];
     const fires = [];
-    olm.animate = olm.message = olm.updateArena = olm.movePlayer = () => {};
+    const leaps = [];
+    olm.animate = olm.message = olm.updateArena = () => {};
+    ctx.teleportPlayer = tile => leaps.push([ctx.tick, tile]);
     olm.spawnFire = () => fires.push(ctx.tick);
     olm.hurt = (source, damage) => burns.push([source, ctx.tick, damage]);
     olm.crystalBurst(ctx);
@@ -1111,6 +1140,7 @@ await run({ ticks: 2 }, (tick, engine) => {
       if (tick <= delay) assert.equal(olm.floor.crystals[0].large, tick === delay);
     }
     assert.deepEqual(fires, Array(20).fill(delay));
+    assert.deepEqual(leaps, [[3, [32, 46]]]);
     // OBS: mMv5E4-0B-rd_huuHn1a_w tick 5790, 41 damage with 103 HP.
     assert.deepEqual(burns, [["Flame wall", 2, [7, 10]], ["Flame wall", delay + 7, [41, 65]]]);
   }
