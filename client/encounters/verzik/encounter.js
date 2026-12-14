@@ -262,6 +262,7 @@ export class VerzikEncounter {
     this.pending = [];
     this.nextId = 0;
     this.phase = this.startPhase; // "p1" | "leaving" | "p2" | "rising" | "p3" | "dead"
+    delete this.earlyPillarAt;
     this.nextAttackAt = this.startPhase === "p1" ? p1.firstAttack : this.startPhase === "p2" ? p2.firstAttack : p2.phase3FirstAttack - p2.phase3Ticks;
     this.pillars = new Map(tiles.pillars.map((position, index) => [`verzik-pillar-${index}`, { position, standing: this.startPhase === "p1" }]));
     this.held = new Map(); // a player's id -> { until, web? }: stunned, or bound in a web
@@ -481,6 +482,12 @@ export class VerzikEncounter {
   }
   processPostTick(context) {
     this.context = context;
+    // Thralls skip onPlayerAttackStarted. Their hits are queued under the owner's
+    // id after the NPC turns (engine/thralls.js), even when they roll zero.
+    if (this.phase === "p1" && this.nextAttackAt === context.tick + 1 && context.world.pendingHits.some((hit) =>
+      hit.launchTick === context.tick && hit.targetId === actorIds.phase1 &&
+      hit.ignoresFlatArmour && this.player(hit.sourceId, context)?.thrall
+    )) this.earlyPillarAt = this.nextAttackAt;
     for (const state of this.tornadoes.values()) {
       if (state.goneAt === null && !this.player(state.playerId, context)) state.goneAt = context.tick + p3.tornadoAfterDeath;
     }
@@ -616,6 +623,9 @@ export class VerzikEncounter {
     const nearest = standing.sort(([, one], [, other]) => chebyshev(centreOf(one.position, sizes.pillar), position) - chebyshev(centreOf(other.position, sizes.pillar), position))[0];
     return (between ?? nearest)?.[0] ?? null;
   }
+  onPlayerAttackStarted({ targetId, tick }) {
+    if (targetId === actorIds.phase1 && this.nextAttackAt === tick + 1) this.earlyPillarAt = this.nextAttackAt;
+  }
   turnPhase1(npc, context) {
     if (this.now === this.nextAttackAt - p1.windupTicks) this.clip(context, npc.id, "attack");
     if (this.now < this.nextAttackAt) return;
@@ -649,9 +659,13 @@ export class VerzikEncounter {
       const actor = context.world.getNpc(pillarId);
       const cycles = blast(actor, centreOf(actor.position, actor.size), 150);
       const damage = rollBetween(this.random, p1.pillarHit);
-      // OBS: most 110-cycle pillar hits take 4 ticks, the 185-cycle hit took 7.
-      this.later(Math.ceil(cycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
+      // OBS: 34/146 Normal 110-cycle shots landed in 3 ticks, the rest in 4.
+      // Inferred: an attack on Verzik the previous tick predicts 32 of those 34
+      // with no false positives. Only damage moves earlier, not the projectile.
+      const early = cycles === 110 && this.earlyPillarAt === this.now;
+      this.later(early ? 3 : Math.ceil(cycles / 30), (ctx) => this.damagePillar(ctx, pillarId, damage));
     }
+    delete this.earlyPillarAt;
     this.show(context, { projectiles });
   }
   damagePillar(context, id, damage) {

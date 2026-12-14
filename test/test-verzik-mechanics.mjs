@@ -5,6 +5,7 @@ import { loadEnvironment } from "../tools/determinism/harness.mjs";
 const { registry } = await loadEnvironment();
 const { isArenaTileWalkable } = await import("../client/engine/arena.js");
 const { computePlayerStepToTile } = await import("../client/engine/playerMovement.js");
+const { runThrallTurn } = await import("../client/engine/thralls.js");
 
 function room(phase, encounterSeed = 7) {
   const fight = registry.factories.get("verzik")();
@@ -16,7 +17,7 @@ function room(phase, encounterSeed = 7) {
   const events = [];
   const context = {
     players,
-    world: { getNpc: (id) => npcs.get(id) },
+    world: { getNpc: (id) => npcs.get(id), pendingHits: [] },
     tickEvents: { emit: (event) => events.push(event) },
     spawnNpc: (actor) => npcs.set(actor.id, actor),
     despawnNpc: (id) => npcs.delete(id),
@@ -39,6 +40,59 @@ function room(phase, encounterSeed = 7) {
   fight.damagePillar(context, id, 42);
   assert.equal(pillar.standing, false);
   assert.ok(!npcs.has(id) && npcs.has(id + "-falling"));
+}
+
+// OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A, 2383 and 2397. The same
+// 110-cycle pillar shot lands in three or four ticks. Inferred launch trigger.
+for (const action of ["player", "thrall", "old attack", "other target", "click", "same tick"]) {
+  const { fight, context, boss, players: [a, b], events } = room("p1");
+  fight.arenaSet = true;
+  fight.refreshArena();
+  for (const [id, pillar] of fight.pillars) context.spawnNpc(fight.pillarActor(id, pillar));
+  a.position = [26, 29];
+  b.position = [27, 29]; // OBS: exposed, 125 cycles and four ticks even on an early pillar hit.
+  const launch = fight.nextAttackAt;
+  const tick = launch - 1;
+  b.attackTarget = boss.id;
+  if (action === "thrall") {
+    b.thrall = { id: "ghost", spellName: "Resurrect Greater Ghost", position: [30, 34], nextAttackTick: tick, expiresTick: launch + 1 };
+    runThrallTurn(b, {
+      ...context, tick, random: () => 0,
+      combatSystem: { queuePendingHit: (world, hit) => world.pendingHits.push(hit) },
+    });
+    assert.equal(context.world.pendingHits[0].rolledDamage, 0);
+  } else if (action !== "click") {
+    fight.onPlayerAttackStarted({
+      sourceId: b.id, targetId: action === "other target" ? "other" : boss.id,
+      tick: action === "old attack" ? tick - 1 : action === "same tick" ? launch : tick,
+    });
+  }
+  fight.processPostTick({ ...context, tick });
+  context.world.pendingHits.length = 0;
+  fight.processNpcTick(boss, { ...context, tick: launch });
+  const flights = events.flatMap((event) => event.projectiles ?? []).filter((p) => p.spotAnimId === 1580);
+  assert.deepEqual(flights.map((p) => p.endDelayCycles), [125, 110], action);
+  const early = action === "player" || action === "thrall";
+  const pillar = context.world.getNpc("verzik-pillar-2");
+  assert.deepEqual(fight.resolveHazards({ ...context, tick: launch + 3 }), []);
+  assert.equal(pillar.vitals.hp < pillar.vitals.maxHp, early, action);
+  const direct = fight.resolveHazards({ ...context, tick: launch + 4 });
+  assert.equal(direct[0].targetPlayerId, b.id);
+  assert.equal(events.filter((e) => e.type === "hitsplat_spawned" && e.targetId === pillar.id).length, 1);
+}
+
+// OBS: the 185-cycle pillar shot takes seven ticks. An earlier attack must not shorten it.
+{
+  const { fight, context, boss, players: [a, b] } = room("p1");
+  const id = "verzik-pillar-1";
+  context.spawnNpc(fight.pillarActor(id, fight.pillars.get(id)));
+  a.position = [26, 23];
+  b.alive = false;
+  fight.pillarHiding = () => id;
+  const tick = fight.nextAttackAt;
+  fight.onPlayerAttackStarted({ targetId: boss.id, tick: tick - 1 });
+  fight.processNpcTick(boss, { ...context, tick });
+  assert.deepEqual(fight.tasks.map((task) => task.tick), [tick + 7]);
 }
 
 // WIKI: Maximum damage cap. Rolls at or below the cap stand. Larger hits can
