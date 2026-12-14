@@ -87,7 +87,9 @@ const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks
 const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
 const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
 const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
-const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471, one HP lost then restored.
+// Inferred: the same delay for larger hits and in solo.
+const headHealBackTicks = 4;
 const victoryTicks = 3;
 // OBS: a raid death is not the end: the player wakes on the floor above and walks back in (24 deaths in the Olm's
 // room, the fight going on each time). He lies dead 8 ticks (836 from the third), wakes above, and is back down the
@@ -311,6 +313,18 @@ class GreatOlmEncounter {
     }
   }
   processPostTick(context) {
+    // Read actual HP after all hits, including thralls that bypass playerDamage.
+    if (this.phase === "active" && !this.finalStand) {
+      const head = context.world.getNpc(headActorId);
+      if (head?.alive && head.vitals.hp < head.vitals.maxHp) {
+        const pending = this.headDamage.reduce((sum, entry) => sum + entry.amount, 0);
+        const amount = head.vitals.maxHp - head.vitals.hp - pending;
+        if (amount > 0) {
+          this.headDamage.push({ amount, at: context.tick + headHealBackTicks });
+          this.later(headHealBackTicks, (ctx) => this.healHeadDue(ctx));
+        }
+      }
+    }
     // After the player's step: the game says he passed the barrier on the tick he steps onto row 34.
     this.tickEntry(context);
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
@@ -967,10 +981,7 @@ class GreatOlmEncounter {
     if (target.id === headActorId) {
       if (this.phase !== "active") return 0;
       if (!this.finalStand && damage > 0) {
-        const hurt = Math.min(damage, target.vitals.hp - 1);
-        this.headDamage.push({ amount: hurt, at: this.now + headHealBackTicks });
-        this.later(headHealBackTicks, (ctx) => this.healHeadDue(ctx));
-        return hurt;
+        return Math.min(damage, target.vitals.hp - 1);
       }
       return damage;
     }

@@ -238,6 +238,27 @@ for (const death of [34, 35, 36, 37, 38]) {
   assert.deepEqual(casts, [["lightning", 32], ["teleport", death >= 35 && death <= 37 ? 56 : 48]], `death at ${death}`);
 }
 
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471. Test a one-HP loss
+// outside the player damage hook, then a second hit on a separate timer.
+await run({
+  ticks: 34, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+  script(tick, api) {
+    if (tick === 1) api.moveTo(31, 44);
+    if (tick < 24) return;
+    const olm = api.engine.encounter;
+    olm.nextStepAt = Infinity;
+    const head = api.engine.worldState.getNpc(HEAD);
+    if (tick === 24 || tick === 30 || tick === 32) head.vitals.hp--;
+    if (tick === 25) head.vitals.hp -= olm.playerDamage(7, head, { style: "range" });
+  },
+}, (tick, engine) => {
+  if (tick < 24) return;
+  const head = engine.worldState.getNpc(HEAD);
+  if (tick === 31) engine.encounter.startFinalStand(engine.encounter.context);
+  const missing = [1, 8, 8, 8, 7, 0, 1, 0, 1, 1, 1];
+  assert.equal(head.vitals.maxHp - head.vitals.hp, missing[tick - 24], `head at tick ${tick}`);
+});
+
 // OBS: TD_ZTlJc323oXp2w8tgpdA opens at 3143 and teleports at 3151.
 // WyrlE3PnDDh3BHUxIVThQg opens between beats at 7279 and teleports at 7285.
 // Inferred: clenching holds the next special, including the early opening beat.
