@@ -86,7 +86,6 @@ const riseAfterDeath = 38; // OBS (2 of 2): it rises 38 ticks after the last cla
 const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks after it
 const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
 const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
-const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471, one HP lost then restored.
 // Inferred: the same delay for larger hits and in solo.
 const headHealBackTicks = 4;
@@ -566,7 +565,9 @@ class GreatOlmEncounter {
           this.raiseClaw(ctx, name);
         } });
       } else if (!this.finalStand) {
-        this.tasks.push({ tick: defeat.tick + finalStandAfterDeath, task: (ctx) => this.startFinalStand(ctx) });
+        // OBS: 16/16 final stands follow the last claw's death animation
+        // by 3 or 4 ticks on a head half-step (frog_ntoad 6622 -> 6626).
+        this.tasks.push({ tick: this.clawChangeAt(deathAnimationAt), task: (ctx) => this.startFinalStand(ctx) });
       }
       return;
     }

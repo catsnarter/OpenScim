@@ -771,6 +771,31 @@ for (const protectedOnLanding of [true, false]) {
   assert.deepEqual(hits, protectedOnLanding ? [] : [[7, "Sphere of ranged", 31]]);
 }
 
+// OBS: Outside 2w8tgpdA 33 -> 17 prayer. Only an active protection
+// prayer triggers the drain. The hit uses current HP one tick after landing.
+for (const prayer of ["ProtectMagic", "ProtectMelee", "ProtectRange", null]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", activePrayer: prayer, prayerState: { points: 33 },
+    alive: true, position: [32, 44], vitals: { hp: 75 } };
+  const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null },
+    setProtectionPrayer: value => { player.activePrayer = value; } };
+  olm.message = olm.animate = () => {};
+  olm.context = ctx;
+  olm.now = 0;
+  olm.sphere(player, ctx);
+  assert.equal(player.activePrayer, null);
+  assert.equal(olm.takeRuleOutcome()?.prayerPointsDelta ?? 0, prayer ? -16 : 0);
+  assert.equal(olm.takeRuleOutcome(), null);
+  for (let tick = 1; tick <= 7; tick++) {
+    if (tick === 7) player.vitals.hp = 51;
+    ctx.tick = olm.now = tick;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    assert.deepEqual(olm.pending.map(hit => hit.baseDamage), tick === 7 ? [25] : []);
+  }
+}
+
 // --- a sphere not prayed against takes half the player's hitpoints ---
 {
   let sphereAt = null;
@@ -965,10 +990,11 @@ for (const hp of [1, 99]) {
   }
 }
 
-// OBS: regrowth starts at +34, final stand starts four ticks after the second death.
+// OBS: regrowth starts at +34. Outside frog_ntoad 6620/6621, the second
+// claw animates at 6622 and final stand starts on the half-step at 6626.
 // Inferred: if both claws died before regrowth starts, neither can come back during that delay.
 for (const first of [LEFT, RIGHT]) {
-  for (const gap of [0, 29, 30, 31, 32, 33, 34]) {
+  for (const gap of [0, 1, 29, 30, 31, 32, 33, 34]) {
     const second = first === LEFT ? RIGHT : LEFT;
     const label = `${first} first, ${gap} ticks apart`;
     await run({
@@ -977,7 +1003,7 @@ for (const first of [LEFT, RIGHT]) {
     }, (tick, engine) => {
       const olm = engine.encounter;
       const elapsed = tick - 24;
-      if (elapsed === 0) olm.nextStepAt = Infinity;
+      if (elapsed === 0) olm.nextStepAt = 72; // keep an even head beat beyond the test
       // onTick runs after scheduled tasks, so at +34 the first claw is already rising.
       for (const [offset, npcId] of [[0, first], [gap, second]]) {
         if (elapsed !== offset) continue;
@@ -989,7 +1015,8 @@ for (const first of [LEFT, RIGHT]) {
       if (elapsed < gap) return;
       const regrows = gap === 34;
       assert.equal(olm.regrowths, regrows ? 1 : 0, label);
-      assert.equal(olm.finalStand, !regrows && elapsed >= gap + 4, label);
+      const standAt = gap + 4 + gap % 2;
+      assert.equal(olm.finalStand, !regrows && elapsed >= standAt, label);
       if (regrows && elapsed >= 34 && elapsed <= 40) {
         const claw = engine.worldState.getNpc(first);
         assert.equal(claw.vitals.hp, claw.vitals.maxHp, label);
@@ -1159,6 +1186,39 @@ await run({
     }
     assert.deepEqual(hits, [[explosion, "Crystal bomb", 60]]);
   }
+}
+
+// OBS: uuHn1a_w 5886, two bombs three tiles away dealt 15 each.
+// Inferred: a roof crystal landing alongside them can hit the same life.
+for (const hp of [75, 15]) {
+  await run({
+    ticks: 35, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west" },
+    script: (tick, api) => tick === 1 && api.moveTo(33, 40),
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      engine.player().vitals.hp = hp;
+      assert.deepEqual(engine.player().position, [33, 40]);
+      const tiles = [[36, 38], [31, 43]];
+      olm.randomFloorTile = () => tiles.shift();
+      olm.fastStance = false;
+      olm.crystalBombs(olm.context);
+    }
+    if (tick === 31) {
+      olm.fastStance = false;
+      olm.dropCrystal(olm.context, [33, 40]);
+    }
+    if (tick !== 35) return;
+    const hits = engine.getDamageHistory().filter(hit => hit.tick === tick);
+    assert.deepEqual(hits.map(hit => hit.source), hp === 15
+      ? ["Crystal bomb"] : ["Crystal bomb", "Crystal bomb", "Falling crystal"]);
+    assert.equal(hits[0].baseDamage, 15);
+    if (hp === 75) {
+      assert.equal(hits[1].baseDamage, 15);
+      assert.ok(hits[2].baseDamage >= 16 && hits[2].baseDamage <= 25);
+    } else assert.equal(olm.deaths, 1);
+  });
 }
 
 // OBS: spray lands one tick earlier on a fast beat, lasts 14 ticks, and
