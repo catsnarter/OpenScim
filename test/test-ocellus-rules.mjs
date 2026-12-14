@@ -24,6 +24,8 @@ const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/e
 const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick, footprintIn, islands } = await import("../client/encounters/ocellus/voidGeometry.js");
 const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
 const { resolveAttackResources } = await import("../client/engine/attackResources.js");
+const { setNpcDefenceDrain } = await import("../client/engine/npcState.js");
+const { getDrainedNpcFormulaStats } = await import("../client/engine/combatFormulas.js");
 
 // --- the setups ----------------------------------------------------------------
 const loadouts = ocellusDefinition.descriptor.loadouts;
@@ -82,6 +84,8 @@ const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, star
   });
 const state = (engine) => engine.getEncounterSnapshot().state;
 const boss = (engine) => engine.worldState.actors.get(BOSS);
+const defence = (engine) => getDrainedNpcFormulaStats(boss(engine)).levels.defence;
+const drainFully = (engine) => setNpcDefenceDrain(boss(engine), boss(engine).formulaStats.levels.defence);
 // Every graphic played in these fights, each checked at the end to be one the scene loads.
 const played = new Set();
 const tick = (engine, tile) => {
@@ -712,7 +716,12 @@ const toVoid = (engine, stand = [40, 49]) => {
 {
   // The third quadrant destroyed: "End...", and his fourth phase.
   const engine = fight({ seed: 3 });
+  // WIKI: each form starts fresh. The floor applies to effective Defence immediately.
+  drainFully(engine);
+  assert.equal(defence(engine), 129);
   toVoid(engine, [34, 46]);
+  assert.equal(defence(engine), 250);
+  drainFully(engine);
   walkUntil(engine, (e) => VOID(e).quadrant !== null, 12, [34, 46]);
   let ended = false;
   // OBS (REC, 5 of 5): "Ocellus turns to <name>." 18 ticks after each Obliteration starts, but the third's.
@@ -729,6 +738,7 @@ const toVoid = (engine, stand = [40, 49]) => {
   };
   // North-east to north-west (the north arm), to south-west (the west arm), to south-east (the south arm).
   for (const [hp, next] of [[3900, [27, 50]], [2600, [21, 36]], [1300, [35, 32]]]) {
+    assert.equal(defence(engine), 150, "drain persists across phase three quadrants");
     boss(engine).vitals = { ...boss(engine).vitals, hp };
     walkUntil(engine, (e) => (note(e), VOID(e).obliterating !== null), 40, (e) => e.player().position);
     walkUntil(engine, (e) => (note(e), (ended ||= said(e, "End...")) || VOID(e).obliterating === null), 30, (e) => nextClick(e.player().position, next));
@@ -755,6 +765,11 @@ const toVoid = (engine, stand = [40, 49]) => {
   const practice = fight({ seed: 3, startAt: "curses" });
   until(practice, (e) => state(e).curse.active, 5);
   assert.deepEqual(boss(practice).formulaStats, boss(engine).formulaStats);
+  for (const fight of [engine, practice]) {
+    assert.equal(defence(fight), 166);
+    drainFully(fight);
+    assert.equal(defence(fight), 150);
+  }
 }
 {
   // OBS (REC: 4 raids, to the tick): the island's marks. They appear 11 ticks after the arms fall, stand from the next

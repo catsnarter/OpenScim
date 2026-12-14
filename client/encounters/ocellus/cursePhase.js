@@ -21,6 +21,7 @@
 
 import { healNpc } from "../shared/npcHelpers.js";
 import { Prayer } from "../../engine/prayerTables.js";
+import { setNpcDefenceDrain } from "../../engine/npcState.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { curseSpots, isFloor, bossSize, sameTile, edgeDistance } from "./ids.js";
 import { islands, islandOf } from "./voidGeometry.js";
@@ -101,6 +102,7 @@ export class CursePhase {
     // WIKI: Defence 166 (to 150 at the least), ranged and magic defence +100.
     const stats = boss.formulaStats;
     stats.levels.defence = 166;
+    setNpcDefenceDrain(boss, 0);
     stats.defensive = { ...stats.defensive, rangedLight: 100, rangedStandard: 100, rangedHeavy: 100, magic: 100 };
   }
   part(tick) {

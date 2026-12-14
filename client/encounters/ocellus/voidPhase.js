@@ -24,6 +24,7 @@
 // The Fractured Archive/Strategies, Ocellus: Phase 3). Numbers no source gives are
 // marked inferred.
 import { Prayer } from "../../engine/prayerTables.js";
+import { setNpcDefenceDrain } from "../../engine/npcState.js";
 import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { computePlayerStepToTile } from "../../engine/playerMovement.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
@@ -162,7 +163,7 @@ export class VoidPhase {
     this.started = context.tick;
     const boss = e.boss(context.world);
     boss.lockedFacing = undefined;
-    boss.formulaStats = voidStats();
+    enterThirdForm(boss);
     e.later(script.split, (ctx) => this.splitArena(ctx));
     e.later(script.armsSettle, () => (this.armsSettled = true));
     e.later(script.appear, (ctx) => this.appear(ctx, this.islandForHim(ctx)));
@@ -218,7 +219,7 @@ export class VoidPhase {
   skipToLast(context) {
     const last = "southEast";
     // Practice skips start(), where his third form normally receives these stats.
-    this.e.boss(context.world).formulaStats = voidStats();
+    enterThirdForm(this.e.boss(context.world));
     this.started = context.tick;
     this.split = true;
     this.splitAt = context.tick;
@@ -792,4 +793,9 @@ function voidStats() {
     defensive: { stab: 150, slash: 100, crush: 30, rangedLight: 250, rangedStandard: 250, rangedHeavy: 250, magic: 200 },
   };
 }
-export const voidDefenceFloor = 150; // WIKI: 60% of 250
+// WIKI: a fresh Defence pool for phase three, shared across its quadrants.
+function enterThirdForm(boss) {
+  boss.formulaStats = voidStats();
+  boss.defenceDrainFloor = 150; // WIKI: 60% of 250
+  setNpcDefenceDrain(boss, 0);
+}

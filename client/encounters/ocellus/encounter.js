@@ -52,7 +52,7 @@ import {
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
 import { BladePhase, bladeActorId, bladeDefinition } from "./bladePhase.js";
-import { VoidPhase, voidDefenceFloor } from "./voidPhase.js";
+import { VoidPhase } from "./voidPhase.js";
 import { CursePhase } from "./cursePhase.js";
 import { Censers } from "./censers.js";
 import { VoidBombs, bombDefinition, isBombId } from "./bombs.js";
@@ -342,6 +342,7 @@ class OcellusEncounter {
           position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
           vitals: { hp: shieldHitpoints, maxHp: shieldHitpoints },
           formulaStats: bossStats(),
+          defenceDrainFloor: defenceFloor,
           combat: { attackSpeed: slotTicks, attackRange: 15, attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
         },
         {},
@@ -367,7 +368,6 @@ class OcellusEncounter {
       if (this.void.active || this.curse.active) this.bombs.tick(context);
       if (this.curse.active) this.curse.tick(context);
       if (this.curse.active) boss.overheadPrayers = this.curse.overhead(context.tick);
-      this.holdDefenceFloor(boss);
       this.syncShieldBar(boss);
     }
     const damages = this.pending;
@@ -774,11 +774,6 @@ class OcellusEncounter {
   }
   onTile(...args) {
     return onTile(...args);
-  }
-  holdDefenceFloor(boss) {
-    const levels = boss.formulaStats?.levels;
-    const floor = this.void.active ? voidDefenceFloor : defenceFloor;
-    if (levels && levels.defence < floor) levels.defence = floor;
   }
 
   // Preserve overheal from food and brews. Fragments and intercepted shots request a heal splat.
