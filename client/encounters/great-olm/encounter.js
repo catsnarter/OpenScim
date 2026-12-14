@@ -375,6 +375,7 @@ class GreatOlmEncounter {
     if (this.now === this.riseAt) this.rise(context);
   }
   rise(context) {
+    const transition = this.phase === "sinking";
     const phase = this.phaseAt(this.phaseIndex);
     this.switchChance = openingStyleChance;
     this.side = phase.side;
@@ -386,11 +387,14 @@ class GreatOlmEncounter {
       this.placeHead(head);
       head.untargetable = true;
     }
-    // OBS: the rising locs at once, their sequences 2 ticks on, the fighting ones 7 ticks on.
+    // OBS: all 33 transitions spawn at sink +34. The three rise animations
+    // follow 1 tick later (fast) or 2 (slow), but the first head action stays
+    // at sink +44. Sample the stance here, as the last crystals launch.
+    const animationDelay = transition ? this.stanceTicks() - 1 : 2;
     this.look("head", "rising", -1);
-    this.later(2, () => this.look("head", "rising", this.headSeqs().rise));
+    this.later(animationDelay, () => this.look("head", "rising", this.headSeqs().rise));
     this.sound(context, olmSoundIds.rise, 15);
-    for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name);
+    for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name, animationDelay);
     this.later(activeAfterRise, (ctx) => {
       this.phase = "active";
       this.facing = "mid";
@@ -401,16 +405,18 @@ class GreatOlmEncounter {
       const player = ctx.world.getPlayer();
       this.catchUp = this.phaseIndex === 0 && this.inRoom && player.alive && !this.sees("mid", player.position);
       if (this.catchUp) this.facing = this.turnTowards(player.position);
-      this.stepIndex = 0;
+      // OBS: after a sink, 33/33 first actions at +44 (31 shots, 2 turns),
+      // then a claw burst at +56. Resume on the S before E, not the entry beat.
+      this.stepIndex = transition ? beat.length - 1 : 0;
       this.clawIndex = 0;
       this.look("head", "active", this.headSeqs().stance[this.facing]);
       const olm = ctx.world.getNpc(headActorId);
       if (olm) olm.untargetable = !this.headAttackable();
-      this.nextStepAt = ctx.tick + firstStepAfterActive;
+      this.nextStepAt = ctx.tick + (transition ? 3 : firstStepAfterActive);
     });
   }
   // A claw up out of its socket: an NPC the player can hit 6 ticks on, its fighting loc a tick after.
-  raiseClaw(context, name) {
+  raiseClaw(context, name, animationDelay = 2) {
     const left = name === "leftClaw";
     const id = left ? leftClawActorId : rightClawActorId;
     if (context.world.getNpc(id)) context.despawnNpc(id);
@@ -423,7 +429,7 @@ class GreatOlmEncounter {
     if (!left) this.aloneAt = -Infinity;
     const seqs = left ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     this.look(name, "rising", -1);
-    this.later(2, () => this.look(name, "rising", seqs.rise));
+    this.later(animationDelay, () => this.look(name, "rising", seqs.rise));
     this.later(attackableAfterRise, (ctx) => {
       const claw = ctx.world.getNpc(id);
       if (!claw?.alive) return;

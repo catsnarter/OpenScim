@@ -592,6 +592,41 @@ for (const protectedOnLanding of [true, false]) {
   assert.equal(rose - lastDeath, 38, "it rises 38 ticks after the last claw");
 }
 
+// OBS: bjNXGuNOT-6ao4RxdC03KQ sinks at 2542 and 2928. Rise animations
+// start 36 and 35 ticks later respectively. Both head clocks resume at +44.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    const player = { alive: true, position: [31, 44] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null }, spawnNpc() {} };
+    Object.assign(olm, { context: ctx, phase: "active", inRoom: true, now: 0, nextStepAt: 10 });
+    olm.sound = olm.message = () => {};
+    const rain = new Set(), shots = [], specials = [];
+    olm.dropCrystal = () => rain.add(ctx.tick);
+    olm.attack = () => shots.push(ctx.tick);
+    olm.clawSpecial = () => specials.push(ctx.tick);
+    olm.fastStance = !fast;
+    olm.stanceRandom = () => ctx.tick === 30 ? 0 : 1; // Switch during the rain.
+    olm.sink(0);
+    for (ctx.tick = 1; ctx.tick <= 60; ctx.tick++) {
+      olm.resolveHazards(ctx);
+      if (ctx.tick === 38) assert.equal(olm.phase, "rising");
+      if (ctx.tick === 40) {
+        for (const part of ["head", "leftClaw", "rightClaw"]) {
+          assert.equal(olm.looks[part].start, fast ? 39 : 40, part);
+          assert.notEqual(olm.looks[part].seqId, -1);
+        }
+      }
+      olm.headTurn({ alive: true }, ctx);
+    }
+    assert.deepEqual([...rain], Array.from({ length: 15 }, (_, i) => 10 + i * 2));
+    assert.deepEqual(shots, [48, 56]);
+    assert.deepEqual(specials, [60]);
+  }
+}
+
 // --- the last phase: a claw killed while the other lives grows back ---
 {
   let regrown = null;
