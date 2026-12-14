@@ -365,11 +365,43 @@ for (const [from, to, tile, delay] of [
   assert.equal(pass.target.actorId, b.id);
   assert.deepEqual([pass.startDelayCycles, pass.endDelayCycles, pass.startHeight, pass.endHeight, pass.slope], [0, 205, 100, 100, 50]);
   assert.equal(fight.tasks[0].tick, 15);
+  const hits = fight.flush();
+  assert.deepEqual(hits.map((hit) => hit.targetPlayerId), [a.id]);
+  assert.ok(hits[0].baseDamage >= 5 && hits[0].baseDamage <= 10); // inferred
   fight.now = 15;
   fight.runTasks(context);
   assert.equal(shots().length, 2);
   assert.equal(events.flatMap((e) => e.graphics ?? []).length, 1);
   assert.deepEqual(fight.flush(), []);
+}
+
+// OBS: Outside vaerric 7C85Sw_r89sClSngCsxwUw 2496 and -vXSjf7SwfFTpto44Hv37A
+// 2774. Inferred: one shared 5-10 roll also hits adjacent bystanders.
+{
+  const rolls = new Set();
+  for (let seed = 1; seed <= 64; seed++) {
+    const { fight, context, players: [a, b] } = room("p3", seed);
+    a.position = [36, 29];
+    b.position = [40, 29];
+    fight.throwGreenBall(context, [37, 25], a, [a.id]);
+    b.position = [37, 29];
+    context.players.push(
+      { ...a, id: "diagonal", position: [35, 28] },
+      { ...a, id: "outside", position: [38, 29] },
+      { ...a, id: "dead", alive: false },
+    );
+    fight.now = 8;
+    fight.runTasks(context);
+    const hits = fight.flush();
+    assert.deepEqual(hits.map((hit) => hit.targetPlayerId), [a.id, b.id, "diagonal"]);
+    for (const hit of hits) {
+      assert.equal(hit.source, "Verzik Vitur's green ball");
+      assert.equal(hit.attackType, "typeless");
+      assert.equal(hit.baseDamage, hits[0].baseDamage);
+    }
+    rolls.add(hits[0].baseDamage);
+  }
+  assert.deepEqual(rolls, new Set([5, 6, 7, 8, 9, 10]));
 }
 
 // Inferred: three tiles is outside the passing range. The opening hit still resolves at tick eight.
@@ -383,7 +415,7 @@ for (const [from, to, tile, delay] of [
   fight.runTasks(context);
   assert.equal(events.flatMap((e) => e.projectiles ?? []).length, 1);
   assert.deepEqual(events.flatMap((e) => e.graphics ?? []), [fight.onActor(1600, a)]); // OBS: explosion only
-  assert.equal(fight.flush()[0].baseDamage, 74); // WIKI: 75% of 99
+  assert.deepEqual(fight.flush().map((hit) => hit.baseDamage), [74]); // WIKI: 75% of 99
 }
 
 // OBS: Outside vaerric -vXSjf7SwfFTpto44Hv37A 2725. This seed draws both eastern pools.

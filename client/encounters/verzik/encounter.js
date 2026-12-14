@@ -191,6 +191,10 @@ const p3 = {
   // OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2418-2425, 7C85Sw_r89sClSngCsxwUw
   // 2496-2503 and -vXSjf7SwfFTpto44Hv37A 2774-2781. First pass spans (39,28) to (41,26).
   greenPassRange: 2, // inferred upper limit from the longest observed pass
+  // OBS: the passer took 6, 9 and 10. Both adjacent receivers took matching hits,
+  // while the receiver two tiles away took none. Range and shared splash are inferred.
+  greenPassHit: [5, 10],
+  greenPassRadius: 1,
   greenPassCycles: 205, // OBS: effect 1600 and sound 1418 seven ticks after each pass
   greenBallNextAttack: 12, // OBS
   greenBallShare: 0.75, // WIKI: 75% of the Hitpoints level, 74 at 99
@@ -1279,6 +1283,12 @@ export class VerzikEncounter {
       const everyone = this.players(ctx);
       const next = everyone.find((other) => !had.includes(other.id) && chebyshev(other.position, player.position) <= p3.greenPassRange);
       if (next) {
+        const damage = rollBetween(this.random, p3.greenPassHit);
+        for (const other of everyone) {
+          if (chebyshev(other.position, player.position) <= p3.greenPassRadius) {
+            this.hurt(other, "Verzik Vitur's green ball", damage);
+          }
+        }
         // OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2418, on the passer at height 100.
         this.show(ctx, { graphics: [this.onActor(spotAnims.greenBallPass, player, 0, 100)] });
         return this.throwGreenBall(ctx, player.position, next, [...had, next.id]);
