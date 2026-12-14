@@ -115,7 +115,17 @@ for (const [distance, bounces] of [[9, true], [10, false]]) {
   b.position = [a.position[0] + distance, a.position[1]];
   fight.lightningLands(context, a.id, 1);
   assert.equal(events.some((event) => event.projectiles?.some((p) => p.target.actorId === b.id)), bounces);
-  assert.deepEqual(fight.flush()[0].baseDamage, bounces ? [3, 7] : [0, 48]);
+  assert.deepEqual(fight.flush()[0].baseDamage, bounces ? [3, 7] : [45, 50]); // inferred terminal range
+}
+
+// WIKI: insulated boots cap both early stops and fourth hits at 25.
+for (const [slot, bounce] of [["feet", 1], ["boots", 4]]) {
+  const { fight, context, players: [a, b] } = room("p2");
+  a.equipment[slot] = 7159; // CACHE: insulated boots
+  b.alive = bounce === 4;
+  fight.lightningLands(context, a.id, bounce);
+  assert.deepEqual(fight.flush()[0].baseDamage, [0, 25]);
+  assert.equal(fight.tasks.length, 0);
 }
 
 // OBS: Outside vaerric 7C85Sw_r89sClSngCsxwUw 2166. Inferred: skip only the
@@ -144,7 +154,7 @@ for (const distance of [null, 9, 10]) {
   } else {
     assert.deepEqual(targets(), [b.id]);
   }
-  assert.deepEqual(fight.flush().at(-1).baseDamage, [0, 48]);
+  assert.deepEqual(fight.flush().at(-1).baseDamage, [45, 50]); // inferred for both stop reasons
   assert.equal(fight.tasks.length, 0);
 }
 

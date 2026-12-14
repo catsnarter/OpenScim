@@ -103,8 +103,10 @@ const p2 = {
   // WIKI (Strategies): a distant teammate cannot take the ball. OBS: 55 player-to-player
   // bounces, longest 9 tiles (Outside vaerric Wn6fybKKdTByz_shIQruCg tick 1984).
   lightningRange: 9, // inferred cutoff; OBS: stops at 10 if the previous sender is excluded
-  lightningMaxHit: 48, // WIKI: with no one to bounce to, or on the fourth bounce
-  lightningInsulatedMaxHit: 25, // WIKI: wearing insulated boots
+  // OBS: early stops hit 45–47, fourth hits 48 and 49 (Outside vaerric
+  // 5RUD1_2obS0KtnzjOkfsVA 2265 and 2291). Shared range and upper bound inferred.
+  lightningTerminalHit: [45, 50],
+  lightningInsulatedHit: [0, 25], // WIKI: insulated boots cap the hit at 25
   lightningBounceHit: [3, 7], // OBS: all 27 hits on a player it went on from (Normal Mode); Entry Mode's were 4 to 6
   lightningOnHer: [15, 20], // WIKI (Mod Ash)
   // OBS (18 raids): the first wave came with her 1st attack (5 raids), 2nd (4), 3rd (4), 4th, 5th, 6th, 7th or 14th
@@ -847,7 +849,7 @@ export class VerzikEncounter {
       other.id !== playerId && other.id !== senderId && chebyshev(player.position, other.position) <= p2.lightningRange);
     if (!others.length || bounce === p2.lightningBounces) {
       const boots = player.equipment?.boots === insulatedBootsId || player.equipment?.feet === insulatedBootsId;
-      return this.hurt(player, "Verzik Vitur's lightning", [0, boots ? p2.lightningInsulatedMaxHit : p2.lightningMaxHit]);
+      return this.hurt(player, "Verzik Vitur's lightning", boots ? p2.lightningInsulatedHit : p2.lightningTerminalHit);
     }
     this.hurt(player, "Verzik Vitur's lightning", p2.lightningBounceHit);
     const next = pick(this.random, others);
