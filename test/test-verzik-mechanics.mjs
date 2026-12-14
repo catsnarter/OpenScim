@@ -122,10 +122,22 @@ for (const [distance, bounces] of [[9, true], [10, false]]) {
 for (const [slot, bounce] of [["feet", 1], ["boots", 4]]) {
   const { fight, context, players: [a, b] } = room("p2");
   a.equipment[slot] = 7159; // CACHE: insulated boots
-  b.alive = bounce === 4;
+  b.position = [42, 19]; // Out of range, but still alive.
   fight.lightningLands(context, a.id, bounce);
   assert.deepEqual(fight.flush()[0].baseDamage, [0, 25]);
   assert.equal(fight.tasks.length, 0);
+}
+
+// WIKI: a Normal team's last survivor loses the cap. A true solo retains it.
+for (const solo of [true, false]) {
+  const { fight, context, players: [a, b] } = room("p2");
+  a.equipment.boots = 7159; // CACHE: insulated boots
+  if (solo) {
+    delete context.players;
+    context.world.getPlayer = () => a;
+  } else b.alive = false;
+  fight.lightningLands(context, a.id, 1);
+  assert.deepEqual(fight.flush()[0].baseDamage, solo ? [0, 25] : [45, 50]);
 }
 
 // OBS: Outside vaerric 7C85Sw_r89sClSngCsxwUw 2166. Inferred: skip only the
