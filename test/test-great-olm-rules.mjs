@@ -713,12 +713,13 @@ for (const first of [LEFT, RIGHT]) {
   }
 }
 
-// OBS: six ticks bound, protection denied through +7 (bjNXGuNOT-6ao4RxdC03KQ
-// 3069–3076), first successful protection at +8. Exercise actual prayer inputs.
+// OBS: bjNXGuNOT-6ao4RxdC03KQ moved at +4 (2759-2763), protection
+// denied through +7 (3069-3076), first successful protection at +8.
 await run({
   ticks: 38,
   script(tick, api) {
     if (tick === 1) api.moveTo(32, 44);
+    if (tick >= 31 && tick <= 34) api.moveTo(34, 44);
     if (tick >= 31 && !api.player().activePrayer) api.act({ type: "protectionPrayer", prayer: "ProtectMagic" });
   },
 }, (tick, engine) => {
@@ -729,7 +730,8 @@ await run({
     olm.floor.bolts.push({ x, y, dy: 1, rows: olm.boltRows(x), bornAt: tick });
   }
   if (tick >= 30) {
-    assert.equal(olm.getEngineRules().playerMovementLocked({ tick }), tick < 36);
+    assert.equal(olm.getEngineRules().playerMovementLocked({ tick }), tick < 34);
+    if (tick <= 34) assert.deepEqual(engine.player().position, tick < 34 ? [32, 44] : [34, 44]);
     assert.equal(engine.player().activePrayer, tick < 38 ? null : "ProtectMagic");
   }
 });
@@ -1380,7 +1382,13 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
       for (const g of graphics) if (g.target.position[0] === 28) drawn.push([context.tick, g.target.position[1]]);
     };
     olm.message = () => {};
-    olm.hurt = () => hits.push(ctx.tick);
+    olm.hurt = (source, range, effects) => {
+      hits.push(ctx.tick);
+      assert.equal(source, "Lightning");
+      // OBS: cEhyuva1WCW_xiAkqWPluA 3051 and 9QVnHWI21O2QgM5UJYZEdA 4626.
+      assert.deepEqual(range, [5, 16]);
+      assert.equal(effects.disablesProtectionPrayersForTicks, 8);
+    };
     olm.lightning(ctx);
     olm.fastStance = !fast;
     olm.tickBolts(ctx);
@@ -1388,6 +1396,11 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
     olm.tickBolts(ctx);
     assert.deepEqual(drawn, fast ? [[0, 52], [0, 51], [1, 50]] : [[0, 52], [1, 51]]);
     assert.deepEqual(hits, [fast ? 0 : 1]);
+    // OBS: Cd7I0k8VVNrSzDj0KXx8Ew moved at 6822 after lightning at 6818.
+    const rules = olm.getEngineRules();
+    for (let offset = 0; offset <= 4; offset++) {
+      assert.equal(rules.playerMovementLocked({ tick: hits[0] + offset }), offset < 4);
+    }
   }
 }
 
@@ -1395,17 +1408,21 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
 {
   let firstTiles = 0;
   let struck = 0;
+  let exposed = false;
   await runScenario({ kind: KIND, seed: 9, ticks: 700, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
-      const y = api.player().position[1];
+      // Isolate the scripted launches from natural shunts and portals,
+      // which can move the player between input and a bolt's launch.
+      if (tick === 24) api.engine.encounter.nextStepAt = Infinity;
+      // Read position and immunity before movement and the new strike.
+      const [x, y] = api.player().position;
+      exposed = x === 32 && y === 52 && api.engine.encounter.floor.boundUntil < tick;
       if (y < 34) api.moveTo(32, 33);
       else if (tick % 3 === 0) api.moveTo(32, 52);
       if (tick > 60 && tick % 12 === 0) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "lightning" } });
     } }, { onTick(tick, engine) {
-    const [x, y] = engine.player().position;
     const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.dy === -1);
-    // (Not while a bind still holds him, its last tick included: a bound player is not struck again.)
-    if (!born || x !== 32 || y !== 52 || engine.encounter.floor.boundUntil >= tick && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
+    if (!born || !exposed) return;
     firstTiles++;
     if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) struck++;
   } });

@@ -21,8 +21,12 @@ import { spotAnims, floorX, floorY, sameTile, chebyshev, onFloor, barrier, roomE
 // --- the claw's specials ---------------------------------------------------------
 const burstDamage = [10, 40]; // inferred: one hit not cut short by the player's hitpoints, 32; WIKI "heavy damage"
 const lightningBolts = { normal: 4, final: 5 }; // OBS: 4 bolts in the first two phases (6 of 6), 5 in the last (4 of 5)
-const lightningDamage = [5, 15]; // OBS: 11, 11, 15, 15 and 5 (5 strikes; the 5 at 79 hitpoints, so not cut short); WIKI "moderate damage"
-const lightningBindTicks = 6; // OBS: a player struck stood 6 ticks (2794 to 2800)
+// OBS: 5 in solo (cEhyuva1WCW_xiAkqWPluA 3051), 16 in a team of
+// five (9QVnHWI21O2QgM5UJYZEdA 4626, HP 90 to 74). Solo maximum inferred.
+const lightningDamage = [5, 16];
+// OBS: bjNXGuNOT-6ao4RxdC03KQ 2759-2763 and Cd7I0k8VVNrSzDj0KXx8Ew
+// 6818-6822 both ran two tiles at +4. Inferred: earliest movement in solo.
+const lightningBindTicks = 4;
 const lightningPrayerTicks = 8; // OBS: bjNXGuNOT-6ao4RxdC03KQ denied at 3076 (+7), protection visible at 2513 (+8)
 const teleportTicks = 8; // OBS (12 of 12): the portal marked 2, 4, 6 ticks on, the player taken on the 8th
 // WIKI (Strategies): "5 if adjacent, 10 if two tiles away", 50 at most. OBS (11 portals, both parts): exactly 5 a tile
