@@ -796,6 +796,41 @@ for (const prayer of ["ProtectMagic", "ProtectMelee", "ProtectRange", null]) {
   }
 }
 
+// OBS: Outside 2KxqFaAg 4659, lightning on (31,36) removed melee
+// protection after the sphere checked it. No sphere hit followed at 4660.
+for (const protect of [true, false]) {
+  await run({
+    ticks: 31, mechanics: { greatOlmFirstWall: "west" },
+    script(tick, api) {
+      if (tick === 1) api.moveTo(31, 36);
+      if (tick === 29 && protect) api.act({ type: "protectionPrayer", prayer: "ProtectMelee" });
+    },
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    const player = engine.player();
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      const random = olm.random;
+      olm.random = () => .8; // melee
+      olm.sphere(player, olm.context);
+      olm.random = random;
+    }
+    if (tick === 28) {
+      player.vitals.hp = 86;
+      olm.floor.bolts.push({ x: 31, y: 35, dy: 1, rows: [34, 52], bornAt: tick });
+    }
+    if (tick === 29) assert.equal(player.activePrayer, protect ? "ProtectMelee" : null);
+    if (tick === 30) {
+      assert.equal(player.activePrayer, null);
+      assert.equal(engine.getDamageHistory().at(-1).source, "Lightning");
+    }
+    if (tick === 31) {
+      const hits = engine.getDamageHistory().filter(hit => hit.tick === tick);
+      assert.deepEqual(hits.map(hit => hit.source), protect ? [] : ["Sphere of melee"]);
+    }
+  });
+}
+
 // --- a sphere not prayed against takes half the player's hitpoints ---
 {
   let sphereAt = null;
