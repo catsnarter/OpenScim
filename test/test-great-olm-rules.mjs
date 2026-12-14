@@ -681,7 +681,7 @@ for (const protectedOnLanding of [true, false]) {
 // OBS: regrowth starts at +34, final stand starts four ticks after the second death.
 // Inferred: if both claws died before regrowth starts, neither can come back during that delay.
 for (const first of [LEFT, RIGHT]) {
-  for (const gap of [29, 30, 31, 32, 33, 34]) {
+  for (const gap of [0, 29, 30, 31, 32, 33, 34]) {
     const second = first === LEFT ? RIGHT : LEFT;
     const label = `${first} first, ${gap} ticks apart`;
     await run({
@@ -692,8 +692,8 @@ for (const first of [LEFT, RIGHT]) {
       const elapsed = tick - 24;
       if (elapsed === 0) olm.nextStepAt = Infinity;
       // onTick runs after scheduled tasks, so at +34 the first claw is already rising.
-      if (elapsed === 0 || elapsed === gap) {
-        const npcId = elapsed === 0 ? first : second;
+      for (const [offset, npcId] of [[0, first], [gap, second]]) {
+        if (elapsed !== offset) continue;
         const npc = engine.worldState.getNpc(npcId);
         npc.vitals.hp = 0;
         npc.alive = false;
@@ -703,6 +703,11 @@ for (const first of [LEFT, RIGHT]) {
       const regrows = gap === 34;
       assert.equal(olm.regrowths, regrows ? 1 : 0, label);
       assert.equal(olm.finalStand, !regrows && elapsed >= gap + 4, label);
+      if (regrows && elapsed >= 34 && elapsed <= 40) {
+        const claw = engine.worldState.getNpc(first);
+        assert.equal(claw.vitals.hp, claw.vitals.maxHp, label);
+        assert.equal(claw.untargetable, elapsed < 40, label);
+      }
       if (elapsed >= 40) {
         assert.ok(!engine.worldState.getNpc(second), label);
         const claw = engine.worldState.getNpc(first);
@@ -1219,19 +1224,45 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
     } else {
       assert.equal(look.seqId, elapsed < 16 + recovery ? 7356 : 7355);
     }
+    // OBS: ordinary damage at cast (m9riGYjA 3656), healing through
+    // the next special (2w8tgpdA 3443 to 3459, fR7ONEKA 2397 to 2413).
+    if (elapsed === 0) assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
     if (elapsed === 15) {
       assert.equal(olm.playerDamage(5, left, { style: "melee" }), 0);
       assert.equal(left.vitals.hp, 405);
     }
-    if (elapsed === 16 || elapsed === 20) {
+    if (elapsed === 16) {
+      assert.equal(olm.playerDamage(3, left, { style: "melee" }), 0);
+      assert.equal(left.vitals.hp, 408);
+    }
+    if (elapsed === 17 || elapsed === 20) {
       assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
-      assert.equal(left.vitals.hp, 405);
+      assert.equal(left.vitals.hp, 408);
     }
   });
 }
 
-// --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
-// --- and a style other than a part's own does a third: the bow on the left claw ---
+// OBS: several smaller hits can clench the hand. Test the 5% threshold
+// at solo scale and at 2w8tgpdA's recorded scale, with both hands up.
+for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
+  await run({
+    ticks: 34,
+    script: (tick, api) => { if (tick === 1) api.moveTo(31, 44); },
+  }, (tick, engine) => {
+    if (tick < 24) return;
+    const olm = engine.encounter;
+    const left = engine.worldState.getNpc(LEFT);
+    if (tick === 24) {
+      olm.nextStepAt = 26;
+      olm.stepIndex = 0;
+      olm.clenchCheckpointHp = left.vitals.maxHp = maxHp;
+      left.vitals.hp = maxHp - (maxHp / 20 - 1);
+    }
+    if (tick >= 27 && tick < 27 + hits.length) left.vitals.hp -= hits[tick - 27];
+    assert.equal(left.untargetable, tick === 34, `clench at ${maxHp} HP, tick ${tick}`);
+  });
+}
+// --- a lance clench, and a style other than a part's own doing a third ---
 {
   const melee = { weapon: 22978, shield: 22322, head: 26382, body: 26384, legs: 26386, hands: 22981, boots: 13239, amulet: 29801, cape: 21295, ring: 28307 };
   let clenched = null;
@@ -1249,7 +1280,7 @@ for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
     }
   });
   assert.ok(clenched, "the lance clenches it");
-  assert.ok(clenched.untargetable && clenched.biggest >= 30, JSON.stringify(clenched));
+  assert.ok(clenched.untargetable && clenched.biggest > 0, JSON.stringify(clenched));
   let most = 0;
   await run({
     ticks: 160, ...{ equipment: { weapon: 20997, head: 27235, body: 27238, legs: 27241, hands: 26235, amulet: 19547, cape: 28951, ring: 28310 }, supplies: { equippedAmmo: { id: 11212 } } },

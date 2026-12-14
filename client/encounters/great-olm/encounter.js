@@ -109,10 +109,13 @@ const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 10637/10757 repeated Deep Burn in one flame phase.
 const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]);
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
-// WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
-// hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
-// two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
-const clenchThreshold = 30; // 5% of 600
+// WIKI (Strategies): 5% of max HP over eight ticks. OBS: 2w8tgpdA
+// 3027-3031 lost 19 + 58 + 28 of 2100 HP. Inferred: sample HP on
+// empty and special beats. All 20 clenches fit, but 5UJYZEdA 3952 stayed open.
+const clenchFraction = 0.05;
+// OBS: the pose lasts 16 ticks (25/25). Hits at 3446 and 3459 healed
+// after the 3443 cast (2w8tgpdA). Damage still landed on cast at 3656 (m9riGYjA).
+const healingHandTicks = 16;
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
 // OBS: rows from the head (44) towards its left, using the tile one tick before the projectile.
 // These ranges match all 3,219 player/shot pairs in 13 raids (1,950 left, 312 middle, 957 right).
@@ -427,6 +430,7 @@ class GreatOlmEncounter {
     actor.untargetable = true;
     context.spawnNpc(actor);
     this.claws[name] = "rising";
+    if (left) this.clenchCheckpointHp = hp;
     if (!left) this.aloneAt = -Infinity;
     const seqs = left ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     this.look(name, "rising", -1);
@@ -620,6 +624,15 @@ class GreatOlmEncounter {
     if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
     this.nextStepAt = context.tick + stepTicks;
     const step = beat[this.stepIndex];
+    if (step !== "S" && this.phaseIndex < 2 && this.claws.leftClaw === "up" && this.claws.rightClaw === "up") {
+      const left = context.world.getNpc(leftClawActorId);
+      if (left?.alive) {
+        const { hp, maxHp } = left.vitals;
+        const lost = this.clenchCheckpointHp - hp;
+        this.clenchCheckpointHp = hp;
+        if (lost >= maxHp * clenchFraction && this.now >= this.clenchedUntil) this.clench(context);
+      }
+    }
     // Both E and X have a standard shot on each side. Use the preceding S
     // to repeat this claw beat after that shot without delaying the head.
     const held = this.holdClawBeat(step);
@@ -817,9 +830,10 @@ class GreatOlmEncounter {
   // A skipped burst returns directly to idle (TD_ZTlJc323oXp2w8tgpdA, 3379).
   healingHand() {
     this.floor.healingHand = true;
+    this.floor.healCastAt = this.now;
     this.look("leftClaw", "active", locSeqIds.leftClaw.heal);
     const look = this.looks.leftClaw;
-    this.later(16, () => {
+    this.later(healingHandTicks, () => {
       if (this.looks.leftClaw !== look) return;
       this.floor.healingHand = false;
       if (this.claws.leftClaw === "up") this.look("leftClaw", "active", this.leftSeqs().idle);
@@ -933,12 +947,12 @@ class GreatOlmEncounter {
     if (own && attack?.style && attack.style !== own) damage = Math.floor(damage * offStyleLeaves);
     if (target.id === leftClawActorId) {
       if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return 0;
-      if (this.floor.healingHand && damage > 0) {
+      const sinceCast = this.now - this.floor.healCastAt;
+      if (sinceCast > 0 && sinceCast <= healingHandTicks && damage > 0) {
         // OBS: the healing hand's hits are heals on the claw.
         healNpc(target, damage, this.context.tickEvents);
         return 0;
       }
-      if (damage >= clenchThreshold && damage < target.vitals.hp && this.claws.rightClaw === "up" && this.phaseIndex < 2) this.later(0, (ctx) => this.clench(ctx));
       return damage;
     }
     if (target.id === rightClawActorId) return this.claws.rightClaw === "up" ? damage : 0;
