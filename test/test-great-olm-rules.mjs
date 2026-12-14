@@ -908,6 +908,10 @@ for (const hp of [1, 99]) {
 
 // --- the last phase: a claw killed while the other lives grows back ---
 {
+  const { getCombatAchievements, newRun, observeTick } = await import("../client/combatAchievements/tracker.js");
+  const achievements = getCombatAchievements(KIND);
+  const perfect = achievements.tasks.find(task => task.name === "Perfect Olm (Solo)");
+  const record = newRun(KIND, 0);
   let regrown = null;
   let died = null;
   await run({
@@ -921,10 +925,44 @@ for (const hp of [1, 99]) {
     },
   }, (tick, engine) => {
     if (died === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId === RIGHT)) died = tick;
-    if (regrown === null && state(engine).regrowths > 0) regrown = tick;
+    if (regrown === null && state(engine).regrowths > 0) {
+      regrown = tick;
+      observeTick(record, engine, engine.getLastTickEvents(), achievements);
+      assert.equal(record.facts.regrown, true);
+      assert.equal(perfect.check(record), false);
+    }
   });
   assert.ok(died !== null, "the right claw died");
   assert.equal(regrown - died, 34, "it regains control 34 ticks after");
+}
+
+// Exercise the two Olm judges with real tick events, damage history and snapshots.
+{
+  const { getCombatAchievements, newRun, observeTick } = await import("../client/combatAchievements/tracker.js");
+  const achievements = getCombatAchievements(KIND);
+  const perfect = achievements.tasks.find(task => task.name === "Perfect Olm (Solo)");
+  const lizard = achievements.tasks.find(task => task.name === "A Not So Special Lizard");
+  for (const scenario of ["sphere", "acid", "special"]) {
+    const record = newRun(KIND, 0);
+    await run({
+      ticks: 26, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west" },
+      script: (tick, api) => tick === 1 && api.moveTo(32, 44),
+    }, (tick, engine) => {
+      if (tick < 24) return;
+      const olm = engine.encounter;
+      olm.nextStepAt = Infinity;
+      if (scenario === "special" && tick < 26) olm.clawSpecial(olm.context, tick === 24);
+      if (scenario === "acid" && tick === 24) olm.addPool(engine.player().position, tick);
+      if (scenario === "sphere" && tick < 26) olm.hurt("Sphere of magic", tick === 24 ? 0 : 1);
+      observeTick(record, engine, engine.getLastTickEvents(), achievements);
+      if (scenario === "sphere" && tick === 25) {
+        assert.equal(record.hits["Sphere of magic"].count, 1);
+        assert.equal(record.hits["Sphere of magic"].damaged, 0);
+      }
+      assert.equal(perfect.check(record), scenario === "special" || tick < 26, scenario);
+      assert.equal(lizard.check(record), scenario !== "special" || tick === 24, scenario);
+    });
+  }
 }
 
 // OBS: regrowth starts at +34, final stand starts four ticks after the second death.
