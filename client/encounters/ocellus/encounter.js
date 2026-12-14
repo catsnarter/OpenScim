@@ -40,6 +40,7 @@
 //
 // The censers are censers.js; the void bombs, bombs.js.
 import { createSeededRandom } from "../../engine/random.js";
+import { isNpcBoundAtTick } from "../../engine/npcState.js";
 import { CollisionFlag } from "../../engine/collision.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
@@ -469,7 +470,9 @@ class OcellusEncounter {
     if (boss.alive && this.phase === "void") return this.void.bossTurn(boss, context);
     if (!boss.alive || this.phase !== "travel") return none;
     const player = context.world.getPlayer();
-    this.step(boss, context);
+    // WIKI (The Fractured Archive/Strategies): the Scorching bow can root
+    // his first form. Only the walk stops. Attack slots and charges continue.
+    if (!isNpcBoundAtTick(boss, context.tick)) this.step(boss, context);
     if (context.tick < this.slotAt) return none;
     this.slotAt = context.tick + slotTicks;
     if (this.thresholdsPassed < thresholds.length && boss.vitals.hp <= Math.floor(shieldHitpoints * thresholds[this.thresholdsPassed])) {

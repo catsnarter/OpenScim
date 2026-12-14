@@ -109,6 +109,36 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
 
 // --- the start, and his travel ---------------------------------------------------------
 {
+  // CACHE: Scorching bow. WIKI: its bind can hold Ocellus away from a corner.
+  const engine = fight({ equipment: { weapon: 29591 }, seed: 4 });
+  tick(engine);
+  engine.injectAction({ type: "specialAttackToggle" });
+  engine.injectAction({ type: "attackTarget", targetId: BOSS });
+  tick(engine);
+  const { boundFromTick, boundUntilTick } = boss(engine).debuffs;
+  assert.ok(boundUntilTick > boundFromTick);
+  engine.injectAction({ type: "attackTarget", targetId: null });
+  const start = [...boss(engine).position];
+  let shots = 0;
+  while (engine.worldState.tick + 1 < boundUntilTick) {
+    tick(engine);
+    assert.deepEqual(boss(engine).position, start);
+    if (engine.getLastTickEvents().some(({ type }) => type === "ocellus_magic" || type === "ocellus_ranged")) shots++;
+  }
+  assert.ok(shots > 1, "a bind must not stop travel attacks");
+  tick(engine);
+  assert.notDeepEqual(boss(engine).position, start, "walk resumes as the bind expires");
+}
+{
+  // Inferred test window spanning the first attack slot and centre teleport.
+  const engine = fight();
+  tick(engine);
+  boss(engine).debuffs = { ...boss(engine).debuffs, boundUntilTick: 40 };
+  boss(engine).vitals.hp = 1600; // below the first WIKI shield threshold
+  until(engine, (e) => state(e).phase === "centre", 25);
+  assert.deepEqual(boss(engine).position, [30, 40]); // OBS: arena centre
+}
+{
   const engine = fight();
   assert.equal(state(engine).phase, "dormant");
   assert.equal(boss(engine).untargetable, true);
