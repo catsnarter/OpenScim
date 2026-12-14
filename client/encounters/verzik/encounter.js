@@ -154,7 +154,9 @@ const p3 = {
   autosBetweenSpecials: 4, // WIKI, OBS
   specials: ["nylocas", "webs", "yellows", "greenBall"], // WIKI, OBS: in this order
   maxHit: 33, // WIKI
-  enragedMaxHit: 34, // WIKI
+  // OBS: Outside vaerric JaO3N3mzb0D-8fwLP5zF_g 2641–2646. An unprotected 35
+  // on the ranged impact tick, without a tornado heal. Inferred ranged cap.
+  enragedMaxHit: { magic: 34, range: 35 }, // WIKI: magic
   prayedShare: 0.5, // WIKI
   meleeMaxHit: 63, // WIKI: everyone beside her, no prayer
   // WIKI "there is a chance". OBS (25 raids, by her target's tile the tick before): 38 swings in 103 attacks with him
@@ -198,6 +200,14 @@ const p3 = {
   tornadoMinimum: 5, // WIKI
   tornadoHealTimes: 3, // WIKI
   tornadoAgainTicks: 16, // WIKI; OBS (18 raids): 23 of 31
+  // OBS: 51 of 54 initial tornadoes appeared west of their inferred owner.
+  // Inferred: use the pooled rate for solo and duo. Too few edge cases to
+  // force an eastern spawn at a wall or with only one player left.
+  initialTornadoWestChance: 51 / 54,
+  // Inferred: reversing the first chase step in 42 recordings with a heading
+  // puts the origin 3–8 tiles from the owner's pre-movement tile.
+  initialTornadoMin: 3,
+  initialTornadoMax: 8,
   // OBS: Outside, all 29 respawns wait at +1 and all 28 still visible at +2 move then.
   tornadoRespawnFirstMove: 2,
   // OBS: 25/25 later spawns with an inferred owner were 3–5 tiles from
@@ -1087,7 +1097,7 @@ export class VerzikEncounter {
       const delay = 1 + Math.floor(cycles / 30);
       const roll = rollNpcAttack({ attacker: npc, target: player, random: this.random, plan: {
         formulaStyle: style === "magic" ? "magic" : "ranged", damageType: style, attackKind: style === "magic" ? "magic_fire" : "range_arrow",
-        maxHit: this.enraged ? p3.enragedMaxHit : p3.maxHit, impactDelayTicks: delay, sourceDeathPolicy: "persist",
+        maxHit: this.enraged ? p3.enragedMaxHit[style] : p3.maxHit, impactDelayTicks: delay, sourceDeathPolicy: "persist",
       } });
       const damage = roll?.accuracySucceeded ? roll.rolledDamage : 0;
       // inferred: the prayer counts as the projectile lands.
@@ -1276,34 +1286,34 @@ export class VerzikEncounter {
     this.enraged = true;
     this.say(context, npc.id, "I'm not finished with you just yet!");
     if (!this.special) this.nextAttackAt = this.now + p3.enrageNextAttack;
-    for (const player of this.players(context)) this.spawnTornado(context, player.id, this.tornadoTile(context));
+    const players = this.players(context);
+    for (const player of players) {
+      const candidates = this.tornadoTiles(players, player.position, p3.initialTornadoMin, p3.initialTornadoMax);
+      const west = this.random() < p3.initialTornadoWestChance;
+      const preferred = candidates.filter(([x]) => west ? x < player.position[0] : x > player.position[0]);
+      // At a wall the preferred side can be entirely outside the room.
+      if (candidates.length) this.spawnTornado(context, player.id, pick(this.random, preferred.length ? preferred : candidates));
+    }
   }
   // OBS: an initial spawn inside her footprint at (28,29), Outside vaerric
-  // Wn6fybKKdTByz_shIQruCg 2213. Inferred: any walkable tile without a player.
-  tornadoTile(context) {
-    const players = this.players(context);
-    for (let tries = 0; tries < 50; tries++) {
-      const tile = [rollBetween(this.random, [floor.minX, floor.maxX]), rollBetween(this.random, [floor.minY, floor.maxY])];
-      if (isArenaTileWalkable(tile[0], tile[1]) && !players.some((player) => sameTile(player.position, tile))) return tile;
+  // Wn6fybKKdTByz_shIQruCg 2213. Exclude players, but allow Verzik's tiles.
+  tornadoTiles(players, position, minDistance, radius) {
+    const [x, y] = position;
+    const candidates = [];
+    for (let dx = -radius; dx <= radius; dx++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        const tile = [x + dx, y + dy];
+        if (chebyshev(position, tile) < minDistance) continue;
+        if (isArenaTileWalkable(...tile) && !players.some((player) => sameTile(player.position, tile))) candidates.push(tile);
+      }
     }
-    return [...tiles.phase3];
+    return candidates;
   }
   respawnTornado(context, playerId) {
     const owner = this.player(playerId, context);
     if (this.phase !== "p3" || !owner) return;
     // Inferred: sample uniformly among open tiles around the owner at respawn.
-    // Enumerate them so a player against the wall still gets an in-range spawn.
-    const players = this.players(context);
-    const [x, y] = owner.position;
-    const radius = p3.tornadoRespawnMax;
-    const candidates = [];
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dy = -radius; dy <= radius; dy++) {
-        const tile = [x + dx, y + dy];
-        if (chebyshev(owner.position, tile) < p3.tornadoRespawnMin) continue;
-        if (isArenaTileWalkable(...tile) && !players.some((player) => sameTile(player.position, tile))) candidates.push(tile);
-      }
-    }
+    const candidates = this.tornadoTiles(this.players(context), owner.position, p3.tornadoRespawnMin, p3.tornadoRespawnMax);
     if (candidates.length) this.spawnTornado(context, playerId, pick(this.random, candidates), this.now + p3.tornadoRespawnFirstMove);
   }
   // Initial tornadoes keep their turn in the enrage tick's NPC band.

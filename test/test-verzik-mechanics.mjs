@@ -360,11 +360,63 @@ for (const [from, to, tile, delay] of [
   assert.deepEqual(fight.pools, [[42, 32], [43, 33]]);
 }
 
-// OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2213. The seed tries a player tile first.
+// OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2213, inside her footprint.
+// This seed selects west for the first owner and east for the second.
 {
-  const { fight, context, boss } = room("p3", 296892);
+  const { fight, context, boss, players: [a, b], npcs } = room("p3", 1135);
+  fight.arenaSet = true;
+  fight.refreshArena();
   boss.position = [26, 23];
-  assert.deepEqual(fight.tornadoTile(context), [28, 29]);
+  a.position = [32, 22];
+  b.position = [37, 27];
+  fight.enrage(boss, context);
+  const positions = new Map([...fight.tornadoes].map(([id, state]) => [state.playerId, npcs.get(id).position]));
+  assert.deepEqual(positions.get(a.id), [28, 29]);
+  assert.ok(positions.get(b.id)[0] > b.position[0]);
+}
+
+// Inferred: initial origins are 3–8 tiles away. A blocked side must still
+// yield a legal tile, and the first chase step is available immediately.
+for (const [x, y] of [[18, 15], [46, 34], [32, 24]]) {
+  const { fight, context, boss, players: [a, b], npcs } = room("p3");
+  fight.arenaSet = true;
+  fight.refreshArena();
+  a.position = [x, y];
+  b.position = [x === 18 ? x + 4 : x - 4, y];
+  const candidates = fight.tornadoTiles(context.players, a.position, 3, 8);
+  assert.ok(!candidates.some(([u, v]) => u === b.position[0] && v === b.position[1]));
+  fight.enrage(boss, context);
+  assert.equal(fight.tornadoes.size, 2);
+  for (const [id, state] of fight.tornadoes) {
+    const tornado = npcs.get(id);
+    const [u, v] = tornado.position;
+    const owner = fight.player(state.playerId, context);
+    const distance = Math.max(Math.abs(u - owner.position[0]), Math.abs(v - owner.position[1]));
+    assert.ok(distance >= 3 && distance <= 8);
+    assert.ok(isArenaTileWalkable(u, v));
+    assert.equal(fight.moveNpc(tornado, context).length, 1);
+  }
+}
+
+// Both seeds roll accurate attacks at the top of the damage range.
+// WIKI: 33 before enrage, 34 enraged. Inferred ranged exception from
+// Outside vaerric JaO3N3mzb0D-8fwLP5zF_g 2646.
+for (const [seed, style, enragedCap] of [[2086, "magic", 34], [3821, "range", 35]]) {
+  for (const enraged of [false, true]) {
+    const { fight, context, boss, players: [a, b] } = room("p3", seed);
+    b.alive = false;
+    a.kind = "player";
+    a.stats = Object.fromEntries(["attack", "strength", "defence", "ranged", "magic"].map((key) => [key, { current: 99 }]));
+    a.equipmentStats = { defenceMagic: 0, defenceRanged: 0 };
+    fight.tankId = a.id;
+    fight.enraged = enraged;
+    fight.now = fight.nextAttackAt;
+    fight.turnPhase3(boss, context);
+    assert.equal(fight.lastStyle, style);
+    fight.now = fight.tasks[0].tick;
+    fight.runTasks(context);
+    assert.equal(fight.flush()[0].baseDamage, enraged ? enragedCap : 33);
+  }
 }
 
 // OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A 3081-3082. Separated players
