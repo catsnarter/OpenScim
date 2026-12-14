@@ -272,7 +272,7 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.equal(ticks[33].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 0);
   assert.equal(ticks[34].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
   // WIKI: a magic or ranged projectile, up to 33. OBS: the ranged one is 1593 with her sequence 8125 (the clip
-  // "ranged"), the magic one 1594 with 8124; and with him beside her she swings at him a little over a third of the time.
+  // "ranged"), the magic one 1594 with 8124. A swing requires adjacency before and after her step.
   const ranged = projectileTicks(ticks, 1593);
   const magic = projectileTicks(ticks, 1594);
   assert.ok(magic.length >= 3 && ranged.length >= 3, magic.length + " magic, " + ranged.length + " ranged");
@@ -281,14 +281,14 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.ok(swings >= autos.length * 0.25 && swings <= autos.length * 0.7, swings + " swings in " + autos.length);
   assert.ok(!ticks[autos[0]].clips.includes(P3 + ":melee"), "OBS: her first attack of the phase is never a swing");
   // OBS: the webs after four more: immune, she walks to the middle a tile a tick and plays her sequence the tick
-  // after she is there; from it she throws three a tick from 3 ticks on for 28 ticks, and attacks again 40 on.
+  // after she is there. This approach skips the opening volley. She attacks again 40 ticks on.
   const websAt = ticksWith(ticks, (tick) => tick.state.special === "webs")[0];
   assert.equal(websAt, 69);
   const there = ticksWith(ticks, (tick, n) => tick.position[P3]?.[0] === 29 && tick.position[P3][1] === 21).find((tick) => tick >= websAt);
   const cast = clipTicks(ticks, P3 + ":webs")[0];
   assert.equal(cast, there + 1);
   const thrown = projectileTicks(ticks, 1601).filter((tick) => tick < cast + 40);
-  assert.deepEqual([thrown[0], thrown.at(-1), thrown.length], [cast + 3, cast + 30, 28]);
+  assert.deepEqual([thrown[0], thrown.at(-1), thrown.length], [cast + 4, cast + 30, 27]);
   assert.ok(thrown.every((tick) => ticks[tick].projectiles.filter((p) => p.id === 1601).length === 3), "three a tick");
   // OBS: each web within 3 tiles west or south and 2 east or north of his tile.
   for (const tick of thrown) for (const { to } of ticks[tick].projectiles) {

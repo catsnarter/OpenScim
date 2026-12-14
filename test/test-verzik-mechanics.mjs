@@ -182,7 +182,37 @@ for (const distance of [null, 9, 10]) {
   assert.equal(isArenaTileWalkable(32, 24), true);
 }
 
-// OBS: regular webs have a target event one tick early. The opener picks at
+// OBS: first Normal casts 2296 east, 2832 west, 2157 diagonal and 4016 one step.
+// Inferred side centres. A skipped +3 must still queue the +4 player.
+for (const [start, column] of [[[26, 22], 45], [[32, 21], 20], [[31, 23], null], [[28, 21], null], [[29, 24], null]]) {
+  const { fight, context, boss, players: [a, b], events } = room("p3");
+  boss.position = start;
+  b.alive = false;
+  fight.throwWebsSpecial(boss, context);
+  while (!fight.special.castAt && fight.now < 10) {
+    fight.now++;
+    const [step] = fight.moveNpc(boss, context);
+    if (step) boss.position = step.path[0];
+    fight.websTurn(boss, context);
+  }
+  const cast = fight.special.castAt;
+  assert.ok(cast);
+  const volleys = () => events.flatMap((e) => e.projectiles ?? []);
+  fight.now = cast + 3;
+  fight.runTasks(context);
+  assert.equal(volleys().length, column ? 3 : 0);
+  if (column) {
+    assert.ok([21, 24, 27].some((y) => volleys().every(({ target: { position: [u, v] } }) =>
+      u >= column - 3 && u <= column + 2 && v >= y - 3 && v <= y + 2 && isArenaTileWalkable(u, v))));
+  }
+  a.position = [32, 30];
+  fight.now++;
+  fight.runTasks(context);
+  assert.equal(volleys().length, column ? 6 : 3);
+  assert.ok(volleys().slice(-3).every((p) => p.target.position[1] >= 27 && p.target.position[1] <= 32));
+}
+
+// OBS: regular webs have a target event one tick early. The centred opener picks at
 // launch. Inferred: replace a dead target with a survivor.
 for (const dies of [false, true]) {
   const { fight, context, boss, players: [a, b], events } = room("p3");
@@ -438,7 +468,7 @@ for (const [from, to, tile, delay] of [
 // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg 2213, inside her footprint.
 // This seed selects west for the first owner and east for the second.
 {
-  const { fight, context, boss, players: [a, b], npcs } = room("p3", 1135);
+  const { fight, context, boss, players: [a, b], npcs } = room("p3", 633);
   fight.arenaSet = true;
   fight.refreshArena();
   boss.position = [26, 23];
@@ -451,7 +481,7 @@ for (const [from, to, tile, delay] of [
 }
 
 // Inferred: initial origins are 3–8 tiles away. A blocked side must still
-// yield a legal tile, and the first chase step is available immediately.
+// yield a legal tile. This seed draws a delayed first turn for the whole wave.
 for (const [x, y] of [[18, 15], [46, 34], [32, 24]]) {
   const { fight, context, boss, players: [a, b], npcs } = room("p3");
   fight.arenaSet = true;
@@ -469,11 +499,32 @@ for (const [x, y] of [[18, 15], [46, 34], [32, 24]]) {
     const distance = Math.max(Math.abs(u - owner.position[0]), Math.abs(v - owner.position[1]));
     assert.ok(distance >= 3 && distance <= 8);
     assert.ok(isArenaTileWalkable(u, v));
+    assert.equal(state.firstMoveAt, fight.now + 1);
+    assert.deepEqual(fight.moveNpc(tornado, context), []);
+    fight.now++;
     assert.equal(fight.moveNpc(tornado, context).length, 1);
+    fight.now--;
   }
 }
 
 // Both seeds roll accurate attacks at the top of the damage range.
+// OBS: no swings on the first attack, or when moving from under or out of range.
+for (const [previousY, opening, swing] of [[21, false, true], [21, true, false], [20, false, false], [22, false, false]]) {
+  const { fight, context, boss, players: [a, b], events } = room("p3");
+  b.alive = false;
+  a.position = [32, 20];
+  a.kind = "player";
+  a.stats = Object.fromEntries(["attack", "strength", "defence", "ranged", "magic"].map((key) => [key, { current: 99 }]));
+  a.equipmentStats = { defenceMagic: 0, defenceRanged: 0 };
+  boss.previousPosition = [29, previousY];
+  boss.position = [29, 21];
+  fight.lastStyle = opening ? null : "magic";
+  fight.tankId = a.id;
+  fight.now = fight.nextAttackAt;
+  fight.turnPhase3(boss, context);
+  assert.equal(events.some(e => e.animations?.some(clip => clip.clipId === "melee")), swing);
+}
+
 // WIKI: 33 before enrage, 34 enraged. Inferred ranged exception from
 // Outside vaerric JaO3N3mzb0D-8fwLP5zF_g 2646.
 for (const [seed, style, enragedCap] of [[2086, "magic", 34], [3821, "range", 35]]) {

@@ -161,11 +161,10 @@ const p3 = {
   enragedMaxHit: { magic: 34, range: 35 }, // WIKI: magic
   prayedShare: 0.5, // WIKI
   meleeMaxHit: 63, // WIKI: everyone beside her, no prayer
-  // WIKI "there is a chance". OBS (25 raids, by her target's tile the tick before): 38 swings in 103 attacks with him
-  // beside her, none in 328 with him under her or 226 with him away.
-  meleeChance: 0.37,
-  // OBS (18 raids): she keeps her last style 315 times in 432; her first is either (10 ranged, 8 magic).
-  sameStyleChance: 0.73,
+  // OBS (17 distinct Normal raids): after the opener, 30 swings in 62 attacks
+  // with the tank beside her before and after movement, none in 36 moving into range.
+  meleeChance: 30 / 62, // inferred from eligible attacks
+  sameStyleChance: 312 / 433, // OBS: consecutive projectile styles, excluding green balls
   // OBS (18 raids): a projectile leaves this many cycles into her sequence (665 and 527 of them) and lands 15 cycles
   // a tile later, by the tiles from her middle, 179 at most; the hit on the tick after those cycles end.
   rangedFlightBase: 62,
@@ -179,9 +178,13 @@ const p3 = {
   websThrowTicks: 28,
   websNextAttack: 40,
   websPerTick: 3,
-  // OBS (18 raids): each web falls 3 west or south to 2 east or north of a player's tile, each tile of that square
-  // as often (alone: 243 of 243 inside it, 6 of them his own tile).
+  // OBS: all 687 regular Normal volleys fit this spread around a player.
   webSpread: [-3, 2],
+  // Inferred from 11 distant opening volleys. The three row sets with middle
+  // row 22, 23 or 24 fit equally well. Use the evenly spaced set.
+  webOpeningRows: [21, 24, 27],
+  webOpeningWest: 20,
+  webOpeningEast: 45,
   webLifeTicks: 14, // OBS: each web's object 14 ticks
   webHitpoints: 10, // WIKI
   webSnapMaxHit: 50, // inferred: WIKI "the web will snap, dealing high damage"
@@ -214,6 +217,10 @@ const p3 = {
   // puts the origin 3–8 tiles from the owner's pre-movement tile.
   initialTornadoMin: 3,
   initialTornadoMax: 8,
+  // OBS: in 2 of 17 Normal raids all initial tornado indices preceded
+  // Verzik's and their headings were unset (vaerric dYSQdDcwyLlOY2UBP1CPVw
+  // 3051 and AAOXjw1zqyps-L3U742qag 2359). Inferred wave-level turn order.
+  initialTornadoDelayChance: 2 / 17,
   // OBS: Outside, all 29 respawns wait at +1 and all 28 still visible at +2 move then.
   tornadoRespawnFirstMove: 2,
   // OBS: 25/25 later spawns with an inferred owner were 3–5 tiles from
@@ -294,6 +301,7 @@ export class VerzikEncounter {
     this.tankAwaySince = null;
     this.autos = 0;
     this.lastStyle = null; // her last projectile's style
+    delete this.hasCastWebs;
     this.specialIndex = 0;
     this.special = null; // { name, startedAt, ... } while one runs
     this.enraged = false;
@@ -1088,7 +1096,8 @@ export class VerzikEncounter {
     const players = this.players(context);
     const beside = (player) => edgeDistance(npc.position, npc.size, player.position) === 1;
     // OBS (25 raids): her first attack of the phase is never a swing (0 of 15 with her target beside her).
-    if (this.lastStyle !== null && beside(tank) && this.random() < p3.meleeChance) {
+    const wasBeside = edgeDistance(npc.previousPosition ?? npc.position, npc.size, tank.position) === 1;
+    if (this.lastStyle !== null && wasBeside && beside(tank) && this.random() < p3.meleeChance) {
       faceActorToward(npc, tank);
       this.clip(context, npc.id, "melee");
       for (const player of players.filter(beside)) this.hurt(player, "Verzik Vitur's melee", [0, p3.meleeMaxHit]);
@@ -1127,6 +1136,17 @@ export class VerzikEncounter {
   // (p3.websThrowFrom).
   throwWebsSpecial(npc, context) {
     this.beginSpecial(npc, "webs", Infinity);
+    // The straight walk takes diagonal steps first. Only a longer horizontal
+    // displacement can end with a due east or west step.
+    const dx = tiles.webs[0] - npc.position[0];
+    const dy = tiles.webs[1] - npc.position[1];
+    // OBS: 9 distant first openings after at least two steps ending horizontally.
+    // Inferred: skip +3 on the other 8 approaches. No sample starting at centre.
+    if (!this.hasCastWebs && (dx || dy)) {
+      this.special.openingColumn = Math.abs(dx) >= 2 && Math.abs(dx) > Math.abs(dy)
+        ? (dx > 0 ? p3.webOpeningEast : p3.webOpeningWest)
+        : null;
+    }
     npc.untargetable = true;
     // The tick she was first seen on the middle tile; her sequence comes the tick after (at once, if she stood there).
     this.special.thereAt = sameTile(npc.position, tiles.webs) ? this.now - 1 : null;
@@ -1138,6 +1158,8 @@ export class VerzikEncounter {
     if (this.special.thereAt === null) this.special.thereAt = this.now;
     if (this.now <= this.special.thereAt) return;
     this.special.castAt = this.now;
+    this.hasCastWebs = true;
+    const openingColumn = this.special.openingColumn;
     // OBS: frog_ntoad KAUvfhCgGPOTTbe9FE8i0Q, 2832–2863. Players can step
     // under her again 31 ticks from the cast, before her next regular attack.
     this.special.solidUntil = this.now + p3.websThrowFrom + p3.websThrowTicks;
@@ -1161,7 +1183,11 @@ export class VerzikEncounter {
     let queuedId;
     for (let i = 0; i < p3.websThrowTicks; i++) {
       this.later(p3.websThrowFrom + i, (ctx) => {
-        this.throwWebs(ctx, queuedId);
+        if (i === 0 && openingColumn !== undefined) {
+          if (openingColumn !== null) this.throwWebs(ctx, undefined, [openingColumn, pick(this.random, p3.webOpeningRows)]);
+        } else {
+          this.throwWebs(ctx, queuedId);
+        }
         if (i + 1 < p3.websThrowTicks && this.phase === "p3") {
           queuedId = this.pickWebPlayer(this.players(ctx))?.id;
         }
@@ -1173,16 +1199,16 @@ export class VerzikEncounter {
     // survivor twice. Inferred: sample independently each tick.
     return players.length > 1 ? pick(this.random, players) : players[0];
   }
-  throwWebs(context, queuedId) {
+  throwWebs(context, queuedId, openingTile) {
     const npc = this.verzik(context);
     const players = this.players(context);
     if (!npc || this.phase !== "p3" || !players.length) return;
     const from = centreOf(npc.position, npc.size);
-    // Inferred: pick at launch for the opener or if the queued player died.
-    const player = players.find((candidate) => candidate.id === queuedId) ?? this.pickWebPlayer(players);
+    // Inferred: later openers and dead queued targets use a live player at launch.
+    const aim = openingTile ?? (players.find((candidate) => candidate.id === queuedId) ?? this.pickWebPlayer(players)).position;
     const targets = [];
     for (let tries = 0; targets.length < p3.websPerTick && tries < 20; tries++) {
-      const tile = [player.position[0] + rollBetween(this.random, p3.webSpread), player.position[1] + rollBetween(this.random, p3.webSpread)];
+      const tile = [aim[0] + rollBetween(this.random, p3.webSpread), aim[1] + rollBetween(this.random, p3.webSpread)];
       if (isArenaTileWalkable(tile[0], tile[1]) && !inFootprint(npc.position, npc.size, tile) && !targets.some((other) => sameTile(other, tile))) targets.push(tile);
     }
     const projectiles = [];
@@ -1306,12 +1332,14 @@ export class VerzikEncounter {
     this.say(context, npc.id, "I'm not finished with you just yet!");
     if (!this.special) this.nextAttackAt = this.now + p3.enrageNextAttack;
     const players = this.players(context);
+    // Inferred: if their turns already passed, wait until the next NPC band.
+    const firstMoveAt = this.now + (this.random() < p3.initialTornadoDelayChance ? 1 : 0);
     for (const player of players) {
       const candidates = this.tornadoTiles(players, player.position, p3.initialTornadoMin, p3.initialTornadoMax);
       const west = this.random() < p3.initialTornadoWestChance;
       const preferred = candidates.filter(([x]) => west ? x < player.position[0] : x > player.position[0]);
       // At a wall the preferred side can be entirely outside the room.
-      if (candidates.length) this.spawnTornado(context, player.id, pick(this.random, preferred.length ? preferred : candidates));
+      if (candidates.length) this.spawnTornado(context, player.id, pick(this.random, preferred.length ? preferred : candidates), firstMoveAt);
     }
   }
   // OBS: an initial spawn inside her footprint at (28,29), Outside vaerric
@@ -1335,7 +1363,7 @@ export class VerzikEncounter {
     const candidates = this.tornadoTiles(this.players(context), owner.position, p3.tornadoRespawnMin, p3.tornadoRespawnMax);
     if (candidates.length) this.spawnTornado(context, playerId, pick(this.random, candidates), this.now + p3.tornadoRespawnFirstMove);
   }
-  // Initial tornadoes keep their turn in the enrage tick's NPC band.
+  // A respawn has its own delay, independent of the initial wave.
   spawnTornado(context, playerId, position, firstMoveAt = this.now) {
     if (this.phase !== "p3" || !this.player(playerId, context)) return;
     const id = `verzik-tornado-${this.nextId++}`;
