@@ -434,14 +434,14 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   const player = { alive: true, position: [34, 34] };
   const world = { getPlayer: () => player };
   const drops = [];
-  const tiles = [[32, 44], [32, 44], [29, 39], [36, 49], [30, 40], [31, 40]];
+  const tiles = [[29, 40], [29, 40], [32, 44], [36, 49], [30, 40], [31, 40]];
   olm.randomFloorTile = () => tiles.shift();
   olm.dropCrystal = (_, tile) => drops.push(tile);
   olm.rainCrystals({ tick: 3384, world }, 3384);
   player.position.splice(0, 2, 32, 44);
   olm.rainCrystals({ tick: 3386, world }, 3384);
   olm.rainCrystals({ tick: 3388, world }, 3384);
-  assert.deepEqual(drops, [[34, 34], [32, 44], [29, 39], [36, 49], [32, 44]]);
+  assert.deepEqual(drops, [[34, 34], [29, 40], [32, 44], [36, 49], [32, 44]]);
   player.alive = false;
   olm.rainCrystals({ tick: 3392, world }, 3384);
   player.alive = true;
@@ -879,6 +879,41 @@ await run({
   assert.deepEqual(trace(), first);
   olm.reset({ encounterSeed: 42 });
   assert.equal(olm.random(), combatRoll);
+}
+
+// OBS: Outside, 15 siphon pairs, 70 acid sprays and 741 roof volleys.
+// Check the actual projectile targets on both walls, including shared rows.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const ctx = { tick: 100 };
+  const tiles = [];
+  olm.message = () => {};
+  olm.animate = (_, a, g, shots) => tiles.push(...shots.map(s => s.target.position));
+  for (const side of ["west", "east"]) for (const facing of ["mid", "left", "right"]) {
+    const north = (side === "west") === (facing === "left");
+    const bands = facing === "mid" ? [[39, 44], [45, 49]] : north ? [[44, 47], [48, 52]] : [[35, 39], [40, 44]];
+    for (let seed = 1; seed <= 32; seed++) {
+      olm.reset({ encounterSeed: seed });
+      Object.assign(olm, { side, facing, now: ctx.tick });
+      const check = ranges => {
+        assert.equal(tiles.length, ranges.length);
+        assert.equal(new Set(tiles.map(t => t.join())).size, tiles.length);
+        ranges.forEach(([lo, hi], i) => assert.ok(tiles[i][1] >= lo && tiles[i][1] <= hi));
+        tiles.length = 0;
+      };
+      olm.lifeSiphon(ctx);
+      check(bands);
+      olm.rainCrystals(ctx, 98);
+      check([[35, 40], [40, 46], [46, 52]]);
+      olm.acidSpray(ctx);
+      assert.ok(tiles.length >= 7 && tiles.length <= 9);
+      if (north && facing !== "mid" && tiles.length === 8) {
+        assert.deepEqual(tiles.map(t => t[1]), [44, 45, 46, 47, 48, 49, 50, 51]);
+      }
+      check(tiles.map(() => [bands[0][0], Math.min(52, bands[1][1] + 1)]));
+    }
+  }
 }
 
 // OBS: RxdC03KQ 2626 and 2698, single bombs. Phase three splits

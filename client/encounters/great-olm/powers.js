@@ -47,11 +47,15 @@ const fallingCrystalDamage = [10, 20]; // OBS: 10 to 20 on the tile (25 hits); W
 // OBS: Outside, 32 single casts in phases one and two. All 37 phase-three
 // casts split the facing's rows into two bands, including after claw deaths.
 // Inferred centre split from 2w8tgpdA 3383 (rows 43 and 45).
-const bombRows = {
+// OBS: all 15 Life Siphon pairs also used these bands.
+const facingRows = {
   south: [[35, 39], [40, 44]],
   mid: [[39, 44], [45, 49]],
   north: [[44, 47], [48, 52]],
 };
+// OBS: 741/741 three-shot volleys after filtering out same-tick bombs
+// by launch height. The two boundary rows belong to adjacent bands.
+const roofRows = [[35, 40], [40, 46], [46, 52]];
 const bombExplosionTicks = 11; // OBS: from launch, 61 slow throws at +11 and 75 fast at +10.
 const bombDamagePerTile = 15; // OBS: 30 two tiles off, 45 one off; nothing 4 or more off. WIKI "+15 per tile closer"
 const bombReach = 4;
@@ -151,6 +155,12 @@ export const powers = {
     for (let guard = 0; guard < 64; guard++) {
       const tile = [this.randomInt(area.x), this.randomInt(area.y)];
       if (isArenaFootprintWalkable(tile, 1)) return tile;
+    }
+    // Keep even a repeated blocked-corner roll inside the requested area.
+    for (let y = area.y[0]; y <= area.y[1]; y++) {
+      for (let x = area.x[0]; x <= area.x[1]; x++) {
+        if (isArenaFootprintWalkable([x, y], 1)) return [x, y];
+      }
     }
     return [31, 43];
   },
@@ -304,14 +314,17 @@ export const powers = {
   },
   // OBS (four recordings): what the head throws leaves its mouth as it faces, 2 rows to that side, as its orbs do
   // (bombs 59 of 59, acid 351 of 351, the flame wall 30 of 30, Life Siphon 10 of 10).
+  facingBands() {
+    if (this.facing === "mid") return facingRows.mid;
+    return this.sees(this.facing, [floorX[0], floorY[0]]) ? facingRows.south : facingRows.north;
+  },
   crystalBombs(context) {
     const mouth = this.mouth(this.facing);
     // OBS: Outside object 29766 appeared one tick earlier in fast stance.
     // Bombs thrown together disappear together even when their flights differ.
     const early = this.fastStance ? 1 : 0;
     const explodesAt = context.tick + bombExplosionTicks - early;
-    const direction = this.facing === "mid" ? "mid" : this.sees(this.facing, [floorX[0], floorY[0]]) ? "south" : "north";
-    const bands = bombRows[direction];
+    const bands = this.facingBands();
     const rows = this.phaseIndex === 2 ? bands : [[bands[0][0], bands[1][1]]];
     for (const y of rows) {
       const tile = this.randomFloorTile({ x: floorX, y });
@@ -331,13 +344,24 @@ export const powers = {
   acidSpray(context) {
     const mouth = this.mouth(this.facing);
     const count = this.randomInt(sprayPools);
+    // OBS: 70 Outside sprays, including six solo. Rows progress across
+    // the facing, sometimes one row beyond it (5UJYZEdA 4612, row 50).
+    // Inferred: divide the rows into overlapping strips. All ten north
+    // sprays of eight shots used exactly rows 44 through 51.
+    const bands = this.facingBands();
+    const first = bands[0][0];
+    const last = Math.min(floorY[1], bands[1][1] + 1);
+    const span = last - first;
     // OBS: spray lands one tick earlier during the fast stance (557/570 with
     // the previous head return). Keep the recorded projectile cycles unchanged.
     const early = this.stanceTicks() === 2 ? 1 : 0;
     const taken = new Set();
     const projectiles = [];
-    for (let i = 0; i < count; i++) {
-      const tile = this.randomFloorTile();
+    for (let guard = 0; taken.size < count && guard < 64; guard++) {
+      const i = taken.size;
+      const low = first + Math.floor(i * span / count);
+      const high = span === count ? low : first + Math.round((i + 1) * span / count);
+      const tile = this.randomFloorTile({ x: floorX, y: [low, high] });
       if (taken.has(key(tile))) continue;
       taken.add(key(tile));
       // OBS: 10 cycles a tile from 46, as the bombs; the pool is down as it lands.
@@ -539,7 +563,7 @@ export const powers = {
   },
   lifeSiphon(context) {
     const mouth = this.mouth(this.facing);
-    const tiles = [this.randomFloorTile(), this.randomFloorTile()];
+    const tiles = this.facingBands().map(y => this.randomFloorTile({ x: floorX, y }));
     this.message(context, "The Great Olm prepares to absorb energy from anyone unprotected...");
     // OBS: 26 of 26 pools appear as their own projectile lands, 46 cycles plus 10 per tile.
     const shots = tiles.map((tile) => thrown(spotAnims.siphon, mouth, this.mouthHeight(), tile, 46 + 10 * chebyshev(mouth, tile)));
@@ -585,11 +609,10 @@ export const powers = {
       const target = player.alive && (onFloor(player.position) || inDoorway(player.position));
       this.dropCrystal(context, target ? [...player.position] : this.randomFloorTile());
     } else if (offset === 2) {
-      // OBS: all 1,273 three-shot volleys used distinct tiles. Inferred:
-      // sample the floor without replacement, including the player's tile.
+      // OBS: the bands overlap, but no two crystals share a tile.
       const taken = new Set();
       for (let guard = 0; taken.size < 3 && guard < 64; guard++) {
-        const tile = this.randomFloorTile();
+        const tile = this.randomFloorTile({ x: floorX, y: roofRows[taken.size] });
         if (taken.has(key(tile))) continue;
         taken.add(key(tile));
         this.dropCrystal(context, tile);
