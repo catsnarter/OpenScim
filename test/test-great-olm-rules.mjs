@@ -219,7 +219,7 @@ for (const catchUp of [false, true]) {
 
 // OBS: cEhyuva1WCW_xiAkqWPluA, death 2988, stance 2993 on an empty beat,
 // teleport 3009 instead of 3001. NnQw7JNV-3FisxDYpBM2fA changed after three
-// ticks. Inferred window: the empty beat falls 3–5 ticks after death.
+// ticks. Use the death animation to tell which half step opens the claw.
 // The fixture's first special is at 32 and its next empty beat at 40.
 for (const death of [34, 35, 36, 37, 38]) {
   const casts = [];
@@ -235,7 +235,48 @@ for (const death of [34, 35, 36, 37, 38]) {
     if (tick === death) olm.onNpcDefeated({ npcId: RIGHT, tick }, olm.context, "encounter-owned");
   });
   assert.deepEqual(shots, [36, 44, 52]);
-  assert.deepEqual(casts, [["lightning", 32], ["teleport", death >= 35 && death <= 37 ? 56 : 48]], `death at ${death}`);
+  assert.deepEqual(casts, [["lightning", 32], ["teleport", death === 35 || death === 36 ? 56 : 48]], `death at ${death}`);
+}
+
+// OBS: EoxO6hOlK6iPQ5Zk121ncw, the room emptied just before teleport.
+// Returning out of sight skips it, leaving burst for the next special.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [32, 23] };
+  const world = { getPlayer: () => player, getNpc: () => null, pendingHits: [] };
+  const casts = [];
+  Object.assign(olm, {
+    side: "west", phase: "active", inRoom: false, facing: "mid",
+    stepIndex: 2, clawIndex: 2, nextStepAt: 9017, claws: { leftClaw: "up", rightClaw: "up" },
+    sound() {}, attack() {}, teleport() { casts.push("teleport"); },
+    crystalBurst() { casts.push(this.now); },
+  });
+  const step = (tick) => olm.headTurn({ alive: true }, { tick, world });
+  for (let tick = 9017; tick < 10241; tick += 4) step(tick);
+  assert.deepEqual([olm.nextStepAt, olm.stepIndex, olm.clawIndex], [10241, 2, 2]);
+  olm.inRoom = true;
+  player.position = [32, 51];
+  step(10241);
+  assert.equal(olm.clawIndex, 0);
+  player.position = [32, 44];
+  for (let tick = 10245; tick <= 10257; tick += 4) step(tick);
+  assert.deepEqual(casts, [10257]);
+}
+
+// OBS: compare the animation timestamps directly, including a death and
+// animation on the same tick (5UJYZEdA) and one tick apart (AkqWPluA).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const [deathAnim, empty, change, hold] of [[4067, 4072, 4070, false], [2989, 2993, 2993, true]]) {
+    olm.nextStepAt = empty;
+    olm.aloneAt = olm.clawChangeAt(deathAnim);
+    olm.now = empty;
+    olm.claws.leftClaw = "up";
+    assert.equal(olm.aloneAt, change);
+    assert.equal(olm.holdClawBeat("E"), hold);
+  }
 }
 
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471. Test a one-HP loss

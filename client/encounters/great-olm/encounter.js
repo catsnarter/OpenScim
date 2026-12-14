@@ -487,7 +487,8 @@ class GreatOlmEncounter {
     }
     const seqs = name === "leftClaw" ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     const id = defeat.npcId;
-    this.tasks.push({ tick: defeat.tick + 1, task: () => this.look(name, "active", seqs.death) });
+    const deathAnimationAt = defeat.tick + 1;
+    this.tasks.push({ tick: deathAnimationAt, task: () => this.look(name, "active", seqs.death) });
     this.tasks.push({ tick: defeat.tick + clawGoneAfterDeath, task: (ctx) => {
       if (this.claws[name] !== "dead") return;
       this.claws[name] = "down";
@@ -497,9 +498,7 @@ class GreatOlmEncounter {
     const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
     const otherAlive = () => this.claws[other] === "up" || this.claws[other] === "rising";
     if (name === "rightClaw" && this.claws.leftClaw === "up") {
-      // OBS: even while clenched, the melee hand opens four ticks after the mage hand dies
-      // (TD_ZTlJc323oXp2w8tgpdA 3139–3143, WyrlE3PnDDh3BHUxIVThQg 7275–7279).
-      this.aloneAt = defeat.tick + 4;
+      this.aloneAt = this.clawChangeAt(deathAnimationAt);
       this.tasks.push({ tick: this.aloneAt, task: () => {
         if (this.claws.leftClaw !== "up" || this.floor.healingHand) return;
         const alone = locSeqIds.leftClaw.alone;
@@ -628,15 +627,22 @@ class GreatOlmEncounter {
     }
   }
   // OBS: Outside TD_ZTlJc323oXp2w8tgpdA, 3143 opens the claw, 3151 teleports.
-  // Inferred: while clenched or opening early the claw cannot advance its rotation.
-  // An empty beat during the stance change also holds it (cEhyuva1WCW_xiAkqWPluA,
-  // 2993 then teleport at 3009). OBS: change animations start 3–5 ticks after death.
+  // OBS: 35/35 stance changes start 3 or 4 ticks after animation 7352,
+  // aligned with the head's two-tick half steps. The death event can precede
+  // that animation by a tick (cEhyuva1WCW_xiAkqWPluA 2988/2989/2993).
+  clawChangeAt(deathAnimationAt) {
+    const earliest = deathAnimationAt + 3;
+    if (!Number.isFinite(this.nextStepAt)) return earliest;
+    return earliest + Math.abs(this.nextStepAt - earliest) % (stepTicks / 2);
+  }
+  // OBS: 5UJYZEdA changed at 4070, before the empty beat at 4072,
+  // and still teleported at 4080. A change on the beat holds the rotation.
   holdClawBeat(step) {
     if (step === "S" || this.claws.leftClaw !== "up") return false;
     if (this.now < this.clenchedUntil) return true;
     const look = this.looks.leftClaw;
     if (look?.start === this.now && look.seqId === locSeqIds.leftClaw.alone.unclench) return true;
-    return step === "E" && Math.abs(this.now - this.aloneAt) <= 1;
+    return step === "E" && this.now === this.aloneAt;
   }
   headTurn(head, context) {
     this.now = context.tick;
@@ -645,6 +651,10 @@ class GreatOlmEncounter {
     this.noteClawDamage(context);
     if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
     this.nextStepAt = context.tick + stepTicks;
+    // OBS: EoxO6hOlK6iPQ5Zk121ncw, no players on the 306 beats from
+    // 9017 to 10237. Inferred: keep the clock but hold the rotation.
+    // At 10241 the turn skips teleport, then burst fires at 10257.
+    if (!this.inRoom) return none;
     const step = beat[this.stepIndex];
     if (step !== "S" && this.phaseIndex < 2 && this.claws.leftClaw === "up" && this.claws.rightClaw === "up") {
       const left = context.world.getNpc(leftClawActorId);
@@ -659,7 +669,6 @@ class GreatOlmEncounter {
     // to repeat this claw beat after that shot without delaying the head.
     const held = this.holdClawBeat(step);
     this.stepIndex = (this.stepIndex + (held ? beat.length - 1 : 1)) % beat.length;
-    if (!this.inRoom) return none;
     // NPCs act before player movement, so this is already the previous tick's tile.
     const seen = player.position;
     const missed = player.alive && !this.sees(this.facing, seen);
