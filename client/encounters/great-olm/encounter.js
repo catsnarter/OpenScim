@@ -116,6 +116,9 @@ const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deep
 const powerReuseTicks = {
   acidSpray: 48, crystalBombs: 48,
   acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80,
+  // Inferred: no repeat in 120 Outside attack opportunities inside 80 ticks.
+  // The shortest observed repeat was 88 ticks, so the precise cutoff is uncertain.
+  lifeSiphon: 80,
 };
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): 5% of max HP over eight ticks. OBS: 2w8tgpdA
@@ -208,6 +211,7 @@ class GreatOlmEncounter {
     this.style = "magic";
     this.switchChance = openingStyleChance;
     this.powerCooldown = 0;
+    this.openingAttacksLeft = 0;
     this.powerReadyAt = {};
     this.lastPower = null;
     this.clawIndex = 0;
@@ -410,6 +414,9 @@ class GreatOlmEncounter {
   }
   rise(context) {
     const transition = this.phase === "sinking";
+    // OBS: no powers on the first two attacks in 17 entries or the first
+    // three after 33 transitions. Count actual shots, including spheres.
+    this.openingAttacksLeft = transition ? 3 : 2;
     const phase = this.phaseAt(this.phaseIndex);
     this.switchChance = openingStyleChance;
     this.side = phase.side;
@@ -763,7 +770,9 @@ class GreatOlmEncounter {
     // (Outside bjNXGuNOT-6ao4RxdC03KQ 3396–3404 and 3564–3580). Inferred:
     // roll the usual pool during cooldown, allowing only Siphon through.
     const ready = this.powerCooldown <= 0;
-    if ((ready || this.finalStand) && this.random() < powerChance[this.phaseIndex]) {
+    if (this.openingAttacksLeft > 0) {
+      this.openingAttacksLeft--;
+    } else if ((ready || this.finalStand) && this.random() < powerChance[this.phaseIndex]) {
       const powers = this.finalStand ? [...phase.powers, "lifeSiphon"] : phase.powers;
       const pool = powers.filter((name) =>
         (name !== this.lastPower || repeatablePowers.has(name)) &&

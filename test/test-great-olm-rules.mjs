@@ -401,6 +401,9 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
       }
     },
   }, { onTick(tick, engine) {
+    // With this seed the third 4:1 attack is Deep Burn. Powers do not
+    // emit the standard attack_started event. Neither 3:0 route allows one.
+    assert.equal(engine.encounter.lastPower, !mage && tick === 68 ? "deepBurn" : null, wall);
     if (route === "trident" && tick >= 24 && tick % 4 === 0) {
       assert.equal(engine.encounter.facing, ["left", "right", "mid"][(tick / 4) % 3], `${wall} tick ${tick}`);
     }
@@ -411,7 +414,7 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
     }
   } });
   assert.deepEqual(swings, Array.from({ length: 12 }, (_, i) => first + 4 * i));
-  assert.deepEqual(shots, mage ? [] : [36, 52, 68], wall);
+  assert.deepEqual(shots, mage ? [] : [36, 52], wall);
 }
 
 // OBS: Outside -25VcTB57JPaaJfR7ONEKA, head shot 2057, one crystal at 2065
@@ -491,6 +494,47 @@ for (const style of ["magic", "ranged"]) {
     }
   });
   assert.deepEqual(hits, [[26, 27], [30, 6], [34, 7], [38, 7], [42, 6], [46, 27], [50, 28], [54, 29]]);
+}
+
+// OBS: 34 entry shots and 99 post-transition shots without a power.
+// Force a power whenever possible. Spheres count, elapsed ticks do not.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const ctx = { tick: 100, world: { getNpc: () => null } };
+  olm.look = olm.raiseClaw = olm.sound = olm.message = olm.attackLook = () => {};
+  let result;
+  olm.standard = () => result = "standard";
+  olm.sphere = () => result = "sphere";
+  olm.usePower = name => result = name;
+  function shot(tick, ...rolls) {
+    ctx.tick = olm.now = tick;
+    olm.random = () => rolls.shift() ?? .99;
+    olm.attack({}, {}, ctx);
+    return result;
+  }
+  for (const transition of [false, true]) {
+    olm.reset({ encounterSeed: 4 });
+    olm.phase = transition ? "sinking" : "rising";
+    olm.phaseIndex = transition ? 2 : 0;
+    olm.phasePowers[0] = "crystal";
+    olm.rise(ctx);
+    assert.equal(shot(120, 0), "sphere");
+    assert.equal(shot(152, .2), "standard");
+    if (transition) assert.equal(shot(160, 0), "sphere");
+    assert.equal(shot(168, 0, 0), "fallingCrystals");
+  }
+  // Inferred 80-tick reuse even after a different power. Siphon can
+  // still bypass the shared cooldown when its own deadline arrives.
+  olm.finalStand = true;
+  assert.equal(shot(176, 0, .99), "lifeSiphon");
+  shot(184, .99);
+  shot(192, .99);
+  assert.equal(shot(200, 0, 0), "crystalBombs");
+  shot(208, .99);
+  shot(216, .99);
+  assert.notEqual(shot(248, 0, .99), "lifeSiphon");
+  assert.equal(shot(256, 0, .99), "lifeSiphon");
 }
 
 // Exercise the real power selector with seeded rolls, suppressing downstream effects.
