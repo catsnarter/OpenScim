@@ -701,6 +701,13 @@ class GreatOlmEncounter {
       if (this.incomingClawHit(pending, "right")) side = "right";
       else if (this.incomingClawHit(pending, "left")) side = "left";
       else if (this.now - Math.max(leftClaw, rightClaw) < 2 * stepTicks) side = rightClaw >= leftClaw ? "right" : "left";
+      // OBS: 2w8tgpdA 3475 and fR7ONEKA 2429 followed the visible claw
+      // when both were hit. Inferred in solo: a hidden claw cannot win over
+      // the other recent hit. Preserve the usual priority on the centre row.
+      if (side && !this.sees(side, seen)) {
+        const other = side === "right" ? "left" : "right";
+        if (this.now - this.clawHurtAt[other + "Claw"] < 2 * stepTicks || this.incomingClawHit(pending, other)) side = other;
+      }
       // OBS: 3185, 3329 and 3409 each turned left, then back to the middle eight ticks later
       // without another hit. Inferred: reconsider only a turn made while the player was visible.
       this.followingClaw = side !== null && this.sees(side, seen);

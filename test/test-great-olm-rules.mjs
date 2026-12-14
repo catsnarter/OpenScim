@@ -279,6 +279,21 @@ for (const death of [34, 35, 36, 37, 38]) {
   }
 }
 
+// OBS: 2w8tgpdA 3475 and fR7ONEKA 2429. When both claws took damage,
+// only the left could see the players. Mirror the situation on both walls.
+{
+  const { registry } = await loadEnvironment();
+  for (const side of ["west", "east"]) for (const [offset, expected] of [[2, "left"], [-2, "right"], [0, "right"]]) {
+    const olm = registry.factories.get(KIND)();
+    const player = { alive: true, position: [32, 44 + (side === "west" ? offset : -offset)] };
+    const world = { getPlayer: () => player, getNpc: () => null, pendingHits: [] };
+    Object.assign(olm, { side, phase: "active", inRoom: true, facing: "mid", stepIndex: 0, nextStepAt: 100,
+      claws: { leftClaw: "up", rightClaw: "up" }, clawHurtAt: { leftClaw: 99, rightClaw: 99 } });
+    olm.headTurn({ alive: true }, { tick: 100, world });
+    assert.equal(olm.facing, expected);
+  }
+}
+
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471. Test a one-HP loss
 // outside the player damage hook, then a second hit on a separate timer.
 await run({
