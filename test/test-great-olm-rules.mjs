@@ -528,6 +528,59 @@ for (const style of ["magic", "ranged"]) {
   }
 }
 
+// OBS: minimum launch gaps across Outside raids, including the 48-tick
+// bomb repeat at 2802. A different power must not erase an earlier timer.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const original = olm.usePower;
+  olm.attackLook = olm.animate = olm.sphere = () => {};
+  olm.standard = () => ({});
+  const player = { position: [32, 44], alive: true };
+  const ctx = { world: { getPlayer: () => player } };
+  const attack = (tick, roll) => {
+    olm.now = ctx.tick = tick;
+    const rolls = [0, roll];
+    olm.random = () => rolls.shift() ?? .99;
+    return olm.attack({}, player, ctx);
+  };
+  const periods = { acidSpray: 48, crystalBombs: 48, acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80 };
+  for (const [name, duration] of Object.entries(periods)) {
+    for (const offset of [-1, 0]) {
+      const possible = new Set();
+      for (let i = 0; i < 60; i++) {
+        olm.reset({ encounterSeed: 4 });
+        olm.phaseIndex = 2;
+        const powers = olm.phaseAt(2).powers;
+        olm.usePower = () => {};
+        attack(100, (powers.indexOf(name) + .5) / powers.length);
+        assert.equal(olm.lastPower, name);
+        olm.powerCooldown = 0;
+        attack(124, 0);
+        assert.notEqual(olm.lastPower, name);
+        olm.powerCooldown = 0;
+        olm.usePower = power => possible.add(power);
+        attack(100 + duration + offset, (i + .5) / 60);
+      }
+      assert.equal(possible.has(name), offset === 0, name);
+    }
+  }
+  olm.reset({ encounterSeed: 4 });
+  olm.phasePowers[0] = "acid";
+  olm.powerReadyAt = { acidSpray: 148, acidDrip: 180 };
+  assert.equal(attack(140, .99).npcAttacks.length, 1, "both powers cooling down");
+  olm.reset({ encounterSeed: 4 });
+  assert.deepEqual(olm.powerReadyAt, {});
+  olm.usePower = original;
+  olm.phasePowers[0] = "flame";
+  player.position = [32, 35];
+  attack(4847, 0);
+  assert.deepEqual([olm.powerCooldown, olm.lastPower, olm.powerReadyAt], [0, null, {}]);
+  player.position = [32, 44];
+  attack(4855, 0);
+  assert.equal(olm.powerReadyAt.flameWall, 4935);
+}
+
 // OBS: 204/1021 direct switches. Inferred: with one hidden roll, exactly
 // one flip in two changes the visible style (2 * .2 * .8 = .32).
 {

@@ -110,6 +110,13 @@ const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
 // 7070/7206 and bjNXGuNOT-6ao4RxdC03KQ 2754/2802.
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 10637/10757 repeated Deep Burn in one flame phase.
 const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]);
+// Inferred from minimum same-power intervals across 17 Outside raids.
+// OBS: RxdC03KQ bombs 2754/2802. TVY-_WiA 8686 was a drip (end height
+// 160), not a spray 24 ticks before 8710. Measure from launch, not impact.
+const powerReuseTicks = {
+  acidSpray: 48, crystalBombs: 48,
+  acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80,
+};
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
 // WIKI (Strategies): 5% of max HP over eight ticks. OBS: 2w8tgpdA
 // 3027-3031 lost 19 + 58 + 28 of 2100 HP. Inferred: sample HP on
@@ -201,6 +208,7 @@ class GreatOlmEncounter {
     this.style = "magic";
     this.switchChance = openingStyleChance;
     this.powerCooldown = 0;
+    this.powerReadyAt = {};
     this.lastPower = null;
     this.clawIndex = 0;
     this.clenchedUntil = -1;
@@ -757,12 +765,17 @@ class GreatOlmEncounter {
     const ready = this.powerCooldown <= 0;
     if ((ready || this.finalStand) && this.random() < powerChance[this.phaseIndex]) {
       const powers = this.finalStand ? [...phase.powers, "lifeSiphon"] : phase.powers;
-      const pool = powers.filter((name) => name !== this.lastPower || repeatablePowers.has(name));
-      const power = pool[Math.floor(this.random() * pool.length)];
-      if (ready || power === "lifeSiphon") {
-        this.lastPower = power;
-        this.powerCooldown = powerCooldown;
-        this.usePower(power, player, context);
+      const pool = powers.filter((name) =>
+        (name !== this.lastPower || repeatablePowers.has(name)) &&
+        (this.powerReadyAt[name] === undefined || context.tick >= this.powerReadyAt[name]));
+      const power = pool.length ? pool[Math.floor(this.random() * pool.length)] : null;
+      if (power && (ready || power === "lifeSiphon")) {
+        // OBS: nUVpLsgA 4847/4855. A failed wall leaves the next cast available.
+        if (this.usePower(power, player, context) !== false) {
+          this.lastPower = power;
+          this.powerCooldown = powerCooldown;
+          if (powerReuseTicks[power]) this.powerReadyAt[power] = context.tick + powerReuseTicks[power];
+        }
         return none;
       }
     }
