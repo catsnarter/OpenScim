@@ -266,7 +266,8 @@ for (const dies of [false, true]) {
 // WIKI: Aranea boots protect against a snap once every 8 ticks, individually.
 {
   const { fight, context, players: [a, b] } = room("p3");
-  a.equipment.boots = b.equipment.boots = 29806;
+  a.equipment.boots = 29806;
+  b.equipment.feet = 33202; // CACHE: alternate Aranea boots id
   const snap = (tick) => {
     fight.now = tick;
     fight.held.clear();

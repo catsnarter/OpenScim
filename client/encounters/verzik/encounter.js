@@ -1247,7 +1247,8 @@ export class VerzikEncounter {
         const player = this.player(playerId, context);
         if (!player) continue;
         // WIKI: the boots prevent the snap, not the initial bind.
-        if (getCanonicalEquipmentId(player.equipment?.boots) === araneaBootsId && this.now >= (this.araneaReady.get(playerId) ?? 0)) {
+        const boots = player.equipment?.boots ?? player.equipment?.feet;
+        if (getCanonicalEquipmentId(boots) === araneaBootsId && this.now >= (this.araneaReady.get(playerId) ?? 0)) {
           this.araneaReady.set(playerId, this.now + p3.araneaCooldown);
           this.message(context, "Your Aranea boots let you avoid the spider-based attack.");
         } else this.hurt(player, "Verzik Vitur's web", [0, p3.webSnapMaxHit]);
