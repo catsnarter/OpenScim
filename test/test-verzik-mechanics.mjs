@@ -361,12 +361,14 @@ for (const [from, to, tile, delay] of [
   fight.now = 8;
   fight.runTasks(context);
   const pass = shots()[1];
+  assert.deepEqual(events.flatMap((e) => e.graphics ?? []), [fight.onActor(1599, a, 0, 100)]);
   assert.equal(pass.target.actorId, b.id);
   assert.deepEqual([pass.startDelayCycles, pass.endDelayCycles, pass.startHeight, pass.endHeight, pass.slope], [0, 205, 100, 100, 50]);
   assert.equal(fight.tasks[0].tick, 15);
   fight.now = 15;
   fight.runTasks(context);
   assert.equal(shots().length, 2);
+  assert.equal(events.flatMap((e) => e.graphics ?? []).length, 1);
   assert.deepEqual(fight.flush(), []);
 }
 
@@ -380,6 +382,7 @@ for (const [from, to, tile, delay] of [
   fight.now = 8;
   fight.runTasks(context);
   assert.equal(events.flatMap((e) => e.projectiles ?? []).length, 1);
+  assert.deepEqual(events.flatMap((e) => e.graphics ?? []), [fight.onActor(1600, a)]); // OBS: explosion only
   assert.equal(fight.flush()[0].baseDamage, 74); // WIKI: 75% of 99
 }
 

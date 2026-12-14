@@ -95,6 +95,7 @@ export const spotAnims = {
   yellowBlast: 1596, // to each player
   yellowSafe: 1597, // on a player a pool protected
   greenBall: 1598,
+  greenBallPass: 1599, // OBS: on the player passing the ball
   greenBallHit: 1600,
   web: 1601, // to a tile
   tornadoHit: 1602, // on the player a tornado reaches

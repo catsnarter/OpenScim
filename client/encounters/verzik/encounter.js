@@ -1278,7 +1278,11 @@ export class VerzikEncounter {
       if (!player || this.phase !== "p3") return;
       const everyone = this.players(ctx);
       const next = everyone.find((other) => !had.includes(other.id) && chebyshev(other.position, player.position) <= p3.greenPassRange);
-      if (next) return this.throwGreenBall(ctx, player.position, next, [...had, next.id]);
+      if (next) {
+        // OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2418, on the passer at height 100.
+        this.show(ctx, { graphics: [this.onActor(spotAnims.greenBallPass, player, 0, 100)] });
+        return this.throwGreenBall(ctx, player.position, next, [...had, next.id]);
+      }
       if (had.length > 1 && everyone.every((other) => had.includes(other.id))) return;
       this.show(ctx, { graphics: [this.onActor(spotAnims.greenBallHit, player)] });
       this.sound(ctx, "greenBallLands", player.position);
