@@ -457,6 +457,24 @@ for (const [from, to, tile, delay] of [
   assert.deepEqual(rolls, new Set([5, 6, 7, 8, 9, 10]));
 }
 
+// Inferred: losing a teammate before the first impact still causes an explosion.
+// After a pass, the ball dissipates if every survivor has received it.
+for (const passed of [false, true]) {
+  const { fight, context, players: [a, b] } = room("p3");
+  a.vitals = b.vitals = { maxHp: 99 };
+  fight.throwGreenBall(context, [37, 25], a, [a.id]);
+  if (passed) {
+    fight.now = 8;
+    fight.runTasks(context);
+    assert.equal(fight.flush().length, 2);
+    a.alive = false;
+  } else b.alive = false;
+  fight.now = passed ? 15 : 8;
+  fight.runTasks(context);
+  assert.deepEqual(fight.flush().map((hit) => hit.baseDamage), passed ? [] : [74]);
+  assert.equal(fight.tasks.length, 0);
+}
+
 // Inferred: three tiles is outside the passing range. The opening hit still resolves at tick eight.
 {
   const { fight, context, players: [a, b], events } = room("p3");
