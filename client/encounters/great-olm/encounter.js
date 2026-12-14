@@ -300,7 +300,15 @@ class GreatOlmEncounter {
     this.syncTargets(context);
     const damages = this.pending;
     this.pending = [];
-    return damages;
+    return damages.length > 1 ? this.hitsForLife(damages, this.deaths) : damages;
+  }
+  // The engine applies these in order and respawns immediately on a lethal
+  // hit. A second hazard on the old tile belongs to the life that just ended.
+  *hitsForLife(damages, life) {
+    for (const hit of damages) {
+      if (this.deaths !== life) return;
+      yield hit;
+    }
   }
   processPostTick(context) {
     // After the player's step: the game says he passed the barrier on the tick he steps onto row 34.

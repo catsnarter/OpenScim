@@ -657,6 +657,26 @@ for (const protectedOnLanding of [true, false]) {
   }
 }
 
+// A lethal burst over an acid pool must not carry the next hit through
+// respawn. With enough HP both hits still land on the same tick.
+for (const hp of [1, 99]) {
+  await run({
+    ticks: 25, mechanics: { greatOlmFirstWall: "west", infiniteHealth: false },
+    script: (tick, api) => { if (tick === 1) api.moveTo(32, 44); },
+  }, (tick, engine) => {
+    if (tick === 24) {
+      engine.encounter.nextStepAt = Infinity;
+      engine.player().vitals.hp = hp;
+      engine.encounter.hurt("Crystal burst", 25);
+      engine.encounter.hurt("Acid", 5);
+    }
+    if (tick === 25) {
+      assert.equal(engine.player().vitals.hp, hp === 1 ? 99 : 69);
+      assert.equal(engine.getLastTickEvents().some((event) => event.type === "player_respawned"), hp === 1);
+    }
+  });
+}
+
 // --- the last phase: a claw killed while the other lives grows back ---
 {
   let regrown = null;
