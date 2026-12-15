@@ -14,7 +14,10 @@ const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
 });
 const renderConfig = {
   terrainMapSquare: mapSquare,
-  locRender: { bounds: null, levels: [0], excludedLocIds: [45627, 45747] }, // CACHE static obelisk
+  // CACHE 15184: the lower floor includes the obelisk base (45627).
+  // The upper plane fills the perimeter and adds the statue plinths.
+  // Only the static placeholder (45747) is replaced by a live NPC.
+  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747] },
   spotAnimIds: [
     1446, 1447, 2147, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
     2250, 2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240,

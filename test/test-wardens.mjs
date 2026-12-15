@@ -87,7 +87,7 @@ try {
             return match ? [Number(match[1])] : [];
           }),
         ).size,
-        tomb: queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c)),
+        tombPlanes: queue.commands.filter((c) => scene.cachedTerrainMeshes.includes(c)).length,
       };
       return queue;
     };
@@ -128,7 +128,9 @@ try {
     assert.equal(await page.evaluate(() => Boolean(scene.hintElement?.isConnected)), false);
     assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.ruins, start !== "shield");
-    assert.equal(room.tomb, start === "shield");
+    // CACHE 15184 needs both the lower floor and the upper gallery.
+    // Neither should remain under the P3 platform.
+    assert.equal(room.tombPlanes, start === "shield" ? 2 : 0);
     if (start === "final") {
       assert.equal(room.pit, false);
       assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
@@ -187,10 +189,11 @@ try {
       start === "block" ? [32, 37] : start === "core2" ? [37, 34] : [32, 40],
     ]);
     await page.waitForFunction(
-      (phase) => window.room?.phase === phase && window.room.tomb && !window.room.pit,
+      (phase) => window.room?.phase === phase && !window.room.pit,
       phase,
       { timeout: 120000 },
     );
+    assert.equal(await page.evaluate(() => window.room.tombPlanes), 2, start);
   }
   // Allow the app to process the lethal tick so its own outcome screen
   // opens. The drill must not include any times from the previous runs.
