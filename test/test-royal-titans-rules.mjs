@@ -265,6 +265,14 @@ const setHp = (engine, id, hp) => {
   assert.equal(new Set(came.map((npc) => npc.position[0])).size, 1);
   assert.deepEqual(came.map((npc) => npc.position[1]).sort(), [33, 34, 35]);
   assert.ok(came.every((npc) => npc.vitals.hp === 40)); // TABLE
+  // Her next call: not for 30 to 61 ticks after this one, and never while any of these stand (OBS).
+  const branda = engine.encounter.titans.branda;
+  const wait = branda.nextCallAt - (now(engine) - 2);
+  assert.ok(wait >= 30 && wait <= 61, "wait " + wait);
+  const nextCallAt = branda.nextCallAt;
+  branda.nextCallAt = -Infinity;
+  assert.equal(engine.encounter.calls(branda, engine.worldState), false);
+  branda.nextCallAt = nextCallAt;
   const places = came.map((npc) => [...npc.position]);
   run(engine, 2);
   assert.deepEqual(npcs(engine, FIRE_ELEMENTAL).map((npc) => npc.position), places);
@@ -413,7 +421,7 @@ const setHp = (engine, id, hp) => {
   // Her stomp goes through Protect from Melee, for up to 13 (OBS: half of 26).
   place(engine, [31, 34]);
   const before = engine.damageHistory.length;
-  run(engine, 120, () => {
+  run(engine, 180, () => {
     const { blast } = state(engine);
     place(engine, blast ? blast.safe : [31, 34]);
   });

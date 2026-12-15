@@ -84,11 +84,13 @@ const stompLandTicks = 1; // OBS: the hit a tick after the stomp
 // WIKI: the enraged titan's stomp deals "up to 10 hitpoints of prayer-piercing damage". OBS (duo, 47 hits through
 // Protect from Melee): 0 to 13, five of them 11 to 13. inferred: the same roll, halved, so that 26 is 13.
 const enragedThroughPrayer = { type: "reduce", value: 0.5 };
-// WIKI: no elementals until a titan has taken 100 damage. OBS (duo, 48 fights): a titan's first cast was a wall 95
-// times in 96; its second was a wall 58 times in 59 with less than 100 dealt to the two by then, and elementals 28
-// times in 29 with 100 or more, mostly to the other titan.
+// WIKI: no elementals until a titan has taken 100 damage. OBS (93 fights): a titan calls them at its first cast or turn
+// after that (149 of 149 in the first phase), never while any it called still stands (1 of 489 casts and turns), and
+// then not again for a while: after each call, a wait of 30 to 61 ticks, each as likely (the fit to 1,211 casts and
+// turns, against which it gives 2.7, 56, 44, 75, 112 and 158 calls where 3, 59, 42, 79, 109 and 158 were made, by
+// 7-tick bands from 28 ticks after the last). Every cast or turn it does not call is a wall or a stomp.
 const summonAfterDamage = 100;
-const summonFirstChance = [3, 4]; // OBS (duo): in a later cycle elementals then a wall 42 times, a wall then elementals 15
+const callWaitTicks = [30, 61];
 const lateThreshold = 0.35; // WIKI: the second phase at 35% of either (OBS: not at 213 of 600, on at 176)
 const leapAfterActionTicks = 7; // OBS (4 of 4): a titan leaps the tick after, or 7 ticks after its last cast or stomp
 const leapTicks = 2; // OBS: it lands 2 ticks after it leaps
@@ -101,7 +103,6 @@ const safeTileGoneTicks = 13; // OBS: the safe tile's marker goes 13 ticks after
 const afterBlastTicks = 14; // OBS: the titans' next turn 14 ticks after a charge
 const blastAfterActionTicks = 8; // OBS: a blast is charged 8 ticks after the turn before it
 const turnsBetweenBlasts = [1, 3]; // OBS: 1, 2 or 3 turns between blasts (9 gaps)
-const lateSummonChance = [3, 11]; // OBS: a titan's turn was a call of elementals 12 times in 44, at most once per titan between blasts
 const safeRows = [30, 32]; // OBS (9 of 9): with both alive the safe tile is in the three middle rows
 const defeatedTicks = 1; // OBS: a dead titan is its kneeling self a tick later
 const victoryTicks = 5; // inferred: the fight is over as the second titan has knelt
@@ -217,8 +218,8 @@ class RoyalTitansEncounter {
     // state: "waiting" | "leaving" | "first" | "pacing" | "second" | "away" | "returning" | "stomping" | "leap" |
     // "air" | "late" | "dead"
     this.titans = Object.fromEntries(["branda", "eldric"].map((key) => [key, {
-      key, id: key, state: "waiting", at: firstCycleTick[key], walk: null, actions: [], stompsLeft: 0, lastActionAt: -Infinity,
-      returnRow: null, target: null, landed: false, enraged: false, enrageLine: false, called: false, queued: [],
+      key, id: key, state: "waiting", at: firstCycleTick[key], walk: null, stompsLeft: 0, lastActionAt: -Infinity,
+      returnRow: null, target: null, landed: false, enraged: false, enrageLine: false, nextCallAt: -Infinity, queued: [],
     }]));
     this.walls = []; // { id, kind, tile, fadesAt, goneAt }
     this.warnings = []; // { kind, row, formsAt, by }
@@ -396,7 +397,6 @@ class RoyalTitansEncounter {
     switch (titan.state) {
       case "waiting": // beside the strip: off to its side's far column
         if (this.now < titan.at) return;
-        titan.actions = this.summonsYet(context.world) ? (this.chance(summonFirstChance) ? ["summon", "wall"] : ["wall", "summon"]) : ["wall", "wall"];
         titan.walk = [places[titan.key].awayX, actor.position[1]];
         titan.state = "leaving";
         return;
@@ -407,7 +407,7 @@ class RoyalTitansEncounter {
         return;
       case "first":
         if (this.now < titan.at) return;
-        this.act(titan, titan.actions[0], context);
+        this.act(titan, this.calls(titan, context.world) ? "summon" : "wall", context);
         titan.state = "pacing";
         titan.at = this.now + paceAfterTicks;
         titan.pacing = false;
@@ -429,8 +429,7 @@ class RoyalTitansEncounter {
       }
       case "second":
         if (this.now < titan.at) return;
-        // OBS: the second cast of a cycle that began before the 100 damage is elementals if it has been dealt since.
-        this.act(titan, titan.actions[0] === "wall" && titan.actions[1] === "wall" && this.summonsYet(context.world) ? "summon" : titan.actions[1], context);
+        this.act(titan, this.calls(titan, context.world) ? "summon" : "wall", context);
         titan.state = "away";
         titan.at = this.now + returnAfterTicks;
         titan.returnRow = null;
@@ -462,7 +461,7 @@ class RoyalTitansEncounter {
         const inRows = Boolean(target) && target.position[1] >= actor.position[1] && target.position[1] <= actor.position[1] + titanSize - 1;
         // OBS: with him out of its rows, at any stomp, it casts instead and goes.
         if (!inRows) {
-          this.act(titan, "wall", context);
+          this.act(titan, this.calls(titan, context.world) ? "summon" : "wall", context);
           titan.stompsLeft = 0;
         } else {
           this.stomp(titan, context, true);
@@ -488,6 +487,12 @@ class RoyalTitansEncounter {
       const actor = this.actor(world, key);
       return actor && actor.vitals.maxHp - actor.vitals.hp >= summonAfterDamage;
     });
+  }
+  // Whether its cast or turn now is a call of elementals.
+  calls(titan, world) {
+    if (this.now < titan.nextCallAt || !this.summonsYet(world)) return false;
+    const kind = elementOf[titan.key];
+    return !this.elementals.some((elemental) => elemental.kind === kind && world.getNpc(elemental.id)?.alive);
   }
   act(titan, action, context) {
     titan.lastActionAt = this.now;
@@ -630,7 +635,7 @@ class RoyalTitansEncounter {
   summon(titan, context) {
     const kind = elementOf[titan.key];
     const actor = this.actor(context.world, titan.key);
-    titan.called = true;
+    titan.nextCallAt = this.now + this.randomInt(callWaitTicks);
     this.visual(context, { animations: [[titan.id, "summon"]], graphics: titan.key === "branda" ? [onActor(spotAnims.brandaSummon, actor)] : [] });
     this.later(elementalComeTicks, (ctx) => {
       if (this.phase === "done" || !this.actor(ctx.world, titan.key)?.alive) return;
@@ -823,12 +828,11 @@ class RoyalTitansEncounter {
     if (this.now < this.late.at) return;
     if (this.late.kind === "blast") {
       this.chargeBlast(living, context);
-      for (const titan of living) titan.called = false;
       this.late = { at: this.now + afterBlastTicks, kind: "turn", left: this.randomInt(turnsBetweenBlasts) };
       return;
     }
     for (const titan of living) {
-      if (!titan.called && this.summonsYet(context.world) && this.chance(lateSummonChance)) this.act(titan, "summon", context);
+      if (this.calls(titan, context.world)) this.act(titan, "summon", context);
       else this.stomp(titan, context, true);
     }
     this.late = this.late.left > 1 ? { at: this.now + stompSpeed, kind: "turn", left: this.late.left - 1 } : { at: this.now + blastAfterActionTicks, kind: "blast", left: 0 };
