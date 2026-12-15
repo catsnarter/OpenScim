@@ -171,14 +171,7 @@ export function markers(state, flat = false) {
   // The most imminent impact owns the tile when attacks overlap.
   for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
-      if (
-        !guides &&
-        !flat &&
-        !warning.source.endsWith(" drones") &&
-        warning.source !== "Kephri impact" &&
-        warning.source !== "Siphon shockwave"
-      )
-        continue;
+      if (!guides && !flat && !warning.source.endsWith(" drones")) continue;
       if (state.phase === "enrage" && !supported(tile, state)) continue;
       const urgent = warning.due - state.tick <= 1;
       const color =

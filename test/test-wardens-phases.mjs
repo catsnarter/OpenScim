@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
-import { attack, equip, offensive, special, use } from "../tools/determinism/scenarios/common.mjs";
+import { attack, equip, offensive, protect, special, use } from "../tools/determinism/scenarios/common.mjs";
 import { beams, center, drones, droneCenters, safe, trough, markers } from "../client/encounters/wardens/floor.js";
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
@@ -185,9 +185,19 @@ for (const enabled of [false, true]) {
   f.random = () => 0.75;
   const player = { ...blocker, position: [32, 41] };
   phantoms(f, { ...ctx, tick: 1, world: { ...ctx.world, getPlayer: () => player } });
-  assert.equal(f.pending[0].attackType, enabled ? "magic" : "range");
+  assert.equal(f.pending[0].attackType, "range");
+  assert.equal(f.pending[0].due, 1);
+  assert.equal(f.pending[1].attackType, "magic");
+  assert.equal(f.pending[1].due, 5);
+  assert.equal(f.pending[1].baseDamage[1], enabled ? 34 : 28);
   assert.equal(f.pending[1].source, "Kephri impact");
   assert.equal(f.pending[1].tiles.length, enabled ? 9 : 1);
+  const context = { ...ctx, world: { ...ctx.world, getPlayer: () => player } };
+  assert.equal(impacts(f, { ...context, tick: 1 })[0].prayerReduction.type, "reduce");
+  player.position = [33, 42];
+  assert.equal(impacts(f, { ...context, tick: 5 }).length, Number(enabled));
+  phantoms(f, { ...context, tick: 6 });
+  assert.equal(f.pending[0].attackType, enabled ? "magic" : "range");
 }
 const { getCombatAchievements } = await import("../client/combatAchievements/tracker.js");
 
@@ -265,10 +275,16 @@ for (const scenario of scenarios.slice(0, 2)) {
     waves = new Set(),
     forms = new Set();
   let restoration, firstFinal, edge, downs, broken, landing, defeated;
+  const steps = [];
   const projections = new Map();
   const result = await runScenario(scenario, {
     onTick(t, e) {
       const s = e.getEncounterSnapshot().state;
+      // OBS west approach. Mirror on the opposite side.
+      if ((s.phase === "waking" || s.phase === "shield") && steps.length < 5) {
+        const n = e.worldState.getNpc("shield") ?? e.worldState.getNpc(s.side);
+        if (steps.length || n.position[0] !== (s.side === "west" ? 16 : 44)) steps.push(n.position[0]);
+      }
       if (s.phase === "falling" && phases.at(-1) !== "falling") broken = t;
       if (s.phase === "core" && phases.at(-1) !== "core") {
         landing = t;
@@ -296,6 +312,7 @@ for (const scenario of scenarios.slice(0, 2)) {
     },
   });
   assert.equal(result.outcome, "victory", scenario.name + " " + phases.join(" "));
+  assert.deepEqual(steps, scenario.mechanics.wardenRoute === "east" ? [43, 42, 41, 40, 39] : [17, 18, 19, 20, 21]);
   assert.equal(restoration - defeated, 4);
   assert.equal(firstFinal - restoration, 15);
   assert.ok(downs > 0);
@@ -318,6 +335,23 @@ for (const scenario of scenarios.slice(0, 2)) {
 
 // Compare the plain rapier script with the WIKI melee switch and dagger
 // specials. The indexed expert clears took two or three downs (OBS).
+function hitCore(api, find) {
+  const p = api.player();
+  if (p.offensivePrayer !== "Piety") offensive(api, "Piety");
+  const spec = p.specialAttack.energy >= 25;
+  for (const [id, slot] of [
+    [spec ? 5698 : 22324, "weapon"],
+    [29801, "amulet"],
+    [21295, "cape"],
+    [22981, "hands"],
+    [28307, "ring"],
+    [22322, "shield"],
+  ]) {
+    if (find(id) >= 0) equip(api, find(id), slot);
+  }
+  if (spec && !p.isSpecialAttackActive) special(api);
+  if (p.attackTarget !== "core") attack(api, "core");
+}
 let exposures = 0;
 const geared = await runScenario({
   ...scenarios[0],
@@ -333,24 +367,69 @@ const geared = await runScenario({
     const find = (id) => p.inventory.findIndex((item) => item?.id === id);
     // CACHE loadout IDs. WIKI dagger specials cost 25% without adrenaline.
     if (s.downs === 1 && find(12695) >= 0) use(api, find(12695));
-    if (p.offensivePrayer !== "Piety") offensive(api, "Piety");
-    const spec = p.specialAttack.energy >= 25;
-    for (const [id, slot] of [
-      [spec ? 5698 : 22324, "weapon"],
-      [29801, "amulet"],
-      [21295, "cape"],
-      [22981, "hands"],
-      [28307, "ring"],
-      [22322, "shield"],
-    ]) {
-      if (find(id) >= 0) equip(api, find(id), slot);
-    }
-    if (spec && !p.isSpecialAttackActive) special(api);
-    if (p.attackTarget !== "core") attack(api, "core");
+    hitCore(api, find);
   },
 });
 assert.equal(geared.outcome, "victory");
 assert.equal(exposures, 2);
+// Standard ladder, raid level zero. No infinite health, invocations,
+// phase commands, boss health edits or direct writes to player state.
+function dodge(api, s) {
+  const p = api.player();
+  const unsafe = new Set(s.warnings.filter((h) => h.due <= s.tick + 2).flatMap((h) => h.tiles.map(String)));
+  const [x, y] = p.position;
+  if (!unsafe.has(String(p.position)) && y <= 41 && y >= 37 && Math.abs(x - 32) <= 1) return false;
+  const allowed = api.engine.encounter.getArenaConfig().walkableTiles;
+  const options = [];
+  for (let a = 31; a <= 33; a++)
+    for (let b = 38; b <= 41; b++) {
+      const tile = [a, b];
+      if (allowed.has(String(tile)) && !unsafe.has(String(tile))) options.push(tile);
+    }
+  if (!options.length) return false;
+  const distance = ([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y));
+  options.sort((a, b) => distance(a) - distance(b) || Math.abs(a[0] - 32) - Math.abs(b[0] - 32));
+  attack(api, null);
+  api.moveTo(...options[0]);
+  return true;
+}
+
+for (const [index, wardenRoute] of ["west", "east"].entries()) {
+  const result = await runScenario({
+    ...scenarios[index],
+    mechanics: { wardenRoute, infiniteHealth: false },
+    script(tick, api) {
+      const p = api.player();
+      const s = api.engine.getEncounterSnapshot().state;
+      api.moveTo(...p.position);
+      const find = (id) => p.inventory.findIndex((item) => item?.id === id);
+      const pray = (prayer) => {
+        if (p.activePrayer !== prayer) protect(api, prayer);
+      };
+      if (wardenRoute === "east" && s.waves >= 2) {
+        // WIKI protect before launch. Count the attacks already seen.
+        const shots = api.engine.damageHistory.filter((h) => h.source?.startsWith("Akkha ")).length;
+        pray(Math.floor(shots / 3) % 2 ? "ProtectMagic" : "ProtectRange");
+      } else if (s.incoming && s.incoming.attackType !== "typeless") {
+        pray({ magic: "ProtectMagic", range: "ProtectRange", melee: "ProtectMelee" }[s.incoming.attackType]);
+      } else if (s.phase === "shield" && wardenRoute === "east") pray("ProtectMelee");
+      // CACHE food and potions from loadouts.shadow.
+      if (p.vitals.hp < 61) {
+        const food = find(13441) >= 0 ? find(13441) : find(6685);
+        if (food >= 0) use(api, food);
+      }
+      if (p.prayerState.points < 15 && find(3024) >= 0) use(api, find(3024));
+      if (s.phase === "core") {
+        hitCore(api, find);
+        return;
+      }
+      if (p.offensivePrayer === "Piety") offensive(api, "Piety");
+      if ((s.phase === "final" || s.phase === "enrage") && dodge(api, s)) return;
+      scenarios[0].script(tick, api);
+    },
+  });
+  assert.equal(result.outcome, "victory", wardenRoute + " with finite health");
+}
 
 for (const [lastLightning, count] of [
   ["off", 0],
@@ -484,6 +563,13 @@ assert.equal(new Set(debris.map((p) => p.sourcePosition.join(","))).size, 21);
 assert.ok(debris.every((p) => p.endDelayCycles === 90 && String(p.target.position) === "32,10"));
 assert.equal(visuals.filter((e) => e.wardenSound === "strike").length, 3);
 const audio = wardensAudio.rules.inferno_visual;
+assert.deepEqual(audio.resolve({ wardenSound: "unknown" }), { kind: "pass" });
+for (const name of ["core", "landing", "pulse", "clear", "strike", "crack", "collapse", "awaken", "defeat"]) {
+  const cue = audio.resolve({ wardenSound: name, soundTiles: [[32, 41]] });
+  assert.equal(cue.kind, "play");
+  assert.ok(cue.sound.length);
+  assert.ok(cue.sound.every((s) => audio.preloadIds.includes(s.id) && s.delayCycles >= 0));
+}
 assert.equal(audio.resolve({}).kind, "pass");
 const collapse = audio.resolve(visuals.find((e) => e.wardenSound === "collapse"));
 assert.deepEqual(
@@ -505,6 +591,7 @@ const tomb = {},
   playerMesh = {};
 const scene = {
   platform: {
+    pits: Array.from({ length: 8 }, (_, i) => ({ meshId: "wardens-pit-" + (37 + i) })),
     ruins: {
       renderLocs(q) {
         q.commands.push({ meshId: "wardens-ruins" });
@@ -552,6 +639,10 @@ function draw(time, edge = 37) {
   };
   drawPlatform(scene, queue, s, time);
   assert.equal(queue.commands.filter((c) => c.meshId === "wardens-ruins").length, 1);
+  assert.deepEqual(
+    queue.commands.filter((c) => c.meshId?.startsWith("wardens-pit-")).map((c) => c.meshId),
+    edge < 45 ? ["wardens-pit-" + edge] : [],
+  );
   assert.ok(queue.commands.includes(playerMesh));
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
   return queue.commands;
@@ -566,8 +657,31 @@ const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {
   assert.equal(rules.playerDamageOnNpc(12, { target: skull, attack: { style } }), style === "melee" ? 1 : 0);
 }
+// A visible shockwave travels across supported tiles without enabling hints.
+const front = {
+  source: "Siphon shockwave",
+  due: 10,
+  tiles: [
+    [32, 41],
+    [33, 41],
+  ],
+};
+const snapshot = { phase: "final", tick: 10, edge: 45, fall: null, warnings: [], strikes: [front], waveEnd: 14 };
+const impactQueue = { commands: [tomb] };
+drawPlatform(scene, impactQueue, snapshot, 10.1);
+const crest = impactQueue.commands.find((c) => c.meshId === "wardens-waves");
+assert.ok(crest.positions.length && crest.positions.every(Number.isFinite));
+assert.equal(crest.normals.length, crest.positions.length);
 const tasks = getCombatAchievements("wardens").tasks;
 const two = tasks.find((task) => task.name === "Down Do Specs");
-assert.equal(two.check({ facts: { full: true, downs: 2 } }), true);
-assert.equal(two.check({ facts: { full: false, downs: 1 } }), false);
-assert.equal(two.check({ facts: { full: true, downs: 3 } }), false);
+const moving = tasks.find((task) => task.name === "Better get movin'");
+for (const wardenLevel of ["0", "150", "500"]) {
+  const options = { wardenLevel, wardenSpeed: "insanity", aerialAssault: true, stayVigilant: true };
+  const facts = { full: true, downs: 2, side: "east", options };
+  assert.equal(two.check({ facts }), wardenLevel !== "0");
+  assert.equal(moving.check({ facts }), wardenLevel !== "0");
+  assert.equal(moving.check({ facts: { ...facts, side: "west" } }), false);
+  assert.equal(moving.check({ facts: { ...facts, options: { ...options, stayVigilant: false } } }), false);
+  assert.equal(two.check({ facts: { ...facts, full: false } }), false);
+  assert.equal(two.check({ facts: { ...facts, downs: 3 } }), false);
+}

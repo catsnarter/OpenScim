@@ -38,10 +38,28 @@ export const obeliskTile = [31, 33],
 export const playerStart = [34, 31],
   finalStart = [31, 40];
 
+function approach(actor, side) {
+  const [x, y] = actor.position;
+  const step = Math.sign(starts[side][0] - x);
+  return step ? [{ npcId: actor.id, path: [[x + step, y]] }] : [];
+}
+
 const definition = defineNpc({
   id: "wardens",
-  move: ({ actor, context, config }) =>
-    actor.id === "shield" && config.phase === "shield" ? getNpcPursuitMoves(actor, context) : [],
+  move: ({ actor, context, config }) => {
+    // OBS Outside 0BroP9WsrWeD8xn5aRj1Lg ticks 2297–2301. The
+    // Warden walks straight out of the alcove before any pursuit.
+    // The opposite route is mirrored by inference.
+    if (config.phase === "waking" && actor.id === config.side && context.tick >= config.deadline - 1)
+      return approach(actor, config.side);
+    if (actor.id !== "shield" || config.phase !== "shield") return [];
+    if (config.approaching) {
+      const step = approach(actor, config.side);
+      if (step.length) return step;
+      config.approaching = false;
+    }
+    return getNpcPursuitMoves(actor, context);
+  },
   tick: () => ({ environmentalDamages: [] }),
 });
 export function registry(fight) {
@@ -114,6 +132,10 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
   const path = returning
     ? [80, 250, 20, 64, 60]
     : {
+        // OBS 0BroP9WsrWeD8xn5aRj1Lg, earlier rooms. Inferred for the phantoms.
+        2147: [450, 38, 115, 0, 0],
+        2255: [404, 138, 12, 32, 0],
+        2253: [404, 138, 12, 32, 0],
         2237: [350, 80, 40, 64, 30],
         2238: [350, 80, 40, 64, 30],
         2224: [400, 100, 12, 128, 0],

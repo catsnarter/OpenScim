@@ -69,6 +69,7 @@ try {
         edge: args[0].simulationState.encounter.state.edge,
         coaching: scene.tiles.some((tile) => tile.label === "Skip" || /^\d+$/.test(tile.label)),
         phase: args[0].simulationState.encounter.state.phase,
+        pit: ids.some((id) => id?.startsWith?.("wardens-pit-")),
         voidRoom: ids.includes("wardens-15696"),
         ruins: ids.includes("wardens-ruins"),
         // A cache row can produce both an opaque and a transparent mesh.
@@ -111,6 +112,7 @@ try {
     const room = await page.evaluate(() => window.room);
     assert.equal(room.coaching, false);
     if (start === "lastRow") {
+      assert.equal(room.pit, true);
       assert.equal(room.fragments, 0);
       assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
     }
@@ -119,12 +121,14 @@ try {
     assert.equal(room.ruins, start !== "shield");
     assert.equal(room.tomb, start === "shield");
     if (start === "final") {
+      assert.equal(room.pit, false);
       assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
       assert.deepEqual(
         await page.evaluate(() =>
-          [1446, 1447, 2197, 2220, 2221, 2222, 2223, 2226, 2227, 2228, 2234, 2235, 2236, 2250].filter(
-            (id) => !scene.spotAnimRenderer.isLoaded(id),
-          ),
+          [
+            1446, 1447, 2147, 2148, 2196, 2253, 2255, 2197, 2220, 2221, 2222, 2223, 2226, 2227, 2228, 2234, 2235,
+            2236, 2250,
+          ].filter((id) => !scene.spotAnimRenderer.isLoaded(id)),
         ),
         [],
       );

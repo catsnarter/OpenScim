@@ -21,7 +21,7 @@ import {
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
 import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
-import { effect, enrageEffects, pillarEffects, siphon } from "./effects.js";
+import { effect, graphic, enrageEffects, pillarEffects, siphon } from "./effects.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -159,6 +159,7 @@ export class WardensEncounter {
     this.skullAt = null;
     this.skullCount = 0;
     this.specialAt = null;
+    this.approaching = false;
     this.shieldPosition = [...starts[this.side]];
     this.coreTile = null;
     this.downs = 0;
@@ -363,11 +364,6 @@ export class WardensEncounter {
       effect(c, { wardenSound: "awaken" });
       if (this.config.wardenHints) say(c, this.side, name(this.side) + " awakens!");
     }
-    if (this.phase === "waking" && c.tick >= this.deadline) {
-      c.despawnNpc(this.side);
-      this.shieldPosition = [...starts[this.side]];
-      this.startShield(c);
-    }
     if (this.phase === "falling") {
       if (c.tick === this.deadline - 2) cue(c, "kneeling", null, 2240, 2, this.coreTile);
       if (c.tick >= this.deadline) this.landCore(c);
@@ -411,6 +407,11 @@ export class WardensEncounter {
       enrageEffects(this, c);
     }
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
+    for (const h of this.pending) {
+      if (h.source === "Kephri impact" && h.due === c.tick) effect(c, { graphics: [graphic(2148, h.center)] }); // OBS Kephri, inferred phantom
+      if (h.source === "Trough discharge" && h.due === c.tick)
+        effect(c, { graphics: h.tiles.map((p) => graphic(2196, p)) }); // OBS 2196
+    }
     this.strikes = this.pending.filter(
       (h) => h.due === c.tick && h.tiles.length && ["final", "siphons", "enrage"].includes(this.phase),
     );
@@ -447,6 +448,7 @@ export class WardensEncounter {
     this.phase = "falling";
     this.downs++;
     this.deadline = c.tick + 7;
+    this.approaching = false;
     this.shieldPosition = [...n.position];
     this.shot = null;
     this.skullAt = null;
@@ -595,6 +597,14 @@ export class WardensEncounter {
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
       this.outcome = { ...this.outcome, phase: "victory" };
     if (this.outcome.phase !== "active") return [];
+    // Swap forms after the statue's second step. A newly spawned NPC
+    // doesn't move on the tick it joins the world.
+    if (this.phase === "waking" && c.tick >= this.deadline) {
+      this.shieldPosition = [...c.world.getNpc(this.side).position];
+      this.approaching = true;
+      c.despawnNpc(this.side);
+      this.startShield(c);
+    }
     const npc = (id) => c.world.getNpc(id);
     // WIKI both P3 forms share the same drain floor. The obelisk can
     // lose 40 of its 100 base Defence, independent of raid level.
@@ -612,7 +622,7 @@ export class WardensEncounter {
       c.spawnNpc(this.pillar());
       this.phase = "waking";
       setArenaConfig(this.getArenaConfig());
-      this.deadline = c.tick + 17; // OBS +2 to transform and +15 to first move
+      this.deadline = c.tick + 17; // OBS +2 to transform, then +14 to first step
     } else if (this.phase === "shield" && npc("shield") && !npc("shield").alive) this.openCore(c, npc("shield"));
     else if (this.phase === "core") {
       this.core.hp = npc("core")?.vitals.hp ?? 0;
@@ -714,11 +724,15 @@ const combatAchievements = {
   observe(state, facts) {
     Object.assign(facts, { full: state.full, downs: state.downs, side: state.side, options: state.config });
   },
+  // WIKI Down Do Specs and Better get movin’ require Normal or higher.
   judges: {
-    "Down Do Specs": { check: ({ facts: f }) => f.full && f.downs > 0 && f.downs <= 2 }, // WIKI
+    "Down Do Specs": {
+      check: ({ facts: f }) => f.full && Number(f.options.wardenLevel) >= 150 && f.downs > 0 && f.downs <= 2,
+    }, // WIKI
     "Better get movin'": {
       check: ({ facts: f }) =>
         f.full &&
+        Number(f.options.wardenLevel) >= 150 &&
         f.side === "east" &&
         f.options.wardenSpeed === "insanity" &&
         f.options.stayVigilant &&

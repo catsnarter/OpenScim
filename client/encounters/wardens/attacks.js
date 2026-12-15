@@ -34,7 +34,7 @@ export function impacts(f, ctx) {
   for (const hit of f.pending) {
     if (hit.due !== ctx.tick) continue;
     const playerPosition = ctx.world.getPlayer().position;
-    if (hit.tiles.length && !hit.tiles.some((tile) => key(playerPosition) === key(tile))) continue;
+    if ((hit.tiles.length || hit.center) && !hit.tiles.some((tile) => key(playerPosition) === key(tile))) continue;
     // Inferred one damage roll per detonation, even when running outwards.
     if (hit.source === "Siphon shockwave") {
       if (f.waveHit) continue;
@@ -46,6 +46,7 @@ export function impacts(f, ctx) {
       baseDamage: hit.baseDamage,
       attackType: hit.attackType,
       playerPosition: [...playerPosition],
+      ...(hit.prayerReduction ? { prayerReduction: hit.prayerReduction } : {}),
       ...(hit.penetrate ? { disablesProtectionPrayersForTicks: 3 } : {}),
     });
   }
@@ -267,7 +268,7 @@ export function phantoms(f, c) {
     // WIKI first phantom at second wave
     const source = f.side === "west" ? "Zebak" : "Akkha";
     const style =
-      source === "Zebak" || f.config.stayVigilant
+      source === "Zebak" || (f.config.stayVigilant && f.phantomShots > 0)
         ? f.random() < 0.5
           ? "range"
           : "magic"
@@ -279,7 +280,15 @@ export function phantoms(f, c) {
       spit(c, style);
       // OBS four ticks to split, three to arrival. Inferred damage check on arrival.
       queue(f, c, 7, source + " " + style, [6, 26], [], style);
-    } else cast(f, c, source, style);
+    } else {
+      // WIKI Akkha opens ranged, checks prayer on launch and chips
+      // through a correct prayer. Inferred fraction and flight duration.
+      if (f.config.wardenHints) say(c, source, style.toUpperCase());
+      cue(c, source, style, style === "range" ? 2255 : 2253, 2);
+      queue(f, c, 0, source + " " + style, [6, 26], [], style, {
+        prayerReduction: { type: "reduce", value: 0.1 },
+      });
+    }
     f.phantomShots++;
     f.spellAt = c.tick + period;
   }
@@ -291,8 +300,16 @@ export function phantoms(f, c) {
       // OBS 2250 begins twenty cycles after the throw.
       effect(c, { graphics: [graphic(2250, c.world.getPlayer().position, 20)] });
     }
-    const radius = source === "Kephri" && f.config.aerialAssault ? 1 : 0;
-    queue(f, c, 4, source + " impact", [10, 28], circle(c.world.getPlayer().position, radius));
+    const center = [...c.world.getPlayer().position];
+    if (source === "Kephri") {
+      // WIKI magic, Aerial Assault increases damage and area. Ranges
+      // inferred. OBS 2147 and 1447 in Kephri's room, 2148 four ticks later.
+      const wide = f.config.aerialAssault;
+      const tiles = circle(center, wide ? 1 : 0, finalFloor).filter((p) => supported(p, f));
+      cue(c, source, null, 2147, 4, center);
+      effect(c, { graphics: tiles.map((p) => graphic(1447, p)) });
+      queue(f, c, 4, "Kephri impact", wide ? [12, 34] : [10, 28], tiles, "magic", { center });
+    } else queue(f, c, 4, "Ba-Ba impact", [10, 28], [center]);
     f.bombAt = c.tick + period;
   }
 }

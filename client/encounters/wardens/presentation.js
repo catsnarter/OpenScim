@@ -16,8 +16,9 @@ const renderConfig = {
   terrainMapSquare: mapSquare,
   locRender: { bounds: null, levels: [0], excludedLocIds: [45627, 45747] }, // CACHE static obelisk
   spotAnimIds: [
-    1446, 1447, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236, 2250, 2177, 2179, 2181, 2187,
-    2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240, 2241,
+    1446, 1447, 2147, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
+    2250, 2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240,
+    2241,
   ],
   preloadNpcTypes: [
     // CACHE paired dormant, background and destruction models.
@@ -41,7 +42,7 @@ const renderConfig = {
     }),
     preload(ids.skull, 9736),
     ...[ids.west, ids.east].flatMap((side) => [
-      preload(side.statue, 9665, { release: 9667, awaken: 9663 }),
+      preload(side.statue, 9665, { release: 9667, awaken: 9663 }, { walkSeqId: 9649 }),
       preload(side.core, 9704),
       preload(side.down, 9671, { kneel: 9670, collapse: 9662 }),
       ...side.shield.map((id) =>
@@ -58,7 +59,7 @@ const renderConfig = {
     preload(11774, 9618, { spit: 9626 }),
     preload(11775, 9738, { throw: 9743 }),
     preload(11776, 9572),
-    preload(11777, 9764),
+    preload(11777, 9764, { range: 9772, magic: 9774 }),
   ],
 };
 
@@ -77,6 +78,7 @@ export const presentation = (BaseScene) => ({
           [2197, 2198],
           [2234],
           [2235],
+          [2196],
         ]);
       }
       async loadLocs(loader, entries) {

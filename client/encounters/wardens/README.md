@@ -10,6 +10,11 @@ to off. The normal attack graphics and sounds still play. The setup
 switch for last-row phantoms controls the attacking pair. The figure
 behind the platform is scenery.
 
+The Budget setup starts with a rune crossbow and diamond bolts (e).
+Use the trident with mystic robes for magic shields and the tentacle
+or dagger with a defender on the core. The Bow of Faerdhinen and
+Shadow presets remain available.
+
 1. Attack the obelisk. Intercept energy in the east trough to fight
    Elidinis next, or the west trough to fight Tumeken. Watch the floor
    and dodge the drones. Charged shots are unavoidable in solo play.
@@ -211,6 +216,28 @@ views of the same clear once. See also [nepp's three-player clear](https://outsi
   group that includes the centre tile. Collision changes with each
   group. The fragments follow the three-tick 2228 flight toward (32, 10).
 
+## Route differences
+
+[Nepp's group clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+shows Elidinis walking from x16 to x21 one tile at a time at ticks
+2297–2301. Tumeken follows a mirrored path before chasing the player.
+Starting directly at Phase 2 skips the walk.
+
+The [strategy guide](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+describes Akkha's phantom opening with ranged and switching every
+three attacks unless Stay Vigilant is enabled. Protect before launch.
+[Kephri's fireball](https://oldschool.runescape.wiki/w/Kephri%27s_Phantom)
+uses magic and gains a larger hit and a three-by-three area with Aerial
+Assault. The projectile models and clips come from the earlier rooms
+in the same recording. Their use for the phantoms, travel times, damage
+bands and residual damage through prayer are inferred.
+
+[Down Do Specs](https://oldschool.runescape.wiki/w/Down_Do_Specs) and
+[Better get movin'](https://oldschool.runescape.wiki/w/Better_get_movin%27)
+require the full fight at raid level 150 or higher. Perfect Wardens
+requires a team. Dropped the ball and No skipping allowed belong to
+Akkha and Ba-Ba, and Helpful spirit who? checks the whole raid.
+
 ## Effects and timing
 
 In nine distinct Outside group runs, player-targeted shots supported
@@ -241,10 +268,11 @@ Elidinis by inference.
   phantom targeting, the alternate route and exact damage checks.
   The group logs do not establish the solo layouts. The order of tiles
   within a row, displacement, lightning placement and density after the
-  first 18 bursts are inferred. Shockwaves and Kephri impacts still
-  use custom visuals.
+  first 18 bursts are inferred. The custom shockwave follows the
+  simulated impact rings.
 - Solo practice omits team mechanics, path levels and raid
-  supplies. Scripted clears use infinite health to test progression.
+  supplies. The phase tests clear both routes with finite health at
+  raid level zero. The replay fixtures use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining
   normal Tombs tasks are untracked here, including Perfect Wardens,
   Dropped the ball, No skipping allowed, Helpful spirit who?, Hardcore

@@ -1,5 +1,5 @@
 import { rowWidth, supported } from "./floor.js";
-// Only unrecorded skip waves and Kephri impacts use practice geometry.
+// Only the unrecorded shockwave uses custom attack geometry.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function geometry(scene, id) {
@@ -13,9 +13,6 @@ function geometry(scene, id) {
       points.push(...p);
       shades.push(shade);
     }
-  }
-  function diamond(x, y, r, z, color) {
-    quad([x - r, y, z], [x, y - r, z], [x + r, y, z], [x, y + r, z], color);
   }
   function mesh(animated = false) {
     const normals = new Float32Array(points.length);
@@ -35,41 +32,68 @@ function geometry(scene, id) {
       animated,
     };
   }
-  return { quad, diamond, mesh };
+  return { quad, mesh };
 }
 
+// Inferred: keep the front tied to the same tiles and ticks used by
+// damage. The lit crest runs along the ring instead of rising at every
+// tile centre. Adjacent sections meet at their diagonal corners.
 function waves(scene, s, z, time) {
-  const { quad, diamond, mesh } = geometry(scene, "waves");
+  if (!s.waveEnd && !s.strikes.some((h) => h.source === "Siphon shockwave")) return;
+  const { quad, mesh } = geometry(scene, "waves");
   let visible = false;
   for (const h of [...s.warnings, ...s.strikes]) {
-    const shock = h.source === "Siphon shockwave";
-    if (!shock && h.source !== "Kephri impact") continue;
-    for (const p of h.tiles) {
-      if (!supported(p, s)) continue;
-      const [x, y] = p;
-      if (!shock) {
-        const high = z + 0.12 + Math.max(0, h.due - time) ** 2 * 0.42;
-        diamond(x + 0.5, y + 0.5, 0.36, z + 0.04, "#a02c19");
-        diamond(x + 0.5, y + 0.5, 0.23, high, "#ffca73");
-        visible = true;
-        continue;
-      }
-      const age = time - h.due;
-      if (age < -0.35 || age >= 1) continue;
+    if (h.source !== "Siphon shockwave") continue;
+    const age = time - h.due;
+    if (age < -0.65 || age >= 0.85) continue;
+    const pulse = Math.sin((Math.PI * (age + 0.65)) / 1.5);
+    const peak = z + 0.04 + pulse * 0.42;
+    for (const [x, y] of h.tiles) {
+      if (!supported([x, y], s)) continue;
       visible = true;
-      const peak = z + 0.04 + 0.36 * Math.sin((Math.PI * (age + 0.35)) / 1.35);
-      const top = [x + 0.5, y + 0.5, peak];
-      const corners = [
-        [x, y, z + 0.03],
-        [x + 1, y, z + 0.03],
-        [x + 1, y + 1, z + 0.03],
-        [x, y + 1, z + 0.03],
-      ];
-      for (let i = 0; i < 4; i++) quad(corners[i], corners[(i + 1) % 4], top, top, i % 2 ? "#c33c5e" : "#842443");
-      diamond(x + 0.5, y + 0.5, 0.17, peak + 0.01, "#ffbaba");
+      // Same centre as the inferred shockwave collision rings.
+      const dx = x - 32,
+        dy = y - 41;
+      const r = Math.max(Math.abs(dx), Math.abs(dy));
+      for (const [axis, sign] of [
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [1, -1],
+      ]) {
+        if ((axis ? dy : dx) * sign !== r) continue;
+        const cross = axis ? dx : dy;
+        const at = (d, side, level) => {
+          const along = sign * d;
+          const across = cross === side * r ? side * d : side * 0.5;
+          return [x + 0.5 + (axis ? across : along), y + 0.5 + (axis ? along : across), level];
+        };
+        const crest = age * 0.36;
+        const a = at(crest, -1, peak),
+          b = at(crest, 1, peak);
+        const c = at(crest + 0.08, 1, peak - 0.03),
+          d = at(crest + 0.08, -1, peak - 0.03);
+        quad(at(-0.5, -1, z + 0.025), at(-0.5, 1, z + 0.025), b, a, "#902446");
+        quad(a, b, c, d, "#ffd1b3");
+        quad(d, c, at(0.5, 1, z + 0.025), at(0.5, -1, z + 0.025), "#f44357");
+      }
     }
   }
   return visible ? mesh(true) : null;
+}
+
+// Inferred mask for the lower-plane scenery visible through the pit.
+// Draw only the missing rows so it cannot cover any surviving tile.
+function pit(scene, edge) {
+  const z = -scene.terrainHeights[32][37] / 128 + 0.038; // CACHE units, inferred clearance
+  const { quad, mesh } = geometry(scene, "pit-" + edge);
+  const colors = ["#06050b", "#05050a", "#050409", "#040409", "#040408", "#040308", "#030307", "#030306"];
+  for (let y = edge + 1; y <= 45; y++) {
+    const lo = 32 - Math.floor(rowWidth(y) / 2),
+      hi = lo + rowWidth(y);
+    quad([lo, y, z], [hi, y, z], [hi, y + 1, z], [lo, y + 1, z], colors[y - 38]);
+  }
+  return mesh();
 }
 
 // CACHE 15696 has scenery on two planes. Only the 147 decorations on
@@ -150,6 +174,7 @@ export async function loadPlatform(scene, loader) {
   return {
     room,
     ruins,
+    pits: rows.slice(0, -1).map((_, i) => pit(scene, 37 + i)),
     rows,
     dispose() {
       room.dispose();
@@ -162,16 +187,19 @@ export async function loadPlatform(scene, loader) {
 
 export function drawPlatform(scene, queue, s, time) {
   if (!scene.terrainHeights || !scene.cachedTerrainMeshes?.length) return;
-  const hidden = new Set([...scene.cachedTerrainMeshes, ...scene.locRenderer.cachedLocMeshes]);
   if (!queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c))) return;
-  if (!scene.tombFrames) {
-    scene.tombFrames = new Set();
+  // The temple contains many static meshes. Index them once per load.
+  if (scene.tombTerrain !== scene.cachedTerrainMeshes || scene.tombLocs !== scene.locRenderer.cachedLocMeshes) {
+    scene.tombTerrain = scene.cachedTerrainMeshes;
+    scene.tombLocs = scene.locRenderer.cachedLocMeshes;
+    scene.tombFrames = new Set([...scene.tombTerrain, ...scene.tombLocs]);
     for (const frames of scene.locRenderer.animatedLocFrameMeshes.values())
       for (const frame of frames) for (const command of frame) scene.tombFrames.add(command);
   }
-  queue.commands = queue.commands.filter((c) => !hidden.has(c) && !scene.tombFrames.has(c));
-  const { room, ruins, rows } = scene.platform;
+  queue.commands = queue.commands.filter((c) => !scene.tombFrames.has(c));
+  const { room, ruins, rows, pits } = scene.platform;
   ruins.renderLocs(queue);
+  if (s.edge < 45) queue.commands.push(pits[s.edge - 37]);
   room.renderLocs(queue);
   for (let y = 37; y <= s.edge; y++) if (y !== s.fall?.y) rows[y - 37].renderLocs(queue);
   const z = -scene.terrainHeights[32][37] / 128; // CACHE height units
