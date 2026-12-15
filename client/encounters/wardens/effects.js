@@ -1,6 +1,6 @@
 import { createSeededRandom } from "../../engine/random.js";
 import { emitInfernoVisual } from "../inferno/events.js";
-import { finalFloor, safe, slamDelay, supported } from "./floor.js";
+import { finalFloor, safe, slamDelay, shieldFloor } from "./floor.js";
 
 // OBS Outside 0BroP9WsrWeD8xn5aRj1Lg and Y3k7Kc7xmn5NN4hLyC94WQ.
 // Only server sounds go here. The cache already plays the frame sounds
@@ -160,7 +160,8 @@ export function enrageEffects(f, ctx) {
     if (h.source !== "Red lightning") continue;
     const left = h.due - ctx.tick;
     if (left !== 3 && left !== 0) continue;
-    const graphics = h.tiles.filter((p) => supported(p, f)).map((p) => graphic(left ? 1446 : 2197, p));
+    // OBS 2197 persists over a newly collapsed row. Collision is separate.
+    const graphics = h.tiles.map((p) => graphic(left ? 1446 : 2197, p));
     if (graphics.length) effect(ctx, { graphics, wardenSound: left ? null : "strike" });
   }
 }
@@ -197,8 +198,19 @@ export function pillarEffects(f, ctx) {
           graphic(left ? 2236 : 2234, [x, y], left ? 30 : 2 * Math.max(Math.abs(x - 32), Math.abs(y - 34))),
         ),
       });
-    } else if (left === 0 && h.source === "Obelisk converge") {
-      effect(ctx, { graphics: h.tiles.map((p) => graphic(2235, p)) });
+    } else if (left === 1 && h.source === "Obelisk converge" && h.fanAt === h.due) {
+      // OBS xxu3uGr2SMplZGVEySOUUw +160/+166 and +302/+308.
+      // A line races outward one tick before each returning fan.
+      const graphics = shieldFloor
+        .filter(([x, y]) =>
+          h.axis === "vertical" ? x === 32 && Math.abs(y - 34) >= 2 : y === 34 && Math.abs(x - 32) >= 2,
+        )
+        .map(([x, y]) => graphic(2234, [x, y], 2 * Math.max(Math.abs(x - 32), Math.abs(y - 34))));
+      effect(ctx, { graphics });
+    } else if (h.source === "Obelisk converge" && h.fanAt === ctx.tick) {
+      // OBS 2235 is emitted as one fan with per-tile start delays.
+      // The renderer can finish it even if the shield breaks mid-sweep.
+      effect(ctx, { graphics: h.tiles.map((p) => graphic(2235, p, left * 30)) });
     } else if (left === 0 && h.source === "Obelisk skull") {
       effect(ctx, { graphics: h.tiles.map((p) => graphic(2198, p)) });
     } else if (left === 0 && h.source === "Imprisonment") {

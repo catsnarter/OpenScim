@@ -171,6 +171,42 @@ at +145. Returning cores appear as projectile 2240 at +172 and +270,
 with 60 cycles of delay and 90 cycles to arrival. Both arrivals coincide
 with the shield reforming. Tumeken uses the same timing by inference.
 
+### Two more duos
+
+The next scan on 13 December 2026 found five more Tombs entries among
+878 listings on 30 public profiles. Only [nepp's first duo](https://outside.wiki/nepp/fight/nC5KYKvTjgglNMFMhjRfQQ)
+and [second duo](https://outside.wiki/nepp/fight/xxu3uGr2SMplZGVEySOUUw)
+reached Wardens. Both show a teammate and Elidinis (11753) in P2.
+That brings the total to 20 Tombs entries and 13 Wardens perspectives.
+Ticks below count from the first appearance of the obelisk in each run.
+
+- In both runs the teammate arrived at +2 and absorbed 20 pulses. At
+  (35, 34) they took three damage on odd ticks +3 through +41. At
+  (34, 34) they took three on even ticks +4 through +42. East drones
+  appeared at +48 and +46 respectively. Both east shots launched at +73.
+- In the first duo the first divine shot launched at +176, two ticks
+  after the eighth wind-up. In both duos the third shield used
+  Imprisonment on casts five and nine. All eight projectile destinations
+  match the last completed player positions before release. The simulation
+  samples these positions before movement on the launch tick.
+- In the second duo, the vertical line (2234) covered 22 tiles at +160,
+  the horizontal line 20 at +166. The returning fronts (2235) began one
+  tick later on each axis, with 274 and 272 tiles. This repeated at
+  +302 and +308. All four lines use two client cycles per tile of distance.
+- The windmill warned 108 tiles at +194, the shield broke at +196,
+  and the same sector fired at +197. The next pillar attack began 20
+  ticks after reformation. After a later break at +323 the shield rose
+  at +363 and the pillar fired at +368. At +429 the shield broke just
+  before the skull flashes at +430. The pillar cooled without firing.
+  The simulation infers damage on committed sectors and approximates
+  charge progress across interruptions.
+- The two duos add eight skull waves, 13,422 slam graphics and 957
+  lightning warnings. Both show warnings on tiles removed that same
+  tick and strikes over newly opened gaps. In the combined sample,
+  70 of 73 player positions on a strike tile immediately before the
+  impact tick coincided with positive damage on that tick. The hits
+  lack a unique cause. This supports the existing pre-movement check.
+
 ## Phase three arena
 
 The 3D scene loads both lower planes of region 15696 from the local cache.
@@ -184,20 +220,19 @@ is (30, 32). The two phantoms appear at (39, 33) and (21, 33). Use the
 tick after the scene transition for coordinates, since the NPC spawn
 event can still reference the previous map. The 2D view uses tile markers.
 
-Eight of the twelve public Outside recordings checked on 13 December 2026
-reached phase three. They include shared perspectives on group raids.
+The replay checks below cover eleven distinct group fights. Some public
+recordings show different perspectives on the same raid.
 Examples include [nepp](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ),
 [laie](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA) and
 [nepp's earlier raid](https://outside.wiki/nepp/fight/f80owdSvb7LROafrZYCnyg).
-The P3 comparison uses nine distinct group fights, counting alternate
-views of the same clear once. See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg).
+See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg).
 
 - OBS Tumeken (11762) uses 9675 east, 9677 west and 9679 on both sides.
-  All 46,668 slam graphics (2220–2223) fit a delay of 60 client cycles
+  All 60,090 slam graphics (2220–2223) fit a delay of 60 client cycles
   plus six per tile of Chebyshev distance from (32, 37). The simulation
   rounds up to the next whole tick for damage.
 - OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
-- OBS in all 36 group waves the first 11772 appeared four ticks after
+- OBS in all 44 group waves the first 11772 appeared four ticks after
   marker 1447. Projectile 2226 waits one tick and flies for three.
   On a clear the return flight takes about two ticks and the next slam
   starts ten ticks after launch on the observed four-tick route.
@@ -209,7 +244,7 @@ views of the same clear once. See also [nepp's three-player clear](https://outsi
   fragments arrive three ticks later.
 - OBS 9684 precedes the first warning by five ticks. Each six-tick
   burst has three warning ticks followed by three impact ticks.
-  No tile repeated within a burst across 4,417 warnings (1446).
+  No tile repeated within a burst across 5,374 warnings (1446).
   Practice uses observed burst counts and seeded tile selection.
 - OBS the first row starts one tick after the first lightning warning.
   Every 18 ticks another row breaks over four ticks, starting with a
@@ -240,11 +275,12 @@ Akkha and Ba-Ba, and Helpful spirit who? checks the whole raid.
 
 ## Effects and timing
 
-In nine distinct Outside group runs, player-targeted shots supported
+In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for
 divine attacks (19 of 20). The first divine attack appeared on casts
-four through seven when the shield lasted long enough. The simulator
-samples those slots uniformly. Repeats and the opposite route are inferred.
+four through seven when the shield lasted long enough. The later duos
+extend the observed range to cast eight. The simulator samples four
+through eight uniformly. The weights, repeats and alternate route are inferred.
 
 Each pillar special begins with three flashes per tick for four ticks.
 The floor slams, siphon flights, lightning and flying debris use cache

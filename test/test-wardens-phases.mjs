@@ -6,10 +6,11 @@ import { beams, center, drones, droneCenters, safe, trough, markers } from "../c
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
-const { enrageEffects, siphon, wardensAudio } = await import("../client/encounters/wardens/effects.js");
+const { enrageEffects, pillarEffects, siphon, wardensAudio } =
+  await import("../client/encounters/wardens/effects.js");
 const { cue } = await import("../client/encounters/wardens/actors.js");
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts, queue, enrage, slam, phantoms } =
+const { charge, shield, impacts, queue, enrage, slam, phantoms, fallingPillar } =
   await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
@@ -110,13 +111,37 @@ for (const [leave, east] of [
   blocker.position = [34, 34];
   const starts = [];
   for (let tick = 1; tick <= 75; tick++) {
-    if (tick === leave) blocker.position = [34, 36];
     charge(standard, { ...ctx, tick });
+    if (tick === leave) blocker.position = [34, 36];
     for (const line of Object.values(standard.feed)) if (line.releaseAt === tick + 3) starts.push(tick);
   }
   assert.deepEqual(starts, [38, east, 72]);
   assert.equal(standard.feed.east.blocks, leave / 2);
   assert.equal(standard.pending.find((h) => h.source.includes("charged shot")).due, 89);
+}
+// OBS nC5KYKvTjgglNMFMhjRfQQ and xxu3uGr2SMplZGVEySOUUw.
+// Replay the blocker's completed steps, after each hazard check.
+for (const [x, leave, first, last] of [
+  [35, 41, 3, 41],
+  [34, 43, 4, 42],
+]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ ancientHaste: true });
+  blocker.position = [34, 36];
+  const drones = [];
+  for (let tick = 1; tick <= 74; tick++) {
+    charge(f, { ...ctx, tick });
+    if (tick === 2) blocker.position = [x, 34];
+    if (tick === leave) blocker.position = [35, 36];
+    if (f.feed.east.releaseAt === tick) drones.push(tick);
+  }
+  assert.deepEqual(
+    f.pending.filter((h) => h.source === "Energy absorption").map((h) => h.due),
+    Array.from({ length: 20 }, (_, i) => first + 2 * i),
+  );
+  assert.equal(f.feed.east.blocks, 20);
+  assert.equal(first + 2 * (f.feed.east.blocks - 1), last);
+  assert.deepEqual(drones, x === 35 ? [48, 73] : [46, 73]);
 }
 // OBS 2210 flight and 9728 ordering. Isolate the pillar from shield damage.
 for (const acceleration of [false, true]) {
@@ -144,10 +169,10 @@ for (const acceleration of [false, true]) {
   const cast = f.attackAt;
   assert.equal(cast - 1, acceleration ? 6 : 7);
   shield(f, { ...context, tick: cast });
-  blocker.position[0] = 28;
   shield(f, { ...context, tick: cast + 1 });
-  blocker.position[0] = 30;
+  blocker.position[0] = 28; // completed movement at cast +1
   shield(f, { ...context, tick: cast + 2 });
+  blocker.position[0] = 30; // move again after release
   const impact = cast + 2 + (acceleration ? 3 : 4);
   assert.equal(f.pending[0].due, impact);
   assert.deepEqual(f.pending[0].tiles, [[28, 41]]);
@@ -171,6 +196,68 @@ for (const acceleration of [false, true]) {
     assert.equal(f.beamAt - tick, period + (acceleration ? 0 : 8));
     assert.equal(f.patternIndex, (index + 1) % 3);
   }
+}
+// OBS xxu3uGr2SMplZGVEySOUUw. Beam at +152, then +190.
+// A sector warned at +194 lands at +197 across the +196 break.
+{
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "shield", acceleration: true });
+  const npc = f.shieldNpc(),
+    clips = [];
+  const c = {
+    ...ctx,
+    world: { getPlayer: () => blocker, getNpc: () => npc },
+    spawnNpc() {},
+    despawnNpc() {},
+    tickEvents: { emit: (e) => clips.push(...(e.graphics ?? [])) },
+  };
+  f.patternIndex = 0;
+  f.attackAt = Infinity;
+  f.beamAt = 152;
+  function run(tick) {
+    clips.length = 0;
+    if (f.phase === "shield") shield(f, { ...c, tick });
+    pillarEffects(f, { ...c, tick });
+    impacts(f, { ...c, tick });
+  }
+  for (let tick = 152; tick <= 200; tick++) {
+    run(tick);
+    const axis = clips.filter((g) => g.spotAnimId === 2234);
+    if (tick === 160 || tick === 166) {
+      assert.equal(axis.length, tick === 160 ? 22 : 20);
+      for (const g of axis) {
+        const [x, y] = g.target.position;
+        assert.ok(tick === 160 ? x === 32 : y === 34);
+        assert.equal(g.delayCycles, 2 * Math.max(Math.abs(x - 32), Math.abs(y - 34)));
+      }
+    }
+    if (tick === 161 || tick === 167) {
+      const fan = clips.filter((g) => g.spotAnimId === 2235);
+      assert.equal(fan.length, tick === 161 ? 274 : 272);
+      assert.ok(fan.every((g) => g.delayCycles >= 0 && g.delayCycles <= 330 && g.delayCycles % 30 === 0));
+    }
+    if (tick === 194) assert.equal(clips.filter((g) => g.spotAnimId === 2236).length, 108);
+    if (tick === 196) f.openCore({ ...c, tick }, npc);
+    if (tick === 197) assert.deepEqual([axis.length, clips.length], [108, 108]);
+    if (tick > 197) assert.equal(clips.length, 0);
+  }
+  f.startShield({ ...c, tick: 228 });
+  assert.equal(f.beamAt, 248);
+  assert.equal(f.patternIndex, 2);
+  f.pillarClips = [];
+  f.beamAt = 332;
+  f.openCore({ ...c, tick: 323 }, npc);
+  f.startShield({ ...c, tick: 363 });
+  assert.equal(f.beamAt, 368);
+  // OBS the primed skull flashes on +430 without launching 2225.
+  f.patternIndex = 2;
+  f.beamAt = 430;
+  f.openCore({ ...c, tick: 429 }, npc);
+  clips.length = 0;
+  for (let tick = 430; tick <= 435; tick++) fallingPillar(f, { ...c, tick });
+  assert.equal(f.patternIndex, 0);
+  assert.equal(f.skullAt, null);
+  assert.equal(clips.filter((g) => g.spotAnimId === 2198).length, 12);
 }
 // WIKI Tumeken P2 leads to Akkha and Kephri. Test both invocations
 // against the same roll and the same target, away from the edges.
@@ -535,7 +622,11 @@ for (let tick = 1; tick <= 150; tick++) {
   const step = (tick - 1) % 6;
   if (step < 3) {
     const hit = fight.pending.find((h) => h.source === "Red lightning" && h.due === tick + 3);
-    assert.ok(hit.tiles.every((p) => live.has(p.join(","))));
+    assert.ok(
+      hit.tiles.every(
+        ([x, y]) => live.has([x, y].join(",")) || (fight.fall?.y === y && fight.fall.at[x] === tick),
+      ),
+    );
     if (tick <= 3) assert.equal(hit.tiles.length, [9, 7, 6][step]);
     assert.equal(new Set(fight.recent).size, fight.recent.length);
   }
@@ -562,6 +653,16 @@ assert.equal(debris.length, 21);
 assert.equal(new Set(debris.map((p) => p.sourcePosition.join(","))).size, 21);
 assert.ok(debris.every((p) => p.endDelayCycles === 90 && String(p.target.position) === "32,10"));
 assert.equal(visuals.filter((e) => e.wardenSound === "strike").length, 3);
+// OBS the strike still renders when the warned tile has just fallen.
+{
+  const events = [];
+  enrageEffects(
+    { edge: 44, pending: [{ source: "Red lightning", due: 4, tiles: [[32, 45]] }] },
+    { tick: 4, tickEvents: { emit: (e) => events.push(e) } },
+  );
+  assert.equal(events[0].graphics[0].spotAnimId, 2197);
+  assert.deepEqual(events[0].graphics[0].target.position, [32, 45]);
+}
 const audio = wardensAudio.rules.inferno_visual;
 assert.deepEqual(audio.resolve({ wardenSound: "unknown" }), { kind: "pass" });
 for (const name of ["core", "landing", "pulse", "clear", "strike", "crack", "collapse", "awaken", "defeat"]) {

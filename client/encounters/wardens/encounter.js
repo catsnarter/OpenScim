@@ -19,7 +19,18 @@ import {
   cue,
   say,
 } from "./actors.js";
-import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
+import {
+  charge,
+  fallingPillar,
+  shield,
+  slam,
+  slams,
+  phantoms,
+  enrage,
+  impacts,
+  queue,
+  shockwave,
+} from "./attacks.js";
 import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
 import { effect, graphic, enrageEffects, pillarEffects, siphon } from "./effects.js";
 import { loadouts } from "./loadouts.js";
@@ -364,7 +375,12 @@ export class WardensEncounter {
       effect(c, { wardenSound: "awaken" });
       if (this.config.wardenHints) say(c, this.side, name(this.side) + " awakens!");
     }
+    // OBS both duos. Build 9725 at activation +9, before shield
+    // movement finishes. Standard +10 in cd96OVMmCrNFZgFdwVULBQ.
+    if (this.phase === "waking" && c.tick === this.deadline - (this.config.acceleration ? 6 : 5))
+      cue(c, "pillar", "build");
     if (this.phase === "falling") {
+      fallingPillar(this, c);
       if (c.tick === this.deadline - 2) cue(c, "kneeling", null, 2240, 2, this.coreTile);
       if (c.tick >= this.deadline) this.landCore(c);
     }
@@ -427,13 +443,20 @@ export class WardensEncounter {
   }
   startShield(c) {
     this.phase = "shield";
+    this.pillarClips = [];
     c.spawnNpc(this.shieldNpc());
     if (!c.world.getNpc("pillar")) c.spawnNpc(this.pillar());
     // OBS first attack at activation +23 (+15 before movement), then
     // four ticks after reformation. Next special slot is inferred.
     this.attackAt = c.tick + (this.downs ? 4 : 8);
     this.casts = 0;
-    this.specialAt = this.downs ? (this.core.hp <= this.core.maxHp * 0.55 ? 1 : 2) : null;
+    // OBS first bind at slot 1–5 on reformation, slot 5 in both new
+    // duos. Inferred uniform weights. Their second shield opens divine on 2.
+    this.specialAt = this.downs
+      ? this.core.hp <= this.core.maxHp * 0.55
+        ? 1 + Math.floor(this.random() * 5)
+        : 2
+      : null;
     if (this.downs) cue(c, "shield", "rise");
     if (!this.downs) {
       this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
@@ -453,14 +476,31 @@ export class WardensEncounter {
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
+    // OBS xxu3uGr2SMplZGVEySOUUw +323 break, +363 rise, +368
+    // windmill. A charging pillar keeps advancing for about four ticks.
+    // An interrupted windmill resumes after 20 ticks (+196/+228/+248).
+    // Inferred cap for other interruptions and the alternate route.
+    const fast = this.config.acceleration;
+    const remaining = this.beamAt - c.tick;
+    const interrupted = this.pillarClips.some(([at, clip]) => clip === "cool" && at >= c.tick);
+    const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : 28;
+    this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(3, remaining - 4));
+    // OBS the next charge animation can still play in the first four
+    // ticks of a down, e.g. +290 and +324 in the duos.
     this.pillarClips = [];
-    // OBS interrupted attacks restart within 25-31 ticks on standard,
-    // 20-25 when accelerated. Inferred cap for the remaining charge.
-    const recharge = this.config.acceleration ? 24 : 28;
-    this.beamRemaining = Math.min(recharge, Math.max(4, this.beamAt - c.tick));
-    // OBS 0BroP9WsrWeD8xn5aRj1Lg +141 launch, +143 break, +145
-    // skull burst. Stop new launches but let airborne skulls land.
-    this.pending = this.pending.filter((h) => !h.source.startsWith("Obelisk") || h.source === "Obelisk skull");
+    const build = this.beamAt - (fast ? 16 : 24);
+    const peak = this.beamAt - (fast ? 8 : 10);
+    if (build > c.tick && build <= c.tick + 4) this.pillarClips.push([build, "build"]);
+    if (peak > c.tick && peak <= c.tick + 4) this.pillarClips.push([peak, "peak"]);
+    // OBS airborne skulls still burst. In xxu3uGr2SMplZGVEySOUUw
+    // the +194 windmill warning lands at +197 despite the +196 down.
+    // Retain committed sectors only. Damage on impact is inferred.
+    this.pending = this.pending.filter(
+      (h) =>
+        !h.source.startsWith("Obelisk") ||
+        h.source === "Obelisk skull" ||
+        (h.source === "Obelisk windmill" && h.due - c.tick <= 3),
+    );
     c.despawnNpc("shield");
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));
     cue(c, "kneeling", "kneel");
