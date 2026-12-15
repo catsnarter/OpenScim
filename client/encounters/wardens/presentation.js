@@ -3,7 +3,8 @@ import { mapSquare } from "./encounter.js";
 import { ids } from "./actors.js";
 import { wardensAudio } from "./effects.js";
 import { markers } from "./floor.js";
-import { drawPlatform, loadPlatform } from "./platform.js";
+import { clipTemple, drawPlatform, loadPlatform } from "./platform.js";
+import { drawParticles } from "./particles.js";
 
 // CACHE sequence and spot IDs. OBS 11762 east, west, both. Paired 11761 clips inferred.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
@@ -52,7 +53,9 @@ const renderConfig = {
         preload(id, 9653, { melee: 9659, range: 9660, magic: 9661, rise: 9672 }, { walkSeqId: 9649 }),
       ),
       preload(side.final, 9657, {
-        ...(side === ids.east ? { east: 9675, west: 9677, both: 9679 } : { east: 9674, west: 9676, both: 9678 }),
+        ...(side === ids.east
+          ? { east: 9675, west: 9677, both: 9679 }
+          : { east: 9674, west: 9676, both: 9678 }),
         siphon: 9682,
         recoil: 9680,
         enrage: 9684,
@@ -77,12 +80,20 @@ export const presentation = (BaseScene) => ({
         // CACHE families repeated across many tiles in a single wave.
         this.spotAnimRenderer.setBatchableSpotAnimFamilies([
           [2220, 2221, 2222, 2223],
-          [1446, 1447, 2236],
-          [2197, 2198],
+          // Keep the windmill warning separate. Grouped with the floor
+          // warnings it exceeds the renderer's entire atlas allowance.
+          [2236],
+          [1446],
+          [1447],
+          [2197],
+          [2198],
           [2234],
           [2235],
           [2196],
         ]);
+        // CACHE pillar and floor effects repeat across hundreds of
+        // tiles. Skip frame parts made entirely of degenerate triangles.
+        this.spotAnimRenderer.setZeroAreaPartSkip([2234, 2235, 2236, 2220, 2221, 2222, 2223, 1446, 1447]);
       }
       async loadLocs(loader, entries) {
         await super.loadLocs(loader, entries);
@@ -103,16 +114,20 @@ export const presentation = (BaseScene) => ({
           this.markerMode = options.renderMode;
           this.tiles = markers(s, options.renderMode === "2d");
         }
-        const queue = super.build(
-          {
-            ...input,
-            options: { ...options, showTileMarkers: true },
-            tileMarkers: [...(options.showTileMarkers ? (input.tileMarkers ?? []) : []), ...this.tiles],
-          },
-          ...rest,
-        );
-        if (this.platform && options.renderMode !== "2d" && ["final", "siphons", "enrage"].includes(s.phase)) {
-          drawPlatform(this, queue, s, input.interpolatedTick ?? s.tick, rest[0]);
+        const frame = this.tiles.length
+          ? {
+              ...input,
+              options: { ...options, showTileMarkers: true },
+              tileMarkers: [...(options.showTileMarkers ? (input.tileMarkers ?? []) : []), ...this.tiles],
+            }
+          : input;
+        const queue = super.build(frame, ...rest);
+        if (this.platform && options.renderMode !== "2d") {
+          const time = input.interpolatedTick ?? s.tick;
+          if (["final", "siphons", "enrage"].includes(s.phase)) drawPlatform(this, queue, s, time, rest[0]);
+          else clipTemple(this, queue, rest[0]);
+          if (queue.commands.some((c) => c === this.cachedTerrainMeshes[0] || c.meshId === "wardens-15696"))
+            drawParticles(this, queue, s, time, input.simulationState.npcs);
         }
         return queue;
       }

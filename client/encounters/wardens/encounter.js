@@ -247,6 +247,8 @@ export class WardensEncounter {
     this.waveEnd = null;
     this.waveHit = false;
     this.activeSkulls = [];
+    this.bursts = [];
+    this.arrivalAt = null;
     this.lastShieldHit = 0;
     this.deadline = 0;
     this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
@@ -444,6 +446,7 @@ export class WardensEncounter {
   }
   resolveHazards(c) {
     this.tick = c.tick;
+    this.bursts = [];
     if (this.outcome.phase !== "active") return [];
     if (this.phase === "core" && c.tick >= this.window.closesAt) this.closeCore(c);
     if (this.phase === "waking" && c.tick === this.deadline - 15) {
@@ -483,6 +486,7 @@ export class WardensEncounter {
       c.despawnNpc("pillar");
       c.despawnNpc("dormant");
       this.phase = "final";
+      this.arrivalAt = c.tick;
       setArenaConfig(this.getArenaConfig());
       c.teleportPlayer(finalStart, 0);
       c.spawnNpc(this.restored());
@@ -695,16 +699,19 @@ export class WardensEncounter {
       });
       return;
     }
+    const previous = this.activeSkulls;
     this.activeSkulls = this.skulls
       .map((id) => c.world.getNpc(id))
       .filter((n) => n?.alive)
       .map((n) => [...n.position]);
     const remaining = this.activeSkulls.length;
+    this.bursts = previous.filter((p) => !this.activeSkulls.some((q) => distanceSquared(p, q) === 0));
     // OBS 2227 begins one tick after landing and repeats every two.
     if (remaining && c.tick < this.deadline && (c.tick - this.spawnAt) % 2 === 1)
       siphon(c, this.activeSkulls, "pulse");
     if (remaining && c.tick < this.deadline) return;
     if (remaining) {
+      this.bursts = previous;
       this.skipped++;
       shockwave(this, c, remaining);
     } else {
@@ -840,10 +847,11 @@ export class WardensEncounter {
         coreHp: this.core.hp,
         phaseTicks: { ...this.phaseTicks },
         coreWindows: this.coreWindows.slice(),
-        energy:
-          this.phase === "obelisk"
-            ? Object.values(this.feed).flatMap((line) => line.packets.map((p) => p.tile))
-            : [],
+        energy: packets.map((p) => p.tile),
+        ...(packets.length ? { energyFrom: packets.map((p) => p.from) } : {}),
+        ...(this.bursts.length ? { bursts: this.bursts } : {}),
+        ...(this.arrivalAt !== null && this.tick <= this.arrivalAt + 2 ? { arrivalAt: this.arrivalAt } : {}),
+        ...(this.outcome.decisiveTick != null ? { defeatAt: this.outcome.decisiveTick } : {}),
         coreTile: this.phase === "falling" ? this.coreTile : null,
         downs: this.downs,
         waves: this.waves,
@@ -856,7 +864,9 @@ export class WardensEncounter {
         skullTiles: this.siphonAt === null ? [] : layouts[this.waves - 1],
         strikes: this.strikes,
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
-        warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),
+        warnings: this.pending.filter(
+          (h) => h.tiles.length && (h.due <= this.tick + 3 || h.source.endsWith(" drones")),
+        ),
         slam: this.pending.find((h) => h.source === "Floor slam")?.side ?? slams[this.slamIndex],
         incoming: this.pending.find(
           (h) => h.attackType !== "typeless" || h.bind || h.source.endsWith(" charged shot"),

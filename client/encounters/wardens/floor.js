@@ -124,6 +124,7 @@ export function displaceFromSkulls(pos, positions) {
 }
 export function markers(state, flat = false) {
   const guides = state.config?.wardenMarkers;
+  if (!guides && !flat) return [];
   const result = new Map();
   function paint(tile, color, opacity = 0.65, label) {
     result.set(key(tile), { x: tile[0], y: tile[1], color, opacity, ...(label ? { label } : {}) });
@@ -134,7 +135,7 @@ export function markers(state, flat = false) {
         for (const p of trough(side)) paint(p, side === "east" ? "#FFA634" : "#4FD7FA", 0.36);
         paint([side === "east" ? 36 : 28, 34], "#FFDF8F", 0.75, side === "east" ? "Tumeken" : "Elidinis");
       }
-    for (const tile of state.energy ?? []) paint(tile, "#ffed9c", 1, "◆");
+    if (flat) for (const tile of state.energy ?? []) paint(tile, "#ffed9c", 1, "◆");
   }
   if (
     guides &&
@@ -171,7 +172,6 @@ export function markers(state, flat = false) {
   // The most imminent impact owns the tile when attacks overlap.
   for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
-      if (!guides && !flat && !warning.source.endsWith(" drones")) continue;
       if (state.phase === "enrage" && !supported(tile, state)) continue;
       const urgent = warning.due - state.tick <= 1;
       const color =

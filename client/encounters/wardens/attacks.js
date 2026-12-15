@@ -87,6 +87,7 @@ export function charge(f, c) {
         queue(f, c, 0, "Energy absorption", 3);
         return false;
       }
+      packet.from = from;
       packet.tile = [32 + sign * Math.min(11, 3 + age), 34 + packet.lane * Math.min(2, age)];
       if (age < 10) return true;
       if (c.tick >= line.resume) line.power += 2;

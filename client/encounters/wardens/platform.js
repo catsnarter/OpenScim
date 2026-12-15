@@ -2,7 +2,7 @@ import { rowWidth, supported } from "./floor.js";
 // Custom geometry supplements the cache models. Distances and colors inferred.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-function geometry(scene, id) {
+export function geometry(scene, id) {
   const points = [],
     shades = [],
     palette = new Map();
@@ -10,7 +10,7 @@ function geometry(scene, id) {
     if (!palette.has(color)) palette.set(color, scene.YH(color));
     const shade = palette.get(color);
     for (const p of [a, b, c, a, c, d]) {
-      points.push(...p);
+      points.push(p[0], p[1], p[2]);
       shades.push(shade);
     }
   }
@@ -32,7 +32,13 @@ function geometry(scene, id) {
       animated,
     };
   }
-  return { quad, mesh };
+  return {
+    quad,
+    mesh,
+    get empty() {
+      return points.length === 0;
+    },
+  };
 }
 
 // Inferred: keep the front tied to the same tiles and ticks used by
@@ -162,6 +168,16 @@ function lightning(scene, s, z, time) {
         ];
         const width = 0.04 * (1 - age);
         const height = age * (0.85 - age) * (i % 2 ? 1.8 : 0.9);
+        // Inferred fork at contact. Keep every branch inside the hit
+        // tile and let it fade out before the rising sparks disappear.
+        if (age < 0.45) {
+          const reach = 0.22 + age * 0.5;
+          const bend = (i % 2 ? -1 : 1) * 0.06;
+          const a = point(reach * 0.54, bend, 0.012);
+          const b = point(reach * 0.54, bend + width, 0.012);
+          quad(point(0, -width, 0), point(0, width, 0), b, a, tint);
+          quad(a, b, point(reach, width, 0), point(reach, width / 2, 0), tint);
+        }
         quad(
           point(r * age, 0, height),
           point(r * 0.9, width, height + width),
@@ -229,11 +245,28 @@ function drawRoom(room, queue, planes) {
   const commands = queue.commands,
     start = commands.length;
   room.renderLocs(queue);
-  if (!planes || !room.boundsByCommand) return;
+  clipScenery(commands, start, room.boundsByCommand, planes);
+}
+
+// The temple's upper gallery adds animated scenery well beyond the
+// camera. Keep static geometry (including both floors) intact.
+export function clipTemple(scene, queue, camera) {
+  const planes = viewPlanes(camera);
+  if (!planes) return;
+  const renderer = scene.locRenderer;
+  if (scene.templeMeshes !== renderer.cachedLocMeshes) {
+    scene.templeMeshes = renderer.cachedLocMeshes;
+    scene.templeBounds = sceneryBounds(renderer);
+  }
+  clipScenery(queue.commands, 0, scene.templeBounds, planes);
+}
+
+function clipScenery(commands, start, bounds, planes) {
+  if (!planes || !bounds?.size) return;
   let write = start;
   outer: for (let i = start; i < commands.length; i++) {
     const cmd = commands[i],
-      r = room.boundsByCommand.get(cmd);
+      r = bounds.get(cmd);
     if (r) {
       const m = cmd.modelMatrix;
       for (const plane of planes) {
