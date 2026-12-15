@@ -57,16 +57,18 @@ const dawnRangedMax = 9; // WIKI: "two hits, each with a max of 9"; OBS: 0 to 10
 // the tick its flight ends in (502 of 503).
 const rangedFlight = (guardian, player) => 40 + 5 * near(guardian.position, player.position);
 const rangedLands = (flight) => [Math.floor(flight / 30), Math.floor(flight / 30) + 1];
-// OBS: 164 ranged, 66 kicks and 20 stone balls of 250 in the first phase; a kick only beside her (171 of 173).
-// Inferred from those counts: a stone ball 1 time in 12, and beside her a kick 2 times in 5 of the rest.
-const stoneChance = 1 / 12;
-const kickChance = 2 / 5;
+// OBS, 62 fights, the sphere casts aside: a stone ball in 57 of 604 of her attacks; of the rest, a kick in 222 of 444
+// beside her, corners included, and in none of 103 farther off.
+const stoneChance = 1 / 11;
+const kickChance = 1 / 2;
 const stoneReach = 4;
 // OBS: its projectile flies 45 cycles and 10 more for each tile from her south-west tile to the player's as the tick
 // began (57 of 57), and it traps the player on the first tick after that (4 of 4).
 const stoneFlight = (dawn, player) => 45 + 10 * near(dawn.position, player.position);
 const stoneMax = 15; // WIKI: "deals up to 15"
-const stoneHoldTicks = 10; // WIKI: "freezes for 10 ticks"
+// OBS: the player attacked again 8 ticks after it trapped him, in 4 of 4, and neither walked nor attacked before
+// (WIKI: "freezes for 10 ticks").
+const stoneHoldTicks = 8;
 // His slash alone has a second animation (OBS: 7788 in 33 of 109 of his attacks alone), which hits as the other does
 // (through Protect from Melee, 0 in 32 of 33 and one 1).
 const otherSlashChance = 1 / 3;
@@ -77,7 +79,8 @@ const otherSlashChance = 1 / 3;
 // from his west (2 of 2, 6 tiles, short of the edge) and southward from his east (1 of 1, 6 tiles; inferred: always,
 // as the one case had a tile of roof to the east). Inferred: northward from his north, southward from under him. 2
 // ticks after that he gets up (785), and 5 ticks after the blinding he takes 21 to 35 (19 hits, all with Protect
-// from Melee on) and walks again the tick after. WIKI: "30+ damage".
+// from Melee on) and can walk and attack again the tick after (no step or attack sooner in 19 of 19).
+// WIKI: "30+ damage".
 // The white screen is not drawn here.
 const blindTicks = 3;
 const blindThrowTicks = 1;
@@ -118,10 +121,9 @@ const rockfallAgain = 15;
 const rockfallAgainChance = 1 / 21;
 const rockLandTicks = [6, 7, 8, 9]; // OBS: 117, 128, 146 and 145 of 536 rocks
 const rockEdge = [10, 22]; // WIKI: "Edges up to 22"; OBS: no hit under 10
-// OBS: a tile from a rock, 10 to 20; right under one, once: 12, "You have been knocked out!", and no step for 10 ticks.
+// OBS: a tile from a rock, 10 to 20; right under one, once: 12, "You have been knocked out!", and neither a step nor an attack for 10 ticks.
 // Each on the tick the rock's flight ends in (15 of 15 with one rock near), by the player's tile as that tick began.
-// WIKI: "being caught directly in one will also knock the player out, stunning them for 10 ticks". Here he only
-// cannot walk.
+// WIKI: "being caught directly in one will also knock the player out, stunning them for 10 ticks".
 const rockStunTicks = 10;
 const rockStunText = "You have been knocked out!";
 const stoneTrapText = "You have been trapped in stone!"; // OBS (4 of 4)
@@ -253,6 +255,11 @@ class GrotesqueGuardiansEncounter {
   }
   later(ticks, task) {
     this.tasks.push({ tick: this.now + ticks, task });
+  }
+  // The player neither walks nor attacks for `ticks`; he can still eat and drink (OBS). A longer hold stands.
+  hold(context, ticks) {
+    this.heldUntil = Math.max(this.heldUntil, this.now + ticks);
+    context.delayNextAttack("player", ticks - context.getPlayerWeaponState().cooldown);
   }
   enter(stage) {
     this.stage = stage;
@@ -432,7 +439,7 @@ class GrotesqueGuardiansEncounter {
   }
   // A stone ball onto a tile near the player (OBS, 46 of 46: within 4 tiles of him, never his own; 5, 18, 9 and 14 at
   // 1, 2, 3 and 4 tiles; inferred: any of those tiles on the roof alike): it lands on a 3 x 3, and whoever it
-  // hits cannot move for 10 ticks.
+  // hits is held.
   stoneBall(dawn, player, context) {
     const around = [];
     for (let dx = -stoneReach; dx <= stoneReach; dx++) for (let dy = -stoneReach; dy <= stoneReach; dy++) if ((dx || dy) && onFloor([player.position[0] + dx, player.position[1] + dy])) around.push([player.position[0] + dx, player.position[1] + dy]);
@@ -450,7 +457,7 @@ class GrotesqueGuardiansEncounter {
       const target = ctx.world.getPlayer();
       if (!target.alive || near(target.position, tile) > 1) return;
       this.pending.push({ baseDamage: [0, stoneMax], attackType: "typeless", source: stoneSource, playerPosition: [...target.position] });
-      this.heldUntil = this.now + stoneHoldTicks;
+      this.hold(ctx, stoneHoldTicks);
       this.message(ctx, stoneTrapText);
       this.visual(ctx, { graphics: [onActor(spotAnims.stoneTrap, target)] });
     });
@@ -559,7 +566,7 @@ class GrotesqueGuardiansEncounter {
       const player = ctx.world.getPlayer();
       if (this.stage !== "second" || !dusk?.alive || !player.alive || distanceTo(player.position, dusk.position, dusk.size) > 1) return;
       ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: blindedSeq });
-      this.heldUntil = Math.max(this.heldUntil, this.now + blindHeldTicks);
+      this.hold(ctx, blindHeldTicks);
       this.later(blindThrowTicks, (c) => {
         const guardian = this.dusk(c.world);
         const thrown = c.world.getPlayer();
@@ -608,7 +615,7 @@ class GrotesqueGuardiansEncounter {
         if (!player.alive || distance > 1) return;
         this.pending.push({ baseDamage: rockEdge, attackType: "typeless", source: rockSource, playerPosition: [...player.position] });
         if (distance > 0) return;
-        this.heldUntil = this.now + rockStunTicks;
+        this.hold(ctx, rockStunTicks);
         this.message(ctx, rockStunText);
         this.visual(ctx, { graphics: [onActor(spotAnims.knockedOut, player, 124)] });
       });

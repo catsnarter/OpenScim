@@ -175,6 +175,31 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   const rockHits = engine.damageHistory.filter((hit) => hit.source === "Dawn's rockfall");
   for (const hit of rockHits) assert.ok(rocks.some(({ tile, lands }) => lands === hit.tick && Math.max(Math.abs(tile[0] - stood[lands - 1][0]), Math.abs(tile[1] - stood[lands - 1][1])) <= 1), JSON.stringify(hit));
 }
+// Trapped in stone the player neither walks nor attacks for 8 ticks, and attacks on the 8th: forced here, with the
+// bow on Dawn and his weapon's cooldown running.
+{
+  const base = scenarios.find(({ name }) => name === "grotesque-guardians/stands");
+  const attacks = [];
+  const stood = [];
+  let trapped = null;
+  await runScenario({ ...base, ticks: 40 }, {
+    onTick(tick, engine) {
+      stood[tick] = engine.player().position.join();
+      if (engine.getLastTickEvents().some((event) => event.type === "attack_started" && event.sourceId === "player")) attacks.push(tick);
+      if (engine.getLastTickEvents().some((event) => event.type === "game_message" && event.segments[0].text === "You have been trapped in stone!")) trapped ??= tick;
+      const { encounter } = engine;
+      if (tick === 12) encounter.later(1, (context) => {
+        const player = context.world.getPlayer(), pick = encounter.pick;
+        encounter.pick = () => [player.position[0] + 1, player.position[1]];
+        encounter.stoneBall(encounter.dawn(context.world), player, context);
+        encounter.pick = pick;
+      });
+    },
+  });
+  assert.ok(trapped !== null, "not trapped");
+  assert.equal(attacks.find((tick) => tick >= trapped), trapped + 8, trapped + ": " + attacks);
+  for (let n = trapped; n < trapped + 8; n++) assert.equal(stood[n], stood[trapped], "held on tick " + n);
+}
 // The blinding attack's throw from each side of Dusk: up to 6 tiles west from his west, south from his south and east.
 for (const [side, offset, step] of [["west", [-1, 1], [-1, 0]], ["south", [1, -1], [0, -1]], ["east", [4, 1], [0, -1]]]) {
   const stood = [];
