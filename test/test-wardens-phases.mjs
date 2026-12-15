@@ -7,7 +7,7 @@ import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge } = await import("../client/encounters/wardens/attacks.js");
+const { charge, shield } = await import("../client/encounters/wardens/attacks.js");
 // OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
 // through tick 31, then steps off. Check launch and impact separately.
 const charging = new WardensEncounter();
@@ -36,6 +36,45 @@ assert.deepEqual(
 );
 assert.equal(droneCenters("west").length, 30);
 assert.equal(droneCenters("east").length, 32);
+// OBS cd96OVMmCrNFZgFdwVULBQ and IkFDNM835zIRvN5Ctdqq1Q. The blocker
+// steps off the east mouth on the last intercepted tick in each trio.
+for (const [leave, east] of [
+  [42, 60],
+  [38, 58],
+]) {
+  const standard = new WardensEncounter();
+  blocker.position = [34, 34];
+  const starts = [];
+  for (let tick = 1; tick <= 75; tick++) {
+    if (tick === leave) blocker.position = [34, 36];
+    charge(standard, { ...ctx, tick });
+    for (const line of Object.values(standard.feed)) if (line.releaseAt === tick + 3) starts.push(tick);
+  }
+  assert.deepEqual(starts, [38, east, 72]);
+  assert.equal(standard.feed.east.blocks, leave / 2);
+  assert.equal(standard.pending.find((h) => h.source.includes("charged shot")).due, 89);
+}
+// OBS 2210 flight and 9728 ordering. Isolate the pillar from shield damage.
+for (const acceleration of [false, true]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "shield", acceleration });
+  const npc = f.shieldNpc();
+  const context = {
+    ...ctx,
+    world: { getPlayer: () => blocker, getNpc: (id) => (id === "shield" ? npc : undefined) },
+  };
+  f.shot = { due: 1, bind: true };
+  shield(f, { ...context, tick: 1 });
+  assert.equal(f.pending[0].due, acceleration ? 4 : 5);
+  f.attackAt = Infinity;
+  f.patternIndex = 0;
+  for (const [index, period] of [38, 62, 46].entries()) {
+    const tick = f.beamAt;
+    shield(f, { ...context, tick });
+    assert.equal(f.beamAt - tick, period + (acceleration ? 0 : 8));
+    assert.equal(f.patternIndex, (index + 1) % 3);
+  }
+}
 const { getCombatAchievements } = await import("../client/combatAchievements/tracker.js");
 
 // WIKI opposite side for one arm, middle for both. Traps and lane geometry

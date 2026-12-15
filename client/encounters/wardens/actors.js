@@ -111,7 +111,8 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
           target: Array.isArray(target)
             ? { kind: "tile", position: [...target] }
             : { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
-          startDelayCycles: 0,
+          // OBS 2237/2238 wait a tick before moving. 2225 waits 23 cycles.
+          startDelayCycles: spotAnimId === 2237 || spotAnimId === 2238 ? 30 : spotAnimId === 2225 ? 23 : 0,
           endDelayCycles: delay * 30,
           slope: 12,
           startOffset: 48,

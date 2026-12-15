@@ -107,7 +107,7 @@ export class WardensEncounter {
     this.boundUntil = 0;
     const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0 });
     this.feed = { east: feed(), west: feed() };
-    this.patterns = [];
+    this.patternIndex = null;
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
@@ -129,7 +129,7 @@ export class WardensEncounter {
     this.lastShieldHit = 0;
     this.deadline = 0;
     this.attackAt = this.phase === "shield" ? 8 : this.interval; // inferred, same delay as startShield
-    this.beamAt = this.config.acceleration ? 15 : 22; // OBS first accelerated warning, inferred standard
+    this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
     this.spellAt = 5;
     this.bombAt = 7;
     this.lightningAt = 1;
@@ -337,7 +337,10 @@ export class WardensEncounter {
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
-    this.beamRemaining = Math.max(4, this.beamAt - c.tick); // inferred pause
+    // OBS interrupted attacks restart within 25-31 ticks on standard,
+    // 20-25 when accelerated. Inferred cap for the remaining charge.
+    const recharge = this.config.acceleration ? 24 : 28;
+    this.beamRemaining = Math.min(recharge, Math.max(4, this.beamAt - c.tick));
     this.pending = this.pending.filter((h) => !h.source.startsWith("Obelisk"));
     c.despawnNpc("shield");
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));

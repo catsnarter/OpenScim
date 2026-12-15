@@ -31,7 +31,10 @@ export function impacts(f, ctx) {
 // paths branch at the fourth tile. Unobserved lane choices are seeded.
 export function charge(f, c) {
   const pos = c.world.getPlayer().position;
-  const period = f.config.ancientHaste ? 2 : 3; // OBS fast, inferred standard
+  // OBS cd96OVMmCrNFZgFdwVULBQ and IkFDNM835zIRvN5Ctdqq1Q. Both
+  // speeds emit every two ticks. The inferred meter fills at different rates.
+  const period = 2;
+  const threshold = f.config.ancientHaste ? 42 : 63;
   for (const side of ["west", "east"]) {
     const sign = side === "west" ? -1 : 1;
     const line = f.feed[side];
@@ -46,9 +49,11 @@ export function charge(f, c) {
     if (c.tick >= 4 && c.tick >= line.resume) line.power++;
     line.packets = line.packets.filter((packet) => {
       const age = c.tick - packet.start;
-      const tile = [32 + sign * (3 + age), 34 + packet.lane * Math.min(2, age)];
+      // OBS packets wait at x21 or x43 for their last tick.
+      const tile = [32 + sign * Math.min(11, 3 + age), 34 + packet.lane * Math.min(2, age)];
       packet.tile = tile;
-      const mouth = age === 0 && pos[0] === 32 + 2 * sign && pos[1] === 34;
+      // OBS moving off the mouth at +42 still blocks that pulse.
+      const mouth = age === 0 && line.atMouth;
       if (mouth || key(tile) === key(pos)) {
         line.blocks++;
         queue(f, c, mouth ? 0 : 1, "Energy absorption", 3);
@@ -58,6 +63,7 @@ export function charge(f, c) {
       if (c.tick >= line.resume) line.power += 2;
       return false;
     });
+    line.atMouth = pos[0] === 32 + 2 * sign && pos[1] === 34;
     if (line.releaseAt === c.tick) {
       if (line.charged) {
         // OBS 2238 is the west shot, 2237 east. Both fly 420 cycles.
@@ -69,10 +75,10 @@ export function charge(f, c) {
         queue(f, c, 4, name(side) + " drones", [12, 25], drones(side));
       }
     }
-    if (line.power < 42 || c.tick < line.next) continue;
+    if (line.power < threshold || c.tick < line.next) continue;
     line.power = 0;
     line.resume = c.tick + 4;
-    line.next = c.tick + (f.config.ancientHaste ? 24 : 30);
+    line.next = c.tick + (f.config.ancientHaste ? 24 : 34); // OBS west 38 to 72
     line.charged = line.shot;
     line.shot = !line.shot;
     line.releaseAt = c.tick + 3;
@@ -103,8 +109,10 @@ export function shield(f, c) {
     if (bind) {
       const tile = [...player.position];
       say(c, "shield", "Imprisonment!");
-      cue(c, "shield", null, 2210, 3, tile);
-      queue(f, c, 3, "Imprisonment", [8, 18], [tile], "typeless", { bind: true });
+      // OBS 2210 lasts 120 cycles at standard speed, 90 with Acceleration.
+      const flight = f.config.acceleration ? 3 : 4;
+      cue(c, "shield", null, 2210, flight, tile);
+      queue(f, c, flight, "Imprisonment", [8, 18], [tile], "typeless", { bind: true });
     } else {
       if (divine) c.setProtectionPrayer(null);
       cast(f, c, "shield", style, divine, false);
@@ -126,12 +134,14 @@ export function shield(f, c) {
       cue(c, "shield", special ? "magic" : style);
       f.shot = { due: c.tick + 2, style, divine, bind };
     }
-    f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS fast cadence, inferred standard
+    f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS six ticks fast, seven standard
   }
   if (c.tick >= f.beamAt) {
-    // OBS first pattern varies. WIKI exhaust the set before repeating.
-    if (!f.patterns.length) f.patterns = ["converge", "windmill", "skull"];
-    const [type] = f.patterns.splice(Math.floor(f.random() * f.patterns.length), 1);
+    // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
+    const cycle = ["converge", "windmill", "skull"];
+    if (f.patternIndex === null) f.patternIndex = Math.floor(f.random() * cycle.length);
+    const type = cycle[f.patternIndex];
+    f.patternIndex = (f.patternIndex + 1) % cycle.length;
     cue(c, "pillar", "beam");
     say(c, "pillar", type === "skull" ? "Lightning skull" : type === "converge" ? "Converging beam" : "Windmill");
     // OBS ten 2225 launches at two-tick intervals, each with four ticks of flight.
@@ -146,8 +156,10 @@ export function shield(f, c) {
         penetrate: f.config.penetration,
       });
     }
-    // OBS 38 ticks between consecutive short patterns in accelerated runs.
-    f.beamAt = c.tick + (f.config.acceleration ? 38 : 46) + (type === "windmill" ? 22 : 0);
+    // OBS accelerated gaps between uninterrupted 9728 animations.
+    // Inferred extra eight ticks from the slower opening charge.
+    const interval = { converge: 38, skull: 46, windmill: 62 }[type];
+    f.beamAt = c.tick + interval + (f.config.acceleration ? 0 : 8);
   }
   if (c.tick === f.skullAt) {
     // Inferred solo target selection within the arena.

@@ -59,6 +59,29 @@ span +9 through +29. The core disappears at +30. In
 and UIM Evelyn's, the restoration message follows the killing hit by
 four ticks.
 
+### Standard-speed checks
+
+On 13 December 2026 the 30 public Outside profile lists contained 828
+fight entries. Fourteen were Tombs recordings. The two additions were
+[nepp's first trio](https://outside.wiki/nepp/fight/IkFDNM835zIRvN5Ctdqq1Q)
+and [second trio](https://outside.wiki/nepp/fight/cd96OVMmCrNFZgFdwVULBQ).
+Both show two other players and Elidinis (11753) in phase two.
+
+In both, the first energy packets appear at +2 and repeat every two
+ticks. The unblocked west Warden starts 9667 at +38 and in the longer
+opening again at +72. Leaving (34, 34) at +38 or +42 lets the first
+east packet through at +40 or +44. East starts 9667 at +58 or +60
+respectively. The west shot at +75 waits 30 client cycles before
+moving and arrives 420 cycles after creation.
+
+Both trios show seven ticks between phase two casts. All twelve
+Imprisonment projectiles (2210) last 120 cycles, compared with 90
+in the faster recordings. The first pillar attack starts 37 or 38
+ticks after activation. Across the recordings the pillar cycles from
+converging beams to windmill to skulls, starting at different points.
+The speed settings are inferred from timing. The recordings do not
+establish the party's full invocation list.
+
 ## Phase three arena
 
 The 3D scene loads region 15696, plane 1 from the local cache. The floor
@@ -80,9 +103,10 @@ siphons, so their counts and positions do not establish the solo layouts.
 
 ## Inferred or missing
 
-- Verify the mirrored Tumeken route, solo targeting, standard speed,
-  energy lane selection, drone damage frames and charge meter under other
-  blocking patterns. Prayer checks, shield regeneration, special selection,
+- Verify the mirrored Tumeken route, solo targeting, energy lane selection,
+  drone damage frames and charge meter under other blocking patterns.
+  Prayer checks, shield regeneration, special selection, pillar recharge
+  after interruptions, uninterrupted standard-speed beam intervals,
   beam damage boundaries and timing on later downs remain approximate.
 - Verify non-uniform special attacks and bolt procs separately. The shield
   range applies to uniform rolls, including spells with a minimum hit.
