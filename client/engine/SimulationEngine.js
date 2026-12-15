@@ -87,7 +87,6 @@ import { resolveBaseEncounterKind } from "./encounterKinds.js";
 import {
   ATTACK_DELAY_TICKS_BY_CONSUMABLE_TRACK,
   cureOrReduceVenom,
-  consumableDefinitionByItemId,
   getConsumableDefinition,
   filterPrepotEffects,
   hasPrepotEffect,
@@ -3213,6 +3212,7 @@ var SimulationEngine = class {
               ...player,
               ...loadout,
               specialAttack: playerState.specialAttack,
+              activeEffects: playerState.activeEffects,
             };
             const instantSpecial = previewInstantSpecial(
               loadout.equipment.weapon,
@@ -3254,7 +3254,7 @@ var SimulationEngine = class {
             if (!itemRef) {
               break;
             }
-            const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
+            const consumable = getConsumableDefinition(itemRef.id, inputOp.option, this.getEncounterRules()?.consumables);
             if (!consumable) {
               break;
             }
@@ -4029,7 +4029,7 @@ var SimulationEngine = class {
     if (!itemRef) {
       return untrackedItemUsed;
     }
-    const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
+    const consumable = getConsumableDefinition(itemRef.id, inputOp.option, this.getEncounterRules()?.consumables);
     if (!consumable) {
       // Not the engine's to use: the encounter's, if it wants it.
       itemUses.push({ inventoryIndex: inputOp.inventoryIndex, itemId: itemRef.id, option: inputOp.option });
@@ -4258,6 +4258,7 @@ var SimulationEngine = class {
     player.vitals.hp = newState.playerHP;
     player.stats = newState.stats;
     player.prayerState = newState.prayerState;
+    player.runEnergy = newState.runEnergy;
     // What the player is seen to do: an animation and a spot animation on him (an overload's hit).
     for (const effect of filteredEffects) {
       if (effect.op !== "player_animation") continue;
@@ -4412,6 +4413,7 @@ var SimulationEngine = class {
   getPrayerRestoreProjectionRules() {
     const itemRestrictions = this.getEncounterRules()?.itemRestrictions;
     return {
+      consumables: this.getEncounterRules()?.consumables,
       allowed: true !== itemRestrictions?.blockPrayerRestore,
       ...(itemRestrictions?.prayerRestoreMultiplier === undefined
         ? {}
@@ -4692,7 +4694,7 @@ var SimulationEngine = class {
       if (prepottedItemIds.has(itemRef.id)) {
         continue;
       }
-      const consumableDefinition = consumableDefinitionByItemId[itemRef.id];
+      const consumableDefinition = getConsumableDefinition(itemRef.id, "default", this.getEncounterRules()?.consumables);
       if (!consumableDefinition || !hasPrepotEffect(consumableDefinition) || isRefusedByActiveEffect(consumableDefinition, player.activeEffects)) {
         continue;
       }

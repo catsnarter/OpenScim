@@ -1113,7 +1113,9 @@ function performPlayerAutoAttack(player, deps) {
       world: deps.world,
     });
     if (undefined !== energyCostMultiplier) {
-      energyCost = Math.max(0, Math.floor(energyCost * energyCostMultiplier));
+      const cost = energyCost * energyCostMultiplier;
+      // WIKI Liquid adrenaline: half-percent costs are spent exactly.
+      energyCost = Math.max(0, deps.encounterRules.specialAttacks.fractionalCost ? cost : Math.floor(cost));
     }
     specialAttackAfterSpend = spendSpecialAttackEnergy(player.specialAttack, energyCost);
   }
