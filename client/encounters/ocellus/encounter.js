@@ -130,10 +130,11 @@ const releaseHit = (distance) => (distance <= 3 ? { delay: 39, ticks: 1 } : { de
 const prayAfterReleaseTicks = 1; // OBS (REC, 27 of 27): Protect from Melee up again a tick after the release
 const releaseDamage = [17, 19]; // WIKI, OBS (REC, 32 hits): 17 to 19
 const afterReleaseTicks = 7; // OBS (REC, 8 of 8)
-// WIKI: the fewer cracks he was denied, the more blows. OBS (REC, 17 fights: the game's own counter, varbit 16570, of
-// 96, varbit 16571): it rises by his heal on every unblocked crack, in a quadrant as in the centre (94 of 94), and
-// falls by 16, to no less than 0, as he says his line (19 of 19). Of 27 releases, with it at 0 to 26, every one "Death...
-// awaits...", one blow. inferred: the other two lines at a third and two thirds of the 96, and their 4 and 8 blows.
+// WIKI: the fewer cracks he was denied, the more blows. OBS (REC: the game's own counter, varbit 16570, of 96, varbit
+// 16571): it rises by his heal on every unblocked crack, in a quadrant as in the centre (94 of 94 in 17 fights), and
+// falls by 16, to no less than 0, as he says his line (30 of 30 in 25 fights). Of 40 lines in 25 fights, with it at 0
+// to 26, every one "Death... awaits...", one blow. inferred: the other two lines at a third and two thirds of the 96,
+// and their 4 and 8 blows (no recording has it at 32 or more; one of a line beyond the first would settle them).
 const meterMax = 96;
 const meterSpent = 16;
 const releases = [
