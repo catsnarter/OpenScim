@@ -68,6 +68,16 @@ the first source and time. It excludes absorbed energy, solo charged shots
 and residual damage on correctly protected attacks. This classification is
 inferred. The team achievement stays locked in solo play.
 
+The review shows the first three missed prayers, including zeroes, with
+the prayer active on impact and the one needed. Damage on avoidable hits
+is the HP lost on those hits. Some damage may still get through prayer.
+Weapon idle time counts ticks that ended ready with a live target, including
+movement and gear changes. Cooldowns, binds, skull waves, non-targetable
+drills and transitions are excluded. The denominator is the target window
+including attacks and cooldowns. Core DPS starts on the first damageable
+tick and ends at closure, the killing hit or the end of a partial drill.
+Several splats on the same tick contribute all their HP and one hit tick.
+
 ## Focused practice
 
 Use **Start at** to pick a drill. Ctrl+R retries with the selected setup.
@@ -462,8 +472,10 @@ are visual approximations. They never mark a safe tile or add a warning.
 
 The mix uses the nearest skull for each simultaneous landing or pulse.
 All skulls still emit their visuals. The gains are inferred from the
-cached samples. Run `node test/test-wardens-audio.mjs` to check headroom
-in the scripted fourth wave and overlapping collapse and lightning cues.
+cached samples. Lightning accents the first impact in each burst and
+attenuates the next two because the previous samples are still playing.
+Run `node test/test-wardens-audio.mjs` to check peak and sustained levels
+for the fourth wave, core, awakening, collapse, lightning and victory.
 This check excludes player sounds, music and sounds from animation frames.
 
 The 3D scene omits the transparent part of Ba-Ba's falling rock (2250)
@@ -476,7 +488,8 @@ animation bounds are outside the camera view.
 To profile with a local test server running, set `TEST_ORIGIN` to its
 origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`.
 The test reports the WebGL renderer, viewport, average FPS, 95th percentile
-frame interval, median scene build time and median draw command count
+frame interval, median and 95th percentile build times, median command
+count, peak particle vertices, projectile launches per tick and reset time
 for P1 drones, P2 windmill, fourth skull wave, enrage and last row. Compare runs
 on the same hardware and viewport with similar system load. Frame intervals
 measure time between successive scene builds.
