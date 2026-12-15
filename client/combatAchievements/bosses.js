@@ -32,6 +32,9 @@ export const combatAchievementBosses = [
   { monster: "Fortis Colosseum", kinds: ["sol_heredit"], shared: false },
   // The Chambers of Xeric's last room, the Great Olm, solo: its tasks about the Olm are its own judges'.
   { monster: "Chambers of Xeric", kinds: ["great_olm"], shared: false },
+  // The Theatre of Blood's last room on its own: the two of its tasks that are about her room alone are judged
+  // (client/encounters/verzik/combatAchievements.js).
+  { monster: "Theatre of Blood", kinds: ["verzik"], shared: false },
 ];
 
 /** The boss of an encounter kind, or null. */
