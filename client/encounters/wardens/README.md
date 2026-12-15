@@ -50,6 +50,12 @@ Practice starts show only the time played. Each down shows the actual
 core HP removed, the percentage of its maximum, and the delay from the
 first hittable tick to the first damaging hit. A zero delay is on time.
 
+The Energy Siphon section shows how many skulls you reversed in each
+wave. For a clear, it shows ticks from landing to your final skull hit
+and the HP reflected on arrival. A missed deadline shows whether the
+shockwave hit you or you skipped it. An unfinished wave keeps its
+current status. Reflected HP is separate from your own attack total.
+
 Damage taken is grouped by mechanic and uses the engine's effective damage,
 including damage with infinite health enabled. Only attacks with a prayer
 check count toward misses. Chip damage through the correct prayer is still
@@ -126,9 +132,10 @@ Tombs damage multiplier stops growing at raid level 375. Energy absorption
 stays fixed and solo charged shots retain their individual caps.
 
 Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
-threshold. Each starts with the phantoms appropriate to that wave.
-The numbered landing tiles appear four ticks before you can melee the
-skulls. Step off them before they land to avoid displacement.
+threshold. The Warden channels for two ticks before launching the skulls.
+New phantoms join at launch. If practice markers are enabled, the numbered
+tiles appear four ticks before you can melee the skulls. Step off them
+before they land to avoid displacement.
 Melee every skull for reflected damage. Alternatively, stand on a blue
 skip marker and run two tiles inward when the moving front is about
 to hit the tile between you and your destination. A successful skip
@@ -311,11 +318,8 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   plus six per tile of Chebyshev distance from (32, 37). The simulation
   rounds up to the next whole tick for damage.
 - OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
-- OBS in all 44 group waves the first 11772 appeared four ticks after
-  marker 1447. Projectile 2226 waits one tick and flies for three.
-  On a clear the return flight takes about two ticks and the next slam
-  starts ten ticks after launch on the observed four-tick route.
-  2227 travels to active skulls in three ticks. Zebak attacks 8, 4 and 5
+- OBS all 44 group waves use the same channel and return sequence.
+  See the timing table below. Zebak attacks 8, 4 and 5
   ticks after the second, third and fourth skull markers respectively.
   Ba-Ba starts 8 and 5 ticks after the third and fourth. Both attack every
   eight ticks during uninterrupted P3 attacks and every five in enrage.
@@ -329,6 +333,31 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   Every 18 ticks another row breaks over four ticks, starting with a
   group that includes the centre tile. Collision changes with each
   group. The fragments follow the three-tick 2228 flight toward (32, 10).
+
+### Energy Siphon timing
+
+The eleven distinct group clears include [a trio](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+and [a duo](https://outside.wiki/nepp/fight/xxu3uGr2SMplZGVEySOUUw).
+All use Tumeken in P3. Applying their timing to solo play and the other
+route is inferred. The solo layouts and skip deadline remain estimates.
+
+| Reference tick | Offset | Observation |
+| --- | --- | --- |
+| Channel starts | 0 | Tumeken changes to 11764 and plays 9682. |
+| Channel starts | +2 | Landing markers 1447 and outbound flights 2226 appear. |
+| Channel starts | +6 | The first skull 11772 appears after one tick of launch delay and three in flight. |
+| Last skull hit | +1 | The set disappears and 2226 flies back. |
+| Return launch | +1 | Tumeken changes to 11762 and recoils. |
+| Return launch | +2 | Reflected damage appears in 43 of 44 waves. One shows +1. The simulation follows the 58-cycle flight. |
+| Return launch | +10 | The next slam starts on the observed four-tick route. |
+
+OBS struck skulls change to untargetable 11773 on the following tick
+while the set is incomplete. Active skulls face away from the Warden.
+Reversed skulls turn back toward it. All 216 recorded volleys of 2227 before
+the return tick include every position, including reversed skulls. The
+two-tick pulse clock continues across all four waves in each clear.
+The starting offset varies, so practice picks it from the encounter seed.
+Partial pulses on the return tick are omitted.
 
 ## Route differences
 

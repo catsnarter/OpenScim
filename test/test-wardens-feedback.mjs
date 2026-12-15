@@ -27,7 +27,10 @@ for (const { settings, value } of presets.choices) {
 for (const wardenStart of ["shield", "final"]) {
   const encounter = new WardensEncounter();
   encounter.configureRunStart({ wardenStart, wardenLevel: "500" });
-  encounter.configureRunStart({ wardenStart, ...presets.choices.at(-1).settings }, { world: { getNpcs: () => [] } });
+  encounter.configureRunStart(
+    { wardenStart, ...presets.choices.at(-1).settings },
+    { world: { getNpcs: () => [] } },
+  );
   if (wardenStart === "shield") assert.equal(encounter.beamAt, 15);
   else assert.equal(encounter.attackAt, 3);
 }
@@ -94,12 +97,75 @@ assert.match(
 // the simulation untouched and produce identical positions after a seek.
 const scene = { terrainHeights: { 32: { 34: 0, 37: 0 } }, YH: () => 1 };
 const seen = new Set();
+const cleared = [];
+let parity;
 const result = await runScenario(scenarios[0], {
   onTick(tick, engine) {
     const {
       npcs,
       encounter: { state: s },
     } = engine.getState();
+    const wave = s.waveHistory.at(-1);
+    const events = engine.getLastTickEvents();
+    const flights = events.flatMap((e) => e.projectiles ?? []);
+    const boss = engine.worldState.getNpc("restored");
+    if (s.phase === "siphons") {
+      assert.equal(boss.npcTypeId, 11764);
+      assert.equal(boss.untargetable, true);
+      if (tick < s.siphonAt) assert.equal(s.skullTiles.length, 0);
+      if (tick === s.siphonAt - 2) {
+        assert.ok(events.some((e) => e.animations?.some((clip) => clip.clipId === "siphon")));
+        assert.equal(flights.filter((f) => f.spotAnimId === 2226).length, 0);
+      }
+      if (tick === s.siphonAt) {
+        assert.equal(flights.filter((f) => f.spotAnimId === 2226).length, wave.total);
+        assert.equal(s.spawnAt - tick, 4);
+      }
+      const pulse = flights.filter((f) => f.spotAnimId === 2227);
+      if (pulse.length) {
+        parity ??= tick % 2;
+        assert.equal(tick % 2, parity);
+        assert.equal(pulse.length, wave.total);
+      }
+      for (const n of npcs.filter((n) => n.npcTypeId === 11772 && n.alive))
+        assert.equal(n.lockedFacing, 1024);
+      const spent = npcs.filter((n) => n.npcTypeId === 11773);
+      if (spent.length) {
+        seen.add("reversed skulls");
+        for (const n of spent) {
+          assert.ok(engine.worldState.getNpc(n.id).untargetable);
+          assert.equal(n.facingAngle, 1056);
+          assert.equal(n.actionFacing, 0);
+        }
+      }
+      if (s.returnAt === tick) {
+        assert.equal(tick - s.spawnAt, wave.clearTicks + 1);
+        assert.equal(wave.reversed, wave.total);
+        assert.equal(spent.length, 0);
+        assert.equal(flights.filter((f) => f.spotAnimId === 2226).length, wave.total);
+      }
+    }
+    if (s.returnAt != null && tick === s.returnAt + 1) {
+      assert.equal(boss.npcTypeId, 11762);
+      assert.equal(boss.untargetable, false);
+      assert.equal(wave.reflected, undefined);
+    }
+    if (s.returnAt != null && tick === s.returnAt + 2) {
+      assert.ok(wave.reflected > 0);
+      assert.ok(
+        events.some(
+          (e) => e.type === "hitsplat_spawned" && e.targetId === "restored" && e.amount === wave.reflected,
+        ),
+      );
+      cleared.push(wave.wave);
+    }
+    if (s.won) {
+      const section = fightReport(engine.getState()).sections.find(({ title }) =>
+        title.startsWith("Energy Siphon"),
+      );
+      assert.equal(section.rows.length, 4);
+      assert.ok(section.rows.every(([, outcome]) => outcome.includes("HP reflected")));
+    }
     const draw = () => {
       const queue = { commands: [] };
       drawParticles(scene, queue, s, tick + 0.4, npcs);
@@ -124,6 +190,7 @@ const result = await runScenario(scenarios[0], {
   },
 });
 assert.equal(result.outcome, "victory");
+assert.deepEqual(cleared, [1, 2, 3, 4]);
 for (const effect of [
   "obelisk",
   "waking",
@@ -134,6 +201,7 @@ for (const effect of [
   "restoring",
   "arrival",
   "skulls",
+  "reversed skulls",
   "enrage",
   "victory",
 ])

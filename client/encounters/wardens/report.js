@@ -79,7 +79,7 @@ function practiceChecks({ config, full, downs, side, won }, damageHistory) {
 }
 
 export function fightReport({ encounter, damageHistory }) {
-  const { phaseTicks, coreWindows, config, full } = encounter.state;
+  const { phaseTicks, coreWindows, config, full, waveHistory = [] } = encounter.state;
   if (!phaseTicks || !coreWindows) return null; // older recordings
   const incoming = new Map();
   let damageDealt = 0,
@@ -148,6 +148,23 @@ export function fightReport({ encounter, damageHistory }) {
         title: "Damage taken · missed prayers",
         rows: [["Prayer checks", missed + " of " + checked + " missed"], ...damage],
       },
+      ...(waveHistory.length
+        ? [
+            {
+              title: "Energy Siphon · skulls reversed",
+              rows: waveHistory.map((wave) => [
+                "Wave " + wave.wave + " · " + wave.reversed + "/" + wave.total,
+                [
+                  wave.result,
+                  wave.clearTicks == null ? null : wave.clearTicks + "t",
+                  wave.reflected == null ? null : wave.reflected + " HP reflected",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ]),
+            },
+          ]
+        : []),
       ...practiceChecks(encounter.state, damageHistory),
     ],
   };
