@@ -583,7 +583,9 @@ export const powers = {
   // Roof crystals fall during the transition and final stand.
   dropCrystal(context, tile) {
     // OBS (348 of 350): from 1,000 high over a tile beside its own, 120 cycles, as its shadow appears.
-    const offset = crystalOffsets[Math.floor(this.random() * crystalOffsets.length)];
+    // Drawn from the seed, tick and tile (several fall in one tick), as fallingCrystals does: a cosmetic choice that
+    // takes no combat roll.
+    const offset = crystalOffsets[hashInteger(this.seed ^ hashInteger(context.tick * 4096 + tile[0] * 64 + tile[1])) % crystalOffsets.length];
     const falling = fallingShot(spotAnims.bomb, tile, 120, offset);
     this.animate(context, [], [onTile(spotAnims.crystalShadow, tile)], [falling]);
     // OBS: 3,258 impacts after 3 ticks and 2,788 after 4 (Outside, 1357 to 1358).

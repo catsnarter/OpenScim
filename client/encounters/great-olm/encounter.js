@@ -89,6 +89,9 @@ const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after t
 // OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471, one HP lost then restored.
 // Inferred: the same delay for larger hits and in solo.
 const headHealBackTicks = 4;
+// OBS: the exit opens ("As the Great Olm collapses...") 2 or 3 ticks after the head's death event (3, 2, 2, 3, 2 in
+// five Outside kills: bjNXGuNOT 3605/3608, -25VcTB57 2833/2835, TD_ZTlJc 3814/3816, NnQw7JNV 4108/4111, wINC8y
+// 3502/3504). Inferred: 3 after the killing hit.
 const victoryTicks = 3;
 // OBS: a raid death is not the end: the player wakes on the floor above and walks back in (24 deaths in the Olm's
 // room, the fight going on each time). He lies dead 8 ticks (836 from the third), wakes above, and is back down the
@@ -474,6 +477,7 @@ class GreatOlmEncounter {
       // OBS: Outside cEhyuva1WCW_xiAkqWPluA (2812–2817) and bjNXGuNOT-6ao4RxdC03KQ
       // opened facing left and fired on the empty beat. Inferred: the first phase
       // scans as it becomes active. Only a missed scan owes a shot on that beat.
+      // Not a later phase the setup starts at: in the raid those always rise after a sink.
       const player = ctx.world.getPlayer();
       this.catchUp = this.phaseIndex === 0 && this.inRoom && player.alive && !this.sees("mid", player.position);
       if (this.catchUp) this.facing = this.turnTowards(player.position);
@@ -643,7 +647,8 @@ class GreatOlmEncounter {
     this.tasks.push({ tick: defeat.tick + victoryTicks, task: (ctx) => {
       this.look("head", "socket", -1);
       this.message(ctx, "As the Great Olm collapses, the crystal blocking your exit has been shattered.");
-      // OBS: on the exit's crystal (the map's loc 30018 at 32,53), 5 cycles on.
+      // OBS (5 of 5 kills): at 33,55 (world 3233,5751), over the exit's crystal (the map's loc 30018, its corner
+      // at 32,53), 5 cycles on.
       this.animate(ctx, [], [{ spotAnimId: spotAnims.exitCrystal, target: { kind: "tile", position: [33, 55] }, height: 0, delayCycles: 5, onGround: true }]);
     } });
     for (const id of [leftClawActorId, rightClawActorId]) if (context.world.getNpc(id)) context.despawnNpc(id);
