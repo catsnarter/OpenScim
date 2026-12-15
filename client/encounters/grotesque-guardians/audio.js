@@ -4,9 +4,9 @@
 // animations are in the cache with them, and the scene plays those.
 //
 // OBS 51 kills, as in encounter.js; the counts are of area sounds. Delays in cycles. Only the sounds that go with
-// one event every time are here; the rest of what the recordings hold (the hits' and the phases' other sounds) is
-// not sorted out yet.
-import { dawnActorId, duskActorId } from "./encounter.js";
+// one event every time are here. The rest of what the recordings hold is the player's own (his weapons, food, thralls
+// and spells), which are not this fight's to play.
+import { dawnActorId, duskActorId, hammerSeq, pulledSeq } from "./encounter.js";
 import { spotAnims } from "./ids.js";
 
 // A rock of the rockfall, from its tile: one for each rock (589 of 589), 170, 200, 230 or 255 cycles on (135, 138,
@@ -27,6 +27,10 @@ const essence = { id: 429, range: 15 };
 // of such a hit).
 const struck = 10015;
 
+// The player's own: the hammer's blow with its animation (119 of 119), and the pull into the prison with his (51 of
+// 51). Neither names a tile.
+const ofPlayer = new Map([[hammerSeq, 2567], [pulledSeq, 3201]]);
+
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 const atTile = ({ id, range }, position, delayCycles = 0) => ({ id, range, position: [...position], ...(delayCycles ? { delayCycles } : {}), channel: "area" });
 const middle = (tiles) => [0, 1].map((axis) => Math.round(tiles.reduce((sum, tile) => sum + tile[axis], 0) / tiles.length));
@@ -38,6 +42,10 @@ export const grotesqueGuardiansAudio = {
     hit_applied: {
       preloadIds: [struck],
       resolve: ({ targetId }) => play(targetId === dawnActorId || targetId === duskActorId ? [{ id: struck, channel: "sfx" }] : []),
+    },
+    player_special_animation: {
+      preloadIds: [...ofPlayer.values()],
+      resolve: ({ sequenceId }) => play(ofPlayer.has(sequenceId) ? [{ id: ofPlayer.get(sequenceId), channel: "sfx" }] : []),
     },
     inferno_visual: {
       preloadIds: [rock.id, vortex.id, essence.id],

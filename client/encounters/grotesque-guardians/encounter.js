@@ -73,8 +73,10 @@ export const trampleSource = "Dusk's trample";
 // The last blow. WIKI: a rock hammer finishes each guardian, unless the Gargoyle smasher ability is unlocked. OBS: the
 // player's hammer animation (401) 2 ticks after each one's death (51 of 51 for Dawn, 50 of 51 for Dusk), with no
 // hammer used by hand. Inferred: the ability is unlocked here, as the client has no rock hammer.
-const hammerSeq = 401;
+export const hammerSeq = 401;
 const hammerTicks = 2;
+// OBS: the player's animation as he is pulled into the prison (51 of 51).
+export const pulledSeq = 1157;
 const dawnLeaveTicks = 5; // OBS: Dusk can be attacked 5 ticks after she stops (51 of 51)
 const duskAloneFirst = 5; // OBS: his first attack, ticks into the second phase (50 of 51)
 const rockfallAt = 11; // OBS: ticks into the second phase (50 of 51)
@@ -619,6 +621,7 @@ class GrotesqueGuardiansEncounter {
     this.heldUntil = Math.max(this.heldUntil, this.now + wait);
     // OBS: the player says "Arghhh!" as he is pulled.
     context.tickEvents.emit({ type: "player_overhead_text", text: "Arghhh!" });
+    context.tickEvents.emit({ type: "player_special_animation", sequenceId: pulledSeq });
     this.later(wait, (ctx) => this.visual(ctx, { graphics: flames.map((tile) => onTile(spotAnims.flame, tile)) }));
     this.later(wait + 4, (ctx) => {
       const player = ctx.world.getPlayer();
@@ -710,6 +713,10 @@ class GrotesqueGuardiansEncounter {
     return damage;
   }
   onNpcDefeated(defeat, context, completionOwnership) {
+    // The scene draws a dead guardian as it stood until this tick, so that its death, its dead form and the crumbling
+    // show in turn (OBS: gone 4 ticks after the dead form appears, 9 after the death).
+    const fallen = context.world.getNpc(defeat.npcId);
+    if (fallen && (defeat.npcId === dawnActorId || defeat.npcId === duskActorId)) fallen.deathAnimationTick = defeat.tick + deathTicks;
     const hammer = () => this.later(hammerTicks, (ctx) => ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: hammerSeq }));
     if (defeat.npcId === dawnActorId) {
       hammer();
@@ -735,6 +742,8 @@ class GrotesqueGuardiansEncounter {
       fallen.npcTypeId = npcTypeIds.duskDead;
       this.visual(ctx, { animations: [[duskActorId, "crumble"]] });
     });
+    // OBS: gone 4 ticks after his dead form appears (51 of 51).
+    this.later(deathTicks, (ctx) => ctx.despawnNpc(duskActorId));
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: duskActorId, completionActorIds: [duskActorId] };
   }

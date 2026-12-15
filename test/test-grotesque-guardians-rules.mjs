@@ -15,6 +15,7 @@ async function ticksOf(name) {
         prison: state.prison && { ...state.prison, flames: state.prison.flames.map((tile) => tile.join()) },
         dusk: dusk && { hp: dusk.vitals.hp, type: dusk.npcTypeId, size: dusk.size, untargetable: !!dusk.untargetable }, dawn: dawn && { hp: dawn.vitals.hp, type: dawn.npcTypeId },
         player: engine.player().position.join(), outcome: engine.getEncounterSnapshot().outcome?.phase ?? engine.encounter.getOutcome().phase,
+        pulled: engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 1157),
         hammer: engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 401),
         hits: engine.damageHistory.filter((hit) => hit.tick === tick).map((hit) => ({ source: hit.source, amount: hit.effectiveDamage ?? hit.damage })),
       };
@@ -70,6 +71,8 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.equal(prison.flames.length, 15);
   assert.equal(ticks[death + 14].prison.flames.length, 0);
   assert.equal(ticks[death + 13].player, prison.centre.join());
+  // His animation as he is pulled, first on that tick.
+  assert.equal(ticks.findIndex((tick) => tick?.pulled), death + 13);
   const offset = [Math.abs(prison.gap[0] - prison.centre[0]), Math.abs(prison.gap[1] - prison.centre[1])];
   assert.ok(Math.max(...offset) === 2 && Math.min(...offset) < 2, "the open tile: " + offset);
   assert.equal(prison.burstsAt, death + 19);
