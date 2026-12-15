@@ -45,7 +45,9 @@ try {
     });
   const result = await page.evaluate(() => {
     // CACHE obelisk, both Wardens, cores, siphon and phantoms.
-    const models = [11751, 11753, 11756, 11761, 11762, 11770, 11771, 11772, 11774, 11775, 11776, 11777];
+    const models = [
+      11751, 11753, 11756, 11761, 11762, 11763, 11764, 11770, 11771, 11772, 11773, 11774, 11775, 11776, 11777,
+    ];
     return {
       missing: models.filter((id) => !scene.isNpcTypeLoaded(id)),
       phase: engine.getEncounterSnapshot().state.phase,
@@ -56,7 +58,12 @@ try {
       inventory: engine.player().inventory.filter(Boolean).length,
     };
   });
-  assert.deepEqual(result, { missing: [], phase: "obelisk", actors: ["east", "obelisk", "west"], inventory: 28 });
+  assert.deepEqual(result, {
+    missing: [],
+    phase: "obelisk",
+    actors: ["east", "obelisk", "west"],
+    inventory: 28,
+  });
   if (process.env.WARDENS_PROFILE === "1") {
     const { profileWardens } = await import("./wardens-profile.mjs");
     await profileWardens(page);
@@ -109,14 +116,18 @@ try {
   });
   for (const start of ["wave4", "final", "enrage", "lastRow", "shield"]) {
     const skullCounts = await page.evaluate((wardenStart) => {
-      const config = { wardenStart, wardenLevel: wardenStart === "wave4" ? "500" : "0" };
+      const config = {
+        wardenStart,
+        wardenLevel: wardenStart === "wave4" ? "500" : "0",
+        infiniteHealth: wardenStart === "wave4",
+      };
       engine.reset(undefined, undefined, config);
       engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...config });
       // Capture the warning and landing before the app loop can advance
       // while Playwright waits for the next rendered frame.
       if (wardenStart === "wave4") {
         const counts = [];
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           engine.advanceTick(engine.getState().playerPosition);
           counts.push(engine.getEncounterSnapshot().state.activeSkulls.length);
         }
@@ -152,8 +163,8 @@ try {
       assert.deepEqual(
         await page.evaluate(() =>
           [
-            1446, 1447, 2147, 2148, 2196, 2253, 2255, 2197, 2220, 2221, 2222, 2223, 2226, 2227, 2228, 2234, 2235,
-            2236, 2250,
+            1446, 1447, 2147, 2148, 2196, 2253, 2255, 2197, 2220, 2221, 2222, 2223, 2226, 2227, 2228, 2234,
+            2235, 2236, 2250,
           ].filter((id) => !scene.spotAnimRenderer.isLoaded(id)),
         ),
         [],
@@ -172,11 +183,41 @@ try {
     }
     if (start === "wave4") {
       assert.equal(room.rows, 9);
-      assert.deepEqual(skullCounts, [0, 0, 0, 0, 6]);
+      assert.deepEqual(skullCounts, [0, 0, 0, 0, 0, 0, 6]);
+      assert.equal(
+        await page.evaluate(
+          () =>
+            scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("restored"))?.npcTypeId,
+        ),
+        11764,
+      );
       assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {
         hp: 528,
         maxHp: 2640,
       });
+      // Use the equipped setup's melee switch. The same boss actor
+      // must return to its attackable model without resetting the scene.
+      const outcome = await page.evaluate(() => {
+        const player = engine.player();
+        const slot = player.inventory.findIndex((item) => [22324, 12006].includes(item?.id)); // CACHE rapier or tentacle
+        engine.queueEquipFromInventory(slot, player.inventory[slot].id, "weapon");
+        for (let i = 0; i < 32; i++) {
+          const state = engine.getEncounterSnapshot().state;
+          if (state.phase === "final") return state.waveHistory.at(-1).result;
+          const skull = engine.worldState.getNpcs().find((n) => n.alive && n.id.startsWith("skull-"));
+          if (skull && player.attackTarget !== skull.id) engine.queueAttackTarget(skull.id);
+          engine.advanceTick(player.position);
+        }
+      });
+      assert.equal(outcome, "Cleared");
+      await page.waitForFunction(
+        () =>
+          window.room.phase === "final" &&
+          scene.npcInstanceManager.instanceRegistry.get(scene.getNpcRenderInstanceId("restored"))?.npcTypeId ===
+            11762,
+        null,
+        { timeout: 120000 },
+      );
     }
   }
   // Restart through the same reset path used for practice. A previous
@@ -203,11 +244,9 @@ try {
       45,
       start === "block" ? [32, 37] : start === "core2" ? [37, 34] : [32, 40],
     ]);
-    await page.waitForFunction(
-      (phase) => window.room?.phase === phase && !window.room.pit,
-      phase,
-      { timeout: 120000 },
-    );
+    await page.waitForFunction((phase) => window.room?.phase === phase && !window.room.pit, phase, {
+      timeout: 120000,
+    });
     assert.equal(await page.evaluate(() => window.room.tombPlanes), 2, start);
   }
   // Allow the app to process the lethal tick so its own outcome screen

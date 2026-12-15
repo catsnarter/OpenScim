@@ -45,9 +45,11 @@ const renderConfig = {
       collapse: 9734,
     }),
     preload(ids.skull, 9736),
+    preload(ids.spent, 9736),
     ...[ids.west, ids.east].flatMap((side) => [
       preload(side.statue, 9665, { release: 9667, awaken: 9663 }, { walkSeqId: 9649 }),
       preload(side.core, 9704),
+      preload(side.channel, 9683, { siphon: 9682 }),
       preload(side.down, 9671, { kneel: 9670, collapse: 9662 }),
       ...side.shield.map((id) =>
         preload(id, 9653, { melee: 9659, range: 9660, magic: 9661, rise: 9672 }, { walkSeqId: 9649 }),
@@ -104,6 +106,18 @@ export const presentation = (BaseScene) => ({
       }
       isLocsLoaded() {
         return !!this.platform && super.isLocsLoaded();
+      }
+      // The channeling forms have the same models but a different idle.
+      // Refresh just this render instance, including when seeking backwards.
+      syncNpcInstances(npcs, ...rest) {
+        const boss = npcs?.find((n) => n.id === "restored" && n.alive);
+        if (boss) {
+          const id = this.getNpcRenderInstanceId(boss.id);
+          const drawn = this.npcInstanceManager.instanceRegistry.get(id);
+          if (drawn && drawn.npcTypeId !== boss.npcTypeId && this.isNpcTypeLoaded(boss.npcTypeId))
+            this.npcInstanceManager.removeInstance(id);
+        }
+        return super.syncNpcInstances(npcs, ...rest);
       }
       build(input, ...rest) {
         const s = input.simulationState?.encounter?.state;

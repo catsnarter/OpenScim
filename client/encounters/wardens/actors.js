@@ -13,12 +13,14 @@ export const ids = {
   obelisk: 11751,
   broken: 11752,
   skull: 11772,
+  spent: 11773,
   west: {
     statue: 11748,
     shield: [11753, 11754],
     down: 11755,
     core: 11771, // OBS Elidinis in all eight Outside recordings
     final: 11761,
+    channel: 11763,
     phantoms: [11777, 11776],
   },
   east: {
@@ -27,6 +29,7 @@ export const ids = {
     down: 11758,
     core: 11770, // WIKI Core, Tumeken variant
     final: 11762,
+    channel: 11764,
     phantoms: [11774, 11775],
   },
 };

@@ -294,7 +294,9 @@ export function phantoms(f, c) {
   if (f.lastRow && f.config.lastPhantoms === "off") return;
   // OBS paired casts every five ticks in enrage. Slow practice uses P3 cadence.
   const period = f.phase === "enrage" && !(f.lastRow && f.config.lastPhantoms === "slow") ? 5 : 8;
-  if (f.waves >= 2 && c.tick >= f.spellAt) {
+  // OBS a new phantom joins on the launch, after the channel begins.
+  const launched = f.waves - Number(f.phase === "siphons" && c.tick < f.siphonAt);
+  if (launched >= 2 && c.tick >= f.spellAt) {
     // WIKI first phantom at second wave
     const source = f.side === "west" ? "Zebak" : "Akkha";
     const style =
@@ -322,7 +324,7 @@ export function phantoms(f, c) {
     f.phantomShots++;
     f.spellAt = c.tick + period;
   }
-  if (f.waves >= 3 && c.tick >= f.bombAt) {
+  if (launched >= 3 && c.tick >= f.bombAt) {
     // WIKI second phantom at third wave
     const source = f.side === "west" ? "Ba-Ba" : "Kephri";
     if (source === "Ba-Ba") {

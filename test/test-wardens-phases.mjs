@@ -49,18 +49,20 @@ for (const cross of [true, false]) {
         if (t === 1) {
           assert.equal(end.waves, 4);
           assert.equal(end.activeSkulls.length, 0);
-          assert.equal(end.spawnAt, 5);
-          assert.deepEqual(end.skullTiles, layouts[3]);
+          assert.equal(end.spawnAt, 7);
+          assert.deepEqual(end.skullTiles, []);
           assert.ok(e.worldState.getNpc("Zebak") && e.worldState.getNpc("Ba-Ba"));
           assert.deepEqual(e.worldState.getNpc("restored").overheadPrayers, ["melee", "range", "magic"]);
         }
-        if (t < 5) assert.ok(!e.worldState.getNpc("skull-4-0"));
-        if (t === 5) assert.equal(end.activeSkulls.length, layouts[3].length);
+        if (t === 3) assert.deepEqual(end.skullTiles, layouts[3]);
+        if (t < 7) assert.ok(!e.worldState.getNpc("skull-4-0"));
+        if (t === 7) assert.equal(end.activeSkulls.length, layouts[3].length);
       },
     },
   );
   assert.equal(end.skipped, 1);
   assert.equal(end.dodged, Number(cross));
+  assert.equal(end.waveHistory[0].result, cross ? "Skipped" : "Hit");
 }
 // OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
 // through tick 31, then steps off. Check launch and impact separately.
@@ -573,8 +575,10 @@ for (const [wave, spit, bomb] of [
   const drill = new WardensEncounter();
   drill.configureRunStart({ wardenStart: "wave" + wave, wardenRoute: "west" });
   drill.beginWave({ ...ctx, tick: 1, spawnNpc() {}, teleportPlayer() {} }, drill.restored());
-  assert.equal(drill.spellAt, 1 + spit);
-  if (bomb !== null) assert.equal(drill.bombAt, 1 + bomb);
+  assert.equal(drill.siphonAt, 3);
+  drill.launchWave({ ...ctx, tick: 3, spawnNpc() {} });
+  assert.equal(drill.spellAt, 3 + spit);
+  if (bomb !== null) assert.equal(drill.bombAt, 3 + bomb);
 }
 const dueAt = (x, y) => testSlam.pending.find((h) => h.tiles.some(([a, b]) => a === x && b === y))?.due;
 assert.equal(testSlam.pending.flatMap((h) => h.tiles).length, 78);

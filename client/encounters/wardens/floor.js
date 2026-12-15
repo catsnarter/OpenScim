@@ -144,7 +144,7 @@ export function markers(state, flat = false) {
   )
     for (const tile of stairs) paint(tile, "#37F597", 0.8, "Stairs");
   if (guides && state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
-  if ((guides || flat) && state.phase === "siphons") {
+  if (state.phase === "siphons" && state.tick >= state.siphonAt && state.returnAt == null) {
     // Inferred skip lanes from the public Kr0t9emh practice markers.
     if (guides) for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
     for (const [i, p] of state.skullTiles.entries()) {

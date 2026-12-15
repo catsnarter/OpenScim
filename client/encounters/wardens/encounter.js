@@ -242,6 +242,8 @@ export class WardensEncounter {
     this.recent = [];
     this.markers = [];
     this.skulls = [];
+    this.turning = [];
+    this.waveHistory = [];
     this.skipped = 0;
     this.dodged = 0;
     this.waveEnd = null;
@@ -505,8 +507,23 @@ export class WardensEncounter {
       this.openCore(c, c.world.getNpc("shield"));
     } else if (this.phase === "shield") shield(this, c);
     if (["shield", "falling", "core"].includes(this.phase)) pillarEffects(this, c);
-    if (this.returnAt !== null && c.tick === this.returnAt + 1 && this.phase === "final")
-      cue(c, "restored", "recoil"); // OBS 9680
+    if (this.phase === "siphons" && c.tick === this.siphonAt) this.launchWave(c);
+    if (this.returnAt !== null && c.tick <= this.returnAt + 2) {
+      const boss = c.world.getNpc("restored");
+      if (c.tick === this.returnAt + 1) {
+        this.resumeFinal(boss);
+        cue(c, "restored", "recoil"); // OBS 9680
+      }
+      // OBS 43 of 44 group returns hit two ticks after launch, matching
+      // the 58-cycle flight. WIKI solo reflection fraction.
+      if (c.tick === this.returnAt + 2) {
+        const reflected = Math.min(boss.vitals.hp - 1, Math.round(boss.vitals.maxHp * 0.053));
+        boss.vitals.hp -= reflected;
+        this.waveHistory.at(-1).reflected = reflected;
+        if (reflected > 0)
+          c.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: reflected, hitsplatType: "damage" });
+      }
+    }
     if (this.phase === "final") slam(this, c);
     if (this.phase === "enrage") {
       // OBS background form changes four ticks after the first warning.
@@ -531,6 +548,7 @@ export class WardensEncounter {
     const hits = impacts(this, c);
     if (this.waveEnd === c.tick) {
       if (!this.waveHit) this.dodged++;
+      this.waveHistory.at(-1).result = this.waveHit ? "Hit" : "Skipped";
       this.mark(this.waveHit ? "Shockwave hit" : "Skull skip");
       this.waveEnd = null;
     }
@@ -655,7 +673,10 @@ export class WardensEncounter {
     this.deadline = c.tick + 4; // OBS final core damage to restoration message
   }
   beginWave(c, n) {
-    this.siphonAt = c.tick;
+    // OBS 9682 and form 11764 precede 1447 and 2226 by two ticks
+    // across 44 waves. Mirror the timing for Elidinis by inference.
+    this.siphonAt = c.tick + 2;
+    n.npcTypeId = ids[other(this.side)].channel;
     cue(c, "restored", "siphon");
     this.phase = "siphons";
     n.untargetable = true;
@@ -663,8 +684,13 @@ export class WardensEncounter {
     const positions = layouts[this.waves++];
     this.returnAt = null;
     // OBS 1447 marks spawns four ticks before 11772 becomes available.
-    this.spawnAt = c.tick + 4;
+    this.spawnAt = this.siphonAt + 4;
     this.deadline = this.spawnAt + positions.length + (this.interval === 3 ? 6 : 15); // inferred Insanity margin
+    this.waveHistory.push({ wave: this.waves, total: positions.length, reversed: 0, result: "Channeling" });
+    this.mark("Siphons " + this.waves);
+  }
+  launchWave(c) {
+    const positions = layouts[this.waves - 1];
     if (this.waves === 2) {
       c.spawnNpc(this.phantom(0));
       this.spellAt = c.tick + 5;
@@ -680,13 +706,20 @@ export class WardensEncounter {
       if (this.waves >= 3) this.bombAt = c.tick + (this.waves === 3 ? 8 : 5);
     }
     siphon(c, positions, "launch");
-    this.mark("Siphons " + this.waves);
     if (this.config.wardenHints) say(c, "restored", "Destroy the siphons!");
+  }
+  resumeFinal(n) {
+    n.npcTypeId = ids[other(this.side)].final;
+    n.untargetable = false;
+    n.overheadPrayers = [];
+    this.phase = "final";
   }
   finishWave(c, n) {
     if (c.tick < this.spawnAt) return;
+    const record = this.waveHistory.at(-1);
+    const positions = layouts[this.waves - 1];
     if (c.tick === this.spawnAt) {
-      const positions = layouts[this.waves - 1];
+      record.result = "Active";
       const player = c.world.getPlayer();
       const moved = displaceFromSkulls(player.position, positions);
       if (moved) c.teleportPlayer(moved, player.facing);
@@ -694,11 +727,32 @@ export class WardensEncounter {
       effect(c, { wardenSound: "landing", soundTiles: positions });
       this.skulls = positions.map((p, i) => {
         const id = "skull-" + this.waves + "-" + i;
-        c.spawnNpc(actor(id, ids.skull, p, { size: 1, hp: 1 })); // WIKI solo
+        const skull = actor(id, ids.skull, p, { size: 1, hp: 1 }); // WIKI solo
+        skull.facing = skull.lockedFacing = 1024; // OBS all active 11772 face away from the Warden.
+        c.spawnNpc(skull);
         return id;
       });
       return;
     }
+    // OBS 11772 turns into untargetable 11773 one tick after a hit.
+    // Keep reversed skulls visible until the entire set flies back.
+    if (record.clearTicks != null) {
+      this.returnAt = c.tick;
+      siphon(c, positions, "clear");
+      record.result = "Cleared";
+      this.endWave(c);
+      return;
+    }
+    for (const i of this.turning) {
+      const id = "spent-" + this.waves + "-" + i;
+      const spent = actor(id, ids.spent, positions[i], { size: 1, decor: true });
+      // OBS 0BroP9WsrWeD8xn5aRj1Lg and eight other clears. 11773
+      // starts one turn step past north, then rotates back to the boss.
+      spent.facing = 1056;
+      spent.actionFacing = 0;
+      c.spawnNpc(spent);
+    }
+    this.turning = [];
     const previous = this.activeSkulls;
     this.activeSkulls = this.skulls
       .map((id) => c.world.getNpc(id))
@@ -706,29 +760,39 @@ export class WardensEncounter {
       .map((n) => [...n.position]);
     const remaining = this.activeSkulls.length;
     this.bursts = previous.filter((p) => !this.activeSkulls.some((q) => distanceSquared(p, q) === 0));
-    // OBS 2227 begins one tick after landing and repeats every two.
-    if (remaining && c.tick < this.deadline && (c.tick - this.spawnAt) % 2 === 1)
-      siphon(c, this.activeSkulls, "pulse");
-    if (remaining && c.tick < this.deadline) return;
+    record.reversed = positions.length - remaining;
+    // OBS all 11 clears keep a single two-tick cadence across waves.
+    // Both parities occur. Infer the initial offset from the encounter seed.
+    if (c.tick < this.deadline && c.tick % 2 === (this.seed & 1)) siphon(c, positions, "pulse");
+    if (remaining && c.tick < this.deadline) {
+      this.turning = this.bursts.map((p) => positions.findIndex((q) => distanceSquared(p, q) === 0));
+      return;
+    }
     if (remaining) {
       this.bursts = previous;
       this.skipped++;
       shockwave(this, c, remaining);
+      record.result = "Shockwave";
+      this.endWave(c);
+      this.resumeFinal(n);
     } else {
-      this.returnAt = c.tick;
-      siphon(c, layouts[this.waves - 1], "clear");
-      n.vitals.hp = Math.max(1, n.vitals.hp - Math.round(n.vitals.maxHp * 0.053)); // WIKI
+      // OBS all 44 waves launch 2226 one tick after the final hit.
+      record.result = "Returning";
+      record.clearTicks = c.tick - this.spawnAt;
     }
-    for (const id of this.skulls) if (c.world.getNpc(id)) c.despawnNpc(id);
+  }
+  endWave(c) {
+    for (const [i, id] of this.skulls.entries()) {
+      const spent = "spent-" + this.waves + "-" + i;
+      if (c.world.getNpc(id)) c.despawnNpc(id);
+      if (c.world.getNpc(spent)) c.despawnNpc(spent);
+    }
     this.skulls = [];
     this.activeSkulls = [];
-    n.untargetable = false;
-    n.overheadPrayers = [];
     if (this.interval !== 3) this.slamIndex = 0; // WIKI Insanity resumes cycle
-    this.phase = "final";
     // OBS next 9675 ten ticks after 2226 returns on the four-tick route.
     this.attackAt =
-      !remaining && this.side === "west" && this.interval === 4
+      this.returnAt !== null && this.side === "west" && this.interval === 4
         ? c.tick + 10
         : (this.waveEnd ?? c.tick) + this.interval;
   }
@@ -791,7 +855,7 @@ export class WardensEncounter {
     if (!n?.alive) return [];
     if (this.phase === "siphons") this.finishWave(c, n);
     if (this.phase === "final") {
-      if (this.waveEnd != null) return [];
+      if (this.waveEnd != null || (this.returnAt !== null && c.tick < this.returnAt + 2)) return [];
       if (nextSiphonThreshold(n.vitals, this.waves) !== null) this.beginWave(c, n);
       else if (n.vitals.hp <= n.vitals.maxHp * 0.05) {
         // WIKI
@@ -861,7 +925,8 @@ export class WardensEncounter {
         siphonAt: this.siphonAt,
         spawnAt: this.spawnAt,
         returnAt: this.returnAt,
-        skullTiles: this.siphonAt === null ? [] : layouts[this.waves - 1],
+        skullTiles: this.siphonAt === null || this.tick < this.siphonAt ? [] : layouts[this.waves - 1],
+        waveHistory: this.waveHistory.map((record) => ({ ...record })),
         strikes: this.strikes,
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
         warnings: this.pending.filter(
