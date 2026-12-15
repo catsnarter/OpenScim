@@ -75,6 +75,25 @@ for (const route of ["east", "west"]) {
   assert.equal(damage(10, { target, attack: { style: fight.style } }), 10);
   assert.equal(fight.lastShieldHit, 7);
 }
+// OBS hits launched before a channel land during it, and the hit that
+// crosses 5% keeps its overkill. Inferred: nothing kills before enrage.
+{
+  const fight = new WardensEncounter();
+  fight.configureRunStart({ wardenStart: "final", wardenRoute: "west" });
+  const target = fight.restored();
+  const damage = fight.getEngineRules().playerDamageOnNpc;
+  const hit = (amount) => damage(amount, { target, attack: { style: "range" } });
+  target.untargetable = true;
+  fight.phase = "siphons";
+  assert.equal(hit(30), 30);
+  fight.phase = "final";
+  target.untargetable = false;
+  target.vitals.hp = Math.floor(target.vitals.maxHp * 0.06);
+  assert.equal(hit(40), 40);
+  assert.equal(hit(target.vitals.hp + 10), target.vitals.hp - 1);
+  fight.phase = "restoring";
+  assert.equal(hit(30), 0);
+}
 function practice(start, ticks, route = "west") {
   return {
     ...scenarios[0],

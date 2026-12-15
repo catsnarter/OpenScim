@@ -23,8 +23,11 @@ assert.equal(scaled.core.maxHp, 6750);
 assert.equal(scaled.restored().vitals.maxHp, 2640);
 assert.equal(scaled.restored().formulaStats.toaRaidLevel, 500);
 assert.equal(scaled.restored().formulaStats.levels.defence, 150);
-queue(scaled, { tick: 0 }, 1, "Floor slam", [10, 20]);
+queue(scaled, { tick: 0 }, 1, "Ba-Ba impact", [10, 20]);
 assert.deepEqual(scaled.pending[0].baseDamage, [25, 50]);
+// OBS slam hits keep their base at Expert levels.
+queue(scaled, { tick: 0 }, 1, "Floor slam", [18, 38]);
+assert.deepEqual(scaled.pending[1].baseDamage, [18, 38]);
 for (const group of layouts) {
   const ids = new Set(group.map(String));
   assert.equal(ids.size, group.length);
@@ -108,6 +111,21 @@ assert.deepEqual(
   charging.pending.filter((h) => h.source.includes("charged shot")).map((h) => h.due),
   [69, 85],
 );
+// OBS each side turns through its three lanes, one per two-tick period.
+{
+  const lanes = { west: [], east: [] };
+  const turning = new WardensEncounter();
+  for (let tick = 1; tick <= 30; tick++) {
+    charge(turning, { ...ctx, tick });
+    for (const side of ["west", "east"])
+      for (const p of turning.feed[side].packets) if (p.start === tick) lanes[side].push(p.lane);
+  }
+  for (const side of ["west", "east"]) {
+    assert.equal(lanes[side].length, 15);
+    assert.equal(new Set(lanes[side].slice(0, 3)).size, 3);
+    lanes[side].forEach((lane, i) => i >= 3 && assert.equal(lane, lanes[side][i - 3]));
+  }
+}
 assert.equal(droneCenters("west").length, 30);
 assert.equal(droneCenters("east").length, 32);
 // WIKI solo charged shots and sidb's stair markers in region 15184.
@@ -200,6 +218,7 @@ for (const acceleration of [false, true]) {
   if (!acceleration) blocker.position[0] = 28;
   assert.equal(impacts(f, { ...context, tick: impact }).length, acceleration ? 0 : 1);
   assert.equal(f.boundUntil > impact, !acceleration);
+  if (!acceleration) assert.equal(f.boundUntil, impact + 8); // OBS
   f.attackAt = Infinity;
   f.patternIndex = 0;
   for (const [index, period] of [38, 62, 46].entries()) {
@@ -466,7 +485,7 @@ for (const scenario of scenarios.slice(0, 2)) {
   assert.equal(channelChecked.size, 4);
   assert.deepEqual(steps, scenario.mechanics.wardenRoute === "east" ? [43, 42, 41, 40, 39] : [17, 18, 19, 20, 21]);
   // OBS median two ticks from the last core splat to the message.
-  assert.equal(restoration - defeated, 2);
+  assert.equal(restoration - defeated, 1);
   assert.equal(firstFinal - restoration, 15);
   assert.ok(downs > 0);
   // WIKI damage bands with the fixture's Shadow and twisted bow in mage gear.
@@ -636,8 +655,10 @@ for (const [wave, spit, bomb] of [
 const dueAt = (x, y) => testSlam.pending.find((h) => h.tiles.some(([a, b]) => a === x && b === y))?.due;
 assert.equal(testSlam.pending.flatMap((h) => h.tiles).length, 78);
 assert.equal(dueAt(32, 37), 12);
-assert.equal(dueAt(38, 39), 14);
-assert.equal(dueAt(32, 45), 14);
+// OBS damage on the whole tick at or before the graphic.
+assert.equal(dueAt(33, 38), 12);
+assert.equal(dueAt(38, 39), 13);
+assert.equal(dueAt(32, 45), 13);
 assert.equal(dueAt(31, 37), undefined);
 testSlam.config.wardenHints = true;
 testSlam.config.wardenMarkers = true;

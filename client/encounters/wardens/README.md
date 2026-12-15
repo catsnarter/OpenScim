@@ -208,6 +208,25 @@ at 55 and east launches 2237 at 71. Each shot travels for 14 ticks.
 The simulator fits a charge meter to these events. The logs show the
 interceptions and releases but do not expose the meter itself.
 
+All 12 distinct raids add three rules for the obelisk:
+
+- Each side turns through its three lanes in a fixed order, one lane per
+  two-tick period, counting periods without a packet: 846 of 846
+  consecutive pairs. Both orders and every first lane occur, so the
+  encounter seed picks them.
+- The killing hit lands one tick before the broken obelisk 11752
+  appears (4 of 4 raids that record it). The wake-up and first step
+  follow 11752 by 2 and 16 ticks in all 12.
+- The discharge 2196 shows on 22 tiles of the east trough, not its mouth
+  at (34, 34), as 11752 appears. East was the side blocked more in all
+  12 raids, so tying it to the blocked side is inferred, and no player
+  stood there to show its damage.
+
+They add two for phase two. Ordinary casts switch style in 71 of 190
+consecutive pairs (solo 6 of 17), so each keeps the last style and
+switches with chance 0.37. Imprisonment's stone 9713–9715 holds the
+player for 8 ticks in all 3 raids that show it.
+
 The group recordings cover Elidinis in phase two. In the accelerated
 sequence, attack animations start six ticks apart. Normal projectiles
 launch two ticks into the animation and fly for three ticks. Divine
@@ -215,9 +234,10 @@ projectiles fly for four. Timing the first down from the shield break,
 2240 launches at +5, core 11771 appears at +7 and recorded melee hits
 span +9 through +29. The core disappears at +30. In
 [nepp's recording](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ)
-and UIM Evelyn's, the restoration message follows the killing hit by
-four ticks. Across all 13 recordings it follows the last core splat by
-0–6 ticks (median 2) and the core's removal by zero or one. Animation
+and UIM Evelyn's, the restoration message follows the last core splat
+by four ticks. That splat is often not the kill: the killing hit shows
+on the Warden 11755, which dies on that tick, and the message follows it
+by one tick in 9 of 12 raids and on the same tick in 3. Animation
 9734 starts nine ticks after the message, and the restored form six
 ticks after that.
 
@@ -376,8 +396,13 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
 
 - OBS Tumeken (11762) uses 9675 east, 9677 west and 9679 on both sides.
   All 60,090 slam graphics (2220–2223) fit a delay of 60 client cycles
-  plus six per tile of Chebyshev distance from (32, 37). The simulation
-  rounds up to the next whole tick for damage.
+  plus six per tile of Chebyshev distance from (32, 37). Damage lands on
+  the whole tick at or before the graphic, against the tile held before
+  that tick's step: of the players whose tile was unsafe for only one of
+  the two rules, the 4 the earlier tick named were hit and the 59 the
+  later one named were not.
+- OBS slam hits are 19–37 in 17 hits across 9 raids, Expert ones
+  included, so the 18–38 base is not scaled by raid level.
 - OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
 - OBS all 44 group waves use the same channel and return sequence.
   See the timing table below. Zebak attacks 8, 4 and 5
@@ -434,13 +459,19 @@ estimate.
 | Reference tick | Offset | Observation |
 | --- | --- | --- |
 | Last slam | +3 | The channel starts, 0–3 ticks after the hit that crossed the threshold (48 of 48 waves). |
-| Channel starts | 0 | Tumeken changes to 11764 and plays 9682. |
+| Channel starts | 0 | Tumeken changes to 11764 and plays 9682. No new attack can target him. |
+| Channel starts | +2 to +6 | Hits launched before the channel still land: 70 hits in all 12 raids, none from +7. |
 | Channel starts | +2 | Landing markers 1447 and outbound flights 2226 appear. |
 | Channel starts | +6 | The first skull 11772 appears after one tick of launch delay and three in flight. |
 | Last skull hit | +1 | The set disappears and 2226 flies back. |
 | Return launch | +1 | Tumeken changes to 11762 and recoils. |
 | Return launch | +2 | Reflected damage appears in 47 of 48 waves. One shows +1. The simulation follows the 58-cycle flight. |
 | Return launch | +10 | The next slam starts on the observed four-tick route. |
+
+OBS enrage starts on the tick a hit takes Tumeken to 5% or below. The
+hit keeps its overkill and the 20% heal lands on the same tick: the bar
+then read 32–34 of 140 in 6 of 12 raids, under the 35 a 5% floor would
+leave. The simulation only keeps one hitpoint before enrage (inferred).
 
 OBS struck skulls change to untargetable 11773 on the following tick
 while the set is incomplete. Active skulls face away from the Warden.
@@ -532,7 +563,7 @@ measure time between successive scene builds.
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
-  solo skull targeting, energy lane selection, minimum charged-shot damage,
+  solo skull targeting, minimum charged-shot damage,
   drone damage frames and charge meter under other blocking patterns.
   Prayer checks, shield regeneration, special selection, pillar recharge
   after interruptions, uninterrupted standard-speed beam intervals,

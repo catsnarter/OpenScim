@@ -230,6 +230,8 @@ export class WardensEncounter {
     this.casts = this.phantomShots = 0;
     this.akkhaStyle = "range";
     this.zebakStyle = null;
+    this.brokenAt = null;
+    this.castStyle = null;
     this.lastSlamAt = null;
     this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
@@ -360,6 +362,14 @@ export class WardensEncounter {
         player.attackTarget?.startsWith("skull-") ? { ...params, attackSpeed: 1 } : params, // WIKI
       isPlayerAttackProtected: (style, target) => target.id === "shield" && style !== this.style,
       playerDamageOnNpc: (damage, { target, attack }) => {
+        if (target.id === "restored" && this.phase !== "enrage") {
+          // OBS hits launched before a channel still land, up to six ticks
+          // into it (70 hits in all 12 raids); the channel only stops new ones.
+          if (this.phase !== "final" && this.phase !== "siphons") return 0;
+          // OBS the hit that crosses 5% keeps its overkill: the heal left
+          // 32-34 of 140 in 6 of 12 raids. Inferred: none kills before enrage.
+          return Math.min(damage, target.vitals.hp - 1);
+        }
         if (target.untargetable) return 0;
         if (target.id === "shield") {
           if (attack.protectedByNpcPrayer || attack.style !== this.style) return 0;
@@ -375,11 +385,6 @@ export class WardensEncounter {
           });
         }
         if (target.id.startsWith("skull-")) return attack.style === "melee" ? 1 : 0;
-        if (target.id === "restored" && this.phase !== "enrage") {
-          if (this.phase !== "final") return 0;
-          // Preserve all siphons and the last stand through large multi-hits.
-          return Math.min(damage, Math.max(0, target.vitals.hp - Math.floor(target.vitals.maxHp * 0.05))); // WIKI
-        }
         return damage;
       },
     };
@@ -513,7 +518,7 @@ export class WardensEncounter {
       this.attackAt = c.tick + this.openingDelay();
       this.mark("Phase 3");
     }
-    if (this.phase === "obelisk") {
+    if (this.phase === "obelisk" && this.brokenAt === null) {
       charge(this, c);
       if (this.blockDrill && Object.values(this.feed).some((line) => line.releaseAt === c.tick)) {
         this.mark("Blocked · West " + this.feed.west.blocks + " · East " + this.feed.east.blocks);
@@ -691,10 +696,10 @@ export class WardensEncounter {
     cue(c, "dormant", "restore"); // OBS 9664 at final core defeat
     this.pending = [];
     this.boundUntil = 0;
-    // OBS the restoration message follows the last core splat by 0-6
-    // ticks, median 2 (13 Outside recordings), and the core's removal by
-    // zero or one. This core leaves on the killing tick.
-    this.deadline = c.tick + 2;
+    // OBS the restoration message follows the killing hit on the Warden
+    // 11755, which dies on that tick, by one tick in 9 of 12 raids and
+    // on the same tick in 3. This core leaves on the killing tick.
+    this.deadline = c.tick + 1;
   }
   // OBS each channel began three ticks after the last slam, 0-3 ticks
   // after the threshold hit (48 of 48 waves, solo 4 of 4, all on the
@@ -893,11 +898,21 @@ export class WardensEncounter {
       const levels = target.formulaStats.levels;
       levels.defence = Math.max(target.id === "restored" ? 120 : 60, levels.defence);
     }
-    if (this.phase === "obelisk" && !npc("obelisk")?.alive) {
+    if (this.phase === "obelisk" && !npc("obelisk")?.alive && this.brokenAt === null) {
+      // OBS the killing hit lands a tick before 11752 appears (4 of 4
+      // raids that record it).
+      this.brokenAt = c.tick;
       const diff = this.feed.east.blocks - this.feed.west.blocks;
       if (diff) this.side = diff > 0 ? "west" : "east";
       this.pending = this.pending.filter((h) => h.source.includes("charged shot") && h.due - c.tick <= 5); // WIKI ~3s
-      queue(this, c, 2, "Trough discharge", [12, 24], [...trough("east"), ...trough("west")]);
+      for (const line of Object.values(this.feed)) line.packets = [];
+      // OBS 2196 shows on 22 tiles of the east trough, not its mouth, as
+      // 11752 appears: 12 of 12 raids, every one with east blocked more,
+      // so the blocked side is inferred. Damage unrecorded.
+      const blocked = this.side === "west" ? "east" : "west";
+      const tiles = trough(blocked).filter(([x, y]) => Math.abs(x - 32) > 2 || y !== 34);
+      queue(this, c, 1, "Trough discharge", [12, 24], tiles);
+    } else if (this.phase === "obelisk" && this.brokenAt !== null) {
       c.despawnNpc("obelisk");
       c.spawnNpc(this.pillar());
       this.phase = "waking";

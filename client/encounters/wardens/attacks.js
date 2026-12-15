@@ -19,11 +19,12 @@ import { scaleToaDamage } from "../../toa/zebak/rules.js";
 // The projectile style is fixed at launch. The engine checks prayer at impact.
 export function queue(f, ctx, delay, source, baseDamage, tiles = [], attackType = "typeless", extra = {}) {
   // WIKI fixed energy interception and solo shot caps. OBS red lightning
-  // is fixed too. Other base ranges are inferred. Reuse the Tombs damage
-  // curve, including its +150% cap.
+  // and the floor slams are fixed too: 17 slam hits of 19-37 across 9
+  // raids, Expert ones included. Other base ranges are inferred. Reuse the
+  // Tombs damage curve, including its +150% cap.
   const scale = (value) => scaleToaDamage(value, f.raid);
   const damage =
-    source === "Energy absorption" || source === "Red lightning" || source.endsWith(" charged shot")
+    source === "Energy absorption" || source === "Red lightning" || source === "Floor slam" || source.endsWith(" charged shot")
       ? baseDamage
       : Array.isArray(baseDamage)
         ? baseDamage.map(scale)
@@ -48,7 +49,9 @@ export function impacts(f, ctx) {
       if (f.lastLightningHit === hit.lightningBurst) continue;
       f.lastLightningHit = hit.lightningBurst;
     }
-    if (hit.bind) f.boundUntil = ctx.tick + 6;
+    // OBS stone 9713-9715 holds the player 8 ticks (3 of 3 raids); the
+    // first step came at +8 after clicks at +1, +6 and +7 (f80owdSvb7).
+    if (hit.bind) f.boundUntil = ctx.tick + 8;
     hits.push({
       source: hit.source,
       baseDamage: hit.baseDamage,
@@ -64,7 +67,7 @@ export function impacts(f, ctx) {
 
 // OBS Outside cWzt-Ete93nYAkePYl1PvA and Y3k7Kc7xmn5NN4hLyC94WQ.
 // Energy starts three tiles from centre and runs a tile per tick. The
-// paths branch at the fourth tile. Unobserved lane choices are seeded.
+// paths branch at the fourth tile.
 export function charge(f, c) {
   const pos = c.world.getPlayer().position;
   // OBS cd96OVMmCrNFZgFdwVULBQ and IkFDNM835zIRvN5Ctdqq1Q. Both
@@ -76,7 +79,12 @@ export function charge(f, c) {
     const line = f.feed[side];
     if (c.tick === 2 && side === "west") cue(c, "obelisk", "charge"); // OBS 9721
     if (c.tick >= 2 && (c.tick - 2) % period === 0) {
-      const lane = line.launched++ === 0 ? 0 : Math.floor(f.random() * 3) - 1;
+      // OBS each side turns through all three lanes, one per period,
+      // counting periods without a packet too: 846 of 846 pairs in 12
+      // raids. Both turns and every first lane occur, so the seed picks.
+      line.cycle ??= { first: Math.floor(f.random() * 3), turn: f.random() < 0.5 ? 1 : 2 };
+      const lane = ((line.cycle.first + line.cycle.turn * ((c.tick - 2) / period)) % 3) - 1;
+      line.launched++;
       line.packets.push({ start: c.tick, lane });
     }
     // Inferred meter fit: one unit per tick and two per arriving packet.
@@ -209,11 +217,16 @@ export function shield(f, c) {
     if (special) f.specialAt += divine ? 8 : 4; // OBS binds every four. Eight between divines in both duos, other gaps observed.
     if (close && !special) cast(f, c, "shield", "melee");
     else {
-      const style = divine
-        ? ["magic", "range", "melee"][Math.floor(f.random() * 3)]
-        : bind || f.random() < 0.5
-          ? "magic"
-          : "range";
+      let style;
+      if (divine) style = ["magic", "range", "melee"][Math.floor(f.random() * 3)];
+      else if (bind) style = "magic";
+      else {
+        // OBS ordinary casts switch style in 71 of 190 consecutive pairs
+        // across 12 raids (solo 6 of 17). The first style is seeded.
+        if (f.castStyle === null) f.castStyle = f.random() < 0.5 ? "magic" : "range";
+        else if (f.random() < 0.37) f.castStyle = f.castStyle === "magic" ? "range" : "magic";
+        style = f.castStyle;
+      }
       cue(c, "shield", special ? "magic" : style);
       f.shot = { due: c.tick + 2, style, divine, bind };
     }
@@ -294,10 +307,12 @@ export function slam(f, c) {
   floorSlam(c, side);
   if (f.config.wardenHints)
     say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
-  // Inferred hit check on the first whole tick at or after the recorded graphic.
+  // OBS the hit lands on the whole tick at or before the recorded graphic,
+  // against the tile held before that tick's step: 4 of 4 players who left
+  // a tile in time for the later tick were hit, 0 of 59 who reached one.
   const groups = Map.groupBy(
     finalFloor.filter(([x]) => !safe(x, side)),
-    (p) => Math.ceil(slamDelay(p)),
+    (p) => Math.floor(slamDelay(p)),
   );
   for (const [delay, tiles] of groups)
     queue(f, c, delay, "Floor slam", [18, 38], tiles, "typeless", { side, castAt: c.tick });
