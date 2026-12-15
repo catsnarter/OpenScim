@@ -234,6 +234,9 @@ export function slam(f, c) {
 }
 
 export function phantoms(f, c) {
+  if (f.lastRow && f.config.lastPhantoms === "off") return;
+  // OBS paired casts every five ticks in enrage. Slow practice uses P3 cadence.
+  const period = f.phase === "enrage" && !(f.lastRow && f.config.lastPhantoms === "slow") ? 5 : 8;
   if (f.waves >= 2 && c.tick >= f.spellAt) {
     // WIKI first phantom at second wave
     const source = f.side === "west" ? "Zebak" : "Akkha";
@@ -252,7 +255,7 @@ export function phantoms(f, c) {
       queue(f, c, 7, source + " " + style, [6, 26], [], style);
     } else cast(f, c, source, style);
     f.phantomShots++;
-    f.spellAt = c.tick + (f.phase === "enrage" ? 5 : 8); // OBS 9626 and 9743
+    f.spellAt = c.tick + period;
   }
   if (f.waves >= 3 && c.tick >= f.bombAt) {
     // WIKI second phantom at third wave
@@ -260,7 +263,7 @@ export function phantoms(f, c) {
     if (source === "Ba-Ba") cue(c, source, "throw");
     const radius = source === "Kephri" && f.config.aerialAssault ? 1 : 0;
     queue(f, c, 4, source + " impact", [10, 28], circle(c.world.getPlayer().position, radius));
-    f.bombAt = c.tick + (f.phase === "enrage" ? 5 : 8);
+    f.bombAt = c.tick + period;
   }
 }
 
@@ -326,7 +329,14 @@ export function enrage(f, c) {
       [12, 7, 4],
     ];
     const pool = finalFloor.filter((p) => supported(p, f) && !f.recent.includes(key(p)));
-    const count = counts[Math.floor(elapsed / 6)]?.[step] ?? Math.ceil(pool.length * 0.22);
+    // Inferred practice counts. Leave at least one tile clear per burst.
+    const practice = f.lastRow
+      ? { off: 0, light: 1, heavy: step === 2 ? 2 : 3 }[f.config.lastLightning]
+      : undefined;
+    const count =
+      practice ??
+      (f.lastRow ? undefined : counts[Math.floor(elapsed / 6)]?.[step]) ??
+      Math.ceil(pool.length * 0.22);
     const tiles = [];
     while (pool.length && tiles.length < count)
       tiles.push(pool.splice(Math.floor(f.random() * pool.length), 1)[0]);

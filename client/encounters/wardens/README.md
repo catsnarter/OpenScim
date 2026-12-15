@@ -1,7 +1,7 @@
 # The Wardens
 
 Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3,
-Skulls 1–4 or Enrage in setup. The route setting breaks a tie at the obelisk and picks
+Skulls 1–4, Enrage or Last row in setup. The route setting breaks a tie at the obelisk and picks
 the phase two opponent when jumping ahead. Floor speed and the individual
 invocations are set separately.
 
@@ -15,6 +15,26 @@ invocations are set separately.
    siphons and watch for the two phantoms. During enrage, move south
    as the floor disappears and dodge the marked lightning.
 
+## Last row practice
+
+Choose **Last row** to begin at (32, 37) with nine walkable tiles and
+the Warden at 25% health. The two drill settings apply only to this start.
+Try Light lightning with phantoms off to practise movement, then turn
+on the phantoms to add prayer switches and targeted impacts.
+
+| Setting | Options |
+| --- | --- |
+| Lightning | Off, Light (3 tiles per burst), Normal (6), Heavy (8) |
+| Phantoms | Off, Slow (every 8 ticks), Normal (every 5 ticks) |
+
+These are practice presets. The available recordings end before the last row.
+Each six-tick lightning burst marks three successive groups and strikes
+each group three ticks after its warning. A tile clear of lightning can
+still be targeted by a phantom.
+The nine boxes below the hint run west to east. Cyan outlines your tile.
+Numbers show ticks until the earliest marked impact, × means impact now
+and a dot means no current warning. Prayer attacks appear separately.
+
 ## Raid level and skull practice
 
 Raid level defaults to 0. Pick 150, 300, 350, 400, 450, 500, 540 or 600
@@ -27,6 +47,8 @@ stays fixed and solo charged shots retain their individual caps.
 
 Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
 threshold. Each starts with the phantoms appropriate to that wave.
+The numbered landing tiles appear four ticks before you can melee the
+skulls. Step off them before they land to avoid displacement.
 Melee every skull for reflected damage. Alternatively, stand on a blue
 skip marker and run two tiles inward when the moving front is about
 to hit the tile between you and your destination. A successful skip
@@ -164,6 +186,10 @@ views of the same clear once. See also [nepp's three-player clear](https://outsi
   plus six per tile of Chebyshev distance from (32, 37). The simulation
   rounds up to the next whole tick for damage.
 - OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
+- OBS in all 36 group waves the first 11772 appeared four ticks after
+  marker 1447. Projectile 2226 waits one tick and flies for three.
+  On a clear the return flight takes about two ticks and the next slam
+  starts ten ticks after launch on the observed four-tick route.
   2227 travels to active skulls in three ticks. Zebak attacks 8, 4 and 5
   ticks after the second, third and fourth skull markers respectively.
   Ba-Ba starts 8 and 5 ticks after the third and fourth. Both attack every

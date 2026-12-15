@@ -35,11 +35,20 @@ function geometry(scene, id) {
       animated,
     };
   }
-  return { quad, diamond, mesh };
+  function ring(x, y, r, z, color) {
+    const point = (i, radius) => [
+      x + radius * Math.cos((i * Math.PI) / 8),
+      y + radius * Math.sin((i * Math.PI) / 8),
+      z,
+    ];
+    for (let i = 0; i < 16; i++)
+      quad(point(i, r), point(i + 1, r), point(i + 1, r - 0.05), point(i, r - 0.05), color);
+  }
+  return { quad, diamond, ring, mesh };
 }
 
 function lightning(scene, s, z, time) {
-  const { quad, diamond, mesh } = geometry(scene, "lightning");
+  const { quad, diamond, ring, mesh } = geometry(scene, "lightning");
   let visible = false;
   for (const hit of [...s.warnings, ...s.strikes]) {
     if (hit.source !== "Red lightning") continue;
@@ -50,8 +59,9 @@ function lightning(scene, s, z, time) {
       const a = x + 0.5,
         b = y + 0.5;
       const r = 0.46 - 0.08 * Math.max(0, left);
-      diamond(a, b, r, z + 0.014, left > 1 ? "#952449" : "#ef182b");
-      diamond(a, b, r * 0.72, z + 0.018, left > 1 ? "#421128" : "#ff9d62");
+      ring(a, b, r, z + 0.035, left > 1 ? "#ff4868" : "#ffbe77");
+      diamond(a, b, r * 0.66, z + 0.04, left > 1 ? "#98203b" : "#ff3021");
+      diamond(a, b, r * 0.33, z + 0.045, left > 1 ? "#ff7080" : "#fff7b3");
       if (hit.due !== s.tick) continue;
       const pulse = Math.max(0.08, 1 + left);
       const bend = Math.sin(x * 7 + y + hit.due + left * 9) * 0.16;
@@ -90,7 +100,7 @@ function lightning(scene, s, z, time) {
 // Inferred practice effects. Derive every frame from the snapshot so a
 // replay seek or reset never retains particles from the previous timeline.
 function waves(scene, s, z, time) {
-  const { quad, diamond, mesh } = geometry(scene, "waves");
+  const { quad, diamond, ring, mesh } = geometry(scene, "waves");
   let visible = false;
   for (const h of [...s.warnings, ...s.strikes]) {
     const slam = h.source === "Floor slam";
@@ -128,12 +138,42 @@ function waves(scene, s, z, time) {
       diamond(x + 0.5, y + 0.5, 0.17, peak + 0.01, shock ? "#ffbaba" : "#ffdf87");
     }
   }
-  if (s.phase === "siphons") {
+  // OBS 2226 waits 30 cycles, travels 90 from (32,36) and takes
+  // about two ticks to return on clear. Inferred arc and trail.
+  const landing = s.phase === "siphons" && s.tick < s.spawnAt;
+  const returning = s.returnAt != null && time >= s.returnAt && time < s.returnAt + 2;
+  if (landing || returning) {
+    const age = returning ? time - s.returnAt : time - s.siphonAt - 1;
+    for (const [x, y] of s.skullTiles) {
+      visible = true;
+      if (landing) ring(x + 0.5, y + 0.5, 0.44 - 0.035 * age, z + 0.06, "#ffb75f");
+      for (let i = 0; i < 7; i++) {
+        const progress = (age - i * 0.06) / (returning ? 2 : 3);
+        if (progress < 0 || progress > 1) continue;
+        const u = returning ? 1 - progress : progress;
+        const a = 32.5 + (x - 32) * u,
+          b = 36.5 + (y - 36) * u;
+        const h = z + 2.73 - 2.1 * u + 1.15 * Math.sin(Math.PI * u);
+        const r = 0.17 - i * 0.02;
+        const color = i === 0 ? "#fff3cb" : returning ? "#53f3da" : "#ff604d";
+        diamond(a, b, r, h, color);
+        quad([a - r, b, h], [a, b, h - r], [a + r, b, h], [a, b, h + r], color);
+      }
+    }
+  }
+  if (s.phase === "siphons" && !landing) {
     // OBS 2227 travels from (32,35) to each active skull over three ticks,
     // with another pulse every two. Inferred arc and colour.
     for (const [x, y] of s.activeSkulls) {
       visible = true;
-      const age = time - s.siphonAt;
+      const age = time - s.spawnAt - 1; // OBS 2227 starts one tick after spawn
+      ring(
+        x + 0.5,
+        y + 0.5,
+        0.4 + 0.04 * Math.sin(age * Math.PI),
+        z + 0.04,
+        s.deadline - s.tick <= 3 ? "#ff3528" : "#ff9c61",
+      );
       for (let t = age % 2; t <= 3; t += 2) {
         if (t > age) break;
         for (let i = 0; i < 5; i++) {

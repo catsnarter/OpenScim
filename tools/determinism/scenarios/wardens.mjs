@@ -62,6 +62,25 @@ export const scenarios = [
   },
   {
     ...full,
+    name: "wardens/last-row",
+    seed: 15,
+    ticks: 36,
+    mechanics: { infiniteHealth: true, wardenStart: "lastRow", lastLightning: "heavy", lastPhantoms: "slow" },
+    script(tick, api) {
+      if (tick % 6 === 3) {
+        const warnings = api.engine.getEncounterSnapshot().state.warnings;
+        const blocked = new Set(warnings.flatMap((h) => h.tiles.map(([x]) => x)));
+        // CACHE nine tiles remain. Use the nearest free tile.
+        const [x] = api.player().position;
+        const safe = Array.from({ length: 9 }, (_, i) => 28 + i)
+          .filter((a) => !blocked.has(a))
+          .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+        if (safe.length) api.moveTo(safe[0], 37);
+      }
+    },
+  },
+  {
+    ...full,
     name: "wardens/skip",
     seed: 24,
     ticks: 35,

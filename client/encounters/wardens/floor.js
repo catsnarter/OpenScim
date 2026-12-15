@@ -140,7 +140,10 @@ export function markers(state, flat = false) {
   if (state.phase === "siphons") {
     // Inferred skip lanes from the public Kr0t9emh practice markers.
     for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
-    for (const [i, p] of state.activeSkulls.entries()) paint(p, "#ff917a", 0.7, String(i + 1));
+    for (const [i, p] of state.skullTiles.entries()) {
+      if (state.tick < state.spawnAt) paint(p, "#f7ba56", 0.55, String(i + 1));
+      else if (state.activeSkulls.some((tile) => key(tile) === key(p))) paint(p, "#ff917a", 0.7, String(i + 1));
+    }
   }
   if (state.phase === "final" && !state.waveEnd) {
     for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);

@@ -43,10 +43,14 @@ for (const cross of [true, false]) {
         assert.equal(e.worldState.getNpc("restored").vitals.hp, 528);
         if (t === 1) {
           assert.equal(end.waves, 4);
-          assert.equal(end.activeSkulls.length, layouts[3].length);
+          assert.equal(end.activeSkulls.length, 0);
+          assert.equal(end.spawnAt, 5);
+          assert.deepEqual(end.skullTiles, layouts[3]);
           assert.ok(e.worldState.getNpc("Zebak") && e.worldState.getNpc("Ba-Ba"));
           assert.deepEqual(e.worldState.getNpc("restored").overheadPrayers, ["melee", "range", "magic"]);
         }
+        if (t < 5) assert.ok(!e.worldState.getNpc("skull-4-0"));
+        if (t === 5) assert.equal(end.activeSkulls.length, layouts[3].length);
       },
     },
   );
@@ -318,6 +322,27 @@ const geared = await runScenario({
 assert.equal(geared.outcome, "victory");
 assert.equal(exposures, 2);
 
+for (const [lastLightning, count] of [
+  ["off", 0],
+  ["light", 3],
+  ["normal", 6],
+  ["heavy", 8],
+]) {
+  const row = new WardensEncounter();
+  row.configureRunStart({ wardenStart: "lastRow", lastLightning, lastPhantoms: "off" });
+  assert.deepEqual(row.getDefaultPlayerStart(row.config), [32, 37]);
+  assert.equal(row.getArenaConfig().walkableTiles.size, 9);
+  assert.deepEqual(
+    row.createNpcs().map((n) => n.id),
+    ["restored"],
+  );
+  for (let tick = 1; tick <= 3; tick++) {
+    row.tick = tick;
+    enrage(row, { tick });
+  }
+  assert.equal(new Set(row.recent).size, count);
+  assert.equal(row.getSnapshot().state.collapseAt, null);
+}
 const fight = new WardensEncounter();
 fight.configureRunStart({ wardenStart: "enrage" });
 // OBS Outside Y3k7Kc7xmn5NN4hLyC94WQ. The cache decorations and

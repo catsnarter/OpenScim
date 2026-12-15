@@ -30,6 +30,8 @@ const distanceSquared = ([x, y], [a, b]) => (x - a) ** 2 + (y - b) ** 2;
 export const mapSquare = { x: 59, y: 80 }; // CACHE 15184
 const defaults = {
   wardenStart: "obelisk",
+  lastLightning: "normal",
+  lastPhantoms: "normal",
   wardenLevel: "0",
   wardenRoute: "west",
   wardenSpeed: "standard",
@@ -49,6 +51,26 @@ const toggles = [
       ["final", "Phase 3"],
       ...drills.map((value, i) => [value, "Skulls " + (i + 1)]),
       ["enrage", "Enrage"],
+      ["lastRow", "Last row"],
+    ],
+  },
+  {
+    key: "lastLightning",
+    label: "Last row drill · Lightning",
+    choices: [
+      ["light", "Light"],
+      ["normal", "Normal"],
+      ["heavy", "Heavy"],
+      ["off", "Off"],
+    ],
+  },
+  {
+    key: "lastPhantoms",
+    label: "Last row drill · Phantoms",
+    choices: [
+      ["slow", "Slow (8 ticks)"],
+      ["normal", "Normal (5 ticks)"],
+      ["off", "Off"],
     ],
   },
   {
@@ -109,6 +131,9 @@ export class WardensEncounter {
     const changed =
       previous.wardenLevel !== this.config.wardenLevel ||
       previous.wardenStart !== this.config.wardenStart ||
+      (this.config.wardenStart === "lastRow" &&
+        (previous.lastLightning !== this.config.lastLightning ||
+          previous.lastPhantoms !== this.config.lastPhantoms)) ||
       previous.wardenRoute !== this.config.wardenRoute;
     // WIKI slam periods in ticks.
     this.interval = { standard: 7, overclocked: 6, double: 4, insanity: 3 }[this.config.wardenSpeed];
@@ -116,7 +141,8 @@ export class WardensEncounter {
     this.tick = 0;
     this.side = this.config.wardenRoute;
     const drill = drills.indexOf(this.config.wardenStart);
-    this.phase = drill >= 0 ? "final" : this.config.wardenStart;
+    this.lastRow = this.config.wardenStart === "lastRow";
+    this.phase = this.lastRow ? "enrage" : drill >= 0 ? "final" : this.config.wardenStart;
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
@@ -136,9 +162,11 @@ export class WardensEncounter {
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
     this.window = null;
-    this.edge = 45; // OBS north edge
+    this.edge = this.lastRow ? 37 : 45; // CACHE southern and northern rows
     this.fall = null;
     this.siphonAt = null;
+    this.spawnAt = null;
+    this.returnAt = null;
     this.recent = [];
     this.markers = [];
     this.skulls = [];
@@ -176,6 +204,7 @@ export class WardensEncounter {
     return { ...defaults };
   }
   getDefaultPlayerStart(m = {}) {
+    if (m.wardenStart === "lastRow") return [32, 37]; // CACHE middle of the last row
     return [...(["final", "enrage", ...drills].includes(m.wardenStart) ? finalStart : playerStart)];
   }
   getIntroConfig() {
@@ -279,10 +308,12 @@ export class WardensEncounter {
   createNpcs() {
     if (this.phase === "obelisk") return initial(this.raid);
     if (this.phase === "shield") return [this.shieldNpc(), this.pillar()];
+    const show = !this.lastRow || this.config.lastPhantoms !== "off";
     return [
       this.restored(),
-      ...(this.waves >= 2 ? [this.phantom(0)] : []),
-      ...(this.waves >= 3 ? [this.phantom(1)] : []),
+
+      ...(show && this.waves >= 2 ? [this.phantom(0)] : []),
+      ...(show && this.waves >= 3 ? [this.phantom(1)] : []),
     ];
   }
   pillar() {
@@ -445,16 +476,10 @@ export class WardensEncounter {
     n.untargetable = true;
     n.overheadPrayers = ["melee", "range", "magic"]; // WIKI Energy Siphon
     const positions = layouts[this.waves++];
-    const player = c.world.getPlayer();
-    const moved = displaceFromSkulls(player.position, positions);
-    if (moved) c.teleportPlayer(moved, player.facing);
-    this.activeSkulls = positions;
-    this.skulls = positions.map((p, i) => {
-      const id = "skull-" + this.waves + "-" + i;
-      c.spawnNpc(actor(id, ids.skull, p, { size: 1, hp: 1 })); // WIKI solo
-      return id;
-    });
-    this.deadline = c.tick + positions.length + (this.interval === 3 ? 6 : 15); // inferred Insanity margin
+    this.returnAt = null;
+    // OBS 1447 marks spawns four ticks before 11772 becomes available.
+    this.spawnAt = c.tick + 4;
+    this.deadline = this.spawnAt + positions.length + (this.interval === 3 ? 6 : 15); // inferred Insanity margin
     if (this.waves === 2) {
       c.spawnNpc(this.phantom(0));
       this.spellAt = c.tick + 5;
@@ -473,6 +498,20 @@ export class WardensEncounter {
     say(c, "restored", "Destroy the siphons!");
   }
   finishWave(c, n) {
+    if (c.tick < this.spawnAt) return;
+    if (c.tick === this.spawnAt) {
+      const positions = layouts[this.waves - 1];
+      const player = c.world.getPlayer();
+      const moved = displaceFromSkulls(player.position, positions);
+      if (moved) c.teleportPlayer(moved, player.facing);
+      this.activeSkulls = positions;
+      this.skulls = positions.map((p, i) => {
+        const id = "skull-" + this.waves + "-" + i;
+        c.spawnNpc(actor(id, ids.skull, p, { size: 1, hp: 1 })); // WIKI solo
+        return id;
+      });
+      return;
+    }
     this.activeSkulls = this.skulls
       .map((id) => c.world.getNpc(id))
       .filter((n) => n?.alive)
@@ -482,7 +521,10 @@ export class WardensEncounter {
     if (remaining) {
       this.skipped++;
       shockwave(this, c, remaining);
-    } else n.vitals.hp = Math.max(1, n.vitals.hp - Math.round(n.vitals.maxHp * 0.053)); // WIKI
+    } else {
+      this.returnAt = c.tick;
+      n.vitals.hp = Math.max(1, n.vitals.hp - Math.round(n.vitals.maxHp * 0.053)); // WIKI
+    }
     for (const id of this.skulls) if (c.world.getNpc(id)) c.despawnNpc(id);
     this.skulls = [];
     this.activeSkulls = [];
@@ -490,7 +532,11 @@ export class WardensEncounter {
     n.overheadPrayers = [];
     if (this.interval !== 3) this.slamIndex = 0; // WIKI Insanity resumes cycle
     this.phase = "final";
-    this.attackAt = (this.waveEnd ?? c.tick) + this.interval;
+    // OBS next 9675 ten ticks after 2226 returns on the four-tick route.
+    this.attackAt =
+      !remaining && this.side === "west" && this.interval === 4
+        ? c.tick + 10
+        : (this.waveEnd ?? c.tick) + this.interval;
   }
   processPostTick(c) {
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
@@ -575,6 +621,9 @@ export class WardensEncounter {
         edge: this.edge,
         fall: this.fall,
         siphonAt: this.siphonAt,
+        spawnAt: this.spawnAt,
+        returnAt: this.returnAt,
+        skullTiles: this.siphonAt === null ? [] : layouts[this.waves - 1],
         strikes: this.strikes,
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
         warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),

@@ -80,17 +80,30 @@ try {
       return queue;
     };
   });
-  for (const start of ["wave4", "final", "enrage", "shield"]) {
+  for (const start of ["wave4", "final", "enrage", "lastRow", "shield"]) {
     await page.evaluate((wardenStart) => {
       const config = { wardenStart, wardenLevel: wardenStart === "wave4" ? "500" : "0" };
       engine.reset(undefined, undefined, config);
       engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...config });
       if (wardenStart === "wave4") engine.advanceTick(engine.getState().playerPosition);
+      if (wardenStart === "lastRow") engine.advanceTick(engine.getState().playerPosition);
     }, start);
-    await page.waitForFunction((phase) => window.room?.phase === phase, start === "wave4" ? "siphons" : start, {
-      timeout: 120000,
-    });
+    await page.waitForFunction(
+      (phase) => window.room?.phase === phase,
+      start === "wave4" ? "siphons" : start === "lastRow" ? "enrage" : start,
+      {
+        timeout: 120000,
+      },
+    );
+    if (start === "lastRow") await page.waitForFunction(() => window.room?.rows === 1 && window.room.lightning);
     const room = await page.evaluate(() => window.room);
+    if (start === "lastRow") {
+      assert.equal(room.fragments, 0);
+      const cells = await page.evaluate(() => Array.from(scene.rowTimers.children, (c) => c.textContent));
+      assert.equal(cells.length, 9);
+      assert.ok(cells.some((v) => v !== "·"));
+      assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
+    }
     assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.tomb, start === "shield");
     if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
@@ -107,6 +120,10 @@ try {
     if (start === "wave4") {
       assert.ok(room.waves);
       assert.equal(room.rows, 9);
+      assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 0);
+      await page.evaluate(() => {
+        for (let i = 0; i < 4; i++) engine.advanceTick(engine.getState().playerPosition);
+      });
       assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 6);
       assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {
         hp: 528,
