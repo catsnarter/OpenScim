@@ -293,6 +293,20 @@ Ticks below count from the first appearance of the obelisk in each run.
   impact tick coincided with positive damage on that tick. The hits
   lack a unique cause. This supports the existing pre-movement check.
 
+### 14 December 2026 replay check
+
+The 30 public Outside profiles listed 847 fights, including 21 Tombs
+recordings. [Laie's new solo run](https://outside.wiki/laie/fight/aHnN_Ac3JE7nuu4O2jBrGA)
+ended at Zebak. The 13 Wardens recordings still cover 11 distinct
+group clears, all with Elidinis in P2. None shows Tumeken's P2 approach,
+melee timing or core drop.
+
+Both duos and trios used the same four sets of 9, 10, 13 and 15 skulls.
+All 517 positions across 44 waves matched a returning projectile (2226).
+The last skull can disappear before a tick shows it reversed (11773).
+Counting reversed forms alone would misclassify successful clears.
+No wave establishes the solo layouts or the skip deadline.
+
 ## Phase three arena
 
 The 3D scene loads both lower planes of region 15696 from the local cache.
@@ -325,6 +339,13 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   eight ticks during uninterrupted P3 attacks and every five in enrage.
   The pot splits after four ticks and the
   fragments arrive three ticks later.
+- OBS all 827 Ba-Ba warnings (2250) match a player's last tile before
+  the throw. Excluding the Warden's death animation, damage coincided
+  with 16 of 16 players on marked tiles immediately before tick +6,
+  including eight who moved off on that tick. At +4 it was 0 of 59.
+  Hits lack a source tag. The simulation checks the original tile
+  before movement at +6, even if the next rock is already falling.
+  Applying this group timing to solo play is inferred.
 - OBS 9684 precedes the first warning by five ticks. Each six-tick
   burst has three warning ticks followed by three impact ticks.
   No tile repeated within a burst across 5,374 warnings (1446).

@@ -341,7 +341,11 @@ export function phantoms(f, c) {
       cue(c, source, null, 2147, 4, center);
       effect(c, { graphics: tiles.map((p) => graphic(1447, p)) });
       queue(f, c, 4, "Kephri impact", wide ? [12, 34] : [10, 28], tiles, "magic", { center });
-    } else queue(f, c, 4, "Ba-Ba impact", [10, 28], [center]);
+    } else {
+      // OBS Outside, 11 group clears. Damage clusters six ticks after
+      // 2250, so two rocks can be in flight at once during enrage.
+      queue(f, c, 6, "Ba-Ba impact", [10, 28], [center]);
+    }
     f.bombAt = c.tick + period;
   }
 }

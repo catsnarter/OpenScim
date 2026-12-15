@@ -262,6 +262,25 @@ for (const acceleration of [false, true]) {
   assert.equal(f.skullAt, null);
   assert.equal(clips.filter((g) => g.spotAnimId === 2198).length, 12);
 }
+// OBS Outside Y3k7Kc7xmn5NN4hLyC94WQ and 0BroP9WsrWeD8xn5aRj1Lg.
+// Ba-Ba locks a tile at launch. The next enrage throw precedes impact.
+for (const returnToTile of [false, true]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "enrage", wardenRoute: "west" });
+  f.spellAt = Infinity; // Isolate the falling rocks from Zebak.
+  const player = { ...blocker, position: [32, 41] };
+  const context = { ...ctx, world: { ...ctx.world, getPlayer: () => player } };
+  for (let tick = 1; tick <= 12; tick++) {
+    if (tick === 6) player.position = [33, 41];
+    if (tick === 7 && returnToTile) player.position = [32, 41];
+    if (tick === 8) player.position = [33, 41];
+    const c = { ...context, tick };
+    phantoms(f, c);
+    if (tick === 6) assert.deepEqual(f.pending.map((h) => h.due), [7, 12]);
+    const hit = (tick === 7 && returnToTile) || tick === 12;
+    assert.deepEqual(impacts(f, c).map((h) => h.source), hit ? ["Ba-Ba impact"] : []);
+  }
+}
 // WIKI Tumeken P2 leads to Akkha and Kephri. Test both invocations
 // against the same roll and the same target, away from the edges.
 for (const enabled of [false, true]) {
