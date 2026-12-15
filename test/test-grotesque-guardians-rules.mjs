@@ -2,6 +2,7 @@
 // order of the phases and the ticks between them, as recorded (client/encounters/grotesque-guardians/encounter.js).
 import assert from "node:assert/strict";
 import { runScenario } from "../tools/determinism/harness.mjs";
+import { attack, equip, item } from "../tools/determinism/scenarios/common.mjs";
 import { scenarios } from "../tools/determinism/scenarios/grotesque-guardians.mjs";
 
 async function ticksOf(name) {
@@ -191,16 +192,45 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
       if (engine.getLastTickEvents().some((event) => event.type === "game_message" && event.segments[0].text === "You have been trapped in stone!")) trapped ??= tick;
       const { encounter } = engine;
       if (tick === 12) encounter.later(1, (context) => {
-        const player = context.world.getPlayer(), pick = encounter.pick;
-        encounter.pick = () => [player.position[0] + 1, player.position[1]];
+        const player = context.world.getPlayer(), stoneTile = encounter.stoneTile;
+        encounter.stoneTile = () => [player.position[0] + 1, player.position[1]];
         encounter.stoneBall(encounter.dawn(context.world), player, context);
-        encounter.pick = pick;
+        encounter.stoneTile = stoneTile;
       });
     },
   });
   assert.ok(trapped !== null, "not trapped");
   assert.equal(attacks.find((tick) => tick >= trapped), trapped + 8, trapped + ": " + attacks);
   for (let n = trapped; n < trapped + 8; n++) assert.equal(stood[n], stood[trapped], "held on tick " + n);
+}
+// A melee click on Dawn is no attack: the message, the target dropped, no step and no weapon time. One on Dusk behind
+// his wing is: the game says he absorbs it, and it gives no experience.
+{
+  const base = scenarios.find(({ name }) => name === "grotesque-guardians/stands");
+  const said = [], attacks = [], stood = [], drops = [];
+  await runScenario({
+    ...base, ticks: 45,
+    script(tick, api) {
+      if (tick === 1) equip(api, api.player().inventory.findIndex((entry) => entry?.id === item.scytheOfVitur), "weapon");
+      if (tick === 3) attack(api, "dawn");
+      if (tick === 5) attack(api, "dusk");
+    },
+  }, {
+    onTick(tick, engine) {
+      stood[tick] = engine.player().position.join();
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === "game_message") said.push([tick, event.segments[0].text]);
+        if (event.type === "attack_started" && event.sourceId === "player") attacks.push([tick, event.targetId]);
+        if (event.type === "xp_drop") drops.push(event);
+      }
+    },
+  });
+  const high = said.filter(([, text]) => text.startsWith("It's flying too high"));
+  assert.equal(high.length, 1, JSON.stringify(said));
+  assert.equal(stood[high[0][0]], stood[high[0][0] - 1], "no step towards Dawn");
+  assert.ok(attacks.length >= 4 && attacks.every(([, target]) => target === "dusk"), JSON.stringify(attacks));
+  assert.deepEqual(said.filter(([, text]) => text.startsWith("Dusk is defending himself")).map(([tick]) => tick), attacks.map(([tick]) => tick));
+  assert.equal(drops.length, 0, JSON.stringify(drops[0]));
 }
 // The blinding attack's throw from each side of Dusk: up to 6 tiles west from his west, south from his south and east.
 for (const [side, offset, step] of [["west", [-1, 1], [-1, 0]], ["south", [1, -1], [0, -1]], ["east", [4, 1], [0, -1]]]) {

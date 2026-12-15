@@ -25,6 +25,7 @@
 // from Missiles leaves of an orb that hits.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
+import { getWeaponFormulaStyle } from "../../engine/weapons.js";
 import { getWeaponCategory } from "../../data/weaponCategories.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { rollNpcAttack } from "../shared/npcAttack.js";
@@ -62,6 +63,7 @@ const rangedLands = (flight) => [Math.floor(flight / 30), Math.floor(flight / 30
 const stoneChance = 1 / 11;
 const kickChance = 1 / 2;
 const stoneReach = 4;
+const stoneFalloff = 0.6; // a fit: stoneBall
 // OBS: its projectile flies 45 cycles and 10 more for each tile from her south-west tile to the player's as the tick
 // began (57 of 57), and it traps the player on the first tick after that (4 of 4).
 const stoneFlight = (dawn, player) => 45 + 10 * near(dawn.position, player.position);
@@ -101,6 +103,9 @@ export const blindingSource = "Dusk's blinding attack";
 // player under him for a second tick in a row, one or two ticks after the first (none in five single ticks under him
 // in those phases).
 const trampleDamage = [22, 40];
+const tooHighText = "It's flying too high to hit using melee.";
+const wingText = "Dusk is defending himself with his wing! He absorbs the attack.";
+const armourText = "Dusk's stone armour absorbs all magic and ranged based attacks.";
 const trampleText = "You get trampled under Dusk's massive body.";
 export const trampleSource = "Dusk's trample";
 // The last blow. WIKI: a rock hammer finishes each guardian, unless the Gargoyle smasher ability is unlocked. OBS: the
@@ -354,6 +359,7 @@ class GrotesqueGuardiansEncounter {
     this.incoming = this.incoming.filter((entry) => entry.landsAt > this.now);
     const dawn = this.dawn(context.world);
     const dusk = this.dusk(context.world);
+    this.refuseMelee(context);
     if (!this.begun) {
       this.begun = true;
       this.stageAt = this.now;
@@ -367,10 +373,31 @@ class GrotesqueGuardiansEncounter {
     this.pending = [];
     return damages;
   }
+  // A melee attack on Dawn is no attack (OBS, 34 of 34: the message on the click, 1 to 6 tiles from her, with no step
+  // towards her and no weapon time lost: Dusk is hit a tick or two later). WIKI: a halberd reaches her.
+  refuseMelee(context) {
+    const player = context.world.getPlayer();
+    if (player.attackTarget !== dawnActorId || !player.attackInteractionActive || player.manualCastSpell) return;
+    const weapon = player.equipment.weapon;
+    if (!getWeaponFormulaStyle(weapon, player.selectedAttackStyleIndex).startsWith("melee") || getWeaponCategory(weapon) === "polearm") return;
+    player.attackTarget = null;
+    player.attackInteractionActive = false;
+    this.message(context, tooHighText);
+  }
+  // What Dusk absorbs is said as the player attacks (OBS: the wing, 715 of 716 the tick before the 0 lands). Inferred:
+  // the armour at the same moment; the recordings have it only of a thrall, in 22 fights of 62, and no thrall says it here.
+  sayAbsorbed(context) {
+    for (const event of context.tickEvents?.eventBuffer ?? []) {
+      if (event.type !== "attack_started" || event.sourceId !== "player" || event.targetId !== duskActorId) continue;
+      if (this.stage !== "second" && this.stage !== "fourth") this.message(context, wingText);
+      else if (event.style !== "melee") this.message(context, armourText);
+    }
+  }
   // After the player has moved: the vortices, the spheres walked onto, the prison's flames.
   processPostTick(context) {
     if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
     const player = context.world.getPlayer();
+    this.sayAbsorbed(context);
     const damages = [];
     if (player.alive && this.stage === "lightning") {
       const since = this.now - this.stageAt;
@@ -448,12 +475,18 @@ class GrotesqueGuardiansEncounter {
     return result;
   }
   // A stone ball onto a tile near the player (OBS, 46 of 46: within 4 tiles of him, never his own; 5, 18, 9 and 14 at
-  // 1, 2, 3 and 4 tiles; inferred: any of those tiles on the roof alike): it lands on a 3 x 3, and whoever it
+  // 1, 2, 3 and 4 tiles), the nearer her middle the likelier (a fit: 28 of 57 fell under her, where any of those tiles
+  // alike would give 13; each tile further from her middle is 0.6 as likely): it lands on a 3 x 3, and whoever it
   // hits is held.
-  stoneBall(dawn, player, context) {
+  stoneTile(dawn, player) {
     const around = [];
     for (let dx = -stoneReach; dx <= stoneReach; dx++) for (let dy = -stoneReach; dy <= stoneReach; dy++) if ((dx || dy) && onFloor([player.position[0] + dx, player.position[1] + dy])) around.push([player.position[0] + dx, player.position[1] + dy]);
-    const tile = this.pick(around);
+    const weights = around.map(([x, y]) => stoneFalloff ** Math.hypot(x - dawn.position[0] - 1.5, y - dawn.position[1] - 1.5));
+    let left = this.random() * weights.reduce((sum, weight) => sum + weight, 0);
+    return around[weights.findIndex((weight) => (left -= weight) < 0)] ?? around.at(-1);
+  }
+  stoneBall(dawn, player, context) {
+    const tile = this.stoneTile(dawn, player);
     const flight = stoneFlight(dawn, player);
     const lands = Math.floor(flight / 30) + 1;
     const landsAt = this.now + lands;
@@ -834,6 +867,8 @@ class GrotesqueGuardiansEncounter {
     return {
       playerMovementLocked: () => this.now < this.heldUntil,
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
+      // Inferred: what Dusk absorbs gives no experience.
+      predictPlayerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, { style: attack.finalStyle }),
       validateAttack: (attackKind, targetId, rules) => {
         // OBS: "It's flying too high to hit using melee." WIKI: a halberd reaches her.
         if (targetId === dawnActorId && attackKind.startsWith("melee")) return getWeaponCategory(rules?.player?.equipment?.weapon) === "polearm" ? null : false;
