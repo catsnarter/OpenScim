@@ -46,4 +46,22 @@ export const loadouts = {
     inventory: bag([12899, 12006, 5698, 11804, 4712, 4714, 12002, 21791, 6585, 6570, 12954]),
     supplies,
   },
+  // WIKI budget ranged and magic options. CACHE item ids. Bring a
+  // tentacle for sustained core hits and a dagger for specials.
+  budget: {
+    name: "Budget – rune crossbow, trident and tentacle",
+    equipment: {
+      head: 10828,
+      cape: 10499,
+      amulet: 1712,
+      weapon: 9185,
+      body: 2503,
+      legs: 2497,
+      hands: 7462,
+      boots: 4131,
+      ring: 11773,
+    },
+    inventory: bag([11907, 4089, 4091, 4093, 12002, 21791, 12006, 5698, 12954, 6570, 6585]),
+    supplies: { ...supplies, equippedAmmo: { id: 9243 } }, // Diamond bolts (e)
+  },
 };
