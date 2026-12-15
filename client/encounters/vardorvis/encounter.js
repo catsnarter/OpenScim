@@ -261,8 +261,12 @@ export const versions = {
     spikeDamage: [20, 26],
     strangleWindowTicks: 5, // WIKI
     strangleDamage: [15, 25], // WIKI "~25"; RSPSApp rolls 60% of it to all of it: inferred
-    // WIKI: one dart above 500 hitpoints, two above 130, three below.
-    dartCount: (hp) => (hp > 500 ? 1 : hp > 130 ? 2 : 3),
+    // WIKI: one dart above 500 hitpoints, two above 130, three below. OBS (36
+    // kills of December 2026): one down to two thirds of his hitpoints, not
+    // 500: from 500 to 467 a single dart 7 times of 7, and no pair above 466
+    // (74 pairs from 466 to 131). 16 single darts are logged below that too,
+    // which may be pairs whose second animation the recorder did not see.
+    dartCount: (hp) => (hp > 466 ? 1 : hp > 130 ? 2 : 3),
     magicHeadChance: 0, // WIKI, OBS: the head's gaze is ranged
     headPairsBelowHp: 0,
   },
