@@ -10,12 +10,72 @@ export function combatPhase(phase) {
 function duration(ticks) {
   const tenths = ticks * 6; // WIKI one game tick lasts 0.6 s
   return (
-    Math.floor(tenths / 600) +
-    ":" +
-    String(Math.floor(tenths / 10) % 60).padStart(2, "0") +
-    "." +
-    (tenths % 10)
+    Math.floor(tenths / 600) + ":" + String(Math.floor(tenths / 10) % 60).padStart(2, "0") + "." + (tenths % 10)
   );
+}
+
+// WIKI both solo room tasks require Normal mode or higher. The shared
+// tracker checks victory, practice and assisted-run eligibility separately.
+export const roomJudges = {
+  "Down Do Specs": {
+    check: ({ facts: f }) => f.full && Number(f.options.wardenLevel) >= 150 && f.downs > 0 && f.downs <= 2,
+  },
+  "Better get movin'": {
+    check: ({ facts: f }) =>
+      f.full &&
+      Number(f.options.wardenLevel) >= 150 &&
+      f.side === "east" &&
+      f.options.wardenSpeed === "insanity" &&
+      f.options.stayVigilant &&
+      f.options.aerialAssault,
+  },
+};
+
+// WIKI Perfect Wardens requires a team of two or more. Give solo feedback
+// only. Inferred classification of avoidable damage from recorded sources.
+function avoidable(hit) {
+  if (hit.targetId !== "player" || !(hit.effectiveDamage > 0)) return false;
+  const source = hit.source ?? "";
+  if (source === "Energy absorption" || source.endsWith(" charged shot")) return false;
+  if (/^(Akkha|Zebak|Warden|Divine projectile) (magic|range|melee)$/.test(source))
+    return hit.prayedCorrectly === false;
+  return / drones$|^Obelisk |^(Imprisonment|Trough discharge|Floor slam|Red lightning|Collapsing floor|Siphon shockwave|Kephri impact|Ba-Ba impact)$/.test(
+    source,
+  );
+}
+
+function practiceChecks({ config, full, downs, side, won }, damageHistory) {
+  const facts = { options: config, full, downs, side };
+  const missing = [
+    !full && "Full fight",
+    !(Number(config.wardenLevel) >= 150) && "Level 150+",
+    !config.ancientHaste && "Ancient Haste",
+    !config.acceleration && "Acceleration",
+    !config.penetration && "Penetration",
+    config.wardenSpeed !== "insanity" && "Insanity",
+  ].filter(Boolean);
+  const errors = damageHistory.filter(avoidable);
+  const first = errors[0];
+  return [
+    {
+      title: "Solo task criteria",
+      rows: Object.entries(roomJudges).map(([name, judge]) => [
+        name,
+        !won ? "Incomplete" : judge.check({ facts }) ? "Met" : "Unmet",
+      ]),
+    },
+    {
+      title: "Perfect Wardens · practice only",
+      rows: [
+        ["Team required", "2+ players"],
+        ["Setup", missing.length ? "Needs " + missing.join(", ") : "Ready"],
+        ["Avoidable hits", String(errors.length)],
+        ...(first
+          ? [["First hit", first.source + (first.tick != null ? " · " + duration(first.tick) : "")]]
+          : []),
+      ],
+    },
+  ];
 }
 
 export function fightReport({ encounter, damageHistory }) {
@@ -35,10 +95,7 @@ export function fightReport({ encounter, damageHistory }) {
       const source = hit.source || "Other";
       const row = incoming.get(source) ?? { damage: 0, misses: 0 };
       row.damage += hit.effectiveDamage;
-      if (
-        typeof hit.prayedCorrectly === "boolean" &&
-        hit.attackType !== "typeless"
-      ) {
+      if (typeof hit.prayedCorrectly === "boolean" && hit.attackType !== "typeless") {
         checked++;
         if (!hit.prayedCorrectly) {
           row.misses++;
@@ -50,9 +107,7 @@ export function fightReport({ encounter, damageHistory }) {
       const loss = Math.max(0, hit.hpBefore - hit.hpAfter);
       damageDealt += loss;
       if (hit.targetId !== "core" || !loss) continue;
-      const core = cores.find(
-        (w) => hit.tick >= w.opensAt && hit.tick < w.closesAt,
-      );
+      const core = cores.find((w) => hit.tick >= w.opensAt && hit.tick < w.closesAt);
       if (core) {
         core.damage += loss;
         core.first ??= hit.tick;
@@ -62,23 +117,13 @@ export function fightReport({ encounter, damageHistory }) {
   const damage = [...incoming]
     .filter(([, row]) => row.damage || row.misses)
     .sort((a, b) => b[1].damage - a[1].damage)
-    .map(([source, row]) => [
-      source,
-      row.damage + " HP" + (row.misses ? " · " + row.misses + " missed" : ""),
-    ]);
+    .map(([source, row]) => [source, row.damage + " HP" + (row.misses ? " · " + row.misses + " missed" : "")]);
   return {
     damageDealt,
-    summary:
-      "Fight breakdown · " +
-      missed +
-      " missed prayer" +
-      (missed === 1 ? "" : "s"),
+    summary: "Fight breakdown · " + missed + " missed prayer" + (missed === 1 ? "" : "s"),
     sections: [
       {
-        title:
-          (full ? "Phase times" : "Practice times") +
-          " · Level " +
-          config.wardenLevel,
+        title: (full ? "Phase times" : "Practice times") + " · Level " + config.wardenLevel,
         rows: Object.entries(phaseTicks).map(([phase, ticks]) => [
           phase,
           duration(ticks) + " · " + ticks + "t",
@@ -94,20 +139,16 @@ export function fightReport({ encounter, damageHistory }) {
                   " HP (" +
                   Math.round((w.damage * 100) / w.maxHp) +
                   "%) · " +
-                  (w.first === null
-                    ? "no hit"
-                    : "+" + (w.first - w.opensAt) + "t"),
+                  (w.first === null ? "no hit" : "+" + (w.first - w.opensAt) + "t"),
               ]),
             },
           ]
         : []),
       {
         title: "Damage taken · missed prayers",
-        rows: [
-          ["Prayer checks", missed + " of " + checked + " missed"],
-          ...damage,
-        ],
+        rows: [["Prayer checks", missed + " of " + checked + " missed"], ...damage],
       },
+      ...practiceChecks(encounter.state, damageHistory),
     ],
   };
 }

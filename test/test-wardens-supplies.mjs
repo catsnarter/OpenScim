@@ -64,6 +64,16 @@ await runScenario(
   {
     onTick(t, e) {
       const p = e.player();
+      const timers = e.getEncounterSnapshot().state.infoboxes ?? [];
+      assert.deepEqual(
+        timers.map((box) => [box.id, box.ticksRemaining, box.sampledAtTick]),
+        [
+          ...(t > 0 && t <= 800 ? [["smelling_salts", 801 - t, t]] : []),
+          ...(t >= 4 && t < 254 ? [["liquid_adrenaline", 254 - t, t]] : []),
+        ],
+      );
+      if (t === 1) assert.equal(timers[0].text, "8:00");
+      if (t === 4) assert.equal(timers[1].text, "2:30");
       const multiplier = e.encounter
         .getEngineRules()
         .specialAttacks.energyCostMultiplier({ player: p });

@@ -1,7 +1,7 @@
 import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
-import { combatPhase, fightReport } from "./report.js";
-import { tombsSupplies } from "../../toa/supplies.js";
+import { combatPhase, fightReport, roomJudges } from "./report.js";
+import { tombsSupplies, supplyTimers } from "../../toa/supplies.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
 import {
@@ -826,11 +826,14 @@ export class WardensEncounter {
       completionActorIds: sections,
     };
   }
-  getSnapshot() {
+  getSnapshot(ctx) {
+    const timers = supplyTimers(ctx?.world?.getPlayer()?.activeEffects, ctx?.tick ?? this.tick);
+    const packets = this.phase === "obelisk" ? Object.values(this.feed).flatMap((line) => line.packets) : [];
     return {
       kind,
       state: {
         tick: this.tick,
+        ...(timers.length ? { infoboxes: timers } : {}),
         phase: this.phase,
         side: this.side,
         style: this.style,
@@ -863,6 +866,7 @@ export class WardensEncounter {
         activeSkulls: this.activeSkulls,
         waveEnd: this.waveEnd ?? null,
         full: this.config.wardenStart === "obelisk",
+        ...(this.outcome.phase === "victory" ? { won: true } : {}),
         config: this.config,
       },
       visuals: {},
@@ -874,21 +878,7 @@ const combatAchievements = {
   observe(state, facts) {
     Object.assign(facts, { full: state.full, downs: state.downs, side: state.side, options: state.config });
   },
-  // WIKI Down Do Specs and Better get movin’ require Normal or higher.
-  judges: {
-    "Down Do Specs": {
-      check: ({ facts: f }) => f.full && Number(f.options.wardenLevel) >= 150 && f.downs > 0 && f.downs <= 2,
-    }, // WIKI
-    "Better get movin'": {
-      check: ({ facts: f }) =>
-        f.full &&
-        Number(f.options.wardenLevel) >= 150 &&
-        f.side === "east" &&
-        f.options.wardenSpeed === "insanity" &&
-        f.options.stayVigilant &&
-        f.options.aerialAssault,
-    },
-  },
+  judges: roomJudges,
 };
 export const definition = {
   kind,

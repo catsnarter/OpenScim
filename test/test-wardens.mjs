@@ -225,6 +225,7 @@ try {
   assert.match(text, /Enrage/);
   assert.doesNotMatch(text, /P1|P2|Core damage/i);
   assert.match(text, /Damage taken · missed prayers/i);
+  assert.match(text, /Perfect Wardens · practice only/i);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

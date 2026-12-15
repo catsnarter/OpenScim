@@ -1,5 +1,24 @@
 import { combatStatNames } from "../engine/playerState.js";
 
+// WIKI full-dose item IDs. Use the effect clock so prepots, refreshes,
+// pauses and replays have the same remaining duration as live combat.
+const timerItems = [
+  ["smelling_salts", 27343, "Smelling salts"],
+  ["liquid_adrenaline", 27339, "Liquid adrenaline"],
+];
+export function supplyTimers(effects, sampledAtTick) {
+  const boxes = [];
+  if (!effects?.length) return boxes;
+  for (const [id, itemId, tooltipTitle] of timerItems) {
+    const ticksRemaining = effects.find((effect) => effect.type === id)?.ticksRemaining;
+    if (!(ticksRemaining > 0)) continue;
+    const seconds = Math.ceil(ticksRemaining * 0.6); // WIKI game tick
+    const text = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    boxes.push({ id, itemId, text, ticksRemaining, sampledAtTick, tooltipTitle, tooltipDetail: text + " remaining" });
+  }
+  return boxes;
+}
+
 // WIKI Tombs of Amascut supplies. IDs in descending dose order. The
 // shared three-tick potion cooldown and disappearing last dose are inferred.
 function tombsDoses(name, ids, effects) {
