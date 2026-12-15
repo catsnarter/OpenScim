@@ -111,6 +111,25 @@ const toggles = [
   {
     key: "wardenLevel",
     label: "Raid level",
+    // Inferred solo progression. WIKI invocation effects, not fixed
+    // raid-wide lists. Insanity includes both Overclocked tiers.
+    presets: {
+      label: "Invocation presets",
+      info: "Sets raid level, Wardens invocations and phantom attacks. Adjust any setting below to customise.",
+      choices: [150, 300, 400, 450, 500].map((level) => ({
+        value: String(level),
+        label: String(level),
+        settings: {
+          wardenLevel: String(level),
+          wardenSpeed: level >= 400 ? "insanity" : level >= 300 ? "double" : "overclocked",
+          ancientHaste: level >= 300,
+          acceleration: level >= 300,
+          penetration: level >= 300,
+          stayVigilant: level >= 450,
+          aerialAssault: level >= 500,
+        },
+      })),
+    },
     choices: levels.map((n) => [String(n), String(n)]),
   },
   {
@@ -168,6 +187,9 @@ export class WardensEncounter {
     const changed =
       previous.wardenLevel !== this.config.wardenLevel ||
       previous.wardenStart !== this.config.wardenStart ||
+      // A preset can change the opening clocks even at the same level.
+      previous.wardenSpeed !== this.config.wardenSpeed ||
+      previous.acceleration !== this.config.acceleration ||
       (this.config.wardenStart === "lastRow" &&
         (previous.lastLightning !== this.config.lastLightning ||
           previous.lastPhantoms !== this.config.lastPhantoms)) ||

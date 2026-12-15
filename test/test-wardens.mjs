@@ -61,6 +61,21 @@ try {
     const { profileWardens } = await import("./wardens-profile.mjs");
     await profileWardens(page);
   }
+  await page.locator(".loading-screen").waitFor({ state: "hidden", timeout: 120000 });
+  const practice = page.getByRole("button", { name: "Practice", exact: true }).first();
+  await practice.click();
+  const group = (name) => page.getByRole("radiogroup", { name, exact: true });
+  const presets = group("Invocation presets");
+  await presets.getByRole("radio", { name: "500" }).click();
+  const selected = (name) => group(name).locator('[aria-checked="true"]').innerText();
+  assert.equal(await selected("Raid level"), "500");
+  assert.equal(await selected("Floor slams"), "Insanity");
+  await group("Raid level").getByRole("radio", { name: "350" }).click();
+  assert.equal(await presets.locator('[aria-checked="true"]').count(), 0);
+  assert.equal(await selected("Floor slams"), "Insanity");
+  await presets.getByRole("radio", { name: "150" }).click();
+  assert.equal(await selected("Floor slams"), "Overclocked");
+  await practice.click();
   // Inspect the actual draw queue from the app loop, including a rewind
   // back to the tomb. Waiting on ticks alone can miss a broken scene.
   await page.evaluate(() => {
