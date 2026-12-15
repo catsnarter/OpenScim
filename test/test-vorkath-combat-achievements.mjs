@@ -42,7 +42,9 @@ async function trackScenario(script, storage = memoryStorage()) {
 
   // The crossbow kill: Crumble Undead on each spawn, the acid walked without attacking, Protect from Missiles on
   // (its drain takes prayer points).
-  const kill = await trackScenario(fight("crossbow-kill"));
+  // Its scenario keeps infinite prayer on (a practice aid since #316): off here, so that the drain is seen.
+  const crossbowScript = fight("crossbow-kill");
+  const kill = await trackScenario({ ...crossbowScript, mechanics: { ...crossbowScript.mechanics, infinitePrayer: false } });
   const reasons = Object.fromEntries(kill.failed.map(([id, , reason]) => [id, reason]));
   assert.equal(kill.run.ended, "kill");
   assert.equal(reasons.stick_em_with_the_pointy_end, "You attacked with a weapon other than a melee one.");
