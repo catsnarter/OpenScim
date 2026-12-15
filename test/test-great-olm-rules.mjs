@@ -60,6 +60,43 @@ const shotsOf = (engine) => engine.getLastTickEvents().filter((event) => event.t
   assert.equal(rose - entered, 7, "it rises 7 ticks after he comes in");
 }
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA, east wall, row 38 at activation,
+// row 42 before the shot at 2817. Mirror the boundary and cross out of
+// the opening facing to check that a second turn spends the catch-up.
+for (const side of ["east", "west"]) {
+  const row = (y) => side === "east" ? y : 88 - y;
+  for (const [opening, destination, facing, fires] of [
+    [38, 42, "left", true],
+    [39, 42, "mid", false],
+    [49, 46, "mid", false],
+    [50, 46, "right", true],
+    [38, 45, "mid", false],
+  ]) {
+    await run({
+      ticks: 24, mechanics: { greatOlmFirstWall: side, infiniteHealth: true },
+      script(tick, api) {
+        if (tick === 1) api.moveTo(32, row(opening));
+        if (tick === 20) api.moveTo(32, row(destination));
+      },
+    }, (tick, engine) => {
+      const olm = engine.encounter;
+      if (tick === 19) assert.equal(engine.player().position[1], row(opening));
+      if (tick === 20) {
+        assert.equal(olm.facing, opening === 38 ? "left" : opening === 50 ? "right" : "mid");
+        assert.equal(olm.catchUp, opening === 38 || opening === 50);
+        assert.equal(olm.looks.head.seqId, olm.headSeqs().stance[olm.facing]);
+      }
+      if (tick === 23) assert.equal(engine.player().position[1], row(destination));
+      if (tick === 24) {
+        assert.equal(olm.facing, facing);
+        assert.equal(olm.catchUp, false);
+        assert.equal(olm.stepIndex, 1);
+        assert.equal(engine.getLastTickEvents().some(e => e.type === "attack_started" && e.sourceId === HEAD), fires);
+      }
+    });
+  }
+}
+
 // --- the zones: north of the head's row it faces its left (the west wall's north), and shoots only there ---
 {
   const facings = new Map();
@@ -182,7 +219,7 @@ for (const catchUp of [false, true]) {
 
 // OBS: cEhyuva1WCW_xiAkqWPluA, death 2988, stance 2993 on an empty beat,
 // teleport 3009 instead of 3001. NnQw7JNV-3FisxDYpBM2fA changed after three
-// ticks. Inferred window: the empty beat falls 3–5 ticks after death.
+// ticks. Use the death animation to tell which half step opens the claw.
 // The fixture's first special is at 32 and its next empty beat at 40.
 for (const death of [34, 35, 36, 37, 38]) {
   const casts = [];
@@ -198,8 +235,85 @@ for (const death of [34, 35, 36, 37, 38]) {
     if (tick === death) olm.onNpcDefeated({ npcId: RIGHT, tick }, olm.context, "encounter-owned");
   });
   assert.deepEqual(shots, [36, 44, 52]);
-  assert.deepEqual(casts, [["lightning", 32], ["teleport", death >= 35 && death <= 37 ? 56 : 48]], `death at ${death}`);
+  assert.deepEqual(casts, [["lightning", 32], ["teleport", death === 35 || death === 36 ? 56 : 48]], `death at ${death}`);
 }
+
+// OBS: EoxO6hOlK6iPQ5Zk121ncw, the room emptied just before teleport.
+// Returning out of sight skips it, leaving burst for the next special.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [32, 23] };
+  const world = { getPlayer: () => player, getNpc: () => null, pendingHits: [] };
+  const casts = [];
+  Object.assign(olm, {
+    side: "west", phase: "active", inRoom: false, facing: "mid",
+    stepIndex: 2, clawIndex: 2, nextStepAt: 9017, claws: { leftClaw: "up", rightClaw: "up" },
+    sound() {}, attack() {}, teleport() { casts.push("teleport"); },
+    crystalBurst() { casts.push(this.now); },
+  });
+  const step = (tick) => olm.headTurn({ alive: true }, { tick, world });
+  for (let tick = 9017; tick < 10241; tick += 4) step(tick);
+  assert.deepEqual([olm.nextStepAt, olm.stepIndex, olm.clawIndex], [10241, 2, 2]);
+  olm.inRoom = true;
+  player.position = [32, 51];
+  step(10241);
+  assert.equal(olm.clawIndex, 0);
+  player.position = [32, 44];
+  for (let tick = 10245; tick <= 10257; tick += 4) step(tick);
+  assert.deepEqual(casts, [10257]);
+}
+
+// OBS: compare the animation timestamps directly, including a death and
+// animation on the same tick (5UJYZEdA) and one tick apart (AkqWPluA).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const [deathAnim, empty, change, hold] of [[4067, 4072, 4070, false], [2989, 2993, 2993, true]]) {
+    olm.nextStepAt = empty;
+    olm.aloneAt = olm.clawChangeAt(deathAnim);
+    olm.now = empty;
+    olm.claws.leftClaw = "up";
+    assert.equal(olm.aloneAt, change);
+    assert.equal(olm.holdClawBeat("E"), hold);
+  }
+}
+
+// OBS: 2w8tgpdA 3475 and fR7ONEKA 2429. When both claws took damage,
+// only the left could see the players. Mirror the situation on both walls.
+{
+  const { registry } = await loadEnvironment();
+  for (const side of ["west", "east"]) for (const [offset, expected] of [[2, "left"], [-2, "right"], [0, "right"]]) {
+    const olm = registry.factories.get(KIND)();
+    const player = { alive: true, position: [32, 44 + (side === "west" ? offset : -offset)] };
+    const world = { getPlayer: () => player, getNpc: () => null, pendingHits: [] };
+    Object.assign(olm, { side, phase: "active", inRoom: true, facing: "mid", stepIndex: 0, nextStepAt: 100,
+      claws: { leftClaw: "up", rightClaw: "up" }, clawHurtAt: { leftClaw: 99, rightClaw: 99 } });
+    olm.headTurn({ alive: true }, { tick: 100, world });
+    assert.equal(olm.facing, expected);
+  }
+}
+
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471. Test a one-HP loss
+// outside the player damage hook, then a second hit on a separate timer.
+await run({
+  ticks: 34, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+  script(tick, api) {
+    if (tick === 1) api.moveTo(31, 44);
+    if (tick < 24) return;
+    const olm = api.engine.encounter;
+    olm.nextStepAt = Infinity;
+    const head = api.engine.worldState.getNpc(HEAD);
+    if (tick === 24 || tick === 30 || tick === 32) head.vitals.hp--;
+    if (tick === 25) head.vitals.hp -= olm.playerDamage(7, head, { style: "range" });
+  },
+}, (tick, engine) => {
+  if (tick < 24) return;
+  const head = engine.worldState.getNpc(HEAD);
+  if (tick === 31) engine.encounter.startFinalStand(engine.encounter.context);
+  const missing = [1, 8, 8, 8, 7, 0, 1, 0, 1, 1, 1];
+  assert.equal(head.vitals.maxHp - head.vitals.hp, missing[tick - 24], `head at tick ${tick}`);
+});
 
 // OBS: TD_ZTlJc323oXp2w8tgpdA opens at 3143 and teleports at 3151.
 // WyrlE3PnDDh3BHUxIVThQg opens between beats at 7279 and teleports at 7285.
@@ -287,6 +401,9 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
       }
     },
   }, { onTick(tick, engine) {
+    // With this seed the third 4:1 attack is Deep Burn. Powers do not
+    // emit the standard attack_started event. Neither 3:0 route allows one.
+    assert.equal(engine.encounter.lastPower, !mage && tick === 68 ? "deepBurn" : null, wall);
     if (route === "trident" && tick >= 24 && tick % 4 === 0) {
       assert.equal(engine.encounter.facing, ["left", "right", "mid"][(tick / 4) % 3], `${wall} tick ${tick}`);
     }
@@ -297,7 +414,468 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
     }
   } });
   assert.deepEqual(swings, Array.from({ length: 12 }, (_, i) => first + 4 * i));
-  assert.deepEqual(shots, mage ? [] : [36, 52, 68], wall);
+  assert.deepEqual(shots, mage ? [] : [36, 52], wall);
+}
+
+// OBS: Outside -25VcTB57JPaaJfR7ONEKA, head shot 2057, one crystal at 2065
+// and three at 2067. Check both window starts and the ticks between volleys.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const drops = [];
+  olm.dropCrystal = (ctx) => drops.push(ctx.tick);
+  const world = { getPlayer: () => ({ alive: true, position: [32, 44] }) };
+  for (let tick = 2065; tick <= 2070; tick++) olm.rainCrystals({ tick, world }, 2057);
+  assert.deepEqual(drops, [2065, 2067, 2067, 2067, 2069]);
+}
+
+// OBS: a single shot follows the player's launch tile, including the doorway.
+// The three random shots can also hit the player, but never repeat a tile.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [34, 34] };
+  const world = { getPlayer: () => player };
+  const drops = [];
+  const tiles = [[29, 40], [29, 40], [32, 44], [36, 49], [30, 40], [31, 40]];
+  olm.randomFloorTile = () => tiles.shift();
+  olm.dropCrystal = (_, tile) => drops.push(tile);
+  olm.rainCrystals({ tick: 3384, world }, 3384);
+  player.position.splice(0, 2, 32, 44);
+  olm.rainCrystals({ tick: 3386, world }, 3384);
+  olm.rainCrystals({ tick: 3388, world }, 3384);
+  assert.deepEqual(drops, [[34, 34], [29, 40], [32, 44], [36, 49], [32, 44]]);
+  player.alive = false;
+  olm.rainCrystals({ tick: 3392, world }, 3384);
+  player.alive = true;
+  player.position = [32, 33];
+  olm.rainCrystals({ tick: 3396, world }, 3384);
+  assert.deepEqual(drops.slice(-2), [[30, 40], [31, 40]]);
+}
+
+// WIKI: solo caps. OBS: the launch prayer counts even after a switch in flight.
+// Drive the real hit queue with guaranteed accurate rolls at the maximum.
+for (const style of ["magic", "ranged"]) {
+  const protect = style === "magic" ? "ProtectMagic" : "ProtectRange";
+  const wrong = style === "magic" ? "ProtectRange" : "ProtectMagic";
+  const caps = [27, 27, 28, 29];
+  const hits = [];
+  await run({
+    ticks: 55,
+    script(tick, api) {
+      if (tick === 1) api.moveTo(32, 44);
+      if (tick === 24 || tick === 39 || tick === 41) api.act({ type: "protectionPrayer", prayer: wrong });
+      if (tick === 25 || tick === 40) api.act({ type: "protectionPrayer", prayer: protect });
+    },
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 21) {
+      olm.nextStepAt = 24;
+      olm.stepIndex = 1;
+      olm.clawSpecial = () => {};
+      olm.rainCrystals = () => {};
+      olm.attack = (head, player, ctx) => {
+        const i = (ctx.tick - 24) / 4;
+        olm.phaseIndex = Math.min(i % 4, 2);
+        olm.finalStand = i % 4 === 3;
+        olm.style = style;
+        const random = olm.random;
+        let draws = 0;
+        olm.random = () => draws++ === 0 ? 0 : 0.999999;
+        const attack = olm.standard(head, player, ctx);
+        olm.random = random;
+        assert.equal(attack.rolledDamage, caps[i % 4]);
+        return { npcAttacks: [attack], environmentalDamages: [] };
+      };
+    }
+    if (tick >= 21) olm.stepIndex = 1;
+    for (const event of engine.getLastTickEvents()) {
+      if (event.type === "hit_applied" && event.targetId === "player") hits.push([tick, event.damage]);
+    }
+  });
+  assert.deepEqual(hits, [[26, 27], [30, 6], [34, 7], [38, 7], [42, 6], [46, 27], [50, 28], [54, 29]]);
+}
+
+// OBS: 34 entry shots and 99 post-transition shots without a power.
+// Force a power whenever possible. Spheres count, elapsed ticks do not.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const ctx = { tick: 100, world: { getNpc: () => null } };
+  olm.look = olm.raiseClaw = olm.sound = olm.message = olm.attackLook = () => {};
+  let result;
+  olm.standard = () => result = "standard";
+  olm.sphere = () => result = "sphere";
+  olm.usePower = name => result = name;
+  function shot(tick, ...rolls) {
+    ctx.tick = olm.now = tick;
+    olm.random = () => rolls.shift() ?? .99;
+    olm.attack({}, {}, ctx);
+    return result;
+  }
+  for (const transition of [false, true]) {
+    olm.reset({ encounterSeed: 4 });
+    olm.phase = transition ? "sinking" : "rising";
+    olm.phaseIndex = transition ? 2 : 0;
+    olm.phasePowers[0] = "crystal";
+    olm.rise(ctx);
+    assert.equal(shot(120, 0), "sphere");
+    assert.equal(shot(152, .2), "standard");
+    if (transition) assert.equal(shot(160, 0), "sphere");
+    assert.equal(shot(168, 0, 0), "fallingCrystals");
+  }
+  // OBS: uuHn1a_w 5883, falling crystals at +80, Siphon again at +88.
+  // Inferred: its own timer blocks +80 even when the shared cooldown is over.
+  olm.finalStand = true;
+  assert.equal(shot(176, 0, .99), "lifeSiphon");
+  shot(184, .99);
+  shot(192, .99);
+  assert.equal(shot(200, 0, 0), "crystalBombs");
+  shot(208, .99);
+  shot(216, .99);
+  assert.notEqual(shot(248, 0, .99), "lifeSiphon");
+  assert.notEqual(shot(256, 0, .99), "lifeSiphon");
+  assert.equal(shot(264, 0, .99), "lifeSiphon");
+}
+
+// Inferred Outside weights: Siphon has half a share, late Drip three.
+// Sweep the midpoints of equal-sized shares through the actual selector.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.message = olm.attackLook = olm.standard = olm.sphere = () => {};
+  function distribution(elapsed, samples, cooldown = 0, blocked = {}) {
+    const counts = {};
+    olm.usePower = name => { counts[name] = (counts[name] ?? 0) + 1; };
+    for (let i = 0; i < samples; i++) {
+      olm.reset({ encounterSeed: 4 });
+      olm.phaseIndex = 2;
+      olm.startFinalStand({ tick: 100, world: { getNpc: () => null } });
+      olm.powerCooldown = cooldown;
+      olm.powerReadyAt = { ...blocked };
+      const rolls = [0, (i + .5) / samples];
+      olm.random = () => rolls.shift() ?? .99;
+      olm.attack({}, {}, { tick: 100 + elapsed });
+    }
+    return counts;
+  }
+  const early = { fallingCrystals: 2, crystalBombs: 2, acidSpray: 2, acidDrip: 2, flameWall: 2, deepBurn: 2, lifeSiphon: 1 };
+  assert.deepEqual(distribution(55, 13), early);
+  assert.deepEqual(distribution(56, 17), { ...early, acidDrip: 6 });
+  const { acidDrip, ...withoutDrip } = early;
+  assert.deepEqual(distribution(56, 11, 0, { acidDrip: 157 }), withoutDrip);
+  assert.deepEqual(distribution(56, 7, 1), { lifeSiphon: 1 });
+  assert.deepEqual(distribution(56, 7, 1, { lifeSiphon: 157 }), {});
+}
+
+// Exercise the real power selector with seeded rolls, suppressing downstream effects.
+// OBS: cEhyuva1WCW_xiAkqWPluA sprayed at 3133, 3189 and 3261. Cd7I0k8VVNrSzDj0KXx8Ew
+// repeated drip at 7070 and 7206. bjNXGuNOT-6ao4RxdC03KQ repeated bombs at 2754 and 2802.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = () => {};
+  olm.standard = () => ({});
+  olm.sphere = () => {};
+  function possible(previous, cooldown, stand) {
+    const choices = new Set();
+    for (let seed = 1; seed <= 256; seed++) {
+      olm.reset({ encounterSeed: seed });
+      olm.phasePowers[0] = ({ crystalBombs: "crystal", deepBurn: "flame" })[previous] ?? "acid";
+      if (stand) olm.phaseIndex = 2;
+      olm.finalStand = stand;
+      olm.lastPower = previous;
+      olm.powerCooldown = cooldown;
+      olm.usePower = (name) => choices.add(name);
+      olm.attack({}, {}, { tick: 1 });
+    }
+    return choices;
+  }
+  for (const name of ["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]) {
+    assert.ok(possible(name, 0, false).has(name), name);
+    assert.equal(possible(name, 1, false).size, 0);
+  }
+  // OBS: bjNXGuNOT-6ao4RxdC03KQ, drip 3396 to siphon 3404, then again
+  // 3564 to 3580 with one intervening attack. Only siphon bypasses the lock.
+  for (const remaining of [2, 1]) {
+    assert.deepEqual([...possible("acidDrip", remaining, true)], ["lifeSiphon"]);
+    assert.equal(possible("lifeSiphon", remaining, true).size, 0);
+  }
+}
+
+// OBS: minimum launch gaps across Outside raids, including the 48-tick
+// bomb repeat at 2802. A different power must not erase an earlier timer.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const original = olm.usePower;
+  olm.attackLook = olm.animate = olm.sphere = () => {};
+  olm.standard = () => ({});
+  const player = { position: [32, 44], alive: true };
+  const ctx = { world: { getPlayer: () => player } };
+  const attack = (tick, roll) => {
+    olm.now = ctx.tick = tick;
+    const rolls = [0, roll];
+    olm.random = () => rolls.shift() ?? .99;
+    return olm.attack({}, player, ctx);
+  };
+  const periods = { acidSpray: 48, crystalBombs: 48, acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80 };
+  for (const [name, duration] of Object.entries(periods)) {
+    for (const offset of [-1, 0]) {
+      const possible = new Set();
+      for (let i = 0; i < 60; i++) {
+        olm.reset({ encounterSeed: 4 });
+        olm.phaseIndex = 2;
+        const powers = olm.phaseAt(2).powers;
+        olm.usePower = () => {};
+        attack(100, (powers.indexOf(name) + .5) / powers.length);
+        assert.equal(olm.lastPower, name);
+        olm.powerCooldown = 0;
+        attack(124, 0);
+        assert.notEqual(olm.lastPower, name);
+        olm.powerCooldown = 0;
+        olm.usePower = power => possible.add(power);
+        attack(100 + duration + offset, (i + .5) / 60);
+      }
+      assert.equal(possible.has(name), offset === 0, name);
+    }
+  }
+  olm.reset({ encounterSeed: 4 });
+  olm.phasePowers[0] = "acid";
+  olm.powerReadyAt = { acidSpray: 148, acidDrip: 180 };
+  assert.equal(attack(140, .99).npcAttacks.length, 1, "both powers cooling down");
+  olm.reset({ encounterSeed: 4 });
+  assert.deepEqual(olm.powerReadyAt, {});
+  olm.usePower = original;
+  olm.phasePowers[0] = "flame";
+  player.position = [32, 35];
+  attack(4847, 0);
+  assert.deepEqual([olm.powerCooldown, olm.lastPower, olm.powerReadyAt], [0, null, {}]);
+  player.position = [32, 44];
+  attack(4855, 0);
+  assert.equal(olm.powerReadyAt.flameWall, 4935);
+}
+
+// OBS: UxIVThQg 7205–7225 had three attacks in 20 ticks. RxdC03KQ
+// 3212/3236 repeated a sphere at +24. Force a sphere whenever eligible.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = () => {};
+  const spheres = [];
+  const standards = [];
+  olm.sphere = (_, ctx) => spheres.push(ctx.tick);
+  olm.standard = (_, player, ctx) => standards.push(ctx.tick);
+  function shot(tick) {
+    const rolls = [.99, 0, .99];
+    olm.random = () => rolls.shift();
+    olm.attack({}, {}, { tick });
+  }
+  olm.reset({ encounterSeed: 4 });
+  for (const tick of [7205, 7209, 7217, 7225, 7229, 7281]) shot(tick);
+  assert.deepEqual(standards, [7209, 7217, 7225]);
+  assert.deepEqual(spheres, [7205, 7229, 7281]);
+  olm.reset({ encounterSeed: 4 });
+  shot(1);
+  assert.equal(spheres.at(-1), 1);
+}
+
+// OBS: 204/1021 direct switches. Inferred: with one hidden roll, exactly
+// one flip in two changes the visible style (2 * .2 * .8 = .32).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.attackLook = olm.sphere = olm.usePower = () => {};
+  olm.standard = () => ({});
+  function shot(...rolls) {
+    olm.random = () => {
+      assert.ok(rolls.length);
+      return rolls.shift();
+    };
+    olm.attack({}, {}, { tick: ++olm.now });
+    assert.equal(rolls.length, 0);
+    return olm.style;
+  }
+  for (const special of ["none", "sphere", "power"]) {
+    for (const flips of [false, true]) {
+      olm.reset({ encounterSeed: 4 });
+      assert.equal(shot(.9, .9, .6), "magic");
+      if (special === "sphere") shot(.9, 0);
+      if (special === "power") shot(0, 0);
+      const chance = special === "none" ? .2 : .32;
+      const roll = chance + (flips ? -.001 : .001);
+      const style = special === "none" ? shot(.9, .9, roll) : shot(.9, roll);
+      assert.equal(style, flips ? "ranged" : "magic", special);
+    }
+  }
+}
+
+// OBS: combine the first drip at cEhyuva1WCW_xiAkqWPluA 3022 with the
+// two-step route at bjNXGuNOT-6ao4RxdC03KQ 3498. The origin stays clear.
+await run({
+  ticks: 22,
+  script(tick, api) {
+    if (tick === 1) api.moveTo(34, 37);
+    if (tick === 21) api.moveTo(36, 38);
+  },
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 21) {
+    assert.deepEqual(engine.player().movementPath, [[35, 37], [36, 38]]);
+    olm.message = () => {};
+    olm.acidDrip(olm.context, 1);
+  }
+  if (tick === 22) assert.deepEqual(olm.floor.pools.map(pool => pool.tile), [[35, 37], [36, 38]]);
+});
+
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA 3109 and bjNXGuNOT-6ao4RxdC03KQ
+// 3316 and 3484. The last deposit still lasts its own 15 ticks.
+for (const [phaseIndex, finalStand, duration] of [[0, false, 20], [1, false, 20], [2, false, 23], [2, true, 24]]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  Object.assign(olm, { phaseIndex, finalStand });
+  const player = { alive: true, position: [32, 44] };
+  const ctx = { tick: 0, world: { getPlayer: () => player } };
+  olm.message = olm.hurt = () => {};
+  olm.acidDrip(ctx, 1);
+  for (let t = 1; t <= duration + 1; t++) {
+    ctx.tick = olm.now = t;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    if (t === duration) player.position = [33, 44];
+    if (t === duration + 1) player.position = [34, 44];
+    olm.tickAcid(ctx);
+  }
+  assert.equal(olm.floor.pools.find(p => p.tile[0] === 33)?.until, duration + 15);
+  assert.ok(!olm.floor.pools.some(p => p.tile[0] === 34));
+}
+
+// OBS: Outside Zk121ncw 11195 ran off an expiring pool. Re-entered
+// tiles can receive fresh acid on expiry (fR7ONEKA 2439, AkqWPluA 3335).
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, previousPosition: [30, 52], position: [28, 51],
+    movementPath: [[29, 52], [28, 51]] };
+  const ctx = { tick: 11195, world: { getPlayer: () => player } };
+  olm.context = ctx;
+  olm.floor.dripStart = 11176;
+  olm.floor.dripUntil = 11196;
+  for (const tile of [player.previousPosition, ...player.movementPath]) olm.addPool(tile, 11180);
+  olm.tickAcid(ctx);
+  assert.deepEqual(olm.floor.pools.map(pool => pool.tile), player.movementPath);
+  assert.equal(olm.pending.length, 1);
+}
+
+// OBS: Outside UxIVThQg 7513, swapped at +22. Only [30,45] received
+// acid, not the pre-swap [30,46]. Replay the displacement with a solo portal.
+await run({
+  ticks: 48, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+  script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 24) {
+    olm.nextStepAt = Infinity;
+    olm.acidDrip(olm.context, 1);
+  }
+  if (tick === 38) {
+    const randomTile = olm.randomFloorTile;
+    olm.randomFloorTile = () => [30, 45];
+    olm.teleport(olm.context);
+    olm.randomFloorTile = randomTile;
+  }
+  if (tick === 45) {
+    Object.assign(engine.player(), {
+      previousPosition: [30, 44], movementPath: [[30, 45], [30, 46]], position: [30, 46],
+    });
+  }
+  if (tick >= 46) {
+    assert.deepEqual(olm.floor.pools.filter(p => p.tile[0] === 30).map(p => p.tile), [[30, 45]]);
+    assert.equal(state(engine).dripping, tick <= 47);
+  }
+});
+
+// OBS: Outside -25VcTB57JPaaJfR7ONEKA 2337 and hUTG_Aqw 3543.
+// Opposite prayer changes between the landing graphic and the hitsplat.
+for (const protectedOnLanding of [true, false]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", alive: true, position: [32, 44], vitals: { hp: 63 } };
+  const ctx = { tick: 0, world: { getPlayer: () => player } };
+  const hits = [];
+  olm.random = () => .4; // ranged
+  olm.message = olm.animate = () => {};
+  olm.hurt = (source, damage) => hits.push([ctx.tick, source, damage]);
+  olm.sphere(player, ctx);
+  for (let t = 1; t <= 7; t++) {
+    ctx.tick = olm.now = t;
+    const protectedNow = t === 6 ? protectedOnLanding : !protectedOnLanding;
+    player.activePrayer = protectedNow ? "ProtectRange" : null;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+  }
+  assert.deepEqual(hits, protectedOnLanding ? [] : [[7, "Sphere of ranged", 31]]);
+}
+
+// OBS: Outside 2w8tgpdA 33 -> 17 prayer. Only an active protection
+// prayer triggers the drain. The hit uses current HP one tick after landing.
+for (const prayer of ["ProtectMagic", "ProtectMelee", "ProtectRange", null]) {
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", activePrayer: prayer, prayerState: { points: 33 },
+    alive: true, position: [32, 44], vitals: { hp: 75 } };
+  const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null },
+    setProtectionPrayer: value => { player.activePrayer = value; } };
+  olm.message = olm.animate = () => {};
+  olm.context = ctx;
+  olm.now = 0;
+  olm.sphere(player, ctx);
+  assert.equal(player.activePrayer, null);
+  assert.equal(olm.takeRuleOutcome()?.prayerPointsDelta ?? 0, prayer ? -16 : 0);
+  assert.equal(olm.takeRuleOutcome(), null);
+  for (let tick = 1; tick <= 7; tick++) {
+    if (tick === 7) player.vitals.hp = 51;
+    ctx.tick = olm.now = tick;
+    for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    assert.deepEqual(olm.pending.map(hit => hit.baseDamage), tick === 7 ? [25] : []);
+  }
+}
+
+// OBS: Outside 2KxqFaAg 4659, lightning on (31,36) removed melee
+// protection after the sphere checked it. No sphere hit followed at 4660.
+for (const protect of [true, false]) {
+  await run({
+    ticks: 31, mechanics: { greatOlmFirstWall: "west" },
+    script(tick, api) {
+      if (tick === 1) api.moveTo(31, 36);
+      if (tick === 29 && protect) api.act({ type: "protectionPrayer", prayer: "ProtectMelee" });
+    },
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    const player = engine.player();
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      const random = olm.random;
+      olm.random = () => .8; // melee
+      olm.sphere(player, olm.context);
+      olm.random = random;
+    }
+    if (tick === 28) {
+      player.vitals.hp = 86;
+      olm.floor.bolts.push({ x: 31, y: 35, dy: 1, rows: [34, 52], bornAt: tick });
+    }
+    if (tick === 29) assert.equal(player.activePrayer, protect ? "ProtectMelee" : null);
+    if (tick === 30) {
+      assert.equal(player.activePrayer, null);
+      assert.equal(engine.getDamageHistory().at(-1).source, "Lightning");
+    }
+    if (tick === 31) {
+      const hits = engine.getDamageHistory().filter(hit => hit.tick === tick);
+      assert.deepEqual(hits.map(hit => hit.source), protect ? [] : ["Sphere of melee"]);
+    }
+  });
 }
 
 // --- a sphere not prayed against takes half the player's hitpoints ---
@@ -305,7 +883,15 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   let sphereAt = null;
   let hpBefore = null;
   let hpAfter = null;
-  await run({ ticks: 600, mechanics: { greatOlmFirstWall: "west" }, script: (tick, api) => tick % 4 === 1 && api.moveTo(31, 43) }, (tick, engine) => {
+  // Isolate the sphere so a simultaneous hazard cannot kill and respawn the player.
+  await run({
+    ticks: 40, mechanics: { greatOlmFirstWall: "west" },
+    script(tick, api) {
+      if (tick === 1) api.moveTo(31, 43);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "sphere" } });
+    },
+  }, (tick, engine) => {
+    if (tick === 23) engine.encounter.nextStepAt = Infinity;
     const text = engine.getLastTickEvents().filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")).join("|");
     if (sphereAt === null && /fires a sphere/.test(text)) {
       sphereAt = tick;
@@ -313,8 +899,8 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
     }
     if (sphereAt !== null && tick === sphereAt + 7) hpAfter = engine.player().vitals.hp; // OBS: the tick after it lands
   });
-  assert.ok(sphereAt !== null, "a sphere within 600 ticks");
-  assert.ok(hpAfter <= Math.ceil(hpBefore / 2) + 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
+  assert.ok(sphereAt !== null && hpAfter !== null, "the sphere fired and resolved");
+  assert.ok(Math.abs(hpAfter - hpBefore / 2) <= 1, `half his hitpoints: ${hpBefore} to ${hpAfter}`);
 }
 
 // --- both claws dead: it sinks, and rises on the east wall 38 ticks after the last ---
@@ -341,8 +927,99 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
   assert.equal(rose - lastDeath, 38, "it rises 38 ticks after the last claw");
 }
 
+// OBS: bjNXGuNOT-6ao4RxdC03KQ sinks at 2542 and 2928. Rise animations
+// start 36 and 35 ticks later respectively. Both head clocks resume at +44.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    const player = { alive: true, position: [31, 44] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null }, spawnNpc() {} };
+    Object.assign(olm, { context: ctx, phase: "active", inRoom: true, now: 0, nextStepAt: 10 });
+    olm.sound = olm.message = () => {};
+    const rain = new Set(), shots = [], specials = [];
+    olm.dropCrystal = () => rain.add(ctx.tick);
+    olm.attack = () => shots.push(ctx.tick);
+    olm.clawSpecial = () => specials.push(ctx.tick);
+    olm.fastStance = !fast;
+    olm.stanceRandom = () => ctx.tick === 30 ? 0 : 1; // Switch during the rain.
+    olm.sink(0);
+    for (ctx.tick = 1; ctx.tick <= 60; ctx.tick++) {
+      olm.resolveHazards(ctx);
+      if (ctx.tick === 38) assert.equal(olm.phase, "rising");
+      if (ctx.tick === 40) {
+        for (const part of ["head", "leftClaw", "rightClaw"]) {
+          assert.equal(olm.looks[part].start, fast ? 39 : 40, part);
+          assert.notEqual(olm.looks[part].seqId, -1);
+        }
+      }
+      olm.headTurn({ alive: true }, ctx);
+    }
+    assert.deepEqual([...rain], Array.from({ length: 15 }, (_, i) => 10 + i * 2));
+    assert.deepEqual(shots, [48, 56]);
+    assert.deepEqual(specials, [60]);
+  }
+}
+
+// OBS: Outside 5UJYZEdA 4804, j0KXx8Ew 7798, MBd3Q6gA 2733 and
+// 2w8tgpdA 3703. Life Siphon checks current HP and protection at resolution.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const [hp, expected, protectedAtImpact] of [
+    [46, 10], [55, 12], [59, 12], [65, 14], [69, 14], [70, 15],
+    [79, 16], [80, 17], [91, 20], [92, 20], [99, 21], [99, 0, true],
+  ]) {
+    olm.reset({ encounterSeed: 4 });
+    // OBS: frog_ntoad 6724-6732 regenerated from 79 to 80 during the cast.
+    const player = { alive: true, position: [31, 44], vitals: { hp: 79 } };
+    const ctx = { tick: 10, world: { getPlayer: () => player, getNpc: () => null } };
+    Object.assign(olm, { now: ctx.tick, phase: "active", inRoom: true, side: "west", facing: "mid" });
+    const tiles = [[36, 44], [30, 48]];
+    olm.randomFloorTile = () => tiles.shift();
+    olm.message = olm.animate = () => {};
+    let healed = 0;
+    olm.healHead = (_, amount) => { healed += amount; };
+    olm.lifeSiphon(ctx);
+    for (ctx.tick++; ctx.tick < 18; ctx.tick++) assert.deepEqual(olm.resolveHazards(ctx), []);
+    player.vitals.hp = hp;
+    if (protectedAtImpact) player.position = [30, 48];
+    const hits = olm.resolveHazards(ctx);
+    assert.deepEqual(hits.map(({ source, baseDamage }) => [source, baseDamage]),
+      protectedAtImpact ? [] : [["Life Siphon", expected]], `Siphon at ${hp} HP`);
+    assert.equal(healed, expected * 5);
+    assert.equal(olm.floor.siphon, null);
+  }
+}
+
+// A lethal burst over an acid pool must not carry the next hit through
+// respawn. With enough HP both hits still land on the same tick.
+for (const hp of [1, 99]) {
+  await run({
+    ticks: 25, mechanics: { greatOlmFirstWall: "west", infiniteHealth: false },
+    script: (tick, api) => { if (tick === 1) api.moveTo(32, 44); },
+  }, (tick, engine) => {
+    if (tick === 24) {
+      engine.encounter.nextStepAt = Infinity;
+      engine.player().vitals.hp = hp;
+      engine.syncVitalsToStats();
+      engine.encounter.hurt("Crystal burst", 25);
+      engine.encounter.hurt("Acid", 5);
+    }
+    if (tick === 25) {
+      assert.equal(engine.player().vitals.hp, hp === 1 ? 99 : 69);
+      assert.equal(engine.getLastTickEvents().some((event) => event.type === "player_respawned"), hp === 1);
+    }
+  });
+}
+
 // --- the last phase: a claw killed while the other lives grows back ---
 {
+  const { getCombatAchievements, newRun, observeTick } = await import("../client/combatAchievements/tracker.js");
+  const achievements = getCombatAchievements(KIND);
+  const perfect = achievements.tasks.find(task => task.name === "Perfect Olm (Solo)");
+  const record = newRun(KIND, 0);
   let regrown = null;
   let died = null;
   await run({
@@ -356,16 +1033,93 @@ for (const wall of ["west", "east"]) for (const route of ["trident", "ghost", "l
     },
   }, (tick, engine) => {
     if (died === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId === RIGHT)) died = tick;
-    if (regrown === null && state(engine).regrowths > 0) regrown = tick;
+    if (regrown === null && state(engine).regrowths > 0) {
+      regrown = tick;
+      observeTick(record, engine, engine.getLastTickEvents(), achievements);
+      assert.equal(record.facts.regrown, true);
+      assert.equal(perfect.check(record), false);
+    }
   });
   assert.ok(died !== null, "the right claw died");
   assert.equal(regrown - died, 34, "it regains control 34 ticks after");
 }
 
-// OBS: regrowth starts at +34, final stand starts four ticks after the second death.
+// Exercise the two Olm judges with real tick events, damage history and snapshots.
+{
+  const { getCombatAchievements, newRun, observeTick } = await import("../client/combatAchievements/tracker.js");
+  const achievements = getCombatAchievements(KIND);
+  const perfect = achievements.tasks.find(task => task.name === "Perfect Olm (Solo)");
+  const lizard = achievements.tasks.find(task => task.name === "A Not So Special Lizard");
+  for (const scenario of ["sphere", "acid", "special"]) {
+    const record = newRun(KIND, 0);
+    await run({
+      ticks: 26, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west" },
+      script: (tick, api) => tick === 1 && api.moveTo(32, 44),
+    }, (tick, engine) => {
+      if (tick < 24) return;
+      const olm = engine.encounter;
+      olm.nextStepAt = Infinity;
+      if (scenario === "special" && tick < 26) olm.clawSpecial(olm.context, tick === 24);
+      if (scenario === "acid" && tick === 24) olm.addPool(engine.player().position, tick);
+      if (scenario === "sphere" && tick < 26) olm.hurt("Sphere of magic", tick === 24 ? 0 : 1);
+      observeTick(record, engine, engine.getLastTickEvents(), achievements);
+      if (scenario === "sphere" && tick === 25) {
+        assert.equal(record.hits["Sphere of magic"].count, 1);
+        assert.equal(record.hits["Sphere of magic"].damaged, 0);
+      }
+      assert.equal(perfect.check(record), scenario === "special" || tick < 26, scenario);
+      assert.equal(lizard.check(record), scenario !== "special" || tick === 24, scenario);
+    });
+  }
+}
+
+// OBS: frog_ntoad 6620 ended in a zero and animated immediately.
+// Outside 5UJYZEdA 4687 had a single hit and animated one tick later.
+// OBS: frog_ntoad 6202 had a splash due at +2, RxdC03KQ 2463 at +3.
+for (const [mode, start] of [
+  ["single", 26], ["trailing zero", 25], ["in flight", 25], ["other target", 26],
+  ["splash +2", 25], ["splash +3", 26], ["accurate zero +3", 25], ["mixed", 25],
+]) {
+  const id = mode === "trailing zero" ? LEFT : RIGHT;
+  const name = id === LEFT ? "leftClaw" : "rightClaw";
+  await run({
+    ticks: 30, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
+    script: (tick, api) => tick === 1 && api.moveTo(31, 44),
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    const world = engine.worldState;
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      world.getNpc(id).vitals.hp = 1;
+      const queue = (targetId, impactTick, rolledDamage, accuracySucceeded = true) => {
+        engine.combatSystem.queuePendingHit(world, {
+          sourceId: "player", targetId, style: id === LEFT ? "melee" : "magic",
+          attackKind: id === LEFT ? "melee_stab" : "magic", launchTick: tick,
+          impactTick, rolledDamage, accuracySucceeded, sourceDeathPolicy: "persist",
+        }, { source: engine.player(), target: world.getNpc(targetId) });
+      };
+      queue(id, 25, 20);
+      if (mode === "trailing zero") queue(id, 25, 0);
+      if (mode === "in flight") queue(id, 27, 10);
+      if (mode === "other target") queue(LEFT, 27, 10);
+      if (mode === "splash +2") queue(id, 27, 0, false);
+      if (mode === "splash +3" || mode === "mixed") queue(id, 28, 0, false);
+      if (mode === "accurate zero +3") queue(id, 28, 0);
+      if (mode === "mixed") queue(id, 28, 10);
+    }
+    if (tick < 25) return;
+    const look = olm.looks[name];
+    assert.equal(look.seqId === (id === LEFT ? 7370 : 7352), tick >= start && tick < start + 3, mode);
+    assert.equal(look.stage === "socket", tick >= start + 3, mode);
+    assert.equal(Boolean(world.getNpc(id)), tick < start + 3, mode);
+  });
+}
+
+// OBS: regrowth starts at +34. Outside frog_ntoad 6620/6621, the second
+// claw animates at 6622 and final stand starts on the half-step at 6626.
 // Inferred: if both claws died before regrowth starts, neither can come back during that delay.
 for (const first of [LEFT, RIGHT]) {
-  for (const gap of [29, 30, 31, 32, 33, 34]) {
+  for (const gap of [0, 1, 29, 30, 31, 32, 33, 34]) {
     const second = first === LEFT ? RIGHT : LEFT;
     const label = `${first} first, ${gap} ticks apart`;
     await run({
@@ -374,10 +1128,10 @@ for (const first of [LEFT, RIGHT]) {
     }, (tick, engine) => {
       const olm = engine.encounter;
       const elapsed = tick - 24;
-      if (elapsed === 0) olm.nextStepAt = Infinity;
+      if (elapsed === 0) olm.nextStepAt = 72; // keep an even head beat beyond the test
       // onTick runs after scheduled tasks, so at +34 the first claw is already rising.
-      if (elapsed === 0 || elapsed === gap) {
-        const npcId = elapsed === 0 ? first : second;
+      for (const [offset, npcId] of [[0, first], [gap, second]]) {
+        if (elapsed !== offset) continue;
         const npc = engine.worldState.getNpc(npcId);
         npc.vitals.hp = 0;
         npc.alive = false;
@@ -386,7 +1140,13 @@ for (const first of [LEFT, RIGHT]) {
       if (elapsed < gap) return;
       const regrows = gap === 34;
       assert.equal(olm.regrowths, regrows ? 1 : 0, label);
-      assert.equal(olm.finalStand, !regrows && elapsed >= gap + 4, label);
+      const standAt = gap + 4 + gap % 2;
+      assert.equal(olm.finalStand, !regrows && elapsed >= standAt, label);
+      if (regrows && elapsed >= 34 && elapsed <= 40) {
+        const claw = engine.worldState.getNpc(first);
+        assert.equal(claw.vitals.hp, claw.vitals.maxHp, label);
+        assert.equal(claw.untargetable, elapsed < 40, label);
+      }
       if (elapsed >= 40) {
         assert.ok(!engine.worldState.getNpc(second), label);
         const claw = engine.worldState.getNpc(first);
@@ -397,10 +1157,422 @@ for (const first of [LEFT, RIGHT]) {
   }
 }
 
+// OBS: bjNXGuNOT-6ao4RxdC03KQ moved at +4 (2759-2763), protection
+// denied through +7 (3069-3076), first successful protection at +8.
+await run({
+  ticks: 38,
+  script(tick, api) {
+    if (tick === 1) api.moveTo(32, 44);
+    if (tick >= 31 && tick <= 34) api.moveTo(34, 44);
+    if (tick >= 31 && !api.player().activePrayer) api.act({ type: "protectionPrayer", prayer: "ProtectMagic" });
+  },
+}, (tick, engine) => {
+  const olm = engine.encounter;
+  if (tick === 24) olm.nextStepAt = Infinity;
+  if (tick === 29) {
+    const [x, y] = engine.player().position;
+    olm.floor.bolts.push({ x, y, dy: 1, rows: olm.boltRows(x), bornAt: tick });
+  }
+  if (tick >= 30) {
+    assert.equal(olm.getEngineRules().playerMovementLocked({ tick }), tick < 34);
+    if (tick <= 34) assert.deepEqual(engine.player().position, tick < 34 ? [32, 44] : [34, 44]);
+    assert.equal(engine.player().activePrayer, tick < 38 ? null : "ProtectMagic");
+  }
+});
+
+// OBS: Cd7I0k8VVNrSzDj0KXx8Ew switches twice during final stand, and
+// HLXV8xZaq6QvQfxrd753_g switches during transition rain.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const player = { alive: true, position: [32, 44] };
+  const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+  olm.tickPhase = olm.tickBolts = olm.tickAcid = olm.tickBurn = olm.syncTargets = () => {};
+  olm.look = olm.animate = () => {};
+  for (const phase of ["active", "sinking"]) {
+    olm.reset({ encounterSeed: 3 });
+    olm.phase = phase;
+    let rolls = 0;
+    olm.stanceRandom = () => (++rolls === 2 ? 0.99 : 0);
+    for (const [tick, delay] of [[1, 4], [2, 4], [3, 3]]) {
+      ctx.tick = tick;
+      olm.resolveHazards(ctx);
+      assert.equal(rolls, tick);
+      assert.equal(olm.stanceTicks() + 1, delay);
+      olm.dropCrystal(ctx, [28, 50]);
+      if (phase === "active") {
+        olm.attackLook();
+        assert.equal(olm.tasks.at(-1).tick, tick + delay - 1);
+      }
+    }
+    // A change affects only new launches. Two different delays can land together.
+    assert.deepEqual(olm.floor.shadows.map((s) => s.landsAt), [5, 6, 6]);
+  }
+  const trace = () => {
+    olm.reset({ encounterSeed: 42 });
+    return Array.from({ length: 4000 }, () => {
+      olm.tickStanceTiming();
+      return olm.stanceTicks();
+    });
+  };
+  const first = trace();
+  assert.equal(new Set(first).size, 2);
+  const combatRoll = olm.random();
+  assert.deepEqual(trace(), first);
+  olm.reset({ encounterSeed: 42 });
+  assert.equal(olm.random(), combatRoll);
+}
+
+// OBS: Outside, 15 siphon pairs, 70 acid sprays and 741 roof volleys.
+// Check the actual projectile targets on both walls, including shared rows.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  const ctx = { tick: 100 };
+  const tiles = [];
+  olm.message = () => {};
+  olm.animate = (_, a, g, shots) => tiles.push(...shots.map(s => s.target.position));
+  for (const side of ["west", "east"]) for (const facing of ["mid", "left", "right"]) {
+    const north = (side === "west") === (facing === "left");
+    const bands = facing === "mid" ? [[39, 44], [45, 49]] : north ? [[44, 47], [48, 52]] : [[35, 39], [40, 44]];
+    for (let seed = 1; seed <= 32; seed++) {
+      olm.reset({ encounterSeed: seed });
+      Object.assign(olm, { side, facing, now: ctx.tick });
+      const check = ranges => {
+        assert.equal(tiles.length, ranges.length);
+        assert.equal(new Set(tiles.map(t => t.join())).size, tiles.length);
+        ranges.forEach(([lo, hi], i) => assert.ok(tiles[i][1] >= lo && tiles[i][1] <= hi));
+        tiles.length = 0;
+      };
+      olm.lifeSiphon(ctx);
+      check(bands);
+      olm.rainCrystals(ctx, 98);
+      check([[35, 40], [40, 46], [46, 52]]);
+      olm.acidSpray(ctx);
+      assert.ok(tiles.length >= 7 && tiles.length <= 9);
+      if (north && facing !== "mid" && tiles.length === 8) {
+        assert.deepEqual(tiles.map(t => t[1]), [44, 45, 46, 47, 48, 49, 50, 51]);
+      }
+      check(tiles.map(() => [bands[0][0], Math.min(52, bands[1][1] + 1)]));
+    }
+  }
+}
+
+// OBS: RxdC03KQ 2626 and 2698, single bombs. Phase three splits
+// the rows (3012 and 3220). Mirror the facing on the opposite wall.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  for (const side of ["west", "east"]) for (const facing of ["left", "right", "mid"]) {
+    for (const phaseIndex of [0, 1, 2]) {
+      olm.reset({ encounterSeed: 4 });
+      Object.assign(olm, { side, facing, phaseIndex, now: 0 });
+      olm.animate = () => {};
+      const north = (side === "west") === (facing === "left");
+      const rows = facing === "mid" ? [44, 45] : north ? [47, 48] : [39, 40];
+      const rolls = [0.5, 0.999, 0.5, 0];
+      olm.random = () => rolls.shift();
+      olm.crystalBombs({ tick: 0 });
+      const bombs = olm.floor.bombs;
+      assert.ok(bombs.every(b => olm.sees(facing, b.tile)));
+      if (phaseIndex === 2) assert.deepEqual(bombs.map(b => b.tile[1]), rows);
+      else assert.equal(bombs.length, 1);
+    }
+  }
+}
+
+// OBS: Outside 29766, fast +10 and slow +11 from launch. Near and far
+// bombs appear separately but detonate together, even after a stance flip.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    const player = { alive: true, position: [28, 44] };
+    const ctx = { tick: 100, world: { getPlayer: () => player, getNpc: () => null } };
+    Object.assign(olm, { now: ctx.tick, side: "west", facing: "mid", phase: "active", fastStance: fast });
+    olm.phaseIndex = 2;
+    const rolls = [0, .99, .85, .99];
+    const hits = [];
+    olm.random = () => rolls.shift() ?? .5;
+    olm.animate = () => {};
+    olm.hurt = (source, damage) => hits.push([ctx.tick, source, damage]);
+    olm.crystalBombs(ctx);
+    olm.fastStance = !fast;
+    const near = [28, 44], far = [36, 49];
+    const first = fast ? 101 : 102; // OBS: 56 cycles at one tile
+    const second = fast ? 104 : 105; // OBS: 136 cycles at nine tiles
+    const explosion = fast ? 110 : 111;
+    for (let t = 101; t <= 112; t++) {
+      ctx.tick = t;
+      olm.resolveHazards(ctx);
+      const visible = t < first || t >= explosion ? [] : t < second ? [near] : [near, far];
+      assert.deepEqual(olm.getSnapshot().state.bombs, visible.map(tile => ({ tile, explodesAt: explosion })));
+    }
+    assert.deepEqual(hits, [[explosion, "Crystal bomb", 60]]);
+  }
+}
+
+// OBS: uuHn1a_w 5886, two bombs three tiles away dealt 15 each.
+// Inferred: a roof crystal landing alongside them can hit the same life.
+for (const hp of [75, 15]) {
+  await run({
+    ticks: 35, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west" },
+    script: (tick, api) => tick === 1 && api.moveTo(33, 40),
+  }, (tick, engine) => {
+    const olm = engine.encounter;
+    if (tick === 24) {
+      olm.nextStepAt = Infinity;
+      engine.player().vitals.hp = hp;
+      assert.deepEqual(engine.player().position, [33, 40]);
+      const tiles = [[36, 38], [31, 43]];
+      olm.randomFloorTile = () => tiles.shift();
+      olm.fastStance = false;
+      olm.crystalBombs(olm.context);
+    }
+    if (tick === 31) {
+      olm.fastStance = false;
+      olm.dropCrystal(olm.context, [33, 40]);
+    }
+    if (tick !== 35) return;
+    const hits = engine.getDamageHistory().filter(hit => hit.tick === tick);
+    assert.deepEqual(hits.map(hit => hit.source), hp === 15
+      ? ["Crystal bomb"] : ["Crystal bomb", "Crystal bomb", "Falling crystal"]);
+    assert.equal(hits[0].baseDamage, 15);
+    if (hp === 75) {
+      assert.equal(hits[1].baseDamage, 15);
+      assert.ok(hits[2].baseDamage >= 16 && hits[2].baseDamage <= 25);
+    } else assert.equal(olm.deaths, 1);
+  });
+}
+
+// OBS: spray lands one tick earlier on a fast beat, lasts 14 ticks, and
+// hurts on landing. A drip refresh on the same tile lasts 15 ticks.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, stance] of [[3, 2], [4, 3]]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: seed });
+    const player = { alive: true, position: [32, 44] };
+    const claw = { alive: true };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => claw } };
+    const step = (tick) => {
+      ctx.tick = olm.now = tick;
+      for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+    };
+    const hits = [];
+    olm.context = ctx;
+    olm.message = olm.animate = () => {};
+    olm.hurt = () => hits.push(ctx.tick);
+    olm.mouth = () => [27, 44];
+    olm.randomFloorTile = () => [...player.position];
+    olm.acidSpray(ctx);
+    olm.fastStance = !olm.fastStance; // Do not retime shots already in the air.
+    const lands = stance + 1; // OBS: 96 cycles at five tiles, impact at +3 or +4.
+    for (let t = 1; t <= lands + 14; t++) {
+      step(t);
+      olm.tickAcid(ctx);
+    }
+    assert.deepEqual(hits, Array.from({ length: 14 }, (_, i) => lands + i));
+    assert.equal(olm.floor.pools.length, 0);
+    olm.floor.dripUntil = ctx.tick + 1;
+    olm.tickAcid(ctx);
+    assert.equal(olm.floor.pools[0].until, ctx.tick + 15);
+    olm.addPool(player.position, ctx.tick, 14);
+    assert.equal(olm.floor.pools[0].until, ctx.tick + 15);
+
+    // OBS: both sets of specials and the clench use the same visual delay.
+    olm.fastStance = stance === 2;
+    olm.claws.leftClaw = "up";
+    for (const right of ["up", "down"]) {
+      olm.claws.rightClaw = right;
+      const seqs = olm.leftSeqs();
+      for (const id of [seqs.lightning, seqs.teleport]) {
+        const start = ctx.tick;
+        olm.leftClawAction(id);
+        step(start + stance - 1);
+        assert.equal(olm.looks.leftClaw.seqId, id);
+        step(start + stance);
+        assert.equal(olm.looks.leftClaw.seqId, seqs.idle);
+      }
+    }
+    olm.claws.rightClaw = "up";
+    const start = ctx.tick;
+    olm.clench(ctx);
+    step(start + stance - 1);
+    assert.equal(olm.looks.leftClaw.seqId, 7360);
+    step(start + stance);
+    assert.equal(olm.looks.leftClaw.seqId, 7361);
+    step(start + 43);
+    assert.equal(claw.untargetable, true);
+    step(start + 44);
+    assert.equal(claw.untargetable, false);
+    assert.equal(olm.looks.leftClaw.seqId, 7362);
+    step(start + 44 + stance);
+    assert.equal(olm.looks.leftClaw.seqId, 7355);
+  }
+}
+
+// OBS: -25VcTB57JPaaJfR7ONEKA 2730–2748. The doorway holds acid for
+// 15 ticks from its first deposit even if the player stays or doubles back.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, position: [34, 34] };
+  const ctx = { world: { getPlayer: () => player }, tick: 2730 };
+  const hits = [];
+  olm.hurt = (source) => hits.push([source, ctx.tick]);
+  olm.floor.dripUntil = 2734;
+  for (const x of [34, 33, 33, 32]) {
+    player.previousPosition = player.position;
+    player.position = [x, 34];
+    olm.tickAcid(ctx);
+    ctx.tick++;
+  }
+  assert.deepEqual(hits, [["Acid", 2732]]);
+  for (const tile of [[30, 34], [35, 34], [32, 33], [32, 32]]) olm.addPool(tile, ctx.tick);
+  assert.deepEqual(olm.floor.pools.map(({ tile, until }) => [tile, until]),
+    [[[34, 34], 2745], [[33, 34], 2746], [[32, 34], 2748]]);
+  // OBS: cEhyuva1WCW_xiAkqWPluA 3129–3144. Spray landing at +7
+  // must not extend the trail, but a new deposit on expiry is valid.
+  const tile = [36, 44];
+  player.position = tile;
+  olm.addPool(tile, 3129);
+  olm.addPool(tile, 3136, 14);
+  ctx.tick = 3144;
+  olm.tickAcid(ctx);
+  assert.deepEqual(hits.at(-1), ["Acid", 3144]);
+  assert.equal(olm.floor.pools.length, 0);
+  olm.addPool(tile, 3144);
+  olm.addPool(tile, 3159, 14);
+  ctx.tick = 3159;
+  olm.tickAcid(ctx);
+  assert.equal(hits.filter(([, tick]) => tick === 3159).length, 1);
+  assert.deepEqual(olm.floor.pools, [{ tile, until: 3173, drip: false }]);
+}
+
+// OBS: the first targeted crystal follows the cry by one or two ticks,
+// then ten more at two-tick intervals. A stance change cannot retime them.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [true, false]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    Object.assign(olm, { phase: "active", inRoom: true, fastStance: fast });
+    const player = { alive: true, position: [32, 44] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+    const shots = [], hits = [];
+    olm.sound = olm.message = () => {};
+    olm.animate = (_, actors, graphics, projectiles) => {
+      if (projectiles?.length) shots.push(ctx.tick);
+    };
+    olm.hurt = () => hits.push(ctx.tick);
+    olm.fallingCrystals(ctx);
+    olm.fastStance = !fast;
+    for (let tick = 1; tick <= 24; tick++) {
+      ctx.tick = tick;
+      olm.resolveHazards(ctx);
+    }
+    const expected = Array.from({ length: 11 }, (_, i) => (fast ? 1 : 2) + i * 2);
+    assert.deepEqual(shots, expected);
+    assert.deepEqual(hits, expected.map(tick => tick + 2));
+  }
+}
+
+// OBS: Outside EoxO6hOlK6iPQ5Zk121ncw 10349 and 12321. Check the
+// edge of sight and the blocked corner using the real chamber collision map.
+await run({ ticks: 2 }, (tick, engine) => {
+  if (tick !== 1) return;
+  const olm = engine.encounter;
+  for (const side of ["west", "east"]) {
+    const north = side === "west" ? "left" : "right";
+    for (const [facing, y, casts] of [
+      [north, 44, false], [north, 45, true], [north, 50, true], [north, 51, false],
+      ["mid", 44, true], ["mid", 48, true], ["mid", 49, false],
+    ]) {
+      const ctx = { tick, world: { getPlayer: () => ({ position: [32, y] }) } };
+      const test = Object.create(olm);
+      Object.assign(test, { side, facing, tasks: [], floor: olm.newFloor(), animate() {} });
+      test.flameWall(ctx);
+      assert.equal(!!test.floor.wall, casts, `${side} ${facing} row ${y}`);
+      if (!casts) assert.equal(test.tasks.length, 0);
+    }
+  }
+});
+
+// OBS: bjNXGuNOT-6ao4RxdC03KQ 3340–3342. Only the two flame rows clear.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, position: [32, 50] };
+  const ctx = { tick: 3340, world: { getPlayer: () => player } };
+  olm.side = "west";
+  olm.facing = "left";
+  olm.now = ctx.tick;
+  olm.animate = olm.updateArena = () => {};
+  for (const y of [49, 50, 51, 52]) olm.addPool([33, y], 3332);
+  olm.flameWall(ctx);
+  assert.equal(olm.floor.pools.length, 4);
+  olm.now = ctx.tick = 3342;
+  for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+  assert.deepEqual(olm.floor.pools.map(({ tile }) => tile), [[33, 50], [33, 52]]);
+}
+
+// OBS: a single leap at +2, fires at +3 or +4, then the burn seven ticks
+// later. Crystal growth shares the fire timing. Cover both seeded timings.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, delay] of [[3, 3], [4, 4]]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: seed });
+    const player = { alive: true, position: [32, 44] };
+    const ctx = { world: { getPlayer: () => player, getNpc: () => null }, tick: 0 };
+    const burns = [];
+    const fires = [];
+    const leaps = [];
+    olm.animate = olm.message = olm.updateArena = () => {};
+    ctx.teleportPlayer = tile => leaps.push([ctx.tick, tile]);
+    olm.spawnFire = () => fires.push(ctx.tick);
+    olm.hurt = (source, damage) => burns.push([source, ctx.tick, damage]);
+    olm.crystalBurst(ctx);
+    olm.flameWall(ctx);
+    // Change timing while both casts are pending. Their original deadlines stand.
+    olm.stanceRandom = () => 0;
+    olm.tickStanceTiming();
+    assert.notEqual(olm.stanceTicks() + 1, delay);
+    player.position = [32, 45];
+    for (let tick = 1; tick <= delay + 7; tick++) {
+      ctx.tick = olm.now = tick;
+      if (tick === delay + 1) player.position = [32, 44];
+      for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+      if (tick <= delay) assert.equal(olm.floor.crystals[0].large, tick === delay);
+    }
+    assert.deepEqual(fires, Array(20).fill(delay));
+    assert.deepEqual(leaps, [[3, [32, 46]]]);
+    // OBS: mMv5E4-0B-rd_huuHn1a_w tick 5790, 41 damage with 103 HP.
+    assert.deepEqual(burns, [["Flame wall", 2, [7, 10]], ["Flame wall", delay + 7, [41, 65]]]);
+  }
+  const olm = registry.factories.get(KIND)();
+  const destinations = new Set();
+  for (let seed = 1; seed <= 128; seed++) {
+    olm.reset({ encounterSeed: seed });
+    const tile = olm.shuntTile([28, 50]);
+    assert.ok([28, 29].includes(tile[0]) && Math.abs(tile[1] - 50) <= 1);
+    assert.notDeepEqual(tile, [28, 50]);
+    destinations.add(tile.join(","));
+    olm.reset({ encounterSeed: seed });
+    assert.deepEqual(olm.shuntTile([28, 50]), tile);
+  }
+  assert.ok(destinations.has("29,50") && destinations.has("28,49"));
+}
+
 // --- the flame wall: its fires block their tiles; a water spell puts one out ---
 {
   let blocked = null;
   let doused = null;
+  let launched = null;
   await run({
     ticks: 80,
     mechanics: { greatOlmFirstWall: "west", infiniteHealth: true, greatOlmStartPhase: "final" },
@@ -414,9 +1586,16 @@ for (const first of [LEFT, RIGHT]) {
     },
   }, (tick, engine) => {
     const fires = engine.worldState.getNpcs().filter((npc) => npc.id.startsWith("great-olm-fire") && npc.alive);
+    if (launched === null && tick >= 31 && engine.getLastTickEvents().some((event) => event.type === "attack_started")) launched = tick;
+    if (launched !== null && tick <= launched + 2) {
+      // OBS: all 22 targeted fires disappeared two ticks after the douse message.
+      assert.equal(engine.encounter.blockedTiles().has("31,44"), tick < launched + 2);
+    }
     if (blocked === null && fires.length) blocked = fires.length;
     if (blocked && doused === null && engine.getLastTickEvents().some((event) => event.type === "actor_died" && event.actorId.startsWith("great-olm-fire"))) doused = tick;
   });
+  assert.ok(launched !== null);
+  assert.equal(doused, launched + 2);
   assert.equal(blocked, 20, "two walls of 10 fires across the floor");
   assert.ok(doused !== null, "a Water Wave puts a fire out");
 }
@@ -512,7 +1691,7 @@ for (const first of [LEFT, RIGHT]) {
 }
 
 // --- the flame wall: a step out on the tick after the throw escapes it; one tried as the flames land is held, and ---
-// --- the player between the walls is scorched (OBS: the leap the tick after the throw, the rows held from the flames) ---
+// --- the player between the walls is scorched. Isolate the wall from the earlier crystal burst. ---
 for (const [stepAt, escapes] of [[41, true], [43, false]]) {
   let scorched = false;
   let at50 = null;
@@ -521,6 +1700,7 @@ for (const [stepAt, escapes] of [[41, true], [43, false]]) {
     if (tick === 40) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "power", power: "flameWall" } });
     if (tick === stepAt) api.moveTo(31, 39);
   } }, (tick, engine) => {
+    if (tick === 23) engine.encounter.nextStepAt = Infinity;
     if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /scorched by the imbued/.test(event.segments[0].text))) scorched = true;
     if (tick === 50) at50 = engine.player().position[1];
   });
@@ -554,7 +1734,7 @@ for (const death of [20, 30, null]) {
 
 // OBS: TD_ZTlJc323oXp2w8tgpdA 3379–3399. Healing ends even if the burst is skipped.
 // If it fires, its animation must survive the end of healing on that same tick.
-for (const skip of [true, false]) {
+for (const [skip, recovery] of [[true, 0], [false, 2], [false, 3]]) {
   await run({
     ticks: 44, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west", infiniteHealth: true },
     script: (tick, api) => tick === 1 && api.moveTo(31, 44),
@@ -569,28 +1749,57 @@ for (const skip of [true, false]) {
       olm.clawSpecial(olm.context);
       left.vitals.hp = 400;
     }
-    if (elapsed === 16) olm.clawSpecial(olm.context, skip);
+    if (elapsed === 16) {
+      olm.fastStance = recovery === 2;
+      olm.clawSpecial(olm.context, skip);
+    }
     assert.equal(state(engine).healingHand, elapsed < 16);
     const look = olm.looks.leftClaw;
     if (elapsed < 16) {
       assert.equal(look.seqId, 7357);
       assert.equal(look.start, 24);
     } else {
-      assert.equal(look.seqId, !skip && elapsed < 19 ? 7356 : 7355);
+      assert.equal(look.seqId, elapsed < 16 + recovery ? 7356 : 7355);
     }
+    // OBS: ordinary damage at cast (m9riGYjA 3656), healing through
+    // the next special (2w8tgpdA 3443 to 3459, fR7ONEKA 2397 to 2413).
+    if (elapsed === 0) assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
     if (elapsed === 15) {
       assert.equal(olm.playerDamage(5, left, { style: "melee" }), 0);
       assert.equal(left.vitals.hp, 405);
     }
-    if (elapsed === 16 || elapsed === 20) {
+    if (elapsed === 16) {
+      assert.equal(olm.playerDamage(3, left, { style: "melee" }), 0);
+      assert.equal(left.vitals.hp, 408);
+    }
+    if (elapsed === 17 || elapsed === 20) {
       assert.equal(olm.playerDamage(3, left, { style: "melee" }), 3);
-      assert.equal(left.vitals.hp, 405);
+      assert.equal(left.vitals.hp, 408);
     }
   });
 }
 
-// --- the clench: a hit of 30 or more on the left claw with the right claw up clenches it (WIKI; OBS 1 of 1) ---
-// --- and a style other than a part's own does a third: the bow on the left claw ---
+// OBS: several smaller hits can clench the hand. Test the 5% threshold
+// at solo scale and at 2w8tgpdA's recorded scale, with both hands up.
+for (const [maxHp, hits] of [[600, [12, 18]], [2100, [19, 58, 28]]]) {
+  await run({
+    ticks: 34,
+    script: (tick, api) => { if (tick === 1) api.moveTo(31, 44); },
+  }, (tick, engine) => {
+    if (tick < 24) return;
+    const olm = engine.encounter;
+    const left = engine.worldState.getNpc(LEFT);
+    if (tick === 24) {
+      olm.nextStepAt = 26;
+      olm.stepIndex = 0;
+      olm.clenchCheckpointHp = left.vitals.maxHp = maxHp;
+      left.vitals.hp = maxHp - (maxHp / 20 - 1);
+    }
+    if (tick >= 27 && tick < 27 + hits.length) left.vitals.hp -= hits[tick - 27];
+    assert.equal(left.untargetable, tick === 34, `clench at ${maxHp} HP, tick ${tick}`);
+  });
+}
+// --- a lance clench, and a style other than a part's own doing a third ---
 {
   const melee = { weapon: 22978, shield: 22322, head: 26382, body: 26384, legs: 26386, hands: 22981, boots: 13239, amulet: 29801, cape: 21295, ring: 28307 };
   let clenched = null;
@@ -608,7 +1817,7 @@ for (const skip of [true, false]) {
     }
   });
   assert.ok(clenched, "the lance clenches it");
-  assert.ok(clenched.untargetable && clenched.biggest >= 30, JSON.stringify(clenched));
+  assert.ok(clenched.untargetable && clenched.biggest > 0, JSON.stringify(clenched));
   let most = 0;
   await run({
     ticks: 160, ...{ equipment: { weapon: 20997, head: 27235, body: 27238, legs: 27241, hands: 26235, amulet: 19547, cape: 28951, ring: 28310 }, supplies: { equippedAmmo: { id: 11212 } } },
@@ -620,6 +1829,28 @@ for (const skip of [true, false]) {
     for (const event of engine.getLastTickEvents()) if (event.type === "hit_applied" && event.targetId === LEFT) most = Math.max(most, event.damage ?? 0);
   });
   assert.ok(most > 0 && most <= 30, `the bow does a third on the left claw: at most ${most}`);
+}
+
+// OBS: Cd7I0k8VVNrSzDj0KXx8Ew 6505-6506. A fresh click after
+// the shunt takes effect on the next tick, including a diagonal step.
+{
+  let shuntedAt = null;
+  let after = null;
+  await run({
+    ticks: 40,
+    script: (tick, api) => {
+      if (tick === 1) api.moveTo(32, 41);
+      if (tick === 25) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "crystalBurst" } });
+      if (shuntedAt !== null && tick === shuntedAt + 1) api.moveTo(32, 41);
+    },
+  }, (tick, engine) => {
+    if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /shunts you/.test(event.segments[0].text))) {
+      shuntedAt = tick;
+      assert.notDeepEqual(engine.player().position, [32, 41]);
+    }
+    if (shuntedAt !== null && tick === shuntedAt + 1) after = [...engine.player().position];
+  });
+  assert.deepEqual(after, [32, 41], "the shunt clears the old click but accepts a new one");
 }
 
 // --- moved by the Olm, he stays moved: a crystal burst shunts him off the tile he clicked, and he does not walk back ---
@@ -697,22 +1928,91 @@ for (const skip of [true, false]) {
   assert.ok(back[0] >= 34 && back[1] === 3, "and all three again once he is back in");
 }
 
+// OBS: Outside cEhyuva1WCW_xiAkqWPluA 3249–3257. The player ran to
+// the portal on the southern edge and did not get teleported or damaged.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { alive: true, id: "player", position: [36, 44] };
+  const ctx = { tick: 3249, world: { getPlayer: () => player, getNpc: () => null } };
+  const rolls = [.99, 0];
+  const markers = [];
+  olm.now = ctx.tick;
+  olm.random = () => rolls.shift() ?? .5;
+  olm.message = () => {};
+  olm.movePlayer = olm.hurt = () => assert.fail("standing on the portal prevents teleport damage");
+  olm.animate = (context, _, graphics) => {
+    for (const g of graphics) if (g.target.kind === "tile") markers.push([context.tick, g.target.position]);
+  };
+  olm.teleport(ctx);
+  assert.deepEqual(olm.floor.portal, { tile: [37, 35], at: 3257 });
+  for (let t = 3250; t <= 3258; t++) {
+    if (t === 3257) player.position = [37, 35];
+    ctx.tick = t;
+    olm.resolveHazards(ctx);
+  }
+  assert.equal(olm.floor.portal, null);
+  assert.deepEqual(markers, [3251, 3253, 3255, 3257].map(t => [t, [37, 35]]));
+}
+
+// OBS: Outside bjNXGuNOT-6ao4RxdC03KQ 2312. A player on the second
+// tile is struck immediately in fast stance and one tick later in slow.
+{
+  const { registry } = await loadEnvironment();
+  for (const fast of [false, true]) {
+    const olm = registry.factories.get(KIND)();
+    olm.reset({ encounterSeed: 4 });
+    olm.fastStance = fast;
+    olm.random = () => 0; // first column, north to south
+    const player = { alive: true, position: [28, 51] };
+    const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+    const drawn = [], hits = [];
+    olm.animate = (context, _, graphics) => {
+      for (const g of graphics) if (g.target.position[0] === 28) drawn.push([context.tick, g.target.position[1]]);
+    };
+    olm.message = () => {};
+    olm.hurt = (source, range, effects) => {
+      hits.push(ctx.tick);
+      assert.equal(source, "Lightning");
+      // OBS: cEhyuva1WCW_xiAkqWPluA 3051 and 9QVnHWI21O2QgM5UJYZEdA 4626.
+      assert.deepEqual(range, [5, 16]);
+      assert.equal(effects.disablesProtectionPrayersForTicks, 8);
+    };
+    olm.lightning(ctx);
+    olm.fastStance = !fast;
+    olm.tickBolts(ctx);
+    ctx.tick = 1;
+    olm.tickBolts(ctx);
+    assert.deepEqual(drawn, fast ? [[0, 52], [0, 51], [1, 50]] : [[0, 52], [1, 51]]);
+    assert.deepEqual(hits, [fast ? 0 : 1]);
+    // OBS: Cd7I0k8VVNrSzDj0KXx8Ew moved at 6822 after lightning at 6818.
+    const rules = olm.getEngineRules();
+    for (let offset = 0; offset <= 4; offset++) {
+      assert.equal(rules.playerMovementLocked({ tick: hits[0] + offset }), offset < 4);
+    }
+  }
+}
+
 // --- lightning: a bolt strikes the first tile of its column, on the claw's own tick ---
 {
   let firstTiles = 0;
   let struck = 0;
+  let exposed = false;
   await runScenario({ kind: KIND, seed: 9, ticks: 700, mechanics: { greatOlmFirstWall: "west", infiniteHealth: true },
     script(tick, api) {
-      const y = api.player().position[1];
+      // Isolate the scripted launches from natural shunts and portals,
+      // which can move the player between input and a bolt's launch.
+      if (tick === 24) api.engine.encounter.nextStepAt = Infinity;
+      // Read position and immunity before movement and the new strike.
+      const [x, y] = api.player().position;
+      exposed = x === 32 && y === 52 && api.engine.encounter.floor.boundUntil < tick;
       if (y < 34) api.moveTo(32, 33);
       else if (tick % 3 === 0) api.moveTo(32, 52);
       if (tick > 60 && tick % 12 === 0) api.act({ type: "encounterCommand", command: { encounter: KIND, type: "claw", special: "lightning" } });
     } }, { onTick(tick, engine) {
-    const [x, y] = engine.player().position;
-    // A bolt thrown this tick down his column from the floor's last row has stepped on to row 51.
-    const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.y === 51);
-    // (Not while a bind still holds him, its last tick included: a bound player is not struck again.)
-    if (!born || x !== 32 || y !== 52 || engine.encounter.floor.boundUntil >= tick && !engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) return;
+    const born = engine.encounter.floor.bolts.some((bolt) => bolt.bornAt === tick && bolt.x === 32 && bolt.dy === -1);
+    if (!born || !exposed) return;
     firstTiles++;
     if (engine.getLastTickEvents().some((event) => event.type === "game_message" && /electrocuted/.test(event.segments[0].text))) struck++;
   } });
@@ -801,6 +2101,81 @@ for (const skip of [true, false]) {
         assert.equal(shot.target.position[0], side === "west" ? 36 - i : 29 + i);
         assert.deepEqual([shot.startDelayCycles, shot.endDelayCycles], [60, 90]);
       });
+    }
+  }
+}
+
+// OBS: Zk121ncw 13332/13333, burn during collapse. hUTG_Aqw 3742,
+// acid damage after the kill. nUVpLsgA 6287/6289, targeted impacts.
+{
+  const { registry } = await loadEnvironment();
+  const olm = registry.factories.get(KIND)();
+  olm.reset({ encounterSeed: 4 });
+  const player = { id: "player", alive: true, position: [32, 44] };
+  const ctx = { tick: 100, world: { getPlayer: () => player, getNpc: () => null } };
+  Object.assign(olm, { now: 100, context: ctx, phase: "active", finalStand: true, inRoom: true, fastStance: true });
+  const effects = [];
+  olm.animate = (c, a, graphics, shots) => {
+    for (const effect of [...graphics, ...(shots ?? [])]) effects.push([c.tick, effect.spotAnimId]);
+  };
+  olm.message = olm.say = olm.sound = () => {};
+  olm.rainCrystals = () => assert.fail("no new roof volleys after the kill");
+  olm.fallingCrystals(ctx);
+  olm.floor.burn = { next: 102, left: 2 };
+  olm.addPool(player.position, ctx.tick);
+  olm.later(1, () => assert.fail("unrelated scheduled work survived collapse"));
+  olm.onNpcDefeated({ npcId: HEAD, tick: 100 }, ctx, "encounter-owned");
+  for (let tick = 101; tick <= 104; tick++) {
+    ctx.tick = tick;
+    const hits = [...olm.resolveHazards(ctx)].map(hit => hit.source);
+    assert.deepEqual(hits, tick === 104 ? [] : tick === 103 ? ["Deep Burn", "Acid"] : ["Acid"]);
+    olm.processPostTick(ctx);
+    assert.equal(olm.getOutcome().phase, tick < 103 ? "resolving" : "victory");
+  }
+  assert.ok(effects.some(([tick, id]) => tick === 103 && id === 1353));
+  assert.equal(olm.tasks.length, 0);
+  assert.equal(olm.floor.burn, null);
+  assert.equal(olm.floor.pools.length, 0);
+}
+
+// OBS: roof crystals can land on either tick. Check the tile at impact, before movement.
+{
+  const { registry } = await loadEnvironment();
+  for (const [seed, delay] of [[3, 3], [4, 4]]) {
+    for (const path of ["enter", "leave", "beside", "victory"]) {
+      const olm = registry.factories.get(KIND)();
+      olm.reset({ encounterSeed: seed });
+      const tile = [28, 50];
+      const player = { alive: true, position: path === "enter" ? [30, 50] : tile };
+      const ctx = { tick: 0, world: { getPlayer: () => player, getNpc: () => null } };
+      const hits = [];
+      const impacts = [];
+      olm.animate = (c, a, graphics) => {
+        if (graphics.some(g => g.spotAnimId === 1358)) impacts.push(c.tick);
+      };
+      olm.look = olm.message = () => {};
+      olm.hurt = (source, range) => hits.push([ctx.tick, source, range]);
+      olm.context = ctx;
+      olm.now = 0;
+      olm.dropCrystal(ctx, tile);
+      assert.equal(olm.floor.shadows[0].landsAt, delay);
+      for (let tick = 1; tick <= delay + 1; tick++) {
+        olm.now = ctx.tick = tick;
+        if (tick === delay - 1 && path === "victory") olm.headDefeated({ tick }, ctx, "encounter-owned");
+        if (tick === delay) {
+          if (path === "enter") player.position = tile;
+          if (path === "leave") player.position = [30, 50];
+          if (path === "beside") player.position = [29, 51];
+        }
+        for (let due = olm.takeDueTask(); due; due = olm.takeDueTask()) due.task(ctx);
+        if (tick === delay) {
+          assert.equal(olm.floor.shadows.length, 0);
+          player.position = [30, 50];
+        }
+      }
+      const range = path === "enter" ? [16, 25] : path === "beside" ? [10, 16] : null;
+      assert.deepEqual(impacts, [delay], path);
+      assert.deepEqual(hits, range ? [[delay, "Falling crystal", range]] : [], path);
     }
   }
 }
@@ -905,7 +2280,10 @@ for (const skip of [true, false]) {
     const olm = engine.encounter;
     const player = engine.player();
     const world = olm.context?.world;
-    if (step < 3 && player.alive) player.vitals.hp = player.vitals.maxHp;
+    if (step < 3 && player.alive) {
+      player.vitals.hp = player.vitals.maxHp;
+      engine.syncVitalsToStats();
+    }
     if (step === 0 && state(engine).phase === "active" && tick > 40) {
       for (const id of [LEFT, RIGHT]) olm.onNpcDefeated({ npcId: id, tick }, olm.context, "encounter-owned");
       step = 1;
@@ -913,6 +2291,7 @@ for (const skip of [true, false]) {
     if (step === 1 && state(engine).finalStand) step = 2;
     if (step === 2 && shotsOf(engine).some((shot) => shot.impactTick > tick + 1)) {
       player.vitals.hp = 1;
+      engine.syncVitalsToStats();
       world.getNpc(HEAD).alive = false;
       olm.onNpcDefeated({ npcId: HEAD, tick }, olm.context, "encounter-owned");
       step = 3;

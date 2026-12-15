@@ -80,32 +80,76 @@ const activeAfterRise = 7; // OBS (3 of 3, and the solo raid of 2026-12-07): the
 const attackableAfterRise = 6;
 const firstStepAfterActive = 4; // OBS: the head's first attack 4 ticks after it is up (part 1, 3673 to 3677)
 const stepTicks = 4; // OBS, WIKI: an action every 4 ticks
-const stanceAfterTicks = 2; // OBS: the stance's sequence 2 ticks after a turn or an attack
 const sinkAfterDeath = 4; // OBS (3 of 3): the head sinks 4 ticks after the last claw
 const socketAfterSink = 2; // OBS: and is gone into its socket 2 ticks after
 const riseAfterDeath = 38; // OBS (2 of 2): it rises 38 ticks after the last claw of a phase
 const crystalsWhileSinking = [10, 38]; // OBS: crystals fall from 10 to 38 ticks after it
-const clawGoneAfterDeath = 3; // OBS: the claw's loc is its socket 3 ticks after its death
+const clawGoneAfterAnimation = 3; // OBS: Outside, 103/103 claws disappeared three ticks after 7352 or 7370 began.
 const regrowAfterDeath = 34; // OBS (4 of 4): "regains control" 34 ticks after the claw died; up 6 ticks after
-const finalStandAfterDeath = 4; // OBS: "This is its final stand" 4 ticks after the last claw
-const headHealBackTicks = 10; // inferred: WIKI "recovers shortly afterwards", before its final stand
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 12467-12471, one HP lost then restored.
+// Inferred: the same delay for larger hits and in solo.
+const headHealBackTicks = 4;
 const victoryTicks = 3;
 // OBS: a raid death is not the end: the player wakes on the floor above and walks back in (24 deaths in the Olm's
 // room, the fight going on each time). He lies dead 8 ticks (836 from the third), wakes above, and is back down the
 // rope, where the run starts, 12 ticks after the death (24 of 24); the first step he takes is the tick after.
 const respawnTile = [...playerStart];
 const respawnHeldTicks = 12;
-// WIKI: the standard attacks' max hits by phase, "27 / 28 / 29 (phase 4)". OBS: 28 the most seen (179 hits).
-const standardMaxHits = [27, 28, 29];
+// WIKI: Great Olm and Chambers of Xeric/Strategies. Solo max hit increases
+// with the glowing head and again in the final stand, after both claws fall.
+const standardMaxHits = [27, 27, 28];
+const finalStandMaxHit = 29;
 const prayerLeaves = 0.25; // WIKI "reduced by roughly 75-80%"; OBS: 0 to 6 through the right prayer (91 hits)
-const styleSwitchChance = 0.27; // OBS: 48 of 177; WIKI 20% (a 2020 reply, hedged)
+const styleSwitchChance = 0.2; // OBS: 204 switches in 1,021 consecutive standard attacks across 17 raids.
+const openingStyleChance = 0.5; // Inferred fresh choice per phase. OBS: 10/17 opened magic, 17/33 changed across phases.
 const sphereChance = 1 / 12; // OBS: 17 spheres to 178 magic and ranged attacks
+// Inferred from 17 Outside raids: no sphere in 201 opportunities before
+// +24, eight at +24. Only five shots distinguish this from skipping two attacks.
+const sphereReuseTicks = 24;
 const powerChance = [1 / 3, 1 / 3, 1 / 2]; // WIKI: 1/3, 1/2 in the last phase
+// Inferred from 15 Outside team raids, unconfirmed in solo. Among eligible
+// final-stand power selections, Drip occurred 1/21 before +56 and 18/35
+// thereafter. Siphon occurred 4/63 outside the shared cooldown.
+const lateDripTicks = 56;
+const lateDripWeight = 3;
+const siphonWeight = 0.5;
+
+function weightedFinalPower(pool, roll, elapsed) {
+  const weights = pool.map(name => {
+    if (name === "lifeSiphon") return siphonWeight;
+    if (name === "acidDrip" && elapsed >= lateDripTicks) return lateDripWeight;
+    return 1;
+  });
+  let remaining = roll * weights.reduce((sum, weight) => sum + weight, 0);
+  for (let i = 0; i < pool.length; i++) {
+    remaining -= weights[i];
+    if (remaining < 0) return pool[i];
+  }
+  return pool.at(-1);
+}
+// OBS: consecutive powers of the same kind, with regular shots between them.
+// Outside cEhyuva1WCW_xiAkqWPluA 3133/3189/3261, Cd7I0k8VVNrSzDj0KXx8Ew
+// 7070/7206 and bjNXGuNOT-6ao4RxdC03KQ 2754/2802.
+// OBS: EoxO6hOlK6iPQ5Zk121ncw 10637/10757 repeated Deep Burn in one flame phase.
+const repeatablePowers = new Set(["acidSpray", "acidDrip", "crystalBombs", "deepBurn"]);
+// Inferred from minimum same-power intervals across 17 Outside raids.
+// OBS: RxdC03KQ bombs 2754/2802. TVY-_WiA 8686 was a drip (end height
+// 160), not a spray 24 ticks before 8710. Measure from launch, not impact.
+const powerReuseTicks = {
+  acidSpray: 48, crystalBombs: 48,
+  acidDrip: 80, deepBurn: 80, fallingCrystals: 80, flameWall: 80,
+  // Inferred from the shortest Outside repeat (uuHn1a_w 5883 -> 5971).
+  // None of nine attacks at +80 repeated Siphon. An earlier cutoff is possible.
+  lifeSiphon: 88,
+};
 const powerCooldown = 2; // WIKI (Strategies): "Olm requires two standard attacks before using any of them"; OBS shares 18, 21 and 24% of the attack steps fit it
-// WIKI (Strategies): the left claw clenches at a hit of 5% of its hitpoints or more; not once its right claw (the magic
-// hand) is down, and not in the last phase. OBS: the one hit of 30 or more on it with the right claw up, in the first
-// two phases, clenched it (1 of 1); the 59 others came with the right claw dead or in the last phase.
-const clenchThreshold = 30; // 5% of 600
+// WIKI (Strategies): 5% of max HP over eight ticks. OBS: 2w8tgpdA
+// 3027-3031 lost 19 + 58 + 28 of 2100 HP. Inferred: sample HP on
+// empty and special beats. All 20 clenches fit, but 5UJYZEdA 3952 stayed open.
+const clenchFraction = 0.05;
+// OBS: the pose lasts 16 ticks (25/25). Hits at 3446 and 3459 healed
+// after the 3443 cast (2w8tgpdA). Damage still landed on cast at 3656 (m9riGYjA).
+const healingHandTicks = 16;
 const clenchTicks = 44; // OBS: clenched at 1563, open at 1607
 // OBS: rows from the head (44) towards its left, using the tile one tick before the projectile.
 // These ranges match all 3,219 player/shot pairs in 13 raids (1,950 left, 312 middle, 957 right).
@@ -165,6 +209,7 @@ class GreatOlmEncounter {
     this.pendingDrain = 0;
     this.pendingPrayerDrain = 0;
     this.phaseIndex = this.startPhase;
+    this.resetStanceTiming();
     // The wall of the first phase: the setup's, or one drawn from the run's seed (by itself, so that the rest of the
     // run is the same on either wall).
     this.firstSide = walls.includes(this.firstWall) ? this.firstWall : walls[createSeededRandom((this.seed ^ 0x9e3779b9) >>> 0)() < 0.5 ? 0 : 1];
@@ -175,6 +220,7 @@ class GreatOlmEncounter {
     this.phasePowers = [first, names[Math.floor(this.random() * names.length)]];
     this.phase = "rising"; // "rising" | "active" | "sinking" | "dead"
     this.finalStand = false;
+    this.finalStandAt = Infinity;
     this.floor = this.newFloor();
     this.floor.healingHand = false;
     this.fireCount = 0;
@@ -186,7 +232,10 @@ class GreatOlmEncounter {
     this.followingClaw = false;
     this.catchUp = false;
     this.style = "magic";
+    this.switchChance = openingStyleChance;
     this.powerCooldown = 0;
+    this.openingAttacksLeft = 0;
+    this.powerReadyAt = {};
     this.lastPower = null;
     this.clawIndex = 0;
     this.clenchedUntil = -1;
@@ -202,6 +251,7 @@ class GreatOlmEncounter {
     this.deaths = 0;
     this.respawned = false;
     this.forcedMoveAt = -2;
+    this.discardInputAt = -1;
     this.heldUntil = -1; // after a death: the ticks he is gone, up the rope and back down
     this.passedOn = null; // the barrier's tile he was let through on, while the interface still hands it in
     this.clawHp = { leftClaw: null, rightClaw: null };
@@ -210,8 +260,10 @@ class GreatOlmEncounter {
   randomInt([low, high]) {
     return low + Math.floor(this.random() * (high - low + 1));
   }
-  later(ticks, task) {
-    this.tasks.push({ tick: this.now + ticks, task });
+  later(ticks, task, { duringCollapse = false } = {}) {
+    const entry = { tick: this.now + ticks, task };
+    if (duringCollapse) entry.duringCollapse = true;
+    this.tasks.push(entry);
   }
   get world() {
     return this.context?.world;
@@ -275,23 +327,50 @@ class GreatOlmEncounter {
       this.respawned = false;
       this.message(context, "Oh dear, you are dead!");
     }
+    if (this.phase === "active" || this.phase === "sinking") this.tickStanceTiming();
     if (this.phase !== "dead") this.tickPhase(context);
     for (let due = this.takeDueTask(); due; due = this.takeDueTask()) due.task(context);
-    if (this.phase !== "dead") {
-      this.tickBolts(context);
+    if (this.phase !== "dead") this.tickBolts(context);
+    // OBS: hUTG_Aqw 3742 and 2KxqFaAg 4875, acid still hits during
+    // collapse. Zk121ncw 13332/13333, Deep Burn shouts and then hits.
+    if (this.phase !== "dead" || context.tick <= this.floor.collapseUntil) {
       this.tickAcid(context);
       this.tickBurn(context);
-      if (this.finalStand) this.rainCrystals(context, this.finalStandAt);
     }
+    if (this.phase !== "dead" && this.finalStand) this.rainCrystals(context, this.nextStepAt);
     this.syncTargets(context);
     const damages = this.pending;
     this.pending = [];
-    return damages;
+    return damages.length > 1 ? this.hitsForLife(damages, this.deaths) : damages;
+  }
+  // The engine applies these in order and respawns immediately on a lethal
+  // hit. A second hazard on the old tile belongs to the life that just ended.
+  *hitsForLife(damages, life) {
+    for (const hit of damages) {
+      if (this.deaths !== life) return;
+      yield hit;
+    }
   }
   processPostTick(context) {
+    // Read actual HP after all hits, including thralls that bypass playerDamage.
+    if (this.phase === "active" && !this.finalStand) {
+      const head = context.world.getNpc(headActorId);
+      if (head?.alive && head.vitals.hp < head.vitals.maxHp) {
+        const pending = this.headDamage.reduce((sum, entry) => sum + entry.amount, 0);
+        const amount = head.vitals.maxHp - head.vitals.hp - pending;
+        if (amount > 0) {
+          this.headDamage.push({ amount, at: context.tick + headHealBackTicks });
+          this.later(headHealBackTicks, (ctx) => this.healHeadDue(ctx));
+        }
+      }
+    }
     // After the player's step: the game says he passed the barrier on the tick he steps onto row 34.
     this.tickEntry(context);
-    if (this.outcome.phase === "resolving" && context.tick >= this.outcome.completionTick) this.outcome = { ...this.outcome, phase: "victory" };
+    if (this.floor.collapseUntil !== undefined && context.tick >= this.floor.collapseUntil) {
+      this.tasks = [];
+      this.floor = { ...this.newFloor(), acidBackToBack: this.floor.acidBackToBack };
+      if (this.outcome.phase === "resolving") this.outcome = { ...this.outcome, phase: "victory" };
+    }
     return [];
   }
   takeDueTask() {
@@ -365,7 +444,12 @@ class GreatOlmEncounter {
     if (this.now === this.riseAt) this.rise(context);
   }
   rise(context) {
+    const transition = this.phase === "sinking";
+    // OBS: no powers on the first two attacks in 17 entries or the first
+    // three after 33 transitions. Count actual shots, including spheres.
+    this.openingAttacksLeft = transition ? 3 : 2;
     const phase = this.phaseAt(this.phaseIndex);
+    this.switchChance = openingStyleChance;
     this.side = phase.side;
     this.phase = "rising";
     this.floor.healingHand = false;
@@ -375,26 +459,36 @@ class GreatOlmEncounter {
       this.placeHead(head);
       head.untargetable = true;
     }
-    // OBS: the rising locs at once, their sequences 2 ticks on, the fighting ones 7 ticks on.
+    // OBS: all 33 transitions spawn at sink +34. The three rise animations
+    // follow 1 tick later (fast) or 2 (slow), but the first head action stays
+    // at sink +44. Sample the stance here, as the last crystals launch.
+    const animationDelay = transition ? this.stanceTicks() - 1 : 2;
     this.look("head", "rising", -1);
-    this.later(2, () => this.look("head", "rising", this.headSeqs().rise));
+    this.later(animationDelay, () => this.look("head", "rising", this.headSeqs().rise));
     this.sound(context, olmSoundIds.rise, 15);
-    for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name);
+    for (const name of ["leftClaw", "rightClaw"]) this.raiseClaw(context, name, animationDelay);
     this.later(activeAfterRise, (ctx) => {
       this.phase = "active";
       this.facing = "mid";
       this.followingClaw = false;
-      this.catchUp = false;
-      this.stepIndex = 0;
+      // OBS: Outside cEhyuva1WCW_xiAkqWPluA (2812–2817) and bjNXGuNOT-6ao4RxdC03KQ
+      // opened facing left and fired on the empty beat. Inferred: the first phase
+      // scans as it becomes active. Only a missed scan owes a shot on that beat.
+      const player = ctx.world.getPlayer();
+      this.catchUp = this.phaseIndex === 0 && this.inRoom && player.alive && !this.sees("mid", player.position);
+      if (this.catchUp) this.facing = this.turnTowards(player.position);
+      // OBS: after a sink, 33/33 first actions at +44 (31 shots, 2 turns),
+      // then a claw burst at +56. Resume on the S before E, not the entry beat.
+      this.stepIndex = transition ? beat.length - 1 : 0;
       this.clawIndex = 0;
-      this.look("head", "active", this.headSeqs().stance.mid);
+      this.look("head", "active", this.headSeqs().stance[this.facing]);
       const olm = ctx.world.getNpc(headActorId);
       if (olm) olm.untargetable = !this.headAttackable();
-      this.nextStepAt = ctx.tick + firstStepAfterActive;
+      this.nextStepAt = ctx.tick + (transition ? 3 : firstStepAfterActive);
     });
   }
   // A claw up out of its socket: an NPC the player can hit 6 ticks on, its fighting loc a tick after.
-  raiseClaw(context, name) {
+  raiseClaw(context, name, animationDelay = 2) {
     const left = name === "leftClaw";
     const id = left ? leftClawActorId : rightClawActorId;
     if (context.world.getNpc(id)) context.despawnNpc(id);
@@ -404,10 +498,11 @@ class GreatOlmEncounter {
     actor.untargetable = true;
     context.spawnNpc(actor);
     this.claws[name] = "rising";
+    if (left) this.clenchCheckpointHp = hp;
     if (!left) this.aloneAt = -Infinity;
     const seqs = left ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     this.look(name, "rising", -1);
-    this.later(2, () => this.look(name, "rising", seqs.rise));
+    this.later(animationDelay, () => this.look(name, "rising", seqs.rise));
     this.later(attackableAfterRise, (ctx) => {
       const claw = ctx.world.getNpc(id);
       if (!claw?.alive) return;
@@ -421,6 +516,22 @@ class GreatOlmEncounter {
       // The right claw back: the left takes its own stance again.
       if (!left && this.claws.leftClaw === "up" && this.now >= this.clenchedUntil && !this.floor.healingHand) this.look("leftClaw", "active", locSeqIds.leftClaw.idle);
     });
+  }
+  clawDeathAnimationAt(id, tick, context) {
+    // OBS: all 40 deaths with a trailing zero animated on the kill tick.
+    // Defeats are flushed after combat, before this tick's events are flushed.
+    const last = context.tickEvents?.eventBuffer?.findLast(event =>
+      event.tick === tick && event.type === "hitsplat_spawned" && event.targetId === id);
+    if (last?.amount === 0) return tick;
+    // Inferred from Outside: a pending hit advances the magic claw's animation,
+    // including Blood Barrage without a projectile (nUVpLsgA 6015). A splash
+    // counts at +2 (frog_ntoad 6202) but not +3 (RxdC03KQ 2463 and 3336).
+    if (id === rightClawActorId && context.world.pendingHits?.some(hit => {
+      if (hit.targetId !== id || hit.impactTick <= tick) return false;
+      if (hit.style === "magic") return hit.accuracySucceeded !== false || hit.impactTick - tick <= 2;
+      return hit.style === "range";
+    })) return tick;
+    return tick + 1; // OBS: otherwise the animation normally starts next tick.
   }
   onNpcDefeated(defeat, context, completionOwnership) {
     if (defeat.npcId === headActorId) return this.headDefeated(defeat, context, completionOwnership);
@@ -438,8 +549,12 @@ class GreatOlmEncounter {
     }
     const seqs = name === "leftClaw" ? locSeqIds.leftClaw : locSeqIds.rightClaw;
     const id = defeat.npcId;
-    this.tasks.push({ tick: defeat.tick + 1, task: () => this.look(name, "active", seqs.death) });
-    this.tasks.push({ tick: defeat.tick + clawGoneAfterDeath, task: (ctx) => {
+    const deathAnimationAt = this.clawDeathAnimationAt(id, defeat.tick, context);
+    const animateDeath = () => this.look(name, "active", seqs.death, deathAnimationAt);
+    // The task pass has already finished when the engine reports a kill.
+    if (deathAnimationAt === defeat.tick) animateDeath();
+    else this.tasks.push({ tick: deathAnimationAt, task: animateDeath });
+    this.tasks.push({ tick: deathAnimationAt + clawGoneAfterAnimation, task: (ctx) => {
       if (this.claws[name] !== "dead") return;
       this.claws[name] = "down";
       this.look(name, "socket", -1);
@@ -448,9 +563,7 @@ class GreatOlmEncounter {
     const other = name === "leftClaw" ? "rightClaw" : "leftClaw";
     const otherAlive = () => this.claws[other] === "up" || this.claws[other] === "rising";
     if (name === "rightClaw" && this.claws.leftClaw === "up") {
-      // OBS: even while clenched, the melee hand opens four ticks after the mage hand dies
-      // (TD_ZTlJc323oXp2w8tgpdA 3139–3143, WyrlE3PnDDh3BHUxIVThQg 7275–7279).
-      this.aloneAt = defeat.tick + 4;
+      this.aloneAt = this.clawChangeAt(deathAnimationAt);
       this.tasks.push({ tick: this.aloneAt, task: () => {
         if (this.claws.leftClaw !== "up" || this.floor.healingHand) return;
         const alone = locSeqIds.leftClaw.alone;
@@ -471,7 +584,12 @@ class GreatOlmEncounter {
           this.raiseClaw(ctx, name);
         } });
       } else if (!this.finalStand) {
-        this.tasks.push({ tick: defeat.tick + finalStandAfterDeath, task: (ctx) => this.startFinalStand(ctx) });
+        // OBS: 16/16 final stands follow the last claw's death animation
+        // by 3 or 4 ticks on a head half-step (frog_ntoad 6622 -> 6626).
+        // Inferred: simultaneous kills wait for the later animation in either defeat order.
+        const otherPending = this.claws[other] === "dead" && this.looks[other]?.seqId !== locSeqIds[other].death;
+        const lastAnimation = otherPending ? defeat.tick + 1 : deathAnimationAt;
+        this.tasks.push({ tick: this.clawChangeAt(lastAnimation), task: (ctx) => this.startFinalStand(ctx) });
       }
       return;
     }
@@ -479,6 +597,7 @@ class GreatOlmEncounter {
   }
   // Both claws of a phase dead: it sinks, crystals fall, and it rises on the other wall.
   sink(deathTick) {
+    const headBeat = this.nextStepAt; // Keep the outgoing head clock while attacks are suspended.
     this.phase = "sinking";
     this.nextStepAt = Infinity;
     const head = this.context.world.getNpc(headActorId);
@@ -490,7 +609,7 @@ class GreatOlmEncounter {
     } });
     this.tasks.push({ tick: deathTick + sinkAfterDeath + socketAfterSink, task: () => this.look("head", "socket", -1) });
     for (let tick = deathTick + crystalsWhileSinking[0]; tick <= deathTick + crystalsWhileSinking[1]; tick++) {
-      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, deathTick + crystalsWhileSinking[0]) });
+      this.tasks.push({ tick, task: (ctx) => this.rainCrystals(ctx, headBeat) });
     }
     this.phaseIndex = Math.min(this.phaseIndex + 1, phaseCount - 1);
     this.riseAt = deathTick + riseAfterDeath;
@@ -511,10 +630,15 @@ class GreatOlmEncounter {
   headDefeated(defeat, context, completionOwnership) {
     this.phase = "dead";
     this.nextStepAt = Infinity;
-    this.tasks = [];
+    // Only effects already in play survive. OBS: xrd753_g's bombs
+    // remained until the exit opened, with no recorded explosion.
+    this.tasks = this.tasks.filter(entry => entry.duringCollapse);
     this.pending = [];
     this.clearWall(context);
-    this.floor = { ...this.newFloor(), healingHand: false };
+    const { pools, dripStart, dripUntil, lastAcid, acidBackToBack, burn, shadows, bombs } = this.floor;
+    this.floor = { ...this.newFloor(), pools, dripStart, dripUntil, lastAcid, acidBackToBack, burn, shadows, bombs };
+    // Stop the effects even when an external controller owns the outcome.
+    this.floor.collapseUntil = defeat.tick + victoryTicks;
     this.look("head", "active", this.headSeqs().sink, defeat.tick + 1);
     this.tasks.push({ tick: defeat.tick + victoryTicks, task: (ctx) => {
       this.look("head", "socket", -1);
@@ -579,15 +703,22 @@ class GreatOlmEncounter {
     }
   }
   // OBS: Outside TD_ZTlJc323oXp2w8tgpdA, 3143 opens the claw, 3151 teleports.
-  // Inferred: while clenched or opening early the claw cannot advance its rotation.
-  // An empty beat during the stance change also holds it (cEhyuva1WCW_xiAkqWPluA,
-  // 2993 then teleport at 3009). OBS: change animations start 3–5 ticks after death.
+  // OBS: 35/35 stance changes start 3 or 4 ticks after animation 7352,
+  // aligned with the head's two-tick half steps. The death event can precede
+  // that animation by a tick (cEhyuva1WCW_xiAkqWPluA 2988/2989/2993).
+  clawChangeAt(deathAnimationAt) {
+    const earliest = deathAnimationAt + 3;
+    if (!Number.isFinite(this.nextStepAt)) return earliest;
+    return earliest + Math.abs(this.nextStepAt - earliest) % (stepTicks / 2);
+  }
+  // OBS: 5UJYZEdA changed at 4070, before the empty beat at 4072,
+  // and still teleported at 4080. A change on the beat holds the rotation.
   holdClawBeat(step) {
     if (step === "S" || this.claws.leftClaw !== "up") return false;
     if (this.now < this.clenchedUntil) return true;
     const look = this.looks.leftClaw;
     if (look?.start === this.now && look.seqId === locSeqIds.leftClaw.alone.unclench) return true;
-    return step === "E" && Math.abs(this.now - this.aloneAt) <= 1;
+    return step === "E" && this.now === this.aloneAt;
   }
   headTurn(head, context) {
     this.now = context.tick;
@@ -596,12 +727,24 @@ class GreatOlmEncounter {
     this.noteClawDamage(context);
     if (!head.alive || this.phase !== "active" || context.tick < this.nextStepAt) return none;
     this.nextStepAt = context.tick + stepTicks;
+    // OBS: EoxO6hOlK6iPQ5Zk121ncw, no players on the 306 beats from
+    // 9017 to 10237. Inferred: keep the clock but hold the rotation.
+    // At 10241 the turn skips teleport, then burst fires at 10257.
+    if (!this.inRoom) return none;
     const step = beat[this.stepIndex];
+    if (step !== "S" && this.phaseIndex < 2 && this.claws.leftClaw === "up" && this.claws.rightClaw === "up") {
+      const left = context.world.getNpc(leftClawActorId);
+      if (left?.alive) {
+        const { hp, maxHp } = left.vitals;
+        const lost = this.clenchCheckpointHp - hp;
+        this.clenchCheckpointHp = hp;
+        if (lost >= maxHp * clenchFraction && this.now >= this.clenchedUntil) this.clench(context);
+      }
+    }
     // Both E and X have a standard shot on each side. Use the preceding S
     // to repeat this claw beat after that shot without delaying the head.
     const held = this.holdClawBeat(step);
     this.stepIndex = (this.stepIndex + (held ? beat.length - 1 : 1)) % beat.length;
-    if (!this.inRoom) return none;
     // NPCs act before player movement, so this is already the previous tick's tile.
     const seen = player.position;
     const missed = player.alive && !this.sees(this.facing, seen);
@@ -634,6 +777,13 @@ class GreatOlmEncounter {
       if (this.incomingClawHit(pending, "right")) side = "right";
       else if (this.incomingClawHit(pending, "left")) side = "left";
       else if (this.now - Math.max(leftClaw, rightClaw) < 2 * stepTicks) side = rightClaw >= leftClaw ? "right" : "left";
+      // OBS: 2w8tgpdA 3475 and fR7ONEKA 2429 followed the visible claw
+      // when both were hit. Inferred in solo: a hidden claw cannot win over
+      // the other recent hit. Preserve the usual priority on the centre row.
+      if (side && !this.sees(side, seen)) {
+        const other = side === "right" ? "left" : "right";
+        if (this.now - this.clawHurtAt[other + "Claw"] < 2 * stepTicks || this.incomingClawHit(pending, other)) side = other;
+      }
       // OBS: 3185, 3329 and 3409 each turned left, then back to the middle eight ticks later
       // without another hit. Inferred: reconsider only a turn made while the player was visible.
       this.followingClaw = side !== null && this.sees(side, seen);
@@ -646,7 +796,7 @@ class GreatOlmEncounter {
     const seqs = this.headSeqs();
     this.look("head", "active", seqs.turn[`${this.facing}>${facing}`]);
     this.facing = facing;
-    this.later(stanceAfterTicks, () => {
+    this.later(this.stanceTicks(), () => {
       if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
     });
   }
@@ -654,7 +804,7 @@ class GreatOlmEncounter {
     const seqs = this.headSeqs();
     const facing = this.facing;
     this.look("head", "active", seqs.attack[facing]);
-    this.later(stanceAfterTicks, () => {
+    this.later(this.stanceTicks(), () => {
       if (this.phase === "active" && this.facing === facing) this.look("head", "active", seqs.stance[facing]);
     });
   }
@@ -672,30 +822,62 @@ class GreatOlmEncounter {
   attack(head, player, context) {
     const none = { environmentalDamages: [] };
     this.attackLook();
+    // Inferred: style can flip even on powers and spheres. OBS: 114/354 switched
+    // after a power. Carry the odds of an odd number of flips until a standard
+    // shot reveals the style, keeping a single seeded draw for that shot.
+    this.switchChance += (1 - 2 * this.switchChance) * styleSwitchChance;
     const phase = this.phaseAt(this.phaseIndex);
-    // OBS: Life Siphon once, in its final stand. Like the others, never twice running.
-    const pool = [...phase.powers, ...(this.finalStand ? ["lifeSiphon"] : [])].filter((name) => name !== this.lastPower);
-    if (this.powerCooldown <= 0 && this.random() < powerChance[this.phaseIndex] && pool.length) {
-      const power = pool[Math.floor(this.random() * pool.length)];
-      this.lastPower = power;
-      this.powerCooldown = powerCooldown;
-      this.usePower(power, player, context);
-      return none;
+    // OBS: Life Siphon followed Acid Drip with zero or one intervening shot
+    // (Outside bjNXGuNOT-6ao4RxdC03KQ 3396–3404 and 3564–3580). Inferred:
+    // roll the usual pool during cooldown, allowing only Siphon through.
+    const ready = this.powerCooldown <= 0;
+    if (this.openingAttacksLeft > 0) {
+      this.openingAttacksLeft--;
+    } else if ((ready || this.finalStand) && this.random() < powerChance[this.phaseIndex]) {
+      const powers = this.finalStand ? [...phase.powers, "lifeSiphon"] : phase.powers;
+      const pool = powers.filter((name) =>
+        (name !== this.lastPower || repeatablePowers.has(name)) &&
+        (this.powerReadyAt[name] === undefined || context.tick >= this.powerReadyAt[name]));
+      // Keep the uniform roll during cooldown, when only Siphon can fire.
+      let power = null;
+      if (pool.length) {
+        const roll = this.random();
+        power = this.finalStand && ready
+          ? weightedFinalPower(pool, roll, context.tick - this.finalStandAt)
+          : pool[Math.floor(roll * pool.length)];
+      }
+      if (power && (ready || power === "lifeSiphon")) {
+        // OBS: nUVpLsgA 4847/4855. A failed wall leaves the next cast available.
+        if (this.usePower(power, player, context) !== false) {
+          this.lastPower = power;
+          this.powerCooldown = powerCooldown;
+          if (powerReuseTicks[power]) this.powerReadyAt[power] = context.tick + powerReuseTicks[power];
+        }
+        return none;
+      }
     }
     this.powerCooldown--;
-    if (this.random() < sphereChance) {
+    if (context.tick >= (this.powerReadyAt.sphere ?? 0) && this.random() < sphereChance) {
+      this.powerReadyAt.sphere = context.tick + sphereReuseTicks;
       this.sphere(player, context);
       return none;
     }
-    if (this.random() < styleSwitchChance) this.style = this.style === "magic" ? "ranged" : "magic";
+    if (this.random() < this.switchChance) this.style = this.style === "magic" ? "ranged" : "magic";
+    this.switchChance = 0;
     return { environmentalDamages: [], npcAttacks: [this.standard(head, player, context)] };
   }
   standard(head, player, context) {
     const magic = this.style === "magic";
     const { end, ticks } = this.shotTiming(player);
+    const maxHit = this.finalStand ? finalStandMaxHit : standardMaxHits[this.phaseIndex];
     const attack = rollNpcAttack({
       attacker: head, target: player,
-      plan: { formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range", attackKind: magic ? "magic_fire" : "range_arrow", maxHit: standardMaxHits[this.phaseIndex], impactDelayTicks: ticks, sourceDeathPolicy: "persist" },
+      plan: {
+        formulaStyle: magic ? "magic" : "ranged", damageType: magic ? "magic" : "range",
+        attackKind: magic ? "magic_fire" : "range_arrow", maxHit, impactDelayTicks: ticks,
+        // OBS: a switch one tick after launch was too late (jIIXyBbg4WByLo7S_fBFiQ 8305).
+        prayerCheckAt: "launch", sourceDeathPolicy: "persist",
+      },
       random: this.random,
     });
     if (!attack) throw new TypeError("Missing formula stats for the Great Olm");
@@ -716,17 +898,19 @@ class GreatOlmEncounter {
     }
     this.animate(context, [], [], [this.shotVisual(sphere.projectile, player, sphereFlightCycles)]);
     const life = this.deaths; // a sphere in flight is for this life of his
-    // OBS (17 spheres): its graphic on the player 6 ticks on, prayed against or not; half his hitpoints the tick after
-    // (28 to 14, 56 to 28, 72 to 36), unless he prays against it then.
+    // OBS: check protection with the landing graphic. Outside -25VcTB57JPaaJfR7ONEKA
+    // 2337 stayed safe after switching off, hUTG_Aqw 3543 switched on too late.
+    // The damage still lands one tick later and cannot follow a respawn.
     this.later(Math.floor(sphereFlightCycles / 30), (ctx) => {
       const you = ctx.world.getPlayer();
       if (!you.alive || this.deaths !== life) return;
       this.animate(ctx, [], [{ spotAnimId: sphere.blocked, target: buildActorVisualTarget(you), height: 92, delayCycles: 0 }]);
-    });
-    this.later(Math.floor(sphereFlightCycles / 30) + 1, (ctx) => {
-      const you = ctx.world.getPlayer();
-      if (!you.alive || this.deaths !== life || you.activePrayer === sphere.prayer) return;
-      this.hurt(`Sphere of ${colour}`, Math.floor(you.vitals.hp / 2));
+      if (you.activePrayer === sphere.prayer) return;
+      this.later(1, (next) => {
+        const target = next.world.getPlayer();
+        if (!target.alive || this.deaths !== life) return;
+        this.hurt(`Sphere of ${colour}`, Math.floor(target.vitals.hp / 2));
+      });
     });
   }
   usePower(power, player, context) {
@@ -749,8 +933,9 @@ class GreatOlmEncounter {
   leftClawAction(seqId) {
     this.look("leftClaw", "active", seqId);
     const look = this.looks.leftClaw;
-    // OBS: the claw returns to idle after three ticks, unless another action took over.
-    this.later(3, () => {
+    // OBS: lightning and teleport return to idle on the head's timing (215/216).
+    // Do not overwrite a more recent action.
+    this.later(this.stanceTicks(), () => {
       if (this.claws.leftClaw === "up" && this.looks.leftClaw === look) this.look("leftClaw", "active", this.leftSeqs().idle);
     });
   }
@@ -769,13 +954,15 @@ class GreatOlmEncounter {
     if (this.phaseIndex === 2) this.lastPhaseSpecials++;
     this[special](context);
   }
-  // OBS: all 14 healing sequences lasted 16 ticks, including two followed by idle instead
-  // of a burst (TD_ZTlJc323oXp2w8tgpdA 3379–3395, WyrlE3PnDDh3BHUxIVThQg 7541–7557).
+  // OBS: recorded healing poses ended at +16. A burst then takes another 2 or 3
+  // ticks to return to idle (EoxO6hOlK6iPQ5Zk121ncw, 12861 and 12797).
+  // A skipped burst returns directly to idle (TD_ZTlJc323oXp2w8tgpdA, 3379).
   healingHand() {
     this.floor.healingHand = true;
+    this.floor.healCastAt = this.now;
     this.look("leftClaw", "active", locSeqIds.leftClaw.heal);
     const look = this.looks.leftClaw;
-    this.later(16, () => {
+    this.later(healingHandTicks, () => {
       if (this.looks.leftClaw !== look) return;
       this.floor.healingHand = false;
       if (this.claws.leftClaw === "up") this.look("leftClaw", "active", this.leftSeqs().idle);
@@ -794,7 +981,8 @@ class GreatOlmEncounter {
     claw.untargetable = true;
     this.message(context, "The Great Olm's left claw clenches to protect itself temporarily.");
     this.look("leftClaw", "active", seqs.clench);
-    this.later(3, () => {
+    // OBS: the held pose follows stance timing (20/20); protection still lasts 44 ticks.
+    this.later(this.stanceTicks(), () => {
       if (this.clenchedUntil === until) this.look("leftClaw", "active", seqs.clenched);
     });
     this.later(clenchTicks, (ctx) => {
@@ -811,11 +999,12 @@ class GreatOlmEncounter {
     return {
       playerDamageOnNpc: (damage, { target, attack }) => this.playerDamage(damage, target, attack),
       playerAlwaysAccurate: (context, attack) => this.floor.fires.includes(attack.target?.id),
-      // A bind holds his step; so does the Olm moving him (a shunt, a portal, the flame wall), and the tick after it the
-      // clicked tile is dropped (the input lock): he does not walk back to it, as in the game.
+      // Forced movement consumes this step. A portal or flame wall also drops
+      // the next input. After a crystal shunt the player can click immediately.
       // After a death he is held where he comes back down until he would be there (respawn).
       playerMovementLocked: (rules) => rules.tick < this.floor.boundUntil || rules.tick === this.forcedMoveAt,
-      playerInputLocked: (rules) => rules.tick === this.forcedMoveAt + 1 || rules.tick <= this.heldUntil,
+      clearWalkTarget: (rules) => rules.tick === this.forcedMoveAt && this.discardInputAt === -1,
+      playerInputLocked: (rules) => rules.tick === this.discardInputAt || rules.tick <= this.heldUntil,
       playerRespawn: (rules) => this.respawn(rules.tick),
       onTickStart: () => this.takeRuleOutcome(),
     };
@@ -862,10 +1051,11 @@ class GreatOlmEncounter {
     place([x, barrier.row + across], across > 0 ? 1024 : 0);
     return true;
   }
-  movePlayer(context, tile) {
+  movePlayer(context, tile, { allowNextInput = false } = {}) {
     const player = context.world.getPlayer();
     context.teleportPlayer(tile, player.facing);
     this.forcedMoveAt = context.tick;
+    this.discardInputAt = allowNextInput ? -1 : context.tick + 1;
   }
   takeRuleOutcome() {
     const outcome = {};
@@ -886,22 +1076,19 @@ class GreatOlmEncounter {
     if (own && attack?.style && attack.style !== own) damage = Math.floor(damage * offStyleLeaves);
     if (target.id === leftClawActorId) {
       if (this.claws.leftClaw !== "up" || this.now < this.clenchedUntil) return 0;
-      if (this.floor.healingHand && damage > 0) {
+      const sinceCast = this.now - this.floor.healCastAt;
+      if (sinceCast > 0 && sinceCast <= healingHandTicks && damage > 0) {
         // OBS: the healing hand's hits are heals on the claw.
         healNpc(target, damage, this.context.tickEvents);
         return 0;
       }
-      if (damage >= clenchThreshold && damage < target.vitals.hp && this.claws.rightClaw === "up" && this.phaseIndex < 2) this.later(0, (ctx) => this.clench(ctx));
       return damage;
     }
     if (target.id === rightClawActorId) return this.claws.rightClaw === "up" ? damage : 0;
     if (target.id === headActorId) {
       if (this.phase !== "active") return 0;
       if (!this.finalStand && damage > 0) {
-        const hurt = Math.min(damage, target.vitals.hp - 1);
-        this.headDamage.push({ amount: hurt, at: this.now + headHealBackTicks });
-        this.later(headHealBackTicks, (ctx) => this.healHeadDue(ctx));
-        return hurt;
+        return Math.min(damage, target.vitals.hp - 1);
       }
       return damage;
     }
