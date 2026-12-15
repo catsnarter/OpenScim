@@ -106,9 +106,10 @@ const rockfallRetry = 9;
 const rockfallAgainChance = 1 / 6;
 const rockLandTicks = [6, 7, 8, 9]; // OBS: 117, 128, 146 and 145 of 536 rocks
 const rockEdge = [10, 22]; // WIKI: "Edges up to 22"; OBS: no hit under 10
-// OBS: 29 hits of 10 to 20, each a tile from a rock; none of the recorded player's was under one. Inferred: the rock
-// itself hits as its edge does (the hits over 22 in that phase were the blinding attack's).
-const rockStunTicks = 10; // WIKI: "A direct hit stuns for 10 ticks"
+// OBS: 29 hits of 10 to 20, each a tile from a rock; none of the recorded player's was under one (the hits over 22
+// in that phase were the blinding attack's). WIKI: "being caught directly in one will also knock the player out,
+// stunning them for 10 ticks"; inferred from its "also": the rock itself hits as its edge does.
+const rockStunTicks = 10;
 const vortexTicks = 4; // OBS: the vortices appear 4 ticks after the lightning starts (45 of 51)
 const vortexCount = 16; // OBS (51 of 51), one on the tile the player stood on the tick before (51 of 51)
 const vortexHurts = [7, 13]; // OBS: every hit of it was 7 to 13 ticks after the lightning started
@@ -728,7 +729,8 @@ class GrotesqueGuardiansEncounter {
     }
     // Two orbs. OBS (156 pairs with Protect from Melee): the first is 15 or nothing (27 and 129), the second any hit up
     // to 15 whatever the first was (18 hits of 1 to 15 after a first of 0; the wiki has it "0 to the first roll").
-    // WIKI: the first is "always 60% of max hit", and the right prayer halves them.
+    // WIKI: the first is "always 60% of max hit"; Protect from Missiles cuts them "by 55%", to "14 (7 x 2)": the
+    // half here gives that 7.
     const projectiles = [1, 2].map((lands, i) => ({
       spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dusk), target: buildActorVisualTarget(player),
       startDelayCycles: 30 + i * 30, endDelayCycles: 45 + i * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124,
