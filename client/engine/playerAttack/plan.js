@@ -15,6 +15,7 @@ import {
   getPrayerMultipliers,
 } from "../combatFormulas.js";
 import { applyGuaranteedHitOverrides } from "./roll.js";
+import { getSalveMagicDamageBonus } from "./profiles.js";
 function buildReadyAttackPlan(attackSetup, profile) {
   const weaknessPercent = attackSetup.elementalWeaknessPercent ?? 0;
   const accuracyRolls = applyElementalWeaknessToAccuracy(
@@ -530,8 +531,13 @@ function resolveProfileMaxHit(baseMaxHit, maxHitSpec) {
       return maxHitSpec;
   }
 }
+// A stage multiplies what the stages before it gave, rounded down. One marked `ofBase` adds its fraction of the base
+// amount instead, rounded down (profiles.js: the obsidian set's 10% of the base roll and of the base max hit).
 function applyRatioStages(baseAmount, ratioStages) {
-  return ratioStages.reduce((amount, ratio) => floorMultiplyByRatio(amount, ratio), baseAmount);
+  return ratioStages.reduce(
+    (amount, ratio) => (ratio.ofBase === true ? amount + floorMultiplyByRatio(baseAmount, ratio) : floorMultiplyByRatio(amount, ratio)),
+    baseAmount,
+  );
 }
 function floorMultiplyByRatio(amount, ratio) {
   return Math.floor((amount * ratio.numerator) / ratio.denominator);
@@ -728,6 +734,9 @@ function buildPlayerAttackPlan(planInput) {
       },
       stance: planInput.manualCast ? "Manual Cast" : getPlayerStance(planInput.player),
       voidSet: detectVoidSetKind(planInput.player.equipment),
+      ...(planInput.formulaStyle === "magic"
+        ? { salveMagicDamageBonus: getSalveMagicDamageBonus(planInput.player.equipment.amulet, planInput.target.formulaStats?.attributes) }
+        : {}),
       ...(isStrengthScaledRangedWeapon(planInput.player.equipment.weapon)
         ? {
             rangedStrengthLevel: planInput.player.stats.strength.current,

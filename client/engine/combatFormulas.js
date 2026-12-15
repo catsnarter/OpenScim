@@ -411,8 +411,10 @@ function getPlayerMaxHit(attacker, formulaStyle, equipmentStats, prayerMultiplie
       const equipmentDamageBonus = Math.round(equipmentStats.magicDamage * 10);
       const prayerDamageBonus = Math.round((prayerMultipliers.magicDamage - 1) * 1000);
       const voidDamageBonus = attacker.voidSet === "elite_magic" ? 50 : 0;
+      // WIKI (Maximum magic hit): a salve amulet's bonus against the undead is added here, not multiplied after.
+      const salveDamageBonus = attacker.salveMagicDamageBonus ?? 0;
       return Math.floor(
-        (magicBaseMaxHit * (1000 + equipmentDamageBonus + prayerDamageBonus + voidDamageBonus)) / 1000,
+        (magicBaseMaxHit * (1000 + equipmentDamageBonus + prayerDamageBonus + voidDamageBonus + salveDamageBonus)) / 1000,
       );
     }
     default:
