@@ -57,6 +57,10 @@ try {
     };
   });
   assert.deepEqual(result, { missing: [], phase: "obelisk", actors: ["east", "obelisk", "west"], inventory: 28 });
+  if (process.env.WARDENS_PROFILE === "1") {
+    const { profileWardens } = await import("./wardens-profile.mjs");
+    await profileWardens(page);
+  }
   // Inspect the actual draw queue from the app loop, including a rewind
   // back to the tomb. Waiting on ticks alone can miss a broken scene.
   await page.evaluate(() => {
@@ -64,7 +68,11 @@ try {
     scene.build = (...args) => {
       const queue = build(...args);
       const ids = queue.commands.map((c) => c.meshId);
+      const sources = new Set(
+        queue.commands.filter((c) => c.meshId?.startsWith("wardens-") && c.meshSource).map((c) => c.meshSource),
+      );
       window.room = {
+        distinctSources: new Set([...sources].map((s) => s.id)).size === sources.size,
         fragments: ids.filter((id) => id?.startsWith?.("wardens-tile-")).length,
         edge: args[0].simulationState.encounter.state.edge,
         coaching: scene.tiles.some((tile) => tile.label === "Skip" || /^\d+$/.test(tile.label)),
@@ -111,6 +119,7 @@ try {
     if (start === "lastRow") await page.waitForFunction(() => window.room?.rows === 1);
     const room = await page.evaluate(() => window.room);
     assert.equal(room.coaching, false);
+    assert.ok(room.distinctSources, "Wardens meshes evict each other from the GPU cache");
     if (start === "lastRow") {
       assert.equal(room.pit, true);
       assert.equal(room.fragments, 0);

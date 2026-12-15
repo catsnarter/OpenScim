@@ -629,8 +629,11 @@ const scene = {
   locRenderer: { cachedLocMeshes: [], animatedLocFrameMeshes: new Map([[0, [[troughMesh]]]]) },
   YH: () => 0,
 };
-function draw(time, edge = 37) {
-  const queue = { commands: [tomb, troughMesh, playerMesh] };
+function draw(time, edge = 37, camera) {
+  const rock = { meshId: "spotanim-2250-frame-3-opaque" };
+  const streak = { meshId: "spotanim-2250-frame-3-transparent" };
+  const warning = { meshId: "spotanim-1446-frame-0-transparent" };
+  const queue = { commands: [tomb, troughMesh, playerMesh, rock, streak, warning] };
   const s = {
     phase: "enrage",
     tick: Math.floor(time),
@@ -648,7 +651,9 @@ function draw(time, edge = 37) {
       },
     ],
   };
-  drawPlatform(scene, queue, s, time);
+  drawPlatform(scene, queue, s, time, camera);
+  assert.ok(queue.commands.includes(rock) && queue.commands.includes(warning));
+  assert.ok(!queue.commands.includes(streak));
   assert.equal(queue.commands.filter((c) => c.meshId === "wardens-ruins").length, 1);
   assert.deepEqual(
     queue.commands.filter((c) => c.meshId?.startsWith("wardens-pit-")).map((c) => c.meshId),
@@ -657,6 +662,31 @@ function draw(time, edge = 37) {
   assert.ok(queue.commands.includes(playerMesh));
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
   return queue.commands;
+}
+// Synthetic camera. Cull only entire offscreen animation bounds.
+{
+  const room = scene.platform.room;
+  const original = room.renderLocs;
+  const debris = [0, 1.4, 2, -3].map((x) => ({ modelMatrix: [...Array(12), x, 0, 0] }));
+  room.boundsByCommand = new Map(debris.map((c) => [c, 0.5]));
+  room.renderLocs = (q) => {
+    original(q);
+    q.commands.push(...debris);
+  };
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const testView = (offset) =>
+    draw(0, 45, {
+      getProjectionMatrix: () => identity,
+      getViewMatrix: () => [...identity.slice(0, 12), offset, 0, 0, 1],
+    }).filter((c) => debris.includes(c));
+  assert.deepEqual(testView(0), debris.slice(0, 2));
+  assert.deepEqual(testView(3), debris.slice(3));
+  assert.deepEqual(
+    draw(0, 45).filter((c) => debris.includes(c)),
+    debris,
+  );
+  room.renderLocs = original;
+  delete room.boundsByCommand;
 }
 const dropping = draw(128.5, 38);
 assert.ok(!dropping.some((c) => c.meshId === "tile30"));

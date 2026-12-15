@@ -254,6 +254,29 @@ background form changes four ticks after the first lightning warning.
 The five-part defeat takes 22 ticks for Tumeken and is mirrored for
 Elidinis by inference.
 
+## Sound and rendering checks
+
+The mix uses the nearest skull for each simultaneous landing or pulse.
+All skulls still emit their visuals. The gains are inferred from the
+cached samples. Run `node test/test-wardens-audio.mjs` to check headroom
+in the scripted fourth wave and overlapping collapse and lightning cues.
+This check excludes player sounds, music and sounds from animation frames.
+
+The 3D scene omits the transparent part of Ba-Ba's falling rock (2250)
+because it projects a vertical streak over the pit. The opaque rock and
+the separate target warning remain. The ruins, pillars, rows and tile
+templates each have a distinct mesh source ID so they can stay in the
+GPU cache together. Animated scenery is culled only when the full
+animation bounds are outside the camera view.
+
+To profile with a local test server running, set `TEST_ORIGIN` to its
+origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`.
+The test reports the WebGL renderer, viewport, average FPS, 95th percentile
+frame interval, median scene build time and median draw command count
+for the P2 windmill, fourth skull wave, enrage and last row. Compare runs
+on the same hardware and viewport with similar system load. Frame intervals
+measure time between successive scene builds.
+
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,

@@ -96,6 +96,76 @@ function pit(scene, edge) {
   return mesh();
 }
 
+// CACHE animated scenery extends across the entire map square. Bound each
+// model across all its animation frames, including the transparent parts.
+// Local models share vertex buffers and vary by rotation and translation.
+function sceneryBounds(renderer) {
+  const sizes = new WeakMap(),
+    bounds = new Map();
+  for (const frames of renderer.animatedLocFrameMeshes.values()) {
+    let radius = 0;
+    for (const frame of frames)
+      for (const cmd of frame) {
+        const { positions, modelMatrix: m } = cmd;
+        if (!positions || !m) continue;
+        let size = sizes.get(positions);
+        if (size === undefined) {
+          let squared = 0;
+          for (let i = 0; i < positions.length; i += 3)
+            squared = Math.max(squared, positions[i] ** 2 + positions[i + 1] ** 2 + positions[i + 2] ** 2);
+          size = Math.sqrt(squared);
+          sizes.set(positions, size);
+        }
+        radius = Math.max(radius, size * Math.hypot(m[0], m[1], m[2]));
+      }
+    for (const frame of frames) for (const cmd of frame) if (radius) bounds.set(cmd, radius);
+  }
+  return bounds;
+}
+
+// Extract the six clip planes from projection * view. A rock is hidden
+// only when its entire bounding sphere lies outside one of the planes.
+function viewPlanes(camera) {
+  const p = camera?.getProjectionMatrix?.(),
+    v = camera?.getViewMatrix?.();
+  if (!p || !v) return null;
+  const planes = [];
+  for (let axis = 0; axis < 3; axis++)
+    for (const sign of [-1, 1]) {
+      const a = p[3] + sign * p[axis],
+        b = p[7] + sign * p[axis + 4],
+        c = p[11] + sign * p[axis + 8],
+        d = p[15] + sign * p[axis + 12];
+      const row = (i) => a * v[i] + b * v[i + 1] + c * v[i + 2] + d * v[i + 3];
+      const x = row(0),
+        y = row(4),
+        z = row(8),
+        length = Math.hypot(x, y, z);
+      if (length) planes.push([x / length, y / length, z / length, row(12) / length]);
+    }
+  return planes;
+}
+
+function drawRoom(room, queue, planes) {
+  const commands = queue.commands,
+    start = commands.length;
+  room.renderLocs(queue);
+  if (!planes || !room.boundsByCommand) return;
+  let write = start;
+  outer: for (let i = start; i < commands.length; i++) {
+    const cmd = commands[i],
+      r = room.boundsByCommand.get(cmd);
+    if (r) {
+      const m = cmd.modelMatrix;
+      for (const plane of planes) {
+        if (plane[0] * m[12] + plane[1] * m[13] + plane[2] * m[14] + plane[3] < -r) continue outer;
+      }
+    }
+    commands[write++] = cmd;
+  }
+  commands.length = write;
+}
+
 // CACHE 15696 has scenery on two planes. Only the 147 decorations on
 // plane 1 form the playable platform. Plane 2 is a separate room.
 export const finalSquare = { x: 61, y: 80 };
@@ -129,8 +199,13 @@ export async function loadPlatform(scene, loader) {
     renderer.setTerrainHeights(terrainHeightPlanes[0]);
     await renderer.load(loader, locations, { bounds: null, levels: [0, 1] });
     for (const [i, command] of renderer.cachedLocMeshes.entries()) {
+      // Each renderer starts with the same source ID. The GPU cache keys
+      // on the source, so otherwise every row evicts the previous one
+      // and forces a rebuild on every frame. Parts share the same source.
+      command.meshSource.id = id;
       command.meshId = id + (i ? "-" + i : "");
     }
+    renderer.boundsByCommand = sceneryBounds(renderer);
     return renderer;
   };
 
@@ -185,7 +260,7 @@ export async function loadPlatform(scene, loader) {
   };
 }
 
-export function drawPlatform(scene, queue, s, time) {
+export function drawPlatform(scene, queue, s, time, camera) {
   if (!scene.terrainHeights || !scene.cachedTerrainMeshes?.length) return;
   if (!queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c))) return;
   // The temple contains many static meshes. Index them once per load.
@@ -196,11 +271,18 @@ export function drawPlatform(scene, queue, s, time) {
     for (const frames of scene.locRenderer.animatedLocFrameMeshes.values())
       for (const frame of frames) for (const command of frame) scene.tombFrames.add(command);
   }
-  queue.commands = queue.commands.filter((c) => !scene.tombFrames.has(c));
+  // CACHE 2250. The transparent part of Ba-Ba's rock projects a long
+  // vertical streak across the pit. Retain the falling model and warning.
+  queue.commands = queue.commands.filter(
+    (c) =>
+      !scene.tombFrames.has(c) &&
+      !(c.meshId?.startsWith("spotanim-2250-frame-") && c.meshId.endsWith("-transparent")),
+  );
   const { room, ruins, rows, pits } = scene.platform;
-  ruins.renderLocs(queue);
+  const planes = viewPlanes(camera);
+  drawRoom(ruins, queue, planes);
   if (s.edge < 45) queue.commands.push(pits[s.edge - 37]);
-  room.renderLocs(queue);
+  drawRoom(room, queue, planes);
   for (let y = 37; y <= s.edge; y++) if (y !== s.fall?.y) rows[y - 37].renderLocs(queue);
   const z = -scene.terrainHeights[32][37] / 128; // CACHE height units
   if (s.fall?.y === s.edge) {

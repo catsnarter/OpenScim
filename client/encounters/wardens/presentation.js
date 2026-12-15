@@ -109,7 +109,7 @@ export const presentation = (BaseScene) => ({
           ...rest,
         );
         if (this.platform && options.renderMode !== "2d" && ["final", "siphons", "enrage"].includes(s.phase)) {
-          drawPlatform(this, queue, s, input.interpolatedTick ?? s.tick);
+          drawPlatform(this, queue, s, input.interpolatedTick ?? s.tick, rest[0]);
         }
         return queue;
       }
