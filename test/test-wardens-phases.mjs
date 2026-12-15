@@ -693,6 +693,11 @@ assert.equal(debris.length, 21);
 assert.equal(new Set(debris.map((p) => p.sourcePosition.join(","))).size, 21);
 assert.ok(debris.every((p) => p.endDelayCycles === 90 && String(p.target.position) === "32,10"));
 assert.equal(visuals.filter((e) => e.wardenSound === "strike").length, 3);
+const impactsWithSound = visuals.filter((e) => e.wardenSound === "strike");
+assert.deepEqual(impactsWithSound.map((e) => e.strikeStep), [0, 1, 2]);
+const volumes = impactsWithSound.map((e) => wardensAudio.rules.inferno_visual.resolve(e).volume);
+assert.ok(volumes[0] > volumes[1] && volumes[1] > volumes[2]);
+assert.ok(impactsWithSound.every((e) => e.graphics.every((g) => g.spotAnimId === 2197)));
 // OBS the strike still renders when the warned tile has just fallen.
 {
   const events = [];

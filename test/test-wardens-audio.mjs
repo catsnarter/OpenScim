@@ -1,4 +1,4 @@
-// Render the two densest Wardens sound sequences to mono samples.
+// Render Wardens cues and the densest overlapping sequences to mono samples.
 // Measure the scripted layer independently of player volume and device.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,12 +14,12 @@ const samples = new Map();
 const rule = wardensAudio.rules.inferno_visual;
 const player = { position: [32, 41] };
 async function peak(events) {
-  const mix = new Float32Array(16 * SAMPLE_RATE);
-  for (const [tick, wardenSound, soundTiles] of events) {
+  const mix = new Float32Array(24 * SAMPLE_RATE);
+  for (const [tick, wardenSound, soundTiles, strikeStep] of events) {
     let event;
     effect(
       { world: { getPlayer: () => player }, tickEvents: { emit: (e) => (event = e) } },
-      { wardenSound, soundTiles },
+      { wardenSound, soundTiles, strikeStep },
     );
     const { sound, volume } = rule.resolve(event);
     for (const s of sound) {
@@ -32,6 +32,16 @@ async function peak(events) {
       for (let i = 0; i < wave.length; i++) mix[start + i] += (volume * wave[i]) / 128;
     }
   }
+  let loudest = 0;
+  // Inferred mix target over 100ms windows. A single loud transient
+  // should not be as costly as a sustained loud tone.
+  const width = SAMPLE_RATE / 10;
+  for (let i = 0; i < mix.length; i += width) {
+    let power = 0;
+    for (let j = i; j < i + width; j++) power += mix[j] ** 2;
+    loudest = Math.max(loudest, Math.sqrt(power / width));
+  }
+  assert.ok(loudest > 0.05 && loudest < 0.25, events[0][1] + " RMS " + loudest);
   return mix.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 }
 const skulls = layouts[3],
@@ -43,11 +53,16 @@ const fourthWave = await peak([
   [5, "pulse", skulls],
   [6, "clear"],
 ]);
-const storm = await peak([
+// OBS first collapse is two ticks ahead of the first impact. Check
+// the worst transition when victory starts during that final volley.
+const storm = [
   [0, "crack"],
   [2, "collapse", center],
-  ...[3, 4, 5, 9, 10, 11].map((t) => [t, "strike"]),
-]);
-for (const level of [fourthWave, storm]) {
+  ...[4, 5, 6, 10, 11, 12].map((t, i) => [t, "strike", undefined, i % 3]),
+];
+const levels = [fourthWave, await peak(storm), await peak([...storm, [12, "defeat"]])];
+for (const cue of ["core", "landing", "awaken", "defeat", "clear"])
+  levels.push(await peak([[0, cue, center]]));
+for (const level of levels) {
   assert.ok(level > 0.1 && level < 0.8, "Expected audible cues and mix headroom, measured " + level);
 }

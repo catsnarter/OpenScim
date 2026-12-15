@@ -40,15 +40,15 @@ const sounds = {
 // one gain per event, then the user's bus volume and distance falloff.
 // Leave headroom for overlapping strikes, collapse and animation sounds.
 const gain = {
-  core: 0.42,
-  landing: 0.34,
+  core: 0.32,
+  landing: 0.25,
   pulse: 0.86,
   clear: 0.17,
-  strike: 0.19,
+  strike: 0.21,
   crack: 1,
-  collapse: 0.17,
-  awaken: 0.29,
-  defeat: 0.5,
+  collapse: 0.16,
+  awaken: 0.23,
+  defeat: 0.44,
 };
 
 export const wardensAudio = {
@@ -58,11 +58,15 @@ export const wardensAudio = {
       preloadIds: Object.values(sounds)
         .flat()
         .map(([id]) => id),
-      resolve({ wardenSound, soundTiles }) {
+      resolve({ wardenSound, soundTiles, strikeStep }) {
         if (!Object.hasOwn(sounds, wardenSound)) return { kind: "pass" };
+        // CACHE 6116 lasts 1.75s, so three successive strikes overlap.
+        // Inferred envelope keeps the first transient and backs off its
+        // repeats. No wall clock or retained mixer state on restart/seek.
+        const level = wardenSound === "strike" ? [1, 0.76, 0.64][strikeStep] ?? 1 : 1;
         return {
           kind: "play",
-          volume: gain[wardenSound],
+          volume: gain[wardenSound] * level,
           sound: sounds[wardenSound].flatMap(([id, delayCycles, range]) =>
             range
               ? soundTiles.map((position) => ({ channel: "area", id, delayCycles, range, position }))
@@ -74,7 +78,7 @@ export const wardensAudio = {
   },
 };
 
-export function effect(ctx, { graphics = [], projectiles = [], animations = [], wardenSound, soundTiles }) {
+export function effect(ctx, { graphics = [], projectiles = [], animations = [], wardenSound, soundTiles, strikeStep }) {
   // All skulls start the same waveform in phase. Keep the loudest
   // source, using the audio renderer's Manhattan distance to the player.
   // The listener at emission also makes the sound stable on replay.
@@ -88,6 +92,7 @@ export function effect(ctx, { graphics = [], projectiles = [], animations = [], 
     projectiles,
     animations,
     ...(wardenSound ? { wardenSound, soundTiles } : {}),
+    ...(strikeStep != null ? { strikeStep } : {}),
   });
 }
 
@@ -162,7 +167,11 @@ export function enrageEffects(f, ctx) {
     if (left !== 3 && left !== 0) continue;
     // OBS 2197 persists over a newly collapsed row. Collision is separate.
     const graphics = h.tiles.map((p) => graphic(left ? 1446 : 2197, p));
-    if (graphics.length) effect(ctx, { graphics, wardenSound: left ? null : "strike" });
+    if (graphics.length) {
+      // OBS three impacts starting three ticks into each six-tick burst.
+      const strikeStep = left ? undefined : (ctx.tick - f.lightningAt - 3) % 6;
+      effect(ctx, { graphics, wardenSound: left ? null : "strike", strikeStep });
+    }
   }
 }
 
