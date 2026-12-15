@@ -40,7 +40,7 @@ export const spotAnims = {
   magicProjectile: 4229, // OBS (REC): the orange attack, at each player; Protect from Magic stops it
   rangedCast: 4231, // OBS (REC): on him as he throws the blue attack
   rangedProjectile: 4232, // OBS (REC): the blue attack; Protect from Missiles stops it
-  slam: 4261, // OBS (REC): on him as he slams
+  slam: 4261, // OBS (REC): on him as he slams in a quadrant; not in the centre (encounter.js, slam())
   crackStrike: 4260, // OBS (REC, 6 of 6): on him as each crack strikes, in the quadrants and the centre
   swordGlow: 4304, // OBS (REC, 6 of 6): on the room's middle tile every 3 ticks (1 after the start, on its beat), until the sword goes
   charge: 4266, // OBS (REC)
@@ -267,8 +267,6 @@ export const quadrants = {
   southEast: { position: [36, 34], inward: [-1, 1] },
   northEast: { position: [36, 46], inward: [-1, -1] },
 };
-// OBS (REC): counter-clockwise, in 5 raids of 6.
-export const quadrantOrder = ["northWest", "southWest", "southEast", "northEast"];
 export const centre = [30, 40];
 
 // OBS (REC): the floor of plane 1 (the recording's collision: '#' blocked), x 19 to 43, y 52 down to 25: an

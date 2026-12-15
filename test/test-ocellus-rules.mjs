@@ -176,6 +176,7 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   const engine = fight();
   assert.equal(state(engine).phase, "dormant");
   assert.equal(boss(engine).untargetable, true);
+  assert.equal(boss(engine).facing, 1024); // OBS (REC, 17 of 17): north
   let started = false;
   run(engine, 2, (e) => (started ||= said(e, "Now... ascension...")));
   started ||= said(engine, "Now... ascension...");
@@ -202,6 +203,10 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   assert.ok(path.length >= 5);
   assert.deepEqual(path, expected.slice(-path.length));
   assert.deepEqual(boss(engine).position, destination);
+  // OBS (REC, 16 of 16): his attacks 4 and 9 ticks after the start, and the first crack shown 15 after it.
+  assert.equal(engine.worldState.tick, 15);
+  tick(engine);
+  assert.equal(engine.getLastTickEvents().filter((event) => event.type === "ocellus_crack_telegraph").length, 1);
   assert.equal(boss(engine).overheadPrayers, undefined); // WIKI: he drops it to gather
   assert.equal(rules.isPlayerAttackProtected("melee", boss(engine)), false);
 }
@@ -337,12 +342,14 @@ const hits = (engine, source, from = 0) => engine.damageHistory.filter((entry) =
   const west = firsts.filter((facing) => facing === 512).length;
   const south = firsts.filter((facing) => facing === 0).length;
   assert.ok(west + south >= 25 && west > south && south > 3, String(firsts));
-  // Every crack missed: "Embrace... annihilation...", eight blows of 17 to 19.
-  assert.equal(state(engine).release, "Embrace... annihilation...");
+  // Every crack of the centre missed, 4 each: his counter at 32 as he speaks, and 16 of it spent (OBS (REC)); from
+  // 32 "Eradicate...", four blows of 17 to 19 (inferred: encounter.js, releases).
+  assert.equal(state(engine).release, "Eradicate...");
+  assert.equal(state(engine).meter, 16);
   const released = engine.worldState.tick;
   run(engine, 4);
   const blows = hits(engine, "Release", released);
-  assert.equal(blows.length, 8);
+  assert.equal(blows.length, 4);
   assert.ok(blows.every(({ effectiveDamage }) => effectiveDamage >= 17 && effectiveDamage <= 19));
   // He sets off again, to the quadrant he was heading for.
   until(engine, (e) => state(e).phase === "travel", 20);
@@ -1637,7 +1644,7 @@ const toCurses = (seed = 3) => {
 }
 // --- his first quadrant, the Blade's stab, Untether's defences, and what his breaking and death leave to run ------
 {
-  // OBS (REC, 11 raids): the north-east in 5, the north-west in 4, the south-west and the south-east in 1 each.
+  // OBS (REC, 25 fights): the north-west in 9, the north-east in 7, the south-west in 6 and the south-east in 3.
   const first = {};
   for (let seed = 1; seed <= 80; seed++) {
     const engine = fight({ seed });
@@ -1645,7 +1652,7 @@ const toCurses = (seed = 3) => {
     first[state(engine).heading] = (first[state(engine).heading] ?? 0) + 1;
   }
   assert.deepEqual(Object.keys(first).sort(), ["northEast", "northWest", "southEast", "southWest"], JSON.stringify(first));
-  assert.ok(first.northEast + first.northWest > 3 * (first.southEast + first.southWest), JSON.stringify(first));
+  assert.ok(first.northWest > first.southEast && first.northEast > first.southEast && first.southWest > first.southEast, JSON.stringify(first));
 }
 {
   // WIKI (Ocellus infobox, phase 2): the Blade's stab defence +150.

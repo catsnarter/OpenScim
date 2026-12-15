@@ -47,7 +47,7 @@ import { rollNpcAttack } from "../shared/npcAttack.js";
 import { buildActorVisualTarget, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import {
-  npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, quadrantOrder, centre,
+  npcTypeIds, spotAnims, crackGraphics, slamRing, mapSquare, bossSize, bossStart, playerStart, quadrants, centre,
   isFloor, floorBounds, edgeDistance, sameTile, playerJump, curseSpots, vineLocs, thirdFormHeight,
 } from "./ids.js";
 import { ocellusLoadouts } from "./loadouts.js";
@@ -67,14 +67,26 @@ const remainderHitpointsSolo = 5250; // WIKI: phases 2 to 4, team size 1 (bladeP
 const thresholds = [2 / 3, 1 / 4]; // WIKI: "At 66%", "At 25%"; OBS (REC, 6 raids): a third, then three quarters, of the shield gone
 const wakeTick = 1; // inferred: the fight starts as the countdown ends
 const middleTile = [centre[0] + 1, centre[1] + 1]; // the room's middle tile, 31,41
-const firstQuadrants = [["northEast", 5], ["northWest", 4], ["southWest", 1], ["southEast", 1]]; // OBS (REC): see start()
+// OBS (REC, 25 fights in 24 recordings): his first quadrant the north-west in 9, the north-east in 7, the south-west in
+// 6 and the south-east in 3, and the first settles the second (9 of 9, 7 of 7, 6 of 6, 3 of 3); after the north-west
+// and the south-west, the south-east in 5 and the north-east in 4; the fourth is the one left, and the tour then
+// repeats in its order (3 fights that went round). inferred: drawn as often as recorded.
+const tours = [
+  [["northWest", "southWest", "southEast", "northEast"], 5],
+  [["northWest", "southWest", "northEast", "southEast"], 4],
+  [["northEast", "northWest", "southWest", "southEast"], 7],
+  [["southWest", "northEast", "northWest", "southEast"], 6],
+  [["southEast", "northEast", "southWest", "northWest"], 3],
+];
 const firstTravelTicks = 4; // OBS (REC, 6 of 6): he sets off 4 ticks after "Challenge started"
 const slotTicks = 5; // WIKI: attack speed 5; OBS (REC): an attack every 5 ticks as he travels
 const attackMax = 36; // WIKI: max hit 36
-const sameStyleAgain = 92 / 120; // OBS (REC): see attack()
-// OBS (REC, 293 attacks): the projectile from his middle tile lands 95 cycles on up to 4 tiles away (253), 125 at
-// 5 to 7 (40), and the hit comes in the tick it lands (3 and 4 ticks). inferred: 30 more for each 4 tiles past that.
-const attackFlightEnd = (distance) => 65 + 30 * Math.max(1, Math.ceil(distance / 4));
+const firstStyleMagic = 19 / 25; // OBS (REC): see attack()
+const sameStyleAgain = 163 / 216;
+// OBS (REC, 644 projectiles in 17 fights): the projectile from his middle tile lands 95 cycles on up to 4 tiles away
+// (530 of 530) and 125 beyond (114 of 114: 5 to 8 tiles, and one at 13), and the hit comes in the tick it lands (3
+// and 4 ticks). Both tiles are those of the tick before: his middle before his step (644 of 644).
+const attackFlightEnd = (distance) => (distance <= 4 ? 95 : 125);
 const attackFlight = { start: 30, startHeight: 578, endHeight: 124, slope: 40 }; // OBS (REC), cycles
 const cracksPerQuadrant = 7; // WIKI, OBS (REC)
 const crackEveryTicks = 2; // OBS (REC)
@@ -86,8 +98,10 @@ const sayOnStrike = 6; // OBS (REC, 6 raids): his line comes with the sixth stri
 const quadrantSlamTicks = 18; // OBS (REC): the slam 18 ticks after he starts gathering
 const afterSlamTicks = 3; // OBS (REC): he travels on 3 ticks after it
 const slamHitTicks = 1; // OBS (REC): the ring drawn, and its hit, a tick after the slam
-const slamRange = 2; // WIKI: "within two tiles"; OBS (REC, 5 hits): each on a player within 2 tiles of his edge on the slam's tick
-const slamDamage = [25, 35]; // WIKI: up to 35; OBS (REC, 5 hits): 27 to 34; inferred: from 25
+// WIKI: "within two tiles"; OBS (REC, 186 slams in 17 fights): a player within 2 tiles of his edge as the slam's tick
+// ends is hit (21 of 21, 4 of them out of reach a tick before); one who stepped out on that tick never (0 of 555).
+const slamRange = 2;
+const slamDamage = [25, 35]; // WIKI: up to 35; OBS (REC, 21 hits): 25 to 34
 const blockDamage = [3, 5]; // OBS (REC, every block): 3 to 5
 // OBS (REC): a crack heals him for each player who missed it, on its strike: 4 each in a duo (2 of 2, one player
 // missing), 2 each with three (9 of 9: 2, 4 and 6 for one, two and three missing) and four, 1 in the biggest raids.
@@ -104,21 +118,28 @@ const chargeToTeleportTicks = 4; // OBS (REC, 12 of 12)
 const teleportToRoundTicks = 4; // OBS (REC, 12 of 12)
 const poolCatchTicks = 3; // OBS (REC): see poolsCome()
 const poolDamage = [24, 25];
-const firstRoundLeft = 14 / 22; // OBS (REC): see firstFacing()
+const firstRoundLeft = 31 / 49; // OBS (REC): see firstFacing()
 const centreRounds = 4; // WIKI, OBS (REC)
 const roundTicks = 8; // OBS (REC): a round every 8 ticks
 const centreStrikes = [4, 6]; // OBS (REC): the two cracks strike 4 and 6 ticks into the round, the second with the slam
 const releaseSayTicks = 8; // OBS (REC, 8 of 8): his line 8 ticks into the last round
 const releaseTicks = 10; // OBS (REC, 8 of 8): the release 10 ticks into it
-const releaseHitTicks = 1; // OBS (REC): the hit a tick after its graphic
+// OBS (REC, 27 releases): within 3 tiles of his footprint, its graphic 39 cycles on and the hit a tick after the
+// release (94 of 94); at 4 tiles, 54 cycles and 2 ticks (1 of 1). inferred: the same beyond 4.
+const releaseHit = (distance) => (distance <= 3 ? { delay: 39, ticks: 1 } : { delay: 54, ticks: 2 });
+const prayAfterReleaseTicks = 1; // OBS (REC, 27 of 27): Protect from Melee up again a tick after the release
 const releaseDamage = [17, 19]; // WIKI, OBS (REC, 32 hits): 17 to 19
 const afterReleaseTicks = 7; // OBS (REC, 8 of 8)
-// WIKI: the fewer cracks of the centre he blocked, the more blows. OBS (REC, 8 releases): every one "Death...
-// awaits...", one blow. inferred: the counts of the others, and where each starts.
+// WIKI: the fewer cracks he was denied, the more blows. OBS (REC, 17 fights: the game's own counter, varbit 16570, of
+// 96, varbit 16571): it rises by his heal on every unblocked crack, in a quadrant as in the centre (94 of 94), and
+// falls by 16, to no less than 0, as he says his line (19 of 19). Of 27 releases, with it at 0 to 26, every one "Death...
+// awaits...", one blow. inferred: the other two lines at a third and two thirds of the 96, and their 4 and 8 blows.
+const meterMax = 96;
+const meterSpent = 16;
 const releases = [
-  { unblockedAtMost: 1, say: "Death... awaits...", blows: 1 },
-  { unblockedAtMost: 4, say: "Eradicate...", blows: 4 },
-  { unblockedAtMost: Infinity, say: "Embrace... annihilation...", blows: 8 },
+  { below: 32, say: "Death... awaits...", blows: 1 },
+  { below: 64, say: "Eradicate...", blows: 4 },
+  { below: Infinity, say: "Embrace... annihilation...", blows: 8 },
 ];
 const quadrantLines = ["You... fail...", "Pointless...", "Unworthy..."]; // OBS (REC)
 const breakSay = "You... will disappear..."; // OBS (REC, 6 of 6)
@@ -179,21 +200,21 @@ export function quadrantCrack(position, [sx, sy], shape) {
   const flow = shape.startsWith("row") ? [-sx, 0] : shape.startsWith("column") ? [0, -sy] : [-sx, -sy];
   return { tiles, flow };
 }
-// A quadrant's seven cracks. OBS (REC, 39 quadrants in 11 raids, 273 cracks), the shapes named as in the north-west
+// A quadrant's seven cracks. OBS (REC, 84 quadrants in 25 fights, 588 cracks), the shapes named as in the north-west
 // and south-east quadrants (in the other two the row's and the column's change places, and the diagonal's two
 // neighbours: the room turned a quarter):
-// - the first, fourth and seventh are the row or the outer diagonal (117 of 117), and no other crack is (156 of 156);
-//   a quadrant has one of the two all three times (15), or the other once: second (12), last (9), or first (3);
-// - the two between are a pair of the other five, as often as recorded after each (78 pairs, below); the second
-//   pair the first again in 8 of the 24 quadrants whose first two leads were one;
-// - so none is where either of the two before it were (0 of 234, 0 of 195), nor ends on the tile the one before
-//   ended on (the inner row's and the outer diagonal's, the inner column's and the inner diagonal's: 0 of 234).
+// - the first, fourth and seventh are the row or the outer diagonal (252 of 252), and no other crack is (336 of 336);
+//   a quadrant has one of the two all three times (26), or the other once: second (28), last (22), or first (8);
+// - the two between are a pair of the other five, as often as recorded after each (168 pairs, below); the second
+//   pair the first again in 11 of the 48 quadrants whose first two leads were one;
+// - so none is where either of the two before it were (0 of 504, 0 of 420), nor ends on the tile the one before
+//   ended on (the inner row's and the outer diagonal's, the inner column's and the inner diagonal's: 0 of 504).
 // inferred: the leads and the pairs drawn apart, as often as recorded; the pair again one time in five besides.
-const crackLeads = { row: 22, diagonalOuter: 17 };
-const crackLeadOrders = { AAA: 15, ABA: 12, AAB: 9, ABB: 3 };
+const crackLeads = { row: 47, diagonalOuter: 37 };
+const crackLeadOrders = { AAA: 26, ABA: 28, AAB: 22, ABB: 8 };
 const crackPairs = {
-  row: { "diagonalInner,diagonal": 11, "columnInner,column": 6, "diagonalInner,rowInner": 5, "column,diagonal": 5, "column,columnInner": 5, "diagonal,diagonalInner": 3, "column,rowInner": 3, "diagonal,column": 3, "rowInner,diagonalInner": 1, "rowInner,column": 1 },
-  diagonalOuter: { "columnInner,column": 10, "diagonalInner,rowInner": 5, "column,diagonal": 5, "diagonalInner,diagonal": 4, "diagonal,column": 3, "diagonal,diagonalInner": 3, "column,rowInner": 3, "column,columnInner": 2 },
+  row: { "diagonalInner,diagonal": 25, "columnInner,column": 11, "column,diagonal": 10, "diagonal,column": 9, "column,columnInner": 9, "diagonalInner,rowInner": 9, "rowInner,column": 8, "rowInner,diagonalInner": 6, "column,rowInner": 5, "diagonal,diagonalInner": 4 },
+  diagonalOuter: { "columnInner,column": 21, "diagonalInner,rowInner": 10, "diagonalInner,diagonal": 9, "diagonal,diagonalInner": 8, "column,rowInner": 8, "diagonal,column": 7, "column,diagonal": 6, "column,columnInner": 3 },
 };
 const crackPairAgain = 0.2;
 const crackTurned = { row: "column", rowInner: "columnInner", diagonalOuter: "diagonalInner", column: "row", columnInner: "rowInner", diagonalInner: "diagonalOuter", diagonal: "diagonal" };
@@ -233,6 +254,7 @@ class OcellusEncounter {
     this.phase = "dormant"; // "dormant" | "waiting" (his line said, not yet off) | "travel" | "gather" | "charge" | "centre" | "breaking" | "broken" | "blade" | "void" (his third phase) | "end"
     this.slotAt = Infinity;
     this.heading = null; // the quadrant he travels to
+    this.tour = tours[0][0]; // the four in his order (start())
     this.lastQuadrant = null;
     this.chargedIn = null;
     this.thresholdsPassed = 0;
@@ -240,7 +262,7 @@ class OcellusEncounter {
     this.prayingMelee = false;
     this.lastStyle = null;
     this.cracks = []; // { tiles, flow, strikeAt }
-    this.centreUnblocked = 0;
+    this.meter = 0; // releases: the game's counter of his heals from unblocked cracks
     this.blocked = 0;
     this.unblocked = 0;
     this.healingCharges = 0;
@@ -281,8 +303,10 @@ class OcellusEncounter {
       const now = leadAfter(wanted);
       const pairs = crackPairs[now];
       const again = pair !== null && now === shapes[0] && pairs[pair] !== undefined && this.random() < crackPairAgain;
-      // Not the shape two before it: the last pair's second.
-      if (!again) pair = this.weighted(Object.fromEntries(Object.entries(pairs).filter(([key]) => pair === null || key.split(",")[0] !== pair.split(",")[1])));
+      // Not the shape two before it: the last pair's second. Nor its own second the last pair's first (OBS (REC, 84
+      // quadrants in 25 fights): the sixth crack never where the second was).
+      const [was, wasSecond] = pair === null ? [] : pair.split(",");
+      if (!again) pair = this.weighted(Object.fromEntries(Object.entries(pairs).filter(([key]) => pair === null || (key.split(",")[0] !== wasSecond && key.split(",")[1] !== was))));
       shapes.push(now, ...pair.split(","));
     }
     shapes.push(leadAfter(leads[2]));
@@ -339,7 +363,7 @@ class OcellusEncounter {
         {
           id: bossActorId, kind: "npc", role: "boss", npcTypeId: npcTypeIds.dormant, archetypeId: "ocellus", size: bossSize, alive: true,
           untargetable: true, // until the fight starts
-          position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
+          position: [...bossStart], previousPosition: [...bossStart], facing: 1024, history: new Map(), // OBS (REC, 17 of 17): north
           vitals: { hp: shieldHitpoints, maxHp: shieldHitpoints },
           formulaStats: bossStats(),
           defenceDrainFloor: defenceFloor,
@@ -425,10 +449,10 @@ class OcellusEncounter {
     boss.npcTypeId = npcTypeIds.phase1;
     boss.untargetable = false;
     this.say(context, boss, "Now... ascension...");
-    // OBS (REC, 11 raids): his first quadrant the north-east in 5, the north-west in 4, the south-west in 1 and the
-    // south-east in 1; inferred: drawn as often as recorded.
-    let roll = this.random() * firstQuadrants.reduce((sum, [, weight]) => sum + weight, 0);
-    this.heading = (firstQuadrants.find(([, weight]) => (roll -= weight) < 0) ?? firstQuadrants[0])[0];
+    this.prayingMelee = true; // OBS (REC, 17 of 17): Protect from Melee from his fighting form's first tick
+    let roll = this.random() * tours.reduce((sum, [, weight]) => sum + weight, 0);
+    this.tour = (tours.find(([, weight]) => (roll -= weight) < 0) ?? tours[0])[0];
+    this.heading = this.tour[0];
     this.later(firstTravelTicks, (ctx) => this.setOff(ctx));
   }
   // A practice start in a later phase: his shield already broken, he is in the centre, and the phase starts at once.
@@ -470,6 +494,9 @@ class OcellusEncounter {
     if (boss.alive && this.phase === "void") return this.void.bossTurn(boss, context);
     if (!boss.alive || this.phase !== "travel") return none;
     const player = context.world.getPlayer();
+    // OBS (REC, 61 of 61 quadrants): he stops at the first slot that starts with him on the quadrant's tile already,
+    // and his attacks go from where he stood before this tick's step (attack()).
+    const before = [...boss.position];
     // WIKI (The Fractured Archive/Strategies): the Scorching bow can root
     // his first form. Only the walk stops. Attack slots and charges continue.
     if (!isNpcBoundAtTick(boss, context.tick)) this.step(boss, context);
@@ -480,7 +507,7 @@ class OcellusEncounter {
       return none;
     }
     const destination = quadrants[this.heading].position;
-    if (sameTile(boss.position, destination)) {
+    if (sameTile(before, destination)) {
       this.arrive(boss, context);
       return none;
     }
@@ -489,7 +516,7 @@ class OcellusEncounter {
       this.visual(context, { animations: [[bossActorId, "travel"]] });
     }
     if (!player.alive) return none;
-    return { environmentalDamages: [], npcAttacks: [this.attack(boss, player, context)] };
+    return { environmentalDamages: [], npcAttacks: [this.attack(boss, player, context, before)] };
   }
   // A tile a tick to the quadrant, straight along the longer way until it is as far as the other, then
   // diagonally (OBS (REC, 17 legs in 4 raids): from his start 30,37 to the north-west, 3 tiles north, then 6
@@ -513,13 +540,13 @@ class OcellusEncounter {
     boss.facing = orientation(direction);
     boss.lockedFacing = boss.facing;
   }
-  // The orange or the blue. OBS (REC, 131 throws in 11 raids): his first of the fight either, about as often; after
-  // that the same as the last 92 times in 120. He does not choose against the player's prayer (6 raids):
-  // of the 36 throws made while a protection prayer was up, 25 were the style it stops.
-  attack(boss, player, context) {
-    const magic = this.lastStyle === null ? this.random() < 0.5 : (this.random() < sameStyleAgain) === (this.lastStyle === "magic");
+  // The orange or the blue. OBS (REC, 25 fights): his first of the fight the orange, magic, in 19; after that the same
+  // as the last 163 times in 216. He does not choose against the player's prayer (6 raids): of the 36 throws made
+  // while a protection prayer was up, 25 were the style it stops.
+  attack(boss, player, context, stoodAt = boss.position) {
+    const magic = this.lastStyle === null ? this.random() < firstStyleMagic : (this.random() < sameStyleAgain) === (this.lastStyle === "magic");
     this.lastStyle = magic ? "magic" : "ranged";
-    const from = [boss.position[0] + 1, boss.position[1] + 1];
+    const from = [stoodAt[0] + 1, stoodAt[1] + 1];
     const flightEnd = attackFlightEnd(Math.max(Math.abs(player.position[0] - from[0]), Math.abs(player.position[1] - from[1])));
     const impactDelayTicks = Math.floor(flightEnd / 30);
     const attack = rollNpcAttack({
@@ -558,12 +585,12 @@ class OcellusEncounter {
       this.later(telegraphAt, (ctx) => this.telegraph(ctx, crack, telegraphDelay));
       this.later(telegraphAt + quadrantStrikeTicks, (ctx) => {
         this.strike(ctx, crack);
-        if (i + 1 === sayOnStrike) this.say(ctx, this.boss(ctx.world), this.pick(quadrantLines));
-      });
+        if (i + 1 === sayOnStrike && !this.shieldBroken) this.say(ctx, this.boss(ctx.world), this.pick(quadrantLines));
+      }, true);
     }
     this.later(quadrantSlamTicks, (ctx) => this.slam(ctx));
     this.later(quadrantSlamTicks + afterSlamTicks, (ctx) => {
-      this.heading = quadrantOrder[(quadrantOrder.indexOf(this.lastQuadrant) + 1) % quadrantOrder.length];
+      this.heading = this.tour[(this.tour.indexOf(this.lastQuadrant) + 1) % this.tour.length];
       this.setOff(ctx);
     });
   }
@@ -578,10 +605,13 @@ class OcellusEncounter {
     this.visual(context, { graphics: crack.tiles.map((tile, i) => onTile(i === 0 ? tip : body, tile, delay + i)) });
     context.tickEvents.emit({ type: "ocellus_crack_telegraph", tile: [...crack.tiles[0]], tick: context.tick, delayCycles: delay }); // its sound (audio.js)
   }
+  // OBS (REC, 8 fights): a crack telegraphed before his shield broke still strikes on its tick, 1 to 4 ticks after his
+  // line, with its hit on a blocker and his heal; none is telegraphed after it.
   strike(context, crack) {
+    const telegraphed = this.cracks.includes(crack);
     this.cracks = this.cracks.filter((other) => other !== crack);
     const boss = this.boss(context.world);
-    if (!boss?.alive || this.shieldBroken) return;
+    if (!boss?.alive || !telegraphed || this.phase === "blade") return;
     const [, , strike] = crackGraphics(crack.flow);
     this.visual(context, { graphics: [...crack.tiles.map((tile, i) => onTile(strike, tile, i)), onActor(spotAnims.crackStrike, boss)] });
     context.tickEvents.emit({ type: "ocellus_crack", tile: [...crack.tiles[crack.tiles.length - 1]], tick: context.tick }); // its sound (audio.js)
@@ -593,29 +623,31 @@ class OcellusEncounter {
       return;
     }
     this.unblocked++;
-    if (this.phase === "centre") this.centreUnblocked++;
+    this.meter = Math.min(meterMax, this.meter + unblockedHeal);
     // WIKI: an unblocked crack heals him slightly.
     healNpc(boss, unblockedHeal, context.tickEvents);
   }
-  // OBS (REC): the slam, and a tick later its ring drawn and its hit on a player who was within 2 tiles of his edge
-  // as he slammed.
-  slam(context) {
+  // OBS (REC, 186 slams): the slam, with his spot animation 4261 in a quadrant (59 of 59) and never in the centre (0 of 127: there
+  // only the crack's own 4260), and a tick later its ring drawn, the tiles beside him at once and the next ring 2 cycles on (7,263 of 7,263),
+  // and its hit on a player within 2 tiles of his edge as the slam's tick ended (slamRange): his tile as this task
+  // runs, before his step of the tick.
+  slam(context, inCentre = false) {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.shieldBroken) return;
-    this.visual(context, { animations: [[bossActorId, "slam"]], graphics: [onActor(spotAnims.slam, boss)] });
-    const player = context.world.getPlayer();
-    const caught = player.alive && edgeDistance(boss.position, bossSize, player.position) <= slamRange;
+    this.visual(context, { animations: [[bossActorId, "slam"]], graphics: inCentre ? [] : [onActor(spotAnims.slam, boss)] });
     this.later(slamHitTicks, (ctx) => {
       if (this.shieldBroken) return;
       const ring = [];
       for (let x = boss.position[0] - slamRange; x < boss.position[0] + bossSize + slamRange; x++) {
         for (let y = boss.position[1] - slamRange; y < boss.position[1] + bossSize + slamRange; y++) {
-          if (edgeDistance(boss.position, bossSize, [x, y]) === 0 || !isFloor([x, y])) continue;
-          ring.push(onTile(slamRing[(x * 7 + y * 13) % slamRing.length], [x, y], (x + y) % 2 ? 2 : 0));
+          const off = edgeDistance(boss.position, bossSize, [x, y]);
+          if (off === 0 || !isFloor([x, y])) continue;
+          ring.push(onTile(slamRing[(x * 7 + y * 13) % slamRing.length], [x, y], off === 1 ? 0 : 2));
         }
       }
       this.visual(ctx, { graphics: ring });
-      if (caught) this.hurt("Slam", slamDamage);
+      const player = ctx.world.getPlayer();
+      if (player.alive && edgeDistance(boss.position, bossSize, player.position) <= slamRange) this.hurt("Slam", slamDamage);
     });
   }
 
@@ -634,7 +666,10 @@ class OcellusEncounter {
       if (this.shieldBroken) return;
       const ocellus = this.boss(ctx.world);
       this.teleport(ocellus, ctx);
-      this.later(teleportToRoundTicks, (c) => this.centreRound(c, 0, this.firstFacing()));
+      // OBS (REC, 34 of 34): he faces his first round's way from the tick he is there.
+      const facing = this.firstFacing();
+      this.face(ocellus, facing);
+      this.later(teleportToRoundTicks, (c) => this.centreRound(c, 0, facing));
     });
   }
   teleport(boss, context) {
@@ -643,8 +678,8 @@ class OcellusEncounter {
     boss.previousPosition = [...centre];
     this.visual(context, { animations: [[bossActorId, "teleport"]], graphics: [onActor(spotAnims.teleport, boss)] });
   }
-  // OBS (REC, 22 centres in 11 raids): one of his first round's two cracks runs toward the quarter of the room he
-  // charged in, where he stood then (22 of 22): his front-left one in 14, his front-right in 8. inferred: either,
+  // OBS (REC, 50 centres in 25 fights): one of his first round's two cracks runs toward the quarter of the room he
+  // charged in, where he stood then (49 of 50): his front-left one in 31, his front-right in 18. inferred: either,
   // as often.
   firstFacing() {
     const corner = quadrants[this.chargedIn ?? this.lastQuadrant ?? "southWest"].inward.map((v) => -v);
@@ -655,7 +690,6 @@ class OcellusEncounter {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.shieldBroken) return;
     this.phase = "centre";
-    if (round === 0) this.centreUnblocked = 0;
     this.face(boss, facing);
     this.visual(context, { animations: [[bossActorId, "gather"]] });
     // OBS (REC): the front-left crack's telegraph at once, the front-right's 60 cycles on; they strike 4 and 6
@@ -663,9 +697,9 @@ class OcellusEncounter {
     const cracks = ["left", "right"].map((side, i) => ({ ...centreCrack(facing, side), strikeAt: this.now + centreStrikes[i], withSlam: i === 1 }));
     cracks.forEach((crack, i) => {
       this.telegraph(context, crack, i * telegraphDelay);
-      this.later(centreStrikes[i], (ctx) => this.strike(ctx, crack));
+      this.later(centreStrikes[i], (ctx) => this.strike(ctx, crack), true);
     });
-    this.later(centreStrikes[1], (ctx) => this.slam(ctx));
+    this.later(centreStrikes[1], (ctx) => this.slam(ctx, true));
     if (round + 1 < centreRounds) {
       this.later(roundTicks, (ctx) => this.centreRound(ctx, round + 1, clockwise(facing)));
       return;
@@ -673,22 +707,25 @@ class OcellusEncounter {
     this.later(releaseSayTicks, (ctx) => {
       const ocellus = this.boss(ctx.world);
       if (!ocellus?.alive || this.shieldBroken) return;
-      this.lastRelease = releases.find(({ unblockedAtMost }) => this.centreUnblocked <= unblockedAtMost);
+      this.lastRelease = releases.find(({ below }) => this.meter < below);
+      this.meter = Math.max(0, this.meter - meterSpent);
       this.say(ctx, ocellus, this.lastRelease.say);
     });
     this.later(releaseTicks, (ctx) => this.release(ctx));
   }
-  // OBS (REC): his release, its graphic on the player, and a tick later the blow.
+  // OBS (REC): his release, its graphic on the player, and the blow as it shows (releaseHit).
   release(context) {
     const boss = this.boss(context.world);
     if (!boss?.alive || this.shieldBroken) return;
     const player = context.world.getPlayer();
     const { blows } = this.lastRelease;
-    this.visual(context, { animations: [[bossActorId, "release"]], graphics: player.alive ? [onActor(spotAnims.release, player)] : [] });
-    this.later(releaseHitTicks, () => {
+    const hit = releaseHit(edgeDistance(boss.position, bossSize, player.position));
+    this.visual(context, { animations: [[bossActorId, "release"]], graphics: player.alive ? [onActor(spotAnims.release, player, hit.delay)] : [] });
+    this.later(hit.ticks, () => {
       if (this.shieldBroken) return;
       for (let i = 0; i < blows; i++) this.hurt("Release", releaseDamage);
     });
+    this.later(prayAfterReleaseTicks, () => !this.shieldBroken && (this.prayingMelee = true));
     this.centresDone++;
     this.later(afterReleaseTicks, (ctx) => this.setOff(ctx));
   }
@@ -714,7 +751,6 @@ class OcellusEncounter {
     boss.untargetable = true;
     this.prayingMelee = false;
     this.dropTasks();
-    this.cracks = [];
     const wasPhase = this.phase;
     this.phase = "breaking";
     if (!context) return;
@@ -891,6 +927,7 @@ class OcellusEncounter {
         cracks: this.cracks.map(({ tiles, strikeAt, withSlam }) => ({ tiles: tiles.map((tile) => [...tile]), inTicks: strikeAt - this.now, withSlam })),
         blocked: this.blocked,
         unblocked: this.unblocked,
+        meter: this.meter,
         healingCharges: this.healingCharges,
         release: this.lastRelease?.say ?? null,
         blade: this.blade.snapshot(),
