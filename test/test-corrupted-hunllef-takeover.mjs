@@ -69,8 +69,11 @@ const tornadoes = (engine) => [...engine.worldState.actors.keys()].filter((id) =
   const { takeover, state } = playOn(22);
   assert.deepEqual([takeover.hp, takeover.offProtectionHits, takeover.countedAttacks, takeover.nextAttackAt], [hpAt(22), 2, 2, 3]);
   assert.equal(takeover.floor.length, 36);
-  assert.deepEqual(state().floor.map(({ state: s, damageAt, clearAt }) => [s, damageAt, clearAt])[0], ["warning", 5, 19]);
+  assert.deepEqual(state().floor.map(({ state: s, damageAt }) => [s, damageAt])[0], ["warning", 5]);
   assert.equal(playOn(22, 5).state().floor[0].state, "damage");
+  // It burns till 19, when the next pattern warns.
+  assert.equal(playOn(22, 18).state().floor[0].state, "damage");
+  assert.equal(playOn(22, 19).state().floor[0].state, "warning");
 }
 
 {
@@ -111,7 +114,9 @@ const tornadoes = (engine) => [...engine.worldState.actors.keys()].filter((id) =
 {
   // 150, under a third: the floor warning since 148 burns on 151 (3 ticks) and clears on 157 (6).
   const { state } = playOn(150);
-  assert.deepEqual(state().floor.map(({ state: s, damageAt, clearAt }) => [s, damageAt, clearAt])[0], ["warning", 1, 7]);
+  assert.deepEqual(state().floor.map(({ state: s, damageAt }) => [s, damageAt])[0], ["warning", 1]);
+  assert.equal(playOn(150, 6).state().floor[0].state, "damage");
+  assert.equal(playOn(150, 7).state().floor[0]?.state, "warning");
 }
 
 // Dead (173): nothing to take over.

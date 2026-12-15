@@ -189,8 +189,11 @@ export function readHunllefTakeover(observation, { toLocal, recording }, rules) 
   const summons = attacks.filter(({ kind }) => kind === "tornado");
   const lastSummon = summons.at(-1) ?? null;
   const summonAt = lastSummon && lastSummon.t + rules.tornadoSpawnAfter > T ? rel(lastSummon.t + rules.tornadoSpawnAfter) : null;
-  // The simulator's own rule for his next: its interval after his last, or after the fight's start as its run's.
-  const nextTornadoAt = lastSummon ? rel(lastSummon.t + rules.tornadoInterval) : rel(fight.start + rules.firstTornado);
+  // The simulator's own rule for his next: 10 to 14 of his attacks after his last summon (encounter.js,
+  // tornadoAttackGap). His attacks so far, a summon among them, and which was his last summon (-1: none yet); the run
+  // rolls the gap from there.
+  const attacksMade = attacks.length;
+  const lastTornadoAttack = lastSummon ? attacks.lastIndexOf(lastSummon) : -1;
 
   // The floor: the tiles warning or burning, and when each turns (the game's lengths for his hitpoints now).
   const phase = phaseOf(hp);
@@ -216,7 +219,10 @@ export function readHunllefTakeover(observation, { toLocal, recording }, rules) 
   }
   // OBS: back to back, the next pattern warning as the last stops burning; before the first, 9 ticks into the fight.
   const nextPatternAt = clearAt ?? (damageAt !== null ? damageAt + rules.floorDamage[phase] : Math.max(1, rel(fight.start + rules.firstPattern)));
-  const lastPattern = fight.patterns.length ? { patternId: "recorded", phase, startTick: rel(fight.patterns.filter(({ state }) => state === "warning").at(-1)?.t ?? fight.patterns.at(-1).t) } : null;
+  // The encounter's floor clock clears a pattern twice its warning after it burns (encounter.js, advanceFloor): the
+  // game's burn lengths above are just that, so the burn's start is its clearing less its length.
+  const lastPattern = fight.patterns.length ? { patternId: "recorded", phase, startTick: rel(fight.patterns.filter(({ state }) => state === "warning").at(-1)?.t ?? fight.patterns.at(-1).t),
+    damageAt: damageAt ?? (clearAt !== null ? clearAt - rules.floorDamage[phase] : null) } : null;
 
   const takeover = {
     begun: true,
@@ -233,7 +239,8 @@ export function readHunllefTakeover(observation, { toLocal, recording }, rules) 
     shots,
     tornadoes,
     summonAt,
-    nextTornadoAt,
+    attacksMade,
+    lastTornadoAttack,
     floor,
     nextPatternAt,
     lastPattern,

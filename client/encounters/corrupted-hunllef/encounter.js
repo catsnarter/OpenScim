@@ -179,7 +179,8 @@ export class CorruptedHunllefEncounter {
     this.nextAttackTick = takeover.nextAttackAt;
     this.nextPursuitTick = 0;
     this.pendingSwitchTick = takeover.switchAt;
-    this.nextTornadoTick = takeover.nextTornadoAt;
+    this.attacksMade = takeover.attacksMade;
+    this.tornadoDueAttack = this.rollTornadoGap(takeover.lastTornadoAttack);
     this.pendingTornadoSummonTick = takeover.summonAt;
     this.nextTornadoId = takeover.tornadoes.length;
     this.tornadoes = new Map(takeover.tornadoes.map(({ expiresAt }, n) => [`hunllef-tornado-${n}`, { expiresAt }]));
@@ -523,8 +524,6 @@ export const corruptedHunllefTakeoverRules = {
   attacksPerStyle,
   attackInterval,
   hitDelay: 2, // processNpcTick: impactDelayTicks
-  tornadoInterval,
-  firstTornado: readyTicks + tornadoInterval, // reset: his first, as the run's
   // OBS (Outside, the one public fight): what is under way plays on with the game's timings.
   firstAttack: 5, // his first attack after the player comes into the room
   firstPattern: 9, // the floor's first pattern
