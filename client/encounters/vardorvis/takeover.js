@@ -91,6 +91,7 @@ export function readVardorvisTakeover(observation, { kind, toLocal }, rules) {
     strangleDue: false,
     strangles: animsOf([rules.seqs.strangleStart]).length,
     lastSetWasStrangle: false,
+    axeSetsSinceStrangle: rules.strangle.axeSetsBetween,
     tendrils: [],
     axes: [],
     heads: [],
@@ -169,6 +170,11 @@ export function readVardorvisTakeover(observation, { kind, toLocal }, rules) {
       notes.push("axe-clock");
     }
   }
+  // The axe sets since his last strangle (encounter.js, axeSetsSinceStrangle): before the first, counted on from
+  // strangle.axeSetsBetween as a run's are.
+  result.axeSetsSinceStrangle = result.strangleDue ? 0
+    : lastStrangle !== null ? setTicks.filter((t) => t > lastStrangle).length
+    : rules.strangle.axeSetsBetween + setTicks.length;
   if (result.nextAxesTick !== null) result.nextAxesTick = at(result.nextAxesTick);
 
   // The tendrils still rising.
