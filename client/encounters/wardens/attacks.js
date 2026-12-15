@@ -1,5 +1,5 @@
 import { isNpcInAttackRange } from "../shared/npcAttack.js";
-import { beams, center, circle, distance, drones, finalFloor, floor, key, safe, trough } from "./floor.js";
+import { beams, circle, distance, drones, finalFloor, key, safe } from "./floor.js";
 import { cue, name, say } from "./actors.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
@@ -26,74 +26,145 @@ export function impacts(f, ctx) {
   return hits;
 }
 
+// OBS Outside cWzt-Ete93nYAkePYl1PvA and Y3k7Kc7xmn5NN4hLyC94WQ.
+// Energy starts three tiles from centre and runs a tile per tick. The
+// paths branch at the fourth tile. Unobserved lane choices are seeded.
 export function charge(f, c) {
   const pos = c.world.getPlayer().position;
+  const period = f.config.ancientHaste ? 2 : 3; // OBS fast, inferred standard
   for (const side of ["west", "east"]) {
+    const sign = side === "west" ? -1 : 1;
     const line = f.feed[side];
-    if (c.tick % 3 === 1) {
-      const blocked = trough(side).some((tile) => key(tile) === key(pos));
-      cue(c, "obelisk", null, 2227, 2, blocked ? c.world.getPlayer() : c.world.getNpc(side)); // CACHE
-      if (blocked) {
+    if (c.tick === 2 && side === "west") cue(c, "obelisk", "charge"); // OBS 9721
+    if (c.tick >= 2 && (c.tick - 2) % period === 0) {
+      const lane = line.launched++ === 0 ? 0 : Math.floor(f.random() * 3) - 1;
+      line.packets.push({ start: c.tick, lane });
+    }
+    // Inferred meter fit: one unit per tick and two per arriving packet.
+    // Unblocked fast side fires at +28 then every 24 ticks. Blocking
+    // the mouth through +31 delays it to +43 and +68 in the duo replay.
+    if (c.tick >= 4 && c.tick >= line.resume) line.power++;
+    line.packets = line.packets.filter((packet) => {
+      const age = c.tick - packet.start;
+      const tile = [32 + sign * (3 + age), 34 + packet.lane * Math.min(2, age)];
+      packet.tile = tile;
+      const mouth = age === 0 && pos[0] === 32 + 2 * sign && pos[1] === 34;
+      if (mouth || key(tile) === key(pos)) {
         line.blocks++;
-        queue(f, c, 0, "Energy absorption", 3); // WIKI
+        queue(f, c, mouth ? 0 : 1, "Energy absorption", 3);
+        return false;
       }
-      line.power += blocked ? 1 : 4;
+      if (age < 10) return true;
+      if (c.tick >= line.resume) line.power += 2;
+      return false;
+    });
+    if (line.releaseAt === c.tick) {
+      if (line.charged) {
+        // OBS 2238 is the west shot, 2237 east. Both fly 420 cycles.
+        cue(c, side, null, side === "west" ? 2238 : 2237, 14);
+        queue(f, c, 14, name(side) + " charged shot", side === "west" ? [15, 30] : [22, 45]); // WIKI solo caps
+      } else {
+        // OBS objects appear three ticks after 9667 and animate four
+        // ticks later. Damage frame inferred from the first animation.
+        queue(f, c, 4, name(side) + " drones", [12, 25], drones(side));
+      }
     }
-    if (line.power < (f.config.ancientHaste ? 24 : 32)) continue;
+    if (line.power < 42 || c.tick < line.next) continue;
     line.power = 0;
-    if (line.shot) {
-      say(c, side, "Charged shot!");
-      cue(c, side, null, side === "east" ? 2238 : 2237, 6); // CACHE
-      // WIKI solo caps of 30 and 45.
-      queue(f, c, 6, name(side) + " charged shot", side === "east" ? [15, 30] : [22, 45]);
-    } else {
-      say(c, side, "Drones!");
-      queue(f, c, 4, name(side) + " drones", [12, 25], drones(side));
-    }
+    line.resume = c.tick + 4;
+    line.next = c.tick + (f.config.ancientHaste ? 24 : 30);
+    line.charged = line.shot;
     line.shot = !line.shot;
+    line.releaseAt = c.tick + 3;
+    cue(c, side, "release");
+    say(c, side, line.charged ? "Charged shot!" : "Drones!");
   }
 }
 
-function cast(f, c, source, style, divine = false) {
+function cast(f, c, source, style, divine = false, animate = true) {
   const projectile = divine
     ? { melee: 2204, range: 2206, magic: 2208 }[style]
-    : { range: 2241, magic: 2208 }[style]; // CACHE
-  const delay = divine ? 5 : style === "melee" ? 0 : 3;
+    : { range: 2241, magic: source === "shield" ? 2224 : 2208 }[style]; // CACHE
+  const delay = divine ? 4 : style === "melee" ? 0 : 3;
   const label = divine ? "Divine projectile" : source === "shield" ? "Warden" : source;
   say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
-  cue(c, source, source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
+  cue(c, source, animate && source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
   queue(f, c, delay, label + " " + style, divine ? [26, 48] : [6, 26], [], style);
 }
 export function shield(f, c) {
   const npc = c.world.getNpc("shield");
   if (!npc?.alive) return;
   const player = c.world.getPlayer();
+  // OBS animation 9660/9661 precedes projectile creation by two ticks.
+  // 2241 and 2224 travel three ticks, divine projectiles travel four.
+  if (f.shot?.due === c.tick) {
+    const { style, divine, bind } = f.shot;
+    f.shot = null;
+    if (bind) {
+      const tile = [...player.position];
+      say(c, "shield", "Imprisonment!");
+      cue(c, "shield", null, 2210, 3, tile);
+      queue(f, c, 3, "Imprisonment", [8, 18], [tile], "typeless", { bind: true });
+    } else {
+      if (divine) c.setProtectionPrayer(null);
+      cast(f, c, "shield", style, divine, false);
+    }
+  }
   if (c.tick >= f.attackAt) {
     const close = isNpcInAttackRange(npc, player, 1);
-    if (++f.casts % 5 === 0) {
-      if (f.core.hp > 0.55 * f.core.maxHp) {
-        // WIKI 55%
-        c.setProtectionPrayer(null);
-        cast(f, c, "shield", ["magic", "range", "melee"][Math.floor(f.random() * 3)], true);
-      } else {
-        say(c, "shield", "Imprisonment!");
-        cue(c, "shield", "magic", 2210, 4, player.position); // CACHE, WIKI targets launch tile
-        queue(f, c, 4, "Imprisonment", [8, 18], [[...player.position]], "typeless", { bind: true });
-      }
-    } else cast(f, c, "shield", close ? "melee" : f.random() < 0.5 ? "magic" : "range");
-    f.attackAt = c.tick + (f.config.acceleration ? 5 : 7);
+    const special = ++f.casts >= f.specialAt;
+    const divine = special && f.core.hp > 0.55 * f.core.maxHp; // WIKI
+    const bind = special && !divine;
+    if (special) f.specialAt += divine ? 8 : 4; // OBS four casts between binds, inferred divine repeat
+    if (close && !special) cast(f, c, "shield", "melee");
+    else {
+      const style = divine
+        ? ["magic", "range", "melee"][Math.floor(f.random() * 3)]
+        : bind || f.random() < 0.5
+          ? "magic"
+          : "range";
+      cue(c, "shield", special ? "magic" : style);
+      f.shot = { due: c.tick + 2, style, divine, bind };
+    }
+    f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS fast cadence, inferred standard
   }
   if (c.tick >= f.beamAt) {
-    const type = ["converge", "windmill", "skull"][f.beams++ % 3];
+    // OBS first pattern varies. WIKI exhaust the set before repeating.
+    if (!f.patterns.length) f.patterns = ["converge", "windmill", "skull"];
+    const [type] = f.patterns.splice(Math.floor(f.random() * f.patterns.length), 1);
+    cue(c, "pillar", "beam");
     say(c, "pillar", type === "skull" ? "Lightning skull" : type === "converge" ? "Converging beam" : "Windmill");
-    const count = type === "converge" ? 10 : type === "windmill" ? 8 : 1;
+    // OBS ten 2225 launches at two-tick intervals, each with four ticks of flight.
+    if (type === "skull") f.skullAt = c.tick + 3;
+    const count = type === "converge" ? 24 : type === "windmill" ? 12 : 0;
     for (let i = 0; i < count; i++) {
       const tiles = beams(type, i, player.position);
-      queue(f, c, 4 + i, "Obelisk " + type, f.config.penetration ? [18, 34] : [8, 20], tiles, "typeless", {
+      // OBS 2235 axes start six ticks apart. 2236 precedes 2234 by three.
+      const delay = type === "windmill" ? 7 + 3 * i : (i < 12 ? 9 : 15) + (i % 12);
+      if (!tiles.length) continue;
+      queue(f, c, delay, "Obelisk " + type, f.config.penetration ? [18, 34] : [8, 20], tiles, "typeless", {
         penetrate: f.config.penetration,
       });
     }
-    f.beamAt = c.tick + (f.config.acceleration ? 17 : 24);
+    // OBS 38 ticks between consecutive short patterns in accelerated runs.
+    f.beamAt = c.tick + (f.config.acceleration ? 38 : 46) + (type === "windmill" ? 22 : 0);
+  }
+  if (c.tick === f.skullAt) {
+    // Inferred solo target selection within the arena.
+    const tile = [22 + Math.floor(f.random() * 21), 23 + Math.floor(f.random() * 23)];
+    cue(c, "pillar", null, 2225, 4, tile);
+    queue(
+      f,
+      c,
+      4,
+      "Obelisk skull",
+      f.config.penetration ? [18, 34] : [8, 20],
+      beams("skull", 0, tile),
+      "typeless",
+      { penetrate: f.config.penetration },
+    );
+    f.skullAt = ++f.skullCount === 10 ? null : c.tick + 2;
+    if (!f.skullAt) f.skullCount = 0;
   }
   // WIKI idle shields regenerate. Inferred delay, period and amount.
   const idle = c.tick - f.lastShieldHit;

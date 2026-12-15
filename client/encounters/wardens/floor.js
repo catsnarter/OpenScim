@@ -12,21 +12,33 @@ export const distance = ([x, y], [a, b]) => Math.max(Math.abs(x - a), Math.abs(y
 
 export function trough(side) {
   const sign = side === "east" ? 1 : -1;
-  // WIKI two troughs. Inferred lanes either side of each feed.
-  return floor.filter(([x, y]) => (x - 32) * sign >= 2 && (x - 32) * sign <= 6 && Math.abs(y - 34) <= 1);
+  // OBS 2196 discharge fans into three lanes on each side.
+  return floor.filter(([x, y]) => {
+    const dx = (x - 32) * sign,
+      dy = Math.abs(y - 34);
+    return ((dx === 2 || dx === 3) && dy === 0) || (dx === 4 && dy <= 1) || (dx >= 5 && (dy === 0 || dy === 2));
+  });
+}
+// OBS objects 45748/45750 and 45749/45751, including the outer edge.
+export function droneCenters(side) {
+  const result = [];
+  for (let x = 23; x <= 41; x += 3)
+    for (let y = 22; y <= 46; y += 3) {
+      if (x === 32 && y === 34) continue;
+      if (((x - 23 + y - 22) / 3) % 2 === (side === "west" ? 1 : 0)) result.push([x, y]);
+    }
+  return result;
 }
 export function drones(side) {
-  // Inferred interleaved pyramids. WIKI edges by the stairs stay clear.
-  return floor.filter(
-    ([x, y]) => y > 23 && y < 45 && (Math.floor(x / 2) + Math.floor(y / 2)) % 2 === (side === "east" ? 1 : 0),
-  );
+  const centers = droneCenters(side);
+  // Inferred 3x3 contact area around each recorded anchor.
+  return floor.filter((tile) => centers.some((p) => distance(p, tile) <= 1));
 }
 export function circle(tile, radius) {
   return floor.filter((p) => distance(tile, p) <= radius);
 }
 export function beams(type, step, origin) {
   // WIKI axes converge, four arms rotate, skull's cardinal neighbours are safe.
-  // Inferred discrete sectors, spacing and rotation step.
   if (type === "skull")
     return circle(origin, 3).filter(
       ([x, y]) =>
@@ -36,14 +48,19 @@ export function beams(type, step, origin) {
     const dx = x - 32,
       dy = y - 34;
     if (type === "converge") {
-      const [along, across] = step < 5 ? [dy, dx] : [dx, dy];
-      return Math.abs(along) >= Math.abs(across) && Math.floor(Math.abs(along) / 2) === 5 - (step % 5);
+      // OBS 2235 fronts advance from the outer tips toward the pillar.
+      const vertical = step < 12;
+      const [along, across] = vertical ? [Math.abs(dy), Math.abs(dx)] : [Math.abs(dx), Math.abs(dy)];
+      const width = vertical ? (along === 2 ? 0 : along - 1) : along;
+      return along >= 2 && across <= Math.min(9, width) && (vertical ? 12 : 11) - along + across === step % 12;
     }
-    const angle = (step * Math.PI) / 16;
-    return (
-      Math.abs(dx * Math.cos(angle) - dy * Math.sin(angle)) < 0.66 ||
-      Math.abs(dy * Math.cos(angle) + dx * Math.sin(angle)) < 0.66
-    );
+    // OBS 2236 and 2234 cover five 18-degree sectors per quarter turn.
+    // The cardinal tiles belong to both sectors adjoining the axis.
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) return false;
+    const sector = step % 5;
+    if (!dx || !dy) return sector <= 1;
+    const angle = (Math.atan2(dx, dy) * 10) / Math.PI;
+    return ((-Math.floor(angle) % 5) + 5) % 5 === sector;
   });
 }
 export const safe = (x, slam) => (slam === "east" ? x < 32 : slam === "west" ? x > 32 : x === 32); // WIKI
@@ -86,7 +103,9 @@ export function markers(state, flat = false) {
       for (const p of trough(side)) paint(p, side === "east" ? "#FFA634" : "#4FD7FA", 0.36);
       paint([side === "east" ? 36 : 28, 34], "#FFDF8F", 0.75, side === "east" ? "Tumeken" : "Elidinis");
     }
+    for (const tile of state.energy ?? []) paint(tile, "#ffed9c", 1, "◆");
   }
+  if (state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
   if (state.phase === "final") {
     for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
   }

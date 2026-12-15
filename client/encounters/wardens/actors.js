@@ -10,28 +10,30 @@ export const ids = {
   broken: 11752,
   skull: 11772,
   west: {
-    statue: 11746,
+    statue: 11748,
     shield: [11753, 11754],
     down: 11755,
-    core: 11770,
+    core: 11771, // OBS Elidinis in all eight Outside recordings
     final: 11761,
     phantoms: [11777, 11776],
   },
   east: {
-    statue: 11747,
+    statue: 11749,
     shield: [11756, 11757],
     down: 11758,
-    core: 11771,
+    core: 11770, // inferred counterpart
     final: 11762,
     phantoms: [11774, 11775],
   },
 };
 export const other = (side) => (side === "east" ? "west" : "east");
 export const name = (side) => (side === "east" ? "Tumeken" : "Elidinis");
-// Inferred placements in region 15184's level-one floor.
+// OBS region 15184. Active shield positions are the first stops after
+// walking five tiles toward the obelisk. East approach inferred by symmetry.
+export const statues = { west: [16, 32], east: [44, 32] };
 export const obeliskTile = [31, 33],
   finalTile = [30, 32], // OBS southwest tile
-  starts = { west: [22, 32], east: [38, 32] };
+  starts = { west: [21, 32], east: [39, 32] };
 export const playerStart = [34, 31],
   finalStart = [31, 40];
 
@@ -92,7 +94,7 @@ export function actor(
 export function initial() {
   return [
     actor("obelisk", ids.obelisk, obeliskTile, { role: "boss", size: 3 }),
-    ...["east", "west"].map((s) => actor(s, ids[s].statue, starts[s], { decor: true })),
+    ...["east", "west"].map((s) => actor(s, ids[s].statue, statues[s], { decor: true })),
   ];
 }
 

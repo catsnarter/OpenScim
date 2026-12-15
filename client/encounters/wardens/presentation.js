@@ -14,17 +14,17 @@ const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
 const renderConfig = {
   terrainMapSquare: mapSquare,
   locRender: { bounds: null, levels: [0], excludedLocIds: [45627, 45747] }, // CACHE static obelisk
-  spotAnimIds: [2197, 2198, 2204, 2206, 2208, 2210, 2227, 2235, 2237, 2238, 2241],
+  spotAnimIds: [2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240, 2241],
   preloadNpcTypes: [
     preload(ids.obelisk, 9720, { charge: 9721 }),
-    preload(ids.broken, 9723),
+    preload(ids.broken, 9723, { charge: 9724, beam: 9728 }),
     preload(ids.skull, 9736),
     ...[ids.west, ids.east].flatMap((side) => [
-      preload(side.statue, 9665),
+      preload(side.statue, 9665, { release: 9667 }),
       preload(side.core, 9704),
-      preload(side.down, 9671),
+      preload(side.down, 9671, { kneel: 9670 }),
       ...side.shield.map((id) =>
-        preload(id, 9653, { melee: 9659, range: 9660, magic: 9661 }, { walkSeqId: 9649 }),
+        preload(id, 9653, { melee: 9659, range: 9660, magic: 9661, rise: 9672 }, { walkSeqId: 9649 }),
       ),
       preload(
         side.final,
@@ -55,10 +55,16 @@ function phaseHint(s) {
       return "Block a trough to choose the other Warden";
     case "waking":
       return name(s.side) + " awakens";
+    case "falling":
+      return "Core incoming  ·  " + remaining + " ticks";
+    case "rising":
+      return name(s.side) + " rises  ·  Switch to " + (s.style === "range" ? "Ranged" : "Magic");
     case "shield":
       return name(s.side) + "  ·  Use " + (s.style === "range" ? "Ranged" : "Magic") + "  ·  Core " + s.coreHp;
     case "core":
       return "Melee the core  ·  " + remaining + " ticks  ·  " + s.coreHp + " HP";
+    case "defeated":
+      return "Core destroyed";
     case "restoring":
       return name(other(s.side)) + " returns in " + remaining + " ticks";
     case "siphons":

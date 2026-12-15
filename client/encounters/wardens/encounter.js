@@ -2,7 +2,7 @@ import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
-import { coreDamage, coreIsExposed, exposeCore, nextSiphonThreshold, shieldHitRange } from "./combatRules.js";
+import { coreDamage, exposeCore, nextSiphonThreshold, shieldHitRange } from "./combatRules.js";
 import {
   actor,
   initial,
@@ -105,11 +105,19 @@ export class WardensEncounter {
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
-    this.feed = { east: { power: 0, blocks: 0, shot: false }, west: { power: 0, blocks: 0, shot: false } };
+    const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0 });
+    this.feed = { east: feed(), west: feed() };
+    this.patterns = [];
+    this.shot = null;
+    this.skullAt = null;
+    this.skullCount = 0;
+    this.specialAt = 6; // OBS typical first divine projectile, other runs vary
+    this.shieldPosition = [...starts[this.side]];
+    this.coreTile = null;
     this.downs = 0;
     this.waves = this.phase === "enrage" ? 4 : 0;
     this.slamIndex = 0;
-    this.casts = this.beams = this.phantomShots = 0;
+    this.casts = this.phantomShots = 0;
     this.core = { hp: getMonsterHitpoints(ids[this.side].down), maxHp: getMonsterHitpoints(ids[this.side].down) };
     this.window = null;
     this.edge = 45; // OBS north edge
@@ -120,8 +128,8 @@ export class WardensEncounter {
     this.skipped = 0;
     this.lastShieldHit = 0;
     this.deadline = 0;
-    this.attackAt = this.phase === "shield" ? 5 : this.interval; // inferred, same delay as startShield
-    this.beamAt = 12; // inferred
+    this.attackAt = this.phase === "shield" ? 8 : this.interval; // inferred, same delay as startShield
+    this.beamAt = this.config.acceleration ? 15 : 22; // OBS first accelerated warning, inferred standard
     this.spellAt = 5;
     this.bombAt = 7;
     this.lightningAt = 1;
@@ -212,7 +220,7 @@ export class WardensEncounter {
     };
   }
   shieldNpc() {
-    const n = actor("shield", ids[this.side].shield[this.downs % 2], starts[this.side], {
+    const n = actor("shield", ids[this.side].shield[this.downs % 2], this.shieldPosition, {
       role: "boss",
       range: this.side === "east" ? 1 : 9,
     }); // inferred ranges
@@ -249,8 +257,33 @@ export class WardensEncounter {
   resolveHazards(c) {
     this.tick = c.tick;
     if (this.outcome.phase !== "active") return [];
-    if (this.phase === "core" && !coreIsExposed(this.window, c.tick)) this.closeCore(c);
-    if (this.phase === "waking" && c.tick >= this.deadline) this.startShield(c);
+    if (this.phase === "core" && c.tick >= this.window.closesAt) this.closeCore(c);
+    if (this.phase === "waking" && c.tick === this.deadline - 15) {
+      // OBS broken obelisk to powered Warden is two ticks. Leave the
+      // statue in view through the wake animation before it moves.
+      c.despawnNpc(other(this.side));
+      say(c, this.side, name(this.side) + " awakens!");
+    }
+    if (this.phase === "waking" && c.tick >= this.deadline) {
+      c.despawnNpc(this.side);
+      this.shieldPosition = [...starts[this.side]];
+      this.startShield(c);
+    }
+    if (this.phase === "falling") {
+      if (c.tick === this.deadline - 2) cue(c, "kneeling", null, 2240, 2, this.coreTile);
+      if (c.tick >= this.deadline) this.landCore(c);
+    }
+    if (this.phase === "rising" && c.tick >= this.deadline) {
+      c.despawnNpc("kneeling");
+      this.startShield(c);
+    }
+    if (this.phase === "defeated" && c.tick >= this.deadline) {
+      c.despawnNpc("kneeling");
+      c.despawnNpc("pillar");
+      this.phase = "restoring";
+      say(c, "player", name(other(this.side)) + " is restored!");
+      this.deadline = c.tick + 15; // OBS restoration message to first definition
+    }
     if (this.phase === "restoring" && c.tick >= this.deadline) {
       this.phase = "final";
       setArenaConfig(this.getArenaConfig());
@@ -281,34 +314,59 @@ export class WardensEncounter {
     this.phase = "shield";
     c.spawnNpc(this.shieldNpc());
     if (!c.world.getNpc("pillar")) c.spawnNpc(this.pillar());
-    this.attackAt = c.tick + 5;
-    this.beamAt = c.tick + 12; // inferred
+    // OBS first attack at activation +23 (+15 before movement), then
+    // four ticks after reformation. Next special slot is inferred.
+    this.attackAt = c.tick + (this.downs ? 4 : 8);
+    this.casts = 0;
+    this.specialAt = this.downs ? (this.core.hp <= this.core.maxHp * 0.55 ? 1 : 2) : 6;
+    if (this.downs) cue(c, "shield", "rise");
+    if (!this.downs) {
+      this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
+      cue(c, "pillar", "charge");
+    } else this.beamAt = c.tick + this.beamRemaining;
     this.lastShieldHit = c.tick;
     say(c, "shield", "Use " + this.style);
     if (!this.downs) this.mark("Phase 2");
   }
   openCore(c, n) {
-    this.phase = "core";
+    // OBS 9670 on shield break, 2240 at +5, 11771 at +7.
+    this.phase = "falling";
     this.downs++;
-    this.window = exposeCore(this.core, c.tick);
+    this.deadline = c.tick + 7;
+    this.shieldPosition = [...n.position];
+    this.shot = null;
+    this.skullAt = null;
+    this.skullCount = 0;
+    this.beamRemaining = Math.max(4, this.beamAt - c.tick); // inferred pause
     this.pending = this.pending.filter((h) => !h.source.startsWith("Obelisk"));
     c.despawnNpc("shield");
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));
-    // Inferred core lands on the inner edge of the downed Warden.
-    const x = n.position[0] + (this.side === "west" ? 5 : -1);
-    const intended = [x, n.position[1] + 2];
+    cue(c, "kneeling", "kneel");
+    // OBS ejection follows the octant faced by the Warden. Centre
+    // plus three tiles gives the recorded diagonal and cardinal drops.
+    const [px, py] = c.world.getPlayer().position;
+    const cx = n.position[0] + 2,
+      cy = n.position[1] + 2;
+    const direction = (Math.round((Math.atan2(py - cy, px - cx) * 4) / Math.PI) * Math.PI) / 4;
+    const intended = [cx + 3 * Math.round(Math.cos(direction)), cy + 3 * Math.round(Math.sin(direction))];
     // A moving Warden may kneel next to a wall or the pillar. Eject onto
     // the nearest open tile outside its footprint, never through the wall.
     const walkable = this.getArenaConfig().walkableTiles;
-    const tile = floor
+    this.coreTile = floor
       .filter(
         ([a, b]) =>
           walkable.has(a + "," + b) &&
           (a < n.position[0] || b < n.position[1] || a >= n.position[0] + n.size || b >= n.position[1] + n.size),
       )
       .sort((a, b) => distanceSquared(a, intended) - distanceSquared(b, intended))[0];
+  }
+  landCore(c) {
+    this.phase = "core";
+    // OBS first damage at break +9, last first-down hits at +29.
+    // WIKI 21/29/37 ticks. The two landing ticks precede this window.
+    this.window = exposeCore(this.core, c.tick + 2);
     c.spawnNpc(
-      actor("core", ids[this.side].core, tile, {
+      actor("core", ids[this.side].core, this.coreTile, {
         size: 1,
         role: "boss",
         hp: this.core.hp,
@@ -322,18 +380,16 @@ export class WardensEncounter {
     const core = c.world.getNpc("core");
     if (core) this.core.hp = core.vitals.hp;
     c.despawnNpc("core");
-    c.despawnNpc("kneeling");
     this.window = null;
     if (this.core.hp > 0) {
-      this.startShield(c);
+      this.phase = "rising";
+      this.deadline = c.tick + 2; // OBS one or two ticks from despawn to reformation
       return;
     }
-    this.phase = "restoring";
+    this.phase = "defeated";
     this.pending = [];
     this.boundUntil = 0;
-    c.despawnNpc("pillar");
-    say(c, "player", name(other(this.side)) + " is restored!");
-    this.deadline = c.tick + 15; // OBS restoration to first definition, all three indexed clears
+    this.deadline = c.tick + 4; // OBS final core damage to restoration message
   }
   beginWave(c, n) {
     this.phase = "siphons";
@@ -380,9 +436,10 @@ export class WardensEncounter {
       if (diff) this.side = diff > 0 ? "west" : "east";
       this.pending = this.pending.filter((h) => h.source.includes("charged shot") && h.due - c.tick <= 5); // WIKI ~3s
       queue(this, c, 2, "Trough discharge", [12, 24], [...trough("east"), ...trough("west")]);
-      for (const id of ["west", "east", "obelisk"]) c.despawnNpc(id);
+      c.despawnNpc("obelisk");
+      c.spawnNpc(this.pillar());
       this.phase = "waking";
-      this.deadline = c.tick + 5; // inferred
+      this.deadline = c.tick + 17; // OBS +2 to transform and +15 to first move
     } else if (this.phase === "shield" && npc("shield") && !npc("shield").alive) this.openCore(c, npc("shield"));
     else if (this.phase === "core") {
       this.core.hp = npc("core")?.vitals.hp ?? 0;
@@ -427,6 +484,11 @@ export class WardensEncounter {
         side: this.side,
         style: this.style,
         coreHp: this.core.hp,
+        energy:
+          this.phase === "obelisk"
+            ? Object.values(this.feed).flatMap((line) => line.packets.map((p) => p.tile))
+            : [],
+        coreTile: this.phase === "falling" ? this.coreTile : null,
         downs: this.downs,
         waves: this.waves,
         deadline: this.phase === "core" ? this.window.closesAt : this.deadline,

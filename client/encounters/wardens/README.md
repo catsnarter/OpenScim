@@ -39,6 +39,26 @@ the ordinary maximum over the first 42,000 points. The upper bound is
 Gear and prayers are evaluated at launch. The Tombs equipment bonuses
 apply throughout the encounter. The earth weakness comes from the monster table.
 
+## Phase one and two replay checks
+
+In [UIM Evelyn's recording](https://outside.wiki/uim_evelyn/fight/cWzt-Ete93nYAkePYl1PvA),
+tick zero is the appearance of 11751. Blocking the east feed at (35, 34)
+through tick 31 gives 15 three-damage hits on odd ticks from 3 through 31.
+The west and east drones appear at ticks 31 and 46. West launches 2238
+at 55 and east launches 2237 at 71. Each shot travels for 14 ticks.
+The simulator fits a charge meter to these events. The logs show the
+interceptions and releases but do not expose the meter itself.
+
+The group recordings cover Elidinis in phase two. In the accelerated
+sequence, attack animations start six ticks apart. Normal projectiles
+launch two ticks into the animation and fly for three ticks. Divine
+projectiles fly for four. Timing the first down from the shield break,
+2240 launches at +5, core 11771 appears at +7 and recorded melee hits
+span +9 through +29. The core disappears at +30. In
+[nepp's recording](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ)
+and UIM Evelyn's, the restoration message follows the killing hit by
+four ticks.
+
 ## Phase three arena
 
 The 3D scene loads region 15696, plane 1 from the local cache. The floor
@@ -60,9 +80,10 @@ siphons, so their counts and positions do not establish the solo layouts.
 
 ## Inferred or missing
 
-- Raw tick logs are still needed for trough interception and damage, first
-  attack delays, prayer checks, shield regeneration, core windows, special order
-  and beam paths. The opposite route needs a complete capture.
+- Verify the mirrored Tumeken route, solo targeting, standard speed,
+  energy lane selection, drone damage frames and charge meter under other
+  blocking patterns. Prayer checks, shield regeneration, special selection,
+  beam damage boundaries and timing on later downs remain approximate.
 - Verify non-uniform special attacks and bolt procs separately. The shield
   range applies to uniform rolls, including spells with a minimum hit.
 - Verify solo siphon positions, threshold caps, skull skip timing,

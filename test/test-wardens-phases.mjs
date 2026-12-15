@@ -2,11 +2,40 @@ import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import { attack, equip, offensive, special, use } from "../tools/determinism/scenarios/common.mjs";
-import { beams, center, drones, safe, trough } from "../client/encounters/wardens/floor.js";
+import { beams, center, drones, droneCenters, safe, trough } from "../client/encounters/wardens/floor.js";
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
+const { charge } = await import("../client/encounters/wardens/attacks.js");
+// OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
+// through tick 31, then steps off. Check launch and impact separately.
+const charging = new WardensEncounter();
+charging.configureRunStart({ ancientHaste: true });
+const blocker = { position: [35, 34] };
+const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} } };
+const releases = [];
+for (let tick = 1; tick <= 71; tick++) {
+  if (tick === 32) blocker.position = [35, 35];
+  charge(charging, { ...ctx, tick });
+  for (const side of ["west", "east"]) if (charging.feed[side].releaseAt === tick) releases.push([side, tick]);
+}
+assert.deepEqual(releases, [
+  ["west", 31],
+  ["east", 46],
+  ["west", 55],
+  ["east", 71],
+]);
+assert.deepEqual(
+  charging.pending.filter((h) => h.source === "Energy absorption").map((h) => h.due),
+  Array.from({ length: 15 }, (_, i) => 3 + 2 * i),
+);
+assert.deepEqual(
+  charging.pending.filter((h) => h.source.includes("charged shot")).map((h) => h.due),
+  [69, 85],
+);
+assert.equal(droneCenters("west").length, 30);
+assert.equal(droneCenters("east").length, 32);
 const { getCombatAchievements } = await import("../client/combatAchievements/tracker.js");
 
 // WIKI opposite side for one arm, middle for both. Traps and lane geometry
@@ -17,7 +46,39 @@ for (const [i, side] of ["east", "both", "west"].entries()) {
     [0, 1, 2].map((j) => j === i),
   );
 }
-for (const [x, y] of trough("east")) assert.ok(x > center[0] && y >= 33 && y <= 35);
+for (const [x, lanes] of [
+  [34, [34]],
+  [35, [34]],
+  [36, [33, 34, 35]],
+  [37, [32, 34, 36]],
+  [42, [32, 34, 36]],
+]) {
+  assert.deepEqual(
+    trough("east")
+      .filter((p) => p[0] === x)
+      .map((p) => p[1]),
+    lanes,
+  );
+  assert.deepEqual(
+    trough("west")
+      .filter((p) => p[0] === 64 - x)
+      .map((p) => p[1]),
+    lanes,
+  );
+}
+assert.deepEqual(beams("converge", 1), [
+  [32, 23],
+  [32, 45],
+]);
+assert.deepEqual(beams("converge", 13), [
+  [22, 34],
+  [42, 34],
+]);
+// OBS 2236 clipped to the practice floor, one full windmill rotation.
+assert.deepEqual(
+  Array.from({ length: 5 }, (_, i) => beams("windmill", i).length),
+  [92, 92, 100, 128, 100],
+);
 assert.ok(drones("east").every(([x, y]) => !drones("west").some(([a, b]) => x === a && y === b)));
 assert.equal(beams("skull", 0, center).length, 41); // WIKI 7x7 less eight safe tiles
 
@@ -27,11 +88,18 @@ for (const scenario of scenarios.slice(0, 2)) {
   const phases = [],
     waves = new Set(),
     forms = new Set();
-  let restoration, firstFinal, edge, downs;
+  let restoration, firstFinal, edge, downs, broken, landing, defeated;
   const projections = new Map();
   const result = await runScenario(scenario, {
     onTick(t, e) {
       const s = e.getEncounterSnapshot().state;
+      if (s.phase === "falling" && phases.at(-1) !== "falling") broken = t;
+      if (s.phase === "core" && phases.at(-1) !== "core") {
+        landing = t;
+        assert.equal(landing - broken, 7);
+        if (s.downs === 1) assert.equal(s.deadline - landing, 23);
+      }
+      if (s.phase === "rising" && phases.at(-1) === "core" && s.downs === 1) assert.equal(t - landing, 23);
       if (s.phase === "shield" && e.player().attackTarget === "shield" && !projections.has(s.style)) {
         const shot = e.getAdjustedTheoreticalDps();
         assert.ok(Math.abs(shot.accuracy - 1) < 1e-10);
@@ -42,6 +110,7 @@ for (const scenario of scenarios.slice(0, 2)) {
         assert.ok(e.encounter.getArenaConfig().walkableTiles.has(core.position.join(",")));
       }
       if (phases.at(-1) !== s.phase) phases.push(s.phase);
+      if (s.phase === "defeated") defeated ??= t;
       if (s.phase === "restoring") restoration ??= t;
       if (s.phase === "final") firstFinal ??= t;
       if (s.phase === "siphons") waves.add(s.waves);
@@ -51,17 +120,23 @@ for (const scenario of scenarios.slice(0, 2)) {
     },
   });
   assert.equal(result.outcome, "victory", scenario.name + " " + phases.join(" "));
+  assert.equal(restoration - defeated, 4);
   assert.equal(firstFinal - restoration, 15);
   assert.ok(downs > 0);
   // WIKI damage bands with the fixture's Shadow and twisted bow in mage gear.
   assert.deepEqual(projections.get("magic"), [68, 40, 33.5]);
-  assert.deepEqual(projections.get("range"), [56, 27, 21.5]);
+  // In the reverse fixture the bow opens P2 at tick 73. The west
+  // route first equips it after the first down at tick 117.
+  assert.deepEqual(
+    projections.get("range"),
+    scenario.mechanics.wardenRoute === "east" ? [56, 27, 21.5] : [54, 26, 20.5],
+  );
   assert.deepEqual([...waves], [1, 2, 3, 4]);
   assert.ok(edge >= 37 && edge <= 45);
   const expected =
     scenario.mechanics.wardenRoute === "east"
-      ? [11756, 11771, 11761, 11777, 11776]
-      : [11753, 11770, 11762, 11774, 11775]; // CACHE
+      ? [11756, 11770, 11761, 11777, 11776]
+      : [11753, 11771, 11762, 11774, 11775]; // OBS Elidinis, inferred counterpart
   for (const id of expected) assert.ok(forms.has(id), "missing form " + id);
 }
 
@@ -99,7 +174,7 @@ const geared = await runScenario({
   },
 });
 assert.equal(geared.outcome, "victory");
-assert.equal(exposures, 3);
+assert.equal(exposures, 2);
 
 const fight = new WardensEncounter();
 fight.configureRunStart({ wardenStart: "enrage" });
@@ -107,12 +182,12 @@ fight.configureRunStart({ wardenStart: "enrage" });
 // collision agree at both edges of each row, right up to the boss.
 const arena = fight.getArenaConfig().walkableTiles;
 assert.equal(arena.size, 147);
-for (const [i,width] of [9,11,13,15,17,19,21,21,21].entries()) {
-  for (let x=21;x<=43;x++) assert.equal(arena.has(x+","+(37+i)), Math.abs(x-32)<width/2);
+for (const [i, width] of [9, 11, 13, 15, 17, 19, 21, 21, 21].entries()) {
+  for (let x = 21; x <= 43; x++) assert.equal(arena.has(x + "," + (37 + i)), Math.abs(x - 32) < width / 2);
 }
-assert.deepEqual(fight.restored().position,[30,32]);
-assert.deepEqual(fight.phantom(0).position,[39,33]);
-assert.deepEqual(fight.phantom(1).position,[21,33]);
+assert.deepEqual(fight.restored().position, [30, 32]);
+assert.deepEqual(fight.phantom(0).position, [39, 33]);
+assert.deepEqual(fight.phantom(1).position, [21, 33]);
 fight.edge = 37; // OBS last row
 const tiles = fight.getArenaConfig().walkableTiles;
 assert.equal(tiles.size, 9);
@@ -124,10 +199,16 @@ const tomb = {},
   playerMesh = {};
 const scene = {
   platform: {
-    room: {renderLocs(q){q.commands.push({meshId:"wardens-15696"});}},
-    rows: Array.from({length:9},(_,i)=>({
-      cachedLocMeshes:[{meshId:"wardens-row-"+(37+i)}],
-      renderLocs(q){q.commands.push(...this.cachedLocMeshes);},
+    room: {
+      renderLocs(q) {
+        q.commands.push({ meshId: "wardens-15696" });
+      },
+    },
+    rows: Array.from({ length: 9 }, (_, i) => ({
+      cachedLocMeshes: [{ meshId: "wardens-row-" + (37 + i) }],
+      renderLocs(q) {
+        q.commands.push(...this.cachedLocMeshes);
+      },
     })),
   },
   terrainHeights: { 32: { 37: 0 } },
