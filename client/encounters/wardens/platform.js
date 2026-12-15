@@ -1,7 +1,6 @@
-// Original geometry in local tile units. Inferred platform dimensions match
-// floor.js. Keep the terrain heights for picking and actor placement.
+import { rowWidth } from "./floor.js";
+// Practice lightning is drawn above the cache floor.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-const colors = ["#423554", "#453958", "#493c5d", "#4c405e", "#403550"];
 
 function geometry(scene, id) {
   const points = [],
@@ -14,9 +13,6 @@ function geometry(scene, id) {
       points.push(...p);
       shades.push(shade);
     }
-  }
-  function rect(x, y, w, h, z, color) {
-    quad([x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z], color);
   }
   function diamond(x, y, r, z, color) {
     quad([x - r, y, z], [x, y - r, z], [x + r, y, z], [x, y + r, z], color);
@@ -39,7 +35,7 @@ function geometry(scene, id) {
       animated,
     };
   }
-  return { rect, quad, diamond, mesh };
+  return { quad, diamond, mesh };
 }
 
 function lightning(scene, s, z) {
@@ -49,7 +45,7 @@ function lightning(scene, s, z) {
     if (hit.source !== "Red lightning") continue;
     const left = hit.due - s.tick;
     for (const [x, y] of hit.tiles) {
-      if (y < s.edge) continue;
+      if (y > s.edge) continue;
       visible = true;
       const a = x + 0.5,
         b = y + 0.5;
@@ -84,82 +80,84 @@ function lightning(scene, s, z) {
   return visible ? mesh(true) : null;
 }
 
-function platformRow(scene, y, z) {
-  const { rect, diamond, quad, mesh } = geometry(scene, "row-" + y);
-  const trim = "#c49150";
-  const north = y >= 40;
-  rect(22, y, 21, 1, z - 0.025, "#211930");
-  for (let x = 22; x <= 42; x++) {
-    const border = x === 22 || x === 42 || y === 45 || y === 40;
-    const stone = colors[(x * 13 + y * 7 + x * y * 3) % colors.length];
-    rect(x + 0.012, y + 0.012, 0.976, 0.976, z, border ? "#60445a" : north ? "#332940" : stone);
-    rect(x + 0.025, y + 0.94, 0.95, 0.028, z + 0.002, "#796681");
-    if (border) {
-      diamond(x + 0.5, y + 0.5, 0.28, z + 0.003, trim);
-      diamond(x + 0.5, y + 0.5, 0.2, z + 0.005, "#32223c");
-      diamond(x + 0.5, y + 0.5, 0.08, z + 0.007, "#efa953");
-    }
-    // Dark fractured sides become visible as each row falls away.
-    const bottom = z - 0.55 - ((x * 7 + y * 11) % 9) / 15;
-    quad([x, y, z], [x + 1, y, z], [x + 1, y, bottom], [x, y, bottom - 0.16], "#2b1c36");
-    for (const a of [x, x + 1]) {
-      if (a === 22 || a === 43) quad([a, y, z], [a, y + 1, z], [a, y + 1, bottom], [a, y, bottom], "#21192e");
-    }
-  }
-  for (const x of [22.03, 22.94, 42.03, 42.94]) rect(x, y, 0.03, 1, z + 0.004, trim);
-  if (y === 40 || y === 45) rect(22, y + 0.04, 21, 0.045, z + 0.005, trim);
-  if (!north) {
-    for (const x of [32.03, 32.94]) rect(x, y, 0.03, 1, z + 0.004, "#a17970");
-    if (y % 3 === 0) diamond(32.5, y + 0.5, 0.12, z + 0.004, "#cda370");
-  }
-  return mesh();
-}
+// CACHE 15696 plane 1. The plane below is the rewards chamber. OBS: 147 walkable floor decorations.
+export const finalSquare = { x: 61, y: 80 };
+const finalConfig = { terrainMapSquare: finalSquare, floorLevel: 1 };
 
-function sky(scene, z) {
-  const { rect, diamond, mesh } = geometry(scene, "void");
-  rect(-64, -64, 192, 192, z - 7, "#100c20");
-  // Fixed low-discrepancy distribution, independent of simulation RNG.
-  for (let i = 1; i <= 1800; i++) {
-    const x = 64 * ((i * 0.754877666) % 1),
-      y = 64 * ((i * 0.569840291) % 1);
-    diamond(x, y, i % 17 === 0 ? 0.07 : 0.031, z - 6.95, i % 11 === 0 ? "#ead2a8" : "#836994");
+export async function loadPlatform(scene, loader) {
+  const map = await scene.lastTerrainArgs.mapLoader.loadLocations(
+    finalSquare.x,
+    finalSquare.y,
+    undefined,
+    finalConfig,
+  );
+  if (!map) throw new Error("Missing Wardens final map 15696");
+  const entries = map.locations
+    .filter((loc) => loc.level === 0)
+    .map((location) => ({
+      location, locType: loader.loadLocType(location.id),
+      terrainHeightPlanes: [scene.terrainHeights],
+      mapSquareOffset: { x: 0, y: 0 }, terrainContextOrigin: { x: 0, y: 0 },
+    }))
+    .filter((e) => e.locType);
+  const tiles = entries.filter(({ location: l }) => l.id >= 45646 && l.id <= 45648);
+  const make = async (locations, id) => {
+    const renderer = new scene.locRenderer.constructor();
+    renderer.setTerrainHeights(scene.terrainHeights);
+    await renderer.load(loader, locations, { bounds: null, levels: [0] });
+    for (const [i, command] of renderer.cachedLocMeshes.entries()) {
+      command.meshId = id + (i ? "-" + i : "");
+    }
+    return renderer;
+  };
+
+  const room = await make(
+    entries.filter((e) => !tiles.includes(e)),
+    "wardens-15696",
+  );
+  const rows = [];
+  // OBS/CACHE actual decoration placements, partitioned for row loss.
+  for (let y = 37; y <= 45; y++) {
+    const row = tiles.filter(({ location: l }) => l.localY === y);
+    if (row.length !== rowWidth(y)) throw new Error("Incomplete Wardens floor at " + y);
+    rows.push(await make(row, "wardens-row-" + y));
   }
-  return mesh();
+  return {
+    room,
+    rows,
+    dispose() {
+      room.dispose();
+      for (const row of rows) row.dispose();
+    },
+  };
 }
 
 export function drawPlatform(scene, queue, s, time) {
   if (!scene.terrainHeights || !scene.cachedTerrainMeshes?.length) return;
   const hidden = new Set([...scene.cachedTerrainMeshes, ...scene.locRenderer.cachedLocMeshes]);
-  // CACHE animated troughs are submitted separately from the static tomb.
+  if (!queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c))) return;
   if (!scene.tombFrames) {
     scene.tombFrames = new Set();
     for (const frames of scene.locRenderer.animatedLocFrameMeshes.values())
       for (const frame of frames) for (const command of frame) scene.tombFrames.add(command);
   }
-  if (!queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c))) return;
-  // Only replace the tomb's scenery in this frame. The shared scene's
-  // cached meshes remain available when seeking back through restoration.
   queue.commands = queue.commands.filter((c) => !hidden.has(c) && !scene.tombFrames.has(c));
-  const z = -scene.terrainHeights[32][36] / 128; // CACHE height units
-  if (!scene.platform) {
-    scene.platform = {
-      sky: sky(scene, z),
-      rows: Array.from({ length: 23 }, (_, i) => platformRow(scene, i + 23, z)),
-    };
-  }
-  queue.commands.unshift(scene.platform.sky, ...scene.platform.rows.slice(s.edge - 23));
+  const { room, rows } = scene.platform;
+  room.renderLocs(queue);
+  for (let y = 37; y <= s.edge; y++) rows[y - 37].renderLocs(queue);
   if (s.phase === "enrage") {
     if (scene.flashTick !== s.tick || scene.flashEdge !== s.edge) {
       scene.flashTick = s.tick;
       scene.flashEdge = s.edge;
-      scene.flash = lightning(scene, s, z);
+      scene.flash = lightning(scene, s, -scene.terrainHeights[32][37] / 128); // CACHE height units
     }
     if (scene.flash) queue.commands.push(scene.flash);
   }
   const age = time - s.fellAt;
-  if (s.edge > 23 && age >= 0 && age < 2) {
+  // OBS row removal spans four ticks. Inferred fall curve.
+  if (s.edge < 45 && age >= 0 && age < 4) {
     const modelMatrix = identity();
-    modelMatrix[14] = -1.6 * age * age;
-    queue.commands.push({ ...scene.platform.rows[s.edge - 24], modelMatrix });
+    modelMatrix[14] = -0.5 * age * age;
+    for (const command of rows[s.edge + 1 - 37].cachedLocMeshes) queue.commands.push({ ...command, modelMatrix });
   }
 }

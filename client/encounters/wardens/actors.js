@@ -30,10 +30,10 @@ export const other = (side) => (side === "east" ? "west" : "east");
 export const name = (side) => (side === "east" ? "Tumeken" : "Elidinis");
 // Inferred placements in region 15184's level-one floor.
 export const obeliskTile = [31, 33],
-  finalTile = [30, 40],
+  finalTile = [30, 32], // OBS southwest tile
   starts = { west: [22, 32], east: [38, 32] };
 export const playerStart = [34, 31],
-  finalStart = [31, 36];
+  finalStart = [31, 40];
 
 const definition = defineNpc({
   id: "wardens",
@@ -69,7 +69,7 @@ export function actor(
       alive: true,
       position: [...position],
       previousPosition: [...position],
-      facing: position[0] < 29 ? 1536 : position[0] > 35 ? 512 : 0, // CACHE orientations, inferred initial directions
+      facing: id === "restored" ? 1024 : position[0] < 29 ? 1536 : position[0] > 35 ? 512 : 0, // CACHE orientations, inferred initial directions
       history: new Map(),
       passThruNpcs: true,
       blocksNpcMovement: false,

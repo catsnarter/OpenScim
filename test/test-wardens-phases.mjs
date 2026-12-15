@@ -57,7 +57,7 @@ for (const scenario of scenarios.slice(0, 2)) {
   assert.deepEqual(projections.get("magic"), [68, 40, 33.5]);
   assert.deepEqual(projections.get("range"), [56, 27, 21.5]);
   assert.deepEqual([...waves], [1, 2, 3, 4]);
-  assert.ok(edge >= 23);
+  assert.ok(edge >= 37 && edge <= 45);
   const expected =
     scenario.mechanics.wardenRoute === "east"
       ? [11756, 11771, 11761, 11777, 11776]
@@ -103,22 +103,39 @@ assert.equal(exposures, 3);
 
 const fight = new WardensEncounter();
 fight.configureRunStart({ wardenStart: "enrage" });
-fight.edge = 39; // inferred last row
+// OBS Outside Y3k7Kc7xmn5NN4hLyC94WQ. The cache decorations and
+// collision agree at both edges of each row, right up to the boss.
+const arena = fight.getArenaConfig().walkableTiles;
+assert.equal(arena.size, 147);
+for (const [i,width] of [9,11,13,15,17,19,21,21,21].entries()) {
+  for (let x=21;x<=43;x++) assert.equal(arena.has(x+","+(37+i)), Math.abs(x-32)<width/2);
+}
+assert.deepEqual(fight.restored().position,[30,32]);
+assert.deepEqual(fight.phantom(0).position,[39,33]);
+assert.deepEqual(fight.phantom(1).position,[21,33]);
+fight.edge = 37; // OBS last row
 const tiles = fight.getArenaConfig().walkableTiles;
-assert.equal(tiles.size, 21);
-assert.ok([...tiles].every((tile) => tile.endsWith(",39")));
-// Inferred platform. The last collapse removes the row from collision
+assert.equal(tiles.size, 9);
+assert.ok([...tiles].every((tile) => tile.endsWith(",37")));
+// The last collapse removes the row from collision
 // immediately, animates it below the floor, then discards its mesh.
 const tomb = {},
   troughMesh = {},
   playerMesh = {};
 const scene = {
-  terrainHeights: { 32: { 36: 0 } },
+  platform: {
+    room: {renderLocs(q){q.commands.push({meshId:"wardens-15696"});}},
+    rows: Array.from({length:9},(_,i)=>({
+      cachedLocMeshes:[{meshId:"wardens-row-"+(37+i)}],
+      renderLocs(q){q.commands.push(...this.cachedLocMeshes);},
+    })),
+  },
+  terrainHeights: { 32: { 37: 0 } },
   cachedTerrainMeshes: [tomb],
   locRenderer: { cachedLocMeshes: [], animatedLocFrameMeshes: new Map([[0, [[troughMesh]]]]) },
   YH: () => 0,
 };
-function draw(time, edge = 39) {
+function draw(time, edge = 37) {
   const queue = { commands: [tomb, troughMesh, playerMesh] };
   const s = {
     phase: "enrage",
@@ -132,7 +149,7 @@ function draw(time, edge = 39) {
         due: 128,
         tiles: [
           [30, 38],
-          [31, 39],
+          [31, 37],
         ],
       },
     ],
@@ -145,9 +162,9 @@ function draw(time, edge = 39) {
 const dropping = draw(128.5);
 assert.ok(dropping.find((c) => c.meshId === "wardens-row-38").modelMatrix[14] < 0);
 const bolts = dropping.find((c) => c.meshId === "wardens-lightning");
-assert.ok(bolts.positions.every((v, i) => i % 3 !== 1 || v >= 39));
-assert.ok(!draw(130).some((c) => c.meshId === "wardens-row-38"));
-assert.equal(draw(0, 23).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 23);
+assert.ok(bolts.positions.every((v, i) => i % 3 !== 1 || v <= 38));
+assert.ok(!draw(132).some((c) => c.meshId === "wardens-row-38"));
+assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
 const rules = fight.getEngineRules();
 const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {

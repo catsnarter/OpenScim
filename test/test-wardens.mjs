@@ -64,8 +64,12 @@ try {
       const ids = queue.commands.map((c) => c.meshId);
       window.room = {
         phase: args[0].simulationState.encounter.state.phase,
-        sky: ids.includes("wardens-void"),
-        rows: ids.filter((id) => id?.startsWith("wardens-row-")).length,
+        voidRoom: ids.includes("wardens-15696"),
+        // A cache row can produce both an opaque and a transparent mesh.
+        rows: new Set(ids.flatMap(id => {
+          const match = /^wardens-row-(\d+)/.exec(id);
+          return match ? [Number(match[1])] : [];
+        })).size,
         tomb: queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c)),
       };
       return queue;
@@ -78,9 +82,9 @@ try {
     }, start);
     await page.waitForFunction((start) => window.room?.phase === start, start, { timeout: 120000 });
     const room = await page.evaluate(() => window.room);
-    assert.equal(room.sky, start !== "shield");
+    assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.tomb, start === "shield");
-    if (start === "final") assert.equal(room.rows, 23); // inferred platform
+    if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
     if (start === "shield") assert.equal(room.rows, 0);
   }
   assert.deepEqual(errors, []);

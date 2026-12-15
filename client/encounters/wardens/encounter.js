@@ -19,7 +19,7 @@ import {
   say,
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
-import { floor, layouts, trough } from "./floor.js";
+import { floor, finalFloor, layouts, trough } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -112,7 +112,7 @@ export class WardensEncounter {
     this.casts = this.beams = this.phantomShots = 0;
     this.core = { hp: getMonsterHitpoints(ids[this.side].down), maxHp: getMonsterHitpoints(ids[this.side].down) };
     this.window = null;
-    this.edge = 23; // inferred southern edge
+    this.edge = 45; // OBS north edge
     this.fellAt = null;
     this.recent = [];
     this.markers = [];
@@ -124,7 +124,8 @@ export class WardensEncounter {
     this.beamAt = 12; // inferred
     this.spellAt = 5;
     this.bombAt = 7;
-    this.collapseAt = 8; // inferred
+    this.lightningAt = 1;
+    this.collapseAt = this.lightningAt + 1; // OBS first row begins one tick after the warning
     if (changed && ctx?.world.getNpcs().length) {
       setArenaConfig(this.getArenaConfig());
       for (const n of [...ctx.world.getNpcs()]) ctx.despawnNpc(n.id);
@@ -150,20 +151,14 @@ export class WardensEncounter {
   getArenaConfig() {
     // Inferred bounds on the dynamic temple floor. CACHE 45747 is the
     // placeholder for the live obelisk and is removed with it.
+    const final = ["final", "enrage", "siphons"].includes(this.phase);
+    const tiles = final
+      ? finalFloor.filter((p) => p[1] <= this.edge)
+      : floor.filter(([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1);
     return {
       bounds: { minX: 22, maxX: 42, minY: 23, maxY: 45 },
       collisionMap: null,
-      walkableTiles: new Set(
-        floor
-          .filter(
-            ([x, y]) =>
-              y >= this.edge &&
-              (["final", "enrage", "siphons"].includes(this.phase)
-                ? y <= 39 // inferred last row in front of the restored Warden
-                : Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1),
-          )
-          .map((p) => p.join(",")),
-      ),
+      walkableTiles: new Set(tiles.map((p) => p.join(","))),
     };
   }
   getOutcome() {
@@ -235,7 +230,7 @@ export class WardensEncounter {
   phantom(i) {
     const side = other(this.side);
     const id = side === "east" ? ["Zebak", "Ba-Ba"][i] : ["Akkha", "Kephri"][i];
-    return actor(id, ids[side].phantoms[i], i ? [38, 40] : [22, 40], { decor: true }); // inferred
+    return actor(id, ids[side].phantoms[i], i ? [21, 33] : [39, 33], { decor: true }); // OBS Zebak and Ba-Ba, mirrored route inferred
   }
   createNpcs() {
     if (this.phase === "obelisk") return initial();
@@ -405,7 +400,8 @@ export class WardensEncounter {
         this.pending = this.pending.filter((h) => h.source !== "Floor slam");
         n.formulaStats.levels.defence = 180;
         healNpc(n, Math.floor(n.vitals.maxHp * 0.2), c.tickEvents);
-        this.collapseAt = c.tick + 8; // inferred
+        this.lightningAt = c.tick + 1; // inferred transition delay
+        this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
       }
     }
@@ -437,7 +433,7 @@ export class WardensEncounter {
         edge: this.edge,
         fellAt: this.fellAt,
         strikes: this.strikes,
-        collapseAt: this.phase === "enrage" && this.edge < 39 ? this.collapseAt : null,
+        collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
         warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),
         slam: this.pending.find((h) => h.source === "Floor slam")?.side ?? slams[this.slamIndex],
         incoming: this.pending.find((h) => h.attackType !== "typeless" || h.bind),

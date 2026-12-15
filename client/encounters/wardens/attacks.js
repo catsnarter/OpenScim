@@ -1,5 +1,5 @@
 import { isNpcInAttackRange } from "../shared/npcAttack.js";
-import { beams, center, circle, distance, drones, floor, key, safe, trough } from "./floor.js";
+import { beams, center, circle, distance, drones, finalFloor, floor, key, safe, trough } from "./floor.js";
 import { cue, name, say } from "./actors.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
@@ -108,9 +108,7 @@ export function slam(f, c) {
   say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
   // WIKI propagation gives distant players a later dodge.
   for (let i = 0; i < 3; i++) {
-    const tiles = floor.filter(
-      ([x, y]) => y < 40 && !safe(x, side) && Math.min(2, Math.floor((40 - y) / 6)) === i,
-    );
+    const tiles = finalFloor.filter(([x, y]) => !safe(x, side) && Math.min(2, Math.floor((y - 37) / 4)) === i);
     if (tiles.length) queue(f, c, 2 + i, "Floor slam", [18, 38], tiles, "typeless", { side });
   }
   f.slamIndex = (f.slamIndex + 1) % 3;
@@ -143,27 +141,35 @@ export function phantoms(f, c) {
 }
 
 export function enrage(f, c) {
-  if (c.tick >= f.collapseAt && f.edge < 39) {
-    f.edge++;
-    f.collapseAt = c.tick + 8;
+  if (c.tick >= f.collapseAt && f.edge > 37) {
+    f.edge--;
+    f.collapseAt = c.tick + 18; // OBS north to south every 18 ticks
     const [x, y] = c.world.getPlayer().position;
-    if (y < f.edge) {
-      c.teleportPlayer([x, f.edge], c.world.getPlayer().facing);
+    if (y > f.edge) {
+      const limit = Math.min(10, f.edge - 33);
+      c.teleportPlayer([Math.min(32 + limit, Math.max(32 - limit, x)), f.edge], c.world.getPlayer().facing);
       queue(f, c, 0, "Collapsing floor", [10, 18]);
     }
   }
-  if (c.tick % 2 === 0) {
-    const tiles = floor.filter(
-      ([x, y]) => y >= f.edge && y <= 39 && !f.recent.includes(key([x, y])) && f.random() < 0.12,
+  // OBS 1446 warnings in three consecutive ticks per six-tick cycle.
+  // 2197 impacts always follow three ticks later in the eight captures.
+  const elapsed = c.tick - f.lightningAt;
+  const step = elapsed % 6;
+  if (elapsed >= 0 && step < 3) {
+    if (!step) f.recent = [];
+    // Inferred density from the opening 18 ticks and subsequent rows.
+    const density = elapsed < 18 ? 0.06 : 0.17;
+    const tiles = finalFloor.filter(
+      ([x, y]) => y <= f.edge && !f.recent.includes(key([x, y])) && f.random() < density,
     );
-    if (tiles.length) queue(f, c, 4, "Red lightning", [12, 26], tiles);
-    f.recent = tiles.map(key);
+    if (tiles.length) queue(f, c, 3, "Red lightning", [12, 26], tiles);
+    f.recent.push(...tiles.map(key));
   }
 }
 export function shockwave(f, c, remaining) {
   // WIKI moving wave can be skipped by crossing after its inner edge passes.
   for (let r = 0; r <= 11; r++) {
-    const tiles = floor.filter((tile) => distance(tile, center) === r);
+    const tiles = finalFloor.filter((tile) => distance(tile, [32, 41]) === r);
     if (tiles.length) queue(f, c, 1 + r, "Siphon shockwave", Math.min(99, remaining * 24), tiles);
   }
 }

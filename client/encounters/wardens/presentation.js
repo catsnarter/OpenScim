@@ -2,7 +2,7 @@ import { buildScene } from "../shared/buildScene.js";
 import { mapSquare } from "./encounter.js";
 import { ids, name, other } from "./actors.js";
 import { markers } from "./floor.js";
-import { drawPlatform } from "./platform.js";
+import { drawPlatform, loadPlatform } from "./platform.js";
 
 // CACHE sequence and spot IDs. Inferred assignment of paired slam clips.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
@@ -66,7 +66,7 @@ function phaseHint(s) {
     case "enrage":
       return s.collapseAt === null
         ? "Last row  ·  Dodge the lightning"
-        : "Enrage  ·  " + (40 - s.edge) + " rows  ·  Collapse in " + (s.collapseAt - s.tick) + "t";
+        : "Enrage  ·  " + (s.edge - 36) + " rows  ·  Collapse in " + (s.collapseAt - s.tick) + "t";
     default:
       return "Safe lane  ·  " + { east: "West", west: "East", both: "Centre" }[s.slam];
   }
@@ -77,6 +77,16 @@ export const presentation = (BaseScene) => ({
   renderConfig,
   sceneBuilder(context) {
     class WardensScene extends BaseScene {
+      async loadLocs(loader, entries) {
+        await super.loadLocs(loader, entries);
+        if (this._disposed) return;
+        this.voidLoad ??= loadPlatform(this, loader);
+        this.platform = await this.voidLoad;
+        if (this._disposed) this.platform.dispose();
+      }
+      isLocsLoaded() {
+        return !!this.platform && super.isLocsLoaded();
+      }
       build(input, ...rest) {
         const s = input.simulationState?.encounter?.state;
         if (!s?.phase) return super.build(input, ...rest);
@@ -104,12 +114,13 @@ export const presentation = (BaseScene) => ({
           },
           ...rest,
         );
-        if (options.renderMode !== "2d" && ["final", "siphons", "enrage"].includes(s.phase)) {
+        if (this.platform && options.renderMode !== "2d" && ["final", "siphons", "enrage"].includes(s.phase)) {
           drawPlatform(this, queue, s, input.interpolatedTick ?? s.tick);
         }
         return queue;
       }
       dispose(...rest) {
+        this.platform?.dispose();
         this.hintElement?.remove();
         return super.dispose?.(...rest);
       }

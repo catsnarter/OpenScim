@@ -3,6 +3,10 @@
 export const center = [32, 34];
 export const floor = [];
 for (let y = 23; y <= 45; y++) for (let x = 22; x <= 42; x++) floor.push([x, y]);
+// OBS Outside Y3k7Kc7xmn5NN4hLyC94WQ and cWzt-Ete93nYAkePYl1PvA.
+// CACHE region 15696 plane 1, objects 45646..45648 at y 37 through 45.
+export const rowWidth = (y) => Math.min(21, 9 + 2 * (y - 37));
+export const finalFloor = floor.filter(([x, y]) => y >= 37 && Math.abs(x - 32) < rowWidth(y) / 2);
 export const key = ([x, y]) => x + 64 * y; // CACHE local stride
 export const distance = ([x, y], [a, b]) => Math.max(Math.abs(x - a), Math.abs(y - b));
 
@@ -46,30 +50,30 @@ export const safe = (x, slam) => (slam === "east" ? x < 32 : slam === "west" ? x
 // Inferred solo routes, ordered for one-tick melee. WIKI four batches.
 export const layouts = [
   [
-    [30, 35],
-    [32, 35],
-    [34, 35],
+    [30, 41],
+    [32, 41],
+    [34, 41],
   ],
   [
-    [29, 35],
-    [31, 35],
-    [33, 35],
-    [35, 35],
+    [29, 41],
+    [31, 41],
+    [33, 41],
+    [35, 41],
   ],
   [
-    [28, 35],
-    [30, 35],
-    [32, 35],
-    [34, 35],
-    [36, 35],
+    [28, 41],
+    [30, 41],
+    [32, 41],
+    [34, 41],
+    [36, 41],
   ],
   [
-    [27, 35],
-    [29, 35],
-    [31, 35],
-    [33, 35],
-    [35, 35],
-    [37, 35],
+    [27, 41],
+    [29, 41],
+    [31, 41],
+    [33, 41],
+    [35, 41],
+    [37, 41],
   ],
 ];
 export function markers(state, flat = false) {
@@ -84,22 +88,22 @@ export function markers(state, flat = false) {
     }
   }
   if (state.phase === "final") {
-    for (const x of [31, 32, 33]) paint([x, 36], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
+    for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
   }
   if (state.phase === "enrage") {
     if (flat)
-      for (const tile of floor)
-        if (tile[1] < state.edge) {
+      for (const tile of finalFloor)
+        if (tile[1] > state.edge) {
           paint(tile, "#1D0D2B", 0.96);
           result.get(key(tile)).fillOpacity = 1;
         }
     if (state.collapseAt !== null && state.collapseAt - state.tick <= 3)
-      for (let x = 22; x <= 42; x++) paint([x, state.edge], "#FF9339", 0.95);
+      for (const p of finalFloor) if (p[1] === state.edge) paint(p, "#FF9339", 0.95);
   }
   // The most imminent impact owns the tile when attacks overlap.
   for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
-      if (tile[1] < state.edge) continue;
+      if (state.phase === "enrage" && tile[1] > state.edge) continue;
       const urgent = warning.due - state.tick <= 1;
       const color =
         warning.source === "Red lightning"

@@ -11,7 +11,7 @@ invocations are set separately.
 2. Switch between magic and ranged for the shield. Avoid the pillar's
    beams and melee the exposed core. Save dagger specials for the core.
 3. The other Warden restores. Move between the safe lanes, melee the
-   siphons and watch for the two phantoms. During enrage, move north
+   siphons and watch for the two phantoms. During enrage, move south
    as the floor disappears and dodge the marked lightning.
 
 ## Evidence
@@ -39,10 +39,24 @@ the ordinary maximum over the first 42,000 points. The upper bound is
 Gear and prayers are evaluated at launch. The Tombs equipment bonuses
 apply throughout the encounter. The earth weakness comes from the monster table.
 
-In the 3D view, a separate floating platform replaces the tomb during
-phase three. Red diamonds warn of lightning, bright bolts mark impact,
-and a falling row loses collision as it drops. The 2D view uses tile
-markers. Practice cues show prayer or movement alongside the current phase.
+## Phase three arena
+
+The 3D scene loads region 15696, plane 1 from the local cache. The floor
+consists of 147 decorations (45646–45648). Rows 37 through 45 are 9, 11,
+13, 15, 17, 19, 21, 21 and 21 tiles wide. The Warden's southwest corner
+is (30, 32). The two phantoms appear at (39, 33) and (21, 33). Use the
+tick after the scene transition for coordinates, since the NPC spawn
+event can still reference the previous map. The 2D view uses tile markers.
+
+Eight of the twelve public Outside recordings checked on 13 December 2026
+reached phase three. They include shared perspectives on group raids.
+Examples include [nepp](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ),
+[laie](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA) and
+[nepp's earlier raid](https://outside.wiki/nepp/fight/f80owdSvb7LROafrZYCnyg).
+OBS rows disappear from north to south at 18-tick intervals. The first
+row starts one tick after the first lightning warning. Lightning graphics
+1446 precede 2197 on the same tile by three ticks. These logs showed group
+siphons, so their counts and positions do not establish the solo layouts.
 
 ## Inferred or missing
 
@@ -51,9 +65,11 @@ markers. Practice cues show prayer or movement alongside the current phase.
   and beam paths. The opposite route needs a complete capture.
 - Verify non-uniform special attacks and bolt procs separately. The shield
   range applies to uniform rolls, including spells with a minimum hit.
-- Verify slam and siphon coordinates, threshold caps, skull skip timing,
-  phantom targeting, lightning and row loss for each speed setting.
-  The platform geometry, colours and animation assignments are approximate.
+- Verify solo siphon positions, threshold caps, skull skip timing,
+  phantom targeting, the alternate route and lightning density.
+  Row loss is simulated as one collision change per row. Individual
+  tiles in the logs disappear over four ticks. The fall animation and
+  lightning indicators are practice visuals.
 - Solo practice omits team mechanics, full raid-level scaling and raid
   supplies. Scripted clears use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining
