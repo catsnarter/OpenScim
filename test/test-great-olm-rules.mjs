@@ -1050,7 +1050,8 @@ for (const hp of [1, 99]) {
   const achievements = getCombatAchievements(KIND);
   const perfect = achievements.tasks.find(task => task.name === "Perfect Olm (Solo)");
   const lizard = achievements.tasks.find(task => task.name === "A Not So Special Lizard");
-  for (const scenario of ["sphere", "acid", "special"]) {
+  // The scenarios start at the last phase, which alone fails both tasks: the rest is judged without that fact.
+  for (const scenario of ["sphere", "siphon", "acid", "special"]) {
     const record = newRun(KIND, 0);
     await run({
       ticks: 26, mechanics: { greatOlmStartPhase: "final", greatOlmFirstWall: "west" },
@@ -1062,7 +1063,12 @@ for (const hp of [1, 99]) {
       if (scenario === "special" && tick < 26) olm.clawSpecial(olm.context, tick === 24);
       if (scenario === "acid" && tick === 24) olm.addPool(engine.player().position, tick);
       if (scenario === "sphere" && tick < 26) olm.hurt("Sphere of magic", tick === 24 ? 0 : 1);
+      if (scenario === "siphon" && tick < 26) olm.hurt("Life Siphon", tick === 24 ? 0 : 1);
       observeTick(record, engine, engine.getLastTickEvents(), achievements);
+      assert.equal(record.facts.startedLate, true, "a run started at the last phase");
+      assert.equal(perfect.check(record), false, `${scenario}: started late`);
+      assert.equal(lizard.check(record), false, `${scenario}: started late`);
+      delete record.facts.startedLate;
       if (scenario === "sphere" && tick === 25) {
         assert.equal(record.hits["Sphere of magic"].count, 1);
         assert.equal(record.hits["Sphere of magic"].damaged, 0);
@@ -1071,6 +1077,14 @@ for (const hp of [1, 99]) {
       assert.equal(lizard.check(record), scenario !== "special" || tick === 24, scenario);
     });
   }
+  // From the first phase, the start alone fails neither.
+  const record = newRun(KIND, 0);
+  await run({ ticks: 3, mechanics: { greatOlmStartPhase: "first", greatOlmFirstWall: "west" } }, (tick, engine) => {
+    observeTick(record, engine, engine.getLastTickEvents(), achievements);
+    assert.equal(record.facts.startedLate, undefined, "a run from the first phase");
+    assert.equal(perfect.check(record), true);
+    assert.equal(lizard.check(record), true);
+  });
 }
 
 // OBS: frog_ntoad 6620 ended in a zero and animated immediately.
