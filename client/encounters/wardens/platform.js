@@ -2,21 +2,69 @@ import { rowWidth, supported } from "./floor.js";
 // Custom geometry supplements the cache models. Distances and colors inferred.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
+// Per-scene high-water buffers. Commands own their changing positions and
+// colours because a replay seek may build again before a queue is consumed.
+// The upward normals never change, so every mesh can share a prefix.
+const buffers = new WeakMap();
 export function geometry(scene, id) {
-  const points = [],
-    shades = [],
-    palette = new Map();
+  if (!buffers.has(scene)) buffers.set(scene, { palette: new Map(), normals: new Float32Array(0) });
+  const pool = buffers.get(scene);
+  const { palette } = pool;
+  let points = pool.points,
+    shades = pool.shades,
+    used = 0;
+
+  function reserve(count) {
+    if (shades && used + count <= shades.length) return;
+    const size = Math.max(256, used + count, used * 2);
+    pool.points = new Float32Array(size * 3);
+    pool.shades = new Float32Array(size);
+    if (used) {
+      pool.points.set(points.subarray(0, used * 3));
+      pool.shades.set(shades.subarray(0, used));
+    }
+    points = pool.points;
+    shades = pool.shades;
+    if (pool.normals.length < size * 3) {
+      pool.normals = new Float32Array(size * 3);
+      for (let i = 2; i < pool.normals.length; i += 3) pool.normals[i] = 1;
+    }
+  }
+  function vertex(p, shade) {
+    points[used * 3] = p[0];
+    points[used * 3 + 1] = p[1];
+    points[used * 3 + 2] = p[2];
+    shades[used++] = shade;
+  }
   function quad(a, b, c, d, color) {
+    reserve(d ? 6 : 3);
     if (!palette.has(color)) palette.set(color, scene.YH(color));
     const shade = palette.get(color);
-    for (const p of [a, b, c, a, c, d]) {
-      points.push(p[0], p[1], p[2]);
-      shades.push(shade);
+    vertex(a, shade);
+    vertex(b, shade);
+    vertex(c, shade);
+    if (d) {
+      vertex(a, shade);
+      vertex(c, shade);
+      vertex(d, shade);
+    }
+  }
+  // Translate the already shaded faces of one drone to the rest of its volley.
+  function repeat(from, centers) {
+    const end = used;
+    reserve((centers.length - 1) * (end - from));
+    for (let i = 1; i < centers.length; i++) {
+      const dx = centers[i][0] - centers[0][0],
+        dy = centers[i][1] - centers[0][1];
+      for (let j = from; j < end; j++) {
+        points[used * 3] = points[j * 3] + dx;
+        points[used * 3 + 1] = points[j * 3 + 1] + dy;
+        points[used * 3 + 2] = points[j * 3 + 2];
+        shades[used++] = shades[j];
+      }
     }
   }
   function mesh(animated = false) {
-    const normals = new Float32Array(points.length);
-    for (let i = 2; i < points.length; i += 3) normals[i] = 1;
     return {
       kind: "mesh3d",
       meshId: "wardens-" + id,
@@ -26,17 +74,22 @@ export function geometry(scene, id) {
       blend: "normal",
       zIndex: 0,
       modelMatrix: identity(),
-      positions: new Float32Array(points),
-      normals,
-      perVertexHslColors: new Float32Array(shades),
+      positions: points.slice(0, used * 3),
+      normals: pool.normals.subarray(0, used * 3),
+      perVertexHslColors: shades.slice(0, used),
       animated,
     };
   }
   return {
     quad,
+    triangle: (a, b, c, color) => quad(a, b, c, null, color),
+    repeat,
     mesh,
+    get size() {
+      return used;
+    },
     get empty() {
-      return points.length === 0;
+      return used === 0;
     },
   };
 }
@@ -386,11 +439,13 @@ export function drawPlatform(scene, queue, s, time, camera) {
   }
   // CACHE 2250. The transparent part of Ba-Ba's rock projects a long
   // vertical streak across the pit. Retain the falling model and warning.
-  queue.commands = queue.commands.filter(
-    (c) =>
-      !scene.tombFrames.has(c) &&
-      !(c.meshId?.startsWith("spotanim-2250-frame-") && c.meshId.endsWith("-transparent")),
-  );
+  let kept = 0;
+  for (const c of queue.commands) {
+    if (scene.tombFrames.has(c)) continue;
+    if (c.meshId?.startsWith("spotanim-2250-frame-") && c.meshId.endsWith("-transparent")) continue;
+    queue.commands[kept++] = c;
+  }
+  queue.commands.length = kept;
   const { room, ruins, rows, pits } = scene.platform;
   const planes = viewPlanes(camera);
   drawRoom(ruins, queue, planes);

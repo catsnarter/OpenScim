@@ -67,7 +67,7 @@ export function drawParticles(scene, queue, s, time, npcs) {
       for (let k = 0; k < 3; k++) {
         const t = Math.max(0, step - 0.19 * k);
         if (k && (t === 0 || (x === a && y === b))) break;
-        const r = 0.21 / (1 + k);
+        const r = 0.27 / (1 + k);
         gem(0.5 + mix(a, x, t), 0.5 + mix(b, y, t), z, r, r * 1.18, palette);
       }
     }
@@ -76,15 +76,33 @@ export function drawParticles(scene, queue, s, time, npcs) {
       const left = hit.due - time,
         elidinis = hit.source.startsWith("Elidinis");
       const palette = elidinis ? blue : amber;
-      for (const [a, b] of elidinis ? west : east) {
-        const x = a + 0.5,
-          y = b + 0.5,
-          z = base + 0.35 + Math.min(1, left) * 0.96;
-        gem(x, y, z, 0.28, 0.29, palette);
-        arc(x, y, z, 0.53, 0.22, time, tau, 8, palette[1]);
-        arc(x, y, z + 0.025, 0.56, 0.07, time, tau, 8, palette[0]);
-        arc(x, y, base + 0.06, 1.46 - 0.24 * left, 0.07, time, tau, 8, left < 1 ? palette[2] : palette[0]);
+      // Build one faceted housing per volley. Its contact shadow shrinks
+      // as the crystal lifts, then the rim flares just before impact.
+      const centers = elidinis ? west : east;
+      const start = batch.size;
+      const x = centers[0][0] + 0.5,
+        y = centers[0][1] + 0.5,
+        lift = Math.min(1, Math.max(0, left)),
+        z = base + 0.32 + lift * (0.94 + 0.08 * Math.sin(time * 3));
+      const point = (angle, r, h) => [x + r * Math.cos(angle), y + r * Math.sin(angle), h];
+      const hot = left < 1;
+      const radius = 0.42 + (1 - lift) * 0.16;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * tau) / 6 + (elidinis ? time : -time) * 0.58,
+          b = a + tau / 6;
+        const u = point(a, 0.56, z),
+          v = point(b, 0.56, z);
+        batch.triangle([x, y, base + 0.05], point(a, radius, base + 0.05), point(b, radius, base + 0.05), "#39272d");
+        batch.triangle(u, v, [x, y, z - 0.29], i % 2 ? "#593839" : "#282533");
+        quad(u, v, point(b, 0.31, z + 0.1), point(a, 0.31, z + 0.1), i % 2 ? palette[1] : "#b88a48");
+        batch.triangle(point(a, 0.31, z + 0.1), point(b, 0.31, z + 0.1), [x, y, z + 0.5],
+          hot || i === 2 ? palette[2] : palette[i % 2]);
+        if (i % 2) {
+          const r = 0.8 + 0.66 * (1 - lift);
+          arc(x, y, base + 0.07, r, 0.095, a, 0.93, 2, hot ? palette[2] : palette[0]);
+        }
       }
+      batch.repeat(start, centers);
     }
   }
   // CACHE five-tile actors. Follow the actual moving footprint rather
@@ -109,7 +127,15 @@ export function drawParticles(scene, queue, s, time, npcs) {
       for (let i = 0; i < 3; i++) {
         const angle = time * 0.68 + (i * tau) / 3;
         const z = base + 0.38 + 0.13 * Math.sin(angle * 2);
-        arc(x, y, z, radius, 0.062, angle, 1.35, 6, palette[0]);
+        // Taper each ribbon toward its tail as it rises off the floor.
+        for (let k = 0; k < 6; k++) {
+          const at = (j, inner) => {
+            const a = angle - j * 0.22;
+            const r = radius - (inner ? 0.115 * (1 - j / 6) : 0);
+            return [x + r * Math.cos(a), y + r * Math.sin(a), z + j * 0.052];
+          };
+          quad(at(k, false), at(k, true), at(k + 1, true), at(k + 1, false), palette[k === 0 ? 2 : k < 4 ? 0 : 1]);
+        }
         gem(x + radius * Math.cos(angle), y + radius * Math.sin(angle), z, 0.085, 0.2, palette);
       }
     } else if (phase === "falling") {
@@ -130,7 +156,19 @@ export function drawParticles(scene, queue, s, time, npcs) {
     if (core) {
       const [x, y] = core.position;
       const window = s.coreWindows.at(-1);
-      if (window) burst(x + 0.5, y + 0.5, base + 0.1, time - window.opensAt + 2, 1.15, route);
+      if (window) {
+        const age = time - window.opensAt;
+        burst(x + 0.5, y + 0.5, base + 0.1, age + 2, 1.15, route);
+        // Inferred sparks converge through the landing animation and flare
+        // on the first damageable tick. Follow either side's actual core.
+        if (age < 0) {
+          for (let i = 0; i < 8; i++) {
+            const a = time + i * tau / 8;
+            const r = 0.3 - age * 0.43;
+            gem(x + 0.5 + r * Math.cos(a), y + 0.5 + r * Math.sin(a), base + 0.28 - age * 0.24, 0.07, 0.13, route);
+          }
+        } else burst(x + 0.5, y + 0.5, base + 0.08, age, 0.92, route);
+      }
       const closing = s.deadline - time;
       if (closing <= 2) arc(x + 0.5, y + 0.5, base + 0.1, 0.35 + 0.45 * closing, 0.08, time, tau, 12, route[0]);
     }
@@ -160,9 +198,29 @@ export function drawParticles(scene, queue, s, time, npcs) {
           burst(x + 0.5, y + 0.5, base + 0.12, step, 1.35, hit.center ? amber : stone, 12);
       }
     }
-    if (s.fall)
-      for (const [x, at] of Object.entries(s.fall.at))
-        if (at === tick) burst(Number(x) + 0.5, s.fall.y + 0.5, base + 0.1, step, 0.63, stone, 4);
+    // OBS returns take 58 cycles. The reflected hit lands at +2.
+    if (s.returnAt != null && tick === s.returnAt + 2)
+      burst(32.5, 36.5, base + 2.65, step, 1.7, red, 14);
+    if (s.fall) {
+      // Follow each departing slab with angular fragments that fall into
+      // the pit, never a second tile or a lingering lightning marker.
+      for (const [column, at] of Object.entries(s.fall.at)) {
+        const t = time - at;
+        if (t < 0 || t >= 1) continue;
+        const x = Number(column);
+        for (let i = 0; i < 4; i++) {
+          const spin = x * 3 + i * 5 + t * (i + 2);
+          const a = x + 0.15 + i * 0.23 + t * Math.cos(spin) * 0.15;
+          const b = s.fall.y + 0.45 + t * (0.16 + (i % 2) * 0.3);
+          const z = base + 0.08 + t * (1 + i * 0.32 - 2.6 * t);
+          const r = 0.14 * (1 - t);
+          const u = [a + r * Math.cos(spin), b, z + r * Math.sin(spin)];
+          const v = [a - r, b + r, z - r];
+          batch.triangle(u, v, [a, b - r, z + r], stone[i % 3]);
+          batch.triangle(u, v, [a + r, b, z - r], "#483038");
+        }
+      }
+    }
     if (s.defeatAt != null) {
       // OBS destruction runs for 22 ticks before the backdrop dissipates.
       const t = time - s.defeatAt;
