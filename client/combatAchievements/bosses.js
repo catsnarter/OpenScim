@@ -39,6 +39,8 @@ export const combatAchievementBosses = [
   // The Theatre of Blood's fifth room on its own: the two of its tasks that are about his room alone are judged
   // (client/encounters/xarpus/combatAchievements.js).
   { monster: "Theatre of Blood", kinds: ["xarpus"], shared: false },
+  // TzTok-Jad's wave (63) of the Fight Caves on its own: its tasks ask for the whole cave.
+  { monster: "TzTok-Jad", kinds: ["fight_caves_jad"], shared: false },
 ];
 
 /** The boss of an encounter kind, or null. */

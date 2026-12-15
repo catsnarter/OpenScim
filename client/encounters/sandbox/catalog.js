@@ -101,6 +101,7 @@ import { archiveGuardianSandboxEntries } from "../archive-guardian/sandbox.js";
 import { ezekielSandboxEntries } from "../ezekiel/sandbox.js";
 import { phosanisNightmareSandboxEntries } from "../phosanis-nightmare/sandbox.js";
 import { royalTitansSandboxEntries } from "../royal-titans/sandbox.js";
+import { fightCavesJadSandboxEntries } from "../fight-caves-jad/sandbox.js";
 
 export const curatedNpcCatalog = [
   ...infernoSandboxEntries,
@@ -125,6 +126,7 @@ export const curatedNpcCatalog = [
   ...ezekielSandboxEntries,
   ...phosanisNightmareSandboxEntries,
   ...royalTitansSandboxEntries,
+  ...fightCavesJadSandboxEntries,
 ];
 
 // What the encounters draw that is not a monster to place, each with its
