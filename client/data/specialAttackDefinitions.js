@@ -65,9 +65,22 @@ var tonalzticsDivision = {
     },
   ],
 };
+// Swarm, the Webweaver bow's special (WIKI: Webweaver bow): "consumes 50% of the player's
+// special attack energy" and "hits an enemy four times in succession with doubled accuracy,
+// each dealing up to 40%, rounded up, of the player's max hit". The hits are profiles.js
+// buildSwarmProfile's; the wiki's per-hit poison chance is unpublished, so the poison is not
+// applied (WEAPON_VERIFICATION_LIMITATIONS). CACHE: sequence 9964 HUMAN_SPECIAL01_WEBWEAVER;
+// its graphics are the renderer's (rendering.js webweaverSwarmVisuals).
+var webweaverSwarmSpecial = {
+  energyCost: 50,
+  animationId: 9964,
+};
 var specialAttackDefinitionByWeaponId = {
   28922: tonalzticsDivision,
   28919: tonalzticsDivision,
+  // Webweaver bow, uncharged and charged: the charged bow is its own item, not a variant.
+  27652: webweaverSwarmSpecial,
+  27655: webweaverSwarmSpecial,
   // Crimson kisten, Brutal Swing (WIKI: Crimson kisten): 50%, against crush since the 8 July 2026 update. CACHE:
   // sequence 14255 HUMAN_WEAPONS_CRIMSON_KISTEN_SPECIAL, spot animation 3908 VFX_CRIMSON_KISTEN_SPECIAL (on the
   // player: OBS, 178 graphics on the swinging player in 175 Brutal Swings, 46 Fractured Archive and Archive Guardian

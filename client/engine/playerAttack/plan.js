@@ -380,7 +380,8 @@ function resolveBoltProcSpec(procSpec, maxHit) {
 }
 function buildMaxHitFractionHit(maximumFraction, accuracySpec, attackContext, floor) {
   const accuracy = resolveAccuracySpec(accuracySpec, attackContext.accuracyRolls, attackContext.standardAccuracyMode);
-  // A fraction marked `rounding: "ceiling"` is rounded up: the second hit of a twin weapon takes the odd point.
+  // A fraction marked `rounding: "ceiling"` is rounded up: the second hit of a twin weapon takes the odd point, and
+  // the Webweaver bow's Swarm is "up to 40%, rounded up, of the player's max hit". Without it the bound floors.
   const maximumInclusive =
     maximumFraction.rounding === "ceiling"
       ? Math.ceil((attackContext.maxHit * maximumFraction.numerator) / maximumFraction.denominator)
