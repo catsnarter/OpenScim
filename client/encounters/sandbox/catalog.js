@@ -71,7 +71,7 @@ export const curatedNpcCatalog = [
 // own sandbox.js, or reasons here.
 export const sandboxCatalogExclusions = {
   // CACHE Wardens forms depend on energy, shield and core state in the tomb.
-  ...Object.fromEntries([11746,11747,11751,11752,11753,11754,11755,11756,11757,11758,11761,11762,11770,11771,11772,11774,11775,11776,11777]
+  ...Object.fromEntries([11746,11747,11751,11752,11753,11754,11755,11756,11757,11758,11761,11762,11763,11764,11770,11771,11772,11774,11775,11776,11777]
     .map(id => [id, "The Wardens' paired bodies, siphons and phantoms belong to the tomb's phase sequence"])),
   8713: "Sarachnis retreats between webs in the Forthos tomb and calls pairs of spiders at health thresholds",
   8714: "the melee spawn joins Sarachnis in the tomb at her health thresholds",
