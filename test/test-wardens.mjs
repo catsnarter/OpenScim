@@ -84,11 +84,20 @@ try {
     };
   });
   for (const start of ["wave4", "final", "enrage", "lastRow", "shield"]) {
-    await page.evaluate((wardenStart) => {
+    const skullCounts = await page.evaluate((wardenStart) => {
       const config = { wardenStart, wardenLevel: wardenStart === "wave4" ? "500" : "0" };
       engine.reset(undefined, undefined, config);
       engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...config });
-      if (wardenStart === "wave4") engine.advanceTick(engine.getState().playerPosition);
+      // Capture the warning and landing before the app loop can advance
+      // while Playwright waits for the next rendered frame.
+      if (wardenStart === "wave4") {
+        const counts = [];
+        for (let i = 0; i < 5; i++) {
+          engine.advanceTick(engine.getState().playerPosition);
+          counts.push(engine.getEncounterSnapshot().state.activeSkulls.length);
+        }
+        return counts;
+      }
       if (wardenStart === "lastRow") engine.advanceTick(engine.getState().playerPosition);
     }, start);
     await page.waitForFunction(
@@ -123,11 +132,7 @@ try {
     if (start === "wave4") {
       assert.ok(room.waves);
       assert.equal(room.rows, 9);
-      assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 0);
-      await page.evaluate(() => {
-        for (let i = 0; i < 4; i++) engine.advanceTick(engine.getState().playerPosition);
-      });
-      assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 6);
+      assert.deepEqual(skullCounts, [0, 0, 0, 0, 6]);
       assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {
         hp: 528,
         maxHp: 2640,
