@@ -105,7 +105,8 @@ on the phantoms to add prayer switches and targeted impacts.
 
 These are practice presets. The available recordings end before the last row.
 Each six-tick lightning burst marks three successive groups and strikes
-each group three ticks after its warning. A tile clear of lightning can
+each group three ticks after its warning. Lightning can hit you once per
+burst. Other hazards resolve independently. A tile clear of lightning can
 still be targeted by a phantom.
 
 ## Raid level and skull practice
@@ -133,18 +134,24 @@ stays fixed and solo charged shots retain their individual caps.
 
 Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
 threshold. The Warden channels for two ticks before launching the skulls.
-New phantoms join at launch. If practice markers are enabled, the numbered
-tiles appear four ticks before you can melee the skulls. Step off them
+New phantoms join at launch. The drill starts one step from the first
+skull. With practice markers enabled, numbering starts from the closer
+end at launch. It stays fixed while you move. The tiles appear four
+ticks before you can melee the skulls. Step off them
 before they land to avoid displacement.
 Melee every skull for reflected damage. Alternatively, stand on a blue
-skip marker and run two tiles inward when the moving front is about
-to hit the tile between you and your destination. A successful skip
+skip marker (26, 42) or (38, 42). Click two tiles toward the centre
+as the skulls burst. Walking one tile or waiting a tick gets you hit.
+A successful skip
 avoids the hit but gives no reflected damage. The timeline marks the
 outcome. Insanity preserves the next slam direction.
 
 The practice routes use [solo markers](https://pastebin.com/UAe5QF0D),
 [sidb's tiles](https://www.youtube.com/watch?v=e980Qf-I87E) and
-[skip lanes](https://pastebin.com/Kr0t9emh). These are player markers.
+[skip lanes](https://pastebin.com/Kr0t9emh). The skip cue and positions
+come from the [solo guide description](https://www.youtube.com/watch?v=sNjEZ09ZRR4).
+The [two-tick model](https://www.reddit.com/r/ironscape/comments/1my59ig/)
+checks the centre first (x28–36), then the sides. These are player markers.
 The exact NPC placements, timers, displacement direction, shockwave
 geometry and damage per missed skull are inferred.
 
@@ -177,7 +184,9 @@ The [calculator's bolt rules](https://github.com/weirdgloop/osrs-dps-calc/blob/m
 use the adjusted shield maximum for diamond and onyx bolts. Ruby bolts
 retain their HP-based effect. The Dark bow special rolls both arrows
 in the shield range and caps each at 48. These are calculator-based
-rules. The available recordings do not confirm proc frequencies.
+rules. For standard spells the shield replaces the original minimum
+along with the maximum. A protected hit or zero leaves the idle shield
+timer running. The available recordings do not confirm proc frequencies.
 
 ## Phase one and two replay checks
 
@@ -350,10 +359,26 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   burst has three warning ticks followed by three impact ticks.
   No tile repeated within a burst across 5,374 warnings (1446).
   Practice uses observed burst counts and seeded tile selection.
+  Of 884 eligible player positions immediately before a warning, 318
+  were marked. Uniform sampling would predict about 145. West and east
+  neighbours were close to uniform. The inferred 2.5 selection weight
+  applies to the player's tile until drawn. Last row drills stay uniform.
+  Only [one clear](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA)
+  reached bursts 19–21. Later counts are inferred.
+- OBS three players occupied a second strike tile within the same burst
+  at replay ticks 3560, 4096 and 3756. Each took damage on the first
+  strike only. The simulation still renders every subsequent strike.
 - OBS the first row starts one tick after the first lightning warning.
   Every 18 ticks another row breaks over four ticks, starting with a
   group that includes the centre tile. Collision changes with each
   group. The fragments follow the three-tick 2228 flight toward (32, 10).
+  Across 56 complete rows, none of the 922 neighbouring pairs away
+  from the centre fell together. The simulator draws each next batch
+  using the frequencies recorded for that neighbour's previous batch.
+- [Insanity](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+  speeds up the final phase. Practice infers an opening of four ticks
+  and two lightning bursts between rows instead of three. It retains
+  the [six-tick dodge cycle](https://www.reddit.com/r/ironscape/comments/1u0a9s7/toa_insanity_help/).
 
 ### Energy Siphon timing
 
@@ -392,9 +417,14 @@ describes Akkha's phantom opening with ranged and switching every
 three attacks unless Stay Vigilant is enabled. Protect before launch.
 [Kephri's fireball](https://oldschool.runescape.wiki/w/Kephri%27s_Phantom)
 uses magic and gains a larger hit and a three-by-three area with Aerial
-Assault. The projectile models and clips come from the earlier rooms
-in the same recording. Their use for the phantoms, travel times, damage
-bands and residual damage through prayer are inferred.
+Assault. In [Akkha's room](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg),
+9772 and 9774 precede projectile release by two ticks. The phantom
+checks protection at release and signals a change with a spear animation.
+In [Kephri's room](https://outside.wiki/laie/fight/aHnN_Ac3JE7nuu4O2jBrGA),
+all 50 paired fireballs rose for three ticks (1481), then locked the
+player's last completed tile before falling for three ticks (2266).
+Move after the shadow appears. Transferring those clips and timings
+to the phantoms, damage bands and residual damage through prayer are inferred.
 
 [Down Do Specs](https://oldschool.runescape.wiki/w/Down_Do_Specs) and
 [Better get movin'](https://oldschool.runescape.wiki/w/Better_get_movin%27)
@@ -460,14 +490,13 @@ measure time between successive scene builds.
   after interruptions, uninterrupted standard-speed beam intervals,
   beam damage boundaries and timing on later downs remain approximate.
 - Verify bolt effects and the Dark bow special in recordings. Other
-  non-uniform specials need individual checks. Standard spell minimums
-  still apply after the uniform shield roll.
+  non-uniform specials need individual checks.
 - Verify solo siphon positions, threshold caps, skull skip timing,
   phantom targeting, the alternate route and exact damage checks.
   The group logs do not establish the solo layouts. The order of tiles
-  within a row, displacement, lightning placement and density after the
-  first 18 bursts are inferred. The custom shockwave follows the
-  simulated impact rings.
+  within a row, displacement, exact Insanity acceleration, lightning
+  placement and density after the first 21 bursts are inferred.
+  The custom shockwave follows the simulated damage bands.
 - Solo practice omits team mechanics, path levels and supply selection.
   The level-zero regression keeps the original non-raid potions. Run
   `node test/test-wardens-levels.mjs` for seeded finite-health clears
