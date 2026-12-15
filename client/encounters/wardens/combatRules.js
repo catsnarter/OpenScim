@@ -37,6 +37,41 @@ export function shieldHitRange({ target, style, profile, index, diagnostics, dam
   return shieldRange(damage.maximumInclusive, roll, diagnostics.baseDefenceRoll);
 }
 
+// WIKI DPS calculator, PlayerVsNPCCalc and dists/bolts. Diamond and
+// onyx use the shield-adjusted maximum. Preserve chance, healing, and
+// Evoke's guarantee. Ruby uses current HP and additive effects stay flat.
+export function adjustShieldHit(input) {
+  const { target, style, hit, profile, diagnostics } = input;
+  if (target.id !== "shield" || style !== "range") return;
+  const spec = profile.hit?.proc;
+  if (spec?.kind === "maxHitBolt" && hit.proc?.kind === "uniformDamage" && hit.damage.kind === "uniform") {
+    return {
+      ...hit,
+      proc: {
+        ...hit.proc,
+        maximumInclusive: Math.floor((hit.damage.maximumInclusive * spec.maxHitPercent) / 100),
+      },
+    };
+  }
+  // WIKI DPS calculator: both Dark bow special arrows use the P2
+  // minimum and maximum, then clamp each roll to 48. The normal
+  // minimum-on-miss distribution includes misses even on this shield.
+  if (
+    profile.kind === "independentMultiHit" &&
+    profile.minimumOnMiss !== undefined &&
+    hit.damage.kind === "weighted"
+  ) {
+    const range = shieldHitRange({ ...input, damage: { maximumInclusive: diagnostics.profileMaxHit } });
+    const outcomes = [];
+    for (let roll = range.minimumInclusive; roll <= range.maximumInclusive; roll++)
+      outcomes.push({
+        damage: Math.min(48, roll),
+        weight: 1 / (range.maximumInclusive - range.minimumInclusive + 1),
+      });
+    return { ...hit, damage: { kind: "weighted", outcomes } };
+  }
+}
+
 // Evaluate the health band once when the core becomes targetable. A hit
 // crossing a boundary affects the next exposure, not the current deadline.
 export function exposeCore({ hp, maxHp }, tick) {

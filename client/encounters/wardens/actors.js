@@ -1,6 +1,9 @@
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
-import { getNpcPursuitMoves } from "../shared/npcMovement.js";
+import { getNpcPursuitMoves, isArenaFootprintWalkable } from "../shared/npcMovement.js";
+import { findNpcRouteToMeleeRange, isTileInFootprint } from "../shared/npcRoutes.js";
+import { canNpcActAtTick, isNpcHeldInPlace } from "../../engine/npcState.js";
+import { isNpcInAttackRange } from "../shared/npcAttack.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import { soloHp } from "./combatRules.js";
 
@@ -44,6 +47,31 @@ function approach(actor, side) {
   return step ? [{ npcId: actor.id, path: [[x + step, y]] }] : [];
 }
 
+// Inferred solo pursuit. Search using the entire CACHE footprint,
+// so approaching the far side of the pillar cannot pin Tumeken against
+// its corner. The shared search checks both edges of diagonal steps.
+export function pursueTumeken(actor, context) {
+  const player = context.world.getPlayer();
+  if (
+    !player?.alive ||
+    !canNpcActAtTick(actor, context.tick) ||
+    actor.spawnTick > context.tick ||
+    isNpcHeldInPlace(actor, player, context.tick) ||
+    isNpcInAttackRange(actor, player, 1)
+  )
+    return [];
+  if (isTileInFootprint(actor.position, actor.size, player.position)) return getNpcPursuitMoves(actor, context);
+  const path = findNpcRouteToMeleeRange({
+    source: actor.position,
+    destination: player.position,
+    size: actor.size,
+    canOccupy: isArenaFootprintWalkable,
+    moveNear: false,
+  });
+  // OBS one tile per tick on approach. Pursuit speed inferred.
+  return path.kind === "exact" && path.steps.length ? [{ npcId: actor.id, path: [path.steps[0]] }] : [];
+}
+
 const definition = defineNpc({
   id: "wardens",
   move: ({ actor, context, config }) => {
@@ -52,13 +80,13 @@ const definition = defineNpc({
     // The opposite route is mirrored by inference.
     if (config.phase === "waking" && actor.id === config.side && context.tick >= config.deadline - 1)
       return approach(actor, config.side);
-    if (actor.id !== "shield" || config.phase !== "shield") return [];
+    if (actor.id !== "shield" || config.phase !== "shield" || actor.untargetable) return [];
     if (config.approaching) {
       const step = approach(actor, config.side);
       if (step.length) return step;
       config.approaching = false;
     }
-    return getNpcPursuitMoves(actor, context);
+    return config.side === "east" ? pursueTumeken(actor, context) : getNpcPursuitMoves(actor, context);
   },
   tick: () => ({ environmentalDamages: [] }),
 });

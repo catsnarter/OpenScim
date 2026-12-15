@@ -1,0 +1,191 @@
+// Wardens-only drills use ordinary combat and the normal restart lifecycle.
+import assert from "node:assert/strict";
+import { runScenario, loadEnvironment } from "../tools/determinism/harness.mjs";
+import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
+import { attack } from "../tools/determinism/scenarios/common.mjs";
+import { loadouts } from "../client/encounters/wardens/loadouts.js";
+await loadEnvironment();
+const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
+const { pursueTumeken } = await import("../client/encounters/wardens/actors.js");
+const { setArenaConfig } = await import("../client/engine/arena.js");
+const { isArenaFootprintWalkable, canFootprintStepInArena } =
+  await import("../client/encounters/shared/npcMovement.js");
+const { isNpcInAttackRange } = await import("../client/encounters/shared/npcAttack.js");
+
+// Inferred pursuit. Require progress around both sides of the pillar,
+// including the case where a greedy step straight ahead is blocked.
+const f = new WardensEncounter();
+f.configureRunStart({ wardenStart: "shield", wardenRoute: "east" });
+setArenaConfig(f.getArenaConfig());
+for (const position of [
+  [22, 34],
+  [24, 25],
+  [24, 44],
+  [30, 34],
+  [21, 22],
+  [43, 46],
+]) {
+  const npc = f.shieldNpc(),
+    player = { id: "player", alive: true, position, size: 1 };
+  const world = { getPlayer: () => player };
+  for (let tick = 1; tick <= 40; tick++) {
+    const moves = pursueTumeken(npc, { tick, world });
+    if (!moves.length) break;
+    const next = moves[0].path[0];
+    assert.equal(moves[0].path.length, 1);
+    assert.ok(canFootprintStepInArena(npc.position, next, { width: npc.size, height: npc.size }));
+    assert.ok(isArenaFootprintWalkable(next, npc.size));
+    npc.position = next;
+  }
+  assert.ok(isNpcInAttackRange(npc, player, 1), "unreachable " + position);
+}
+function practice(start, ticks, route = "west") {
+  return {
+    ...scenarios[0],
+    ticks,
+    mechanics: { wardenStart: start, wardenRoute: route, infiniteHealth: true },
+    script() {},
+  };
+}
+for (const route of ["west", "east"]) {
+  for (const [i, ticks] of [21, 29, 37].entries()) {
+    // WIKI core windows. Drill start simulates the shield break on tick one.
+    let open = 0,
+      returned = false;
+    await runScenario(practice("core" + (i + 1), ticks + 15, route), {
+      onTick(t, e) {
+        const s = e.getEncounterSnapshot().state;
+        assert.equal(s.full, false);
+        if (s.phase === "core") {
+          const core = e.worldState.getNpc("core");
+          assert.ok(core);
+          if (s.tick >= e.encounter.window.opensAt) open++;
+          assert.equal(s.downs, i + 1);
+          assert.equal(core.npcTypeId, route === "west" ? 11771 : 11770);
+        }
+        if (s.phase === "shield" && s.tick > 1) returned = !e.worldState.getNpc("shield").untargetable;
+      },
+    });
+    assert.equal(open, ticks);
+    assert.ok(returned);
+  }
+}
+for (const [start, id] of [
+  ["converge", 2199],
+  ["windmill", 2200],
+  ["skull", 2198],
+]) {
+  const warnings = [];
+  await runScenario(practice(start, 90), {
+    onTick(t, e) {
+      const s = e.getEncounterSnapshot().state;
+      assert.ok(!s.full && s.phase === "shield");
+      assert.equal(s.incoming, undefined);
+      assert.ok(e.worldState.getNpc("shield").untargetable);
+      for (const event of e.getLastTickEvents()) {
+        if (event.graphics?.length === 12 && [2198, 2199, 2200].includes(event.graphics[0].spotAnimId))
+          warnings.push(event.graphics[0].spotAnimId);
+      }
+    },
+  });
+  assert.ok(warnings.length >= 2 && warnings.every((n) => n === id), start + " " + warnings);
+}
+let packets = false;
+await runScenario(practice("block", 46), {
+  onTick(t, e) {
+    const s = e.getEncounterSnapshot().state;
+    assert.ok(!s.full && s.phase === "obelisk");
+    assert.ok(e.worldState.getNpc("obelisk").untargetable);
+    if (s.energy.length) packets = true;
+  },
+});
+assert.ok(packets);
+
+// CACHE budget rune crossbow + diamond bolts. Exercise the actual plan
+// and projection, including the proc branch which can exceed the band.
+let checked = false;
+await runScenario(
+  {
+    ...practice("shield", 8, "east"),
+    ...loadouts.budget,
+    script(t, api) {
+      attack(api, "shield");
+    },
+  },
+  {
+    onTick(t, e) {
+      const shot = e.getAdjustedTheoreticalDps();
+      if (!shot || shot.maxHit === 0) return;
+      assert.ok(
+        shot.maxHit <= Math.floor(Math.floor(shot.profileMaxHit * 0.6) * 1.15),
+        "diamond " + JSON.stringify(shot),
+      );
+      checked = true;
+    },
+  },
+);
+assert.ok(checked);
+
+// WIKI DPS calculator. Test the order of the shield range and the proc,
+// including both crossbow specials and the separate ruby HP formula.
+const { adjustShieldHit, shieldHitRange, coreDamage, exposeCore } =
+  await import("../client/encounters/wardens/combatRules.js");
+const base = {
+  target: { id: "shield" },
+  style: "range",
+  diagnostics: { baseAttackRoll: 21000, baseDefenceRoll: 0, profileMaxHit: 100 },
+  index: 0,
+};
+for (const [maxHitPercent, maximum] of [
+  [115, 69],
+  [120, 72],
+  [126, 75],
+  [132, 79],
+]) {
+  const profile = {
+    kind: "singleHit",
+    hit: {
+      accuracy: { attackRollStages: [{ numerator: 2, denominator: 1 }] },
+      proc: { kind: "maxHitBolt", maxHitPercent },
+    },
+  };
+  const damage = { kind: "uniform", ...shieldHitRange({ ...base, profile, damage: { maximumInclusive: 100 } }) };
+  const proc = {
+    kind: "uniformDamage",
+    maximumInclusive: maxHitPercent,
+    guaranteed: true,
+    chance: 0.1,
+    effects: [{ effect: "heal" }],
+  };
+  const hit = { damage, proc };
+  const adjusted = adjustShieldHit({ ...base, profile, hit });
+  assert.deepEqual(adjusted.proc, { ...proc, maximumInclusive: maximum });
+  assert.equal(proc.maximumInclusive, maxHitPercent);
+  assert.equal(adjustShieldHit({ ...base, target: { id: "restored" }, profile, hit }), undefined);
+  assert.equal(
+    adjustShieldHit({
+      ...base,
+      profile: { hit: { proc: { kind: "rubyBolt" } } },
+      hit: { damage, proc: { kind: "fixedDamage", damage: 100 } },
+    }),
+    undefined,
+  );
+}
+for (const index of [0, 1]) {
+  const profile = {
+    kind: "independentMultiHit",
+    minimumOnMiss: 8,
+    accuracy: { attackRollStages: [{ numerator: 2, denominator: 1 }] },
+  };
+  const hit = { damage: { kind: "weighted", outcomes: [] } };
+  const { damage } = adjustShieldHit({ ...base, index, hit, profile });
+  assert.equal(damage.outcomes.length, 21);
+  assert.equal(damage.outcomes[0].damage, 40);
+  assert.equal(damage.outcomes.filter((o) => o.damage === 48).length, 13);
+  assert.ok(Math.abs(damage.outcomes.reduce((s, o) => s + o.weight, 0) - 1) < 1e-10);
+}
+// WIKI core transfer. The second splat can only transfer remaining HP.
+const window = exposeCore({ hp: 201, maxHp: 201 }, 10);
+let hp = 201;
+for (const maxHit of [22, 22]) hp -= coreDamage(window, 10, hp, { attackKind: "melee_stab", maxHit, damage: 0 });
+assert.equal(hp, 0);

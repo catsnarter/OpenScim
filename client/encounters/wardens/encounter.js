@@ -2,7 +2,14 @@ import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
-import { coreDamage, exposeCore, nextSiphonThreshold, shieldHitRange, soloHp } from "./combatRules.js";
+import {
+  adjustShieldHit,
+  coreDamage,
+  exposeCore,
+  nextSiphonThreshold,
+  shieldHitRange,
+  soloHp,
+} from "./combatRules.js";
 import {
   actor,
   initial,
@@ -39,6 +46,10 @@ const kind = "wardens";
 // WIKI raid levels 0-600. Presets scale stats independently of practice toggles.
 const levels = [0, 150, 300, 350, 400, 450, 500, 540, 600];
 const drills = ["wave1", "wave2", "wave3", "wave4"]; // WIKI four siphon sets
+// Inferred practice presets. Use the same shield and exposure rules as
+// the full run. Only the opening state and isolated attacks differ.
+const pillarStarts = ["converge", "windmill", "skull"];
+const coreStarts = ["core1", "core2", "core3"];
 const distanceSquared = ([x, y], [a, b]) => (x - a) ** 2 + (y - b) ** 2;
 export const mapSquare = { x: 59, y: 80 }; // CACHE 15184
 const defaults = {
@@ -62,7 +73,14 @@ const toggles = [
     label: "Start at",
     choices: [
       ["obelisk", "Full fight"],
+      ["block", "P1 · Energy blocking"],
       ["shield", "Phase 2"],
+      ["converge", "P2 · Converging beams"],
+      ["windmill", "P2 · Windmill"],
+      ["skull", "P2 · Lightning skulls"],
+      ["core1", "P2 · First core"],
+      ["core2", "P2 · Second core"],
+      ["core3", "P2 · Third core"],
       ["final", "Phase 3"],
       ...drills.map((value, i) => [value, "Skulls " + (i + 1)]),
       ["enrage", "Enrage"],
@@ -160,12 +178,17 @@ export class WardensEncounter {
     const drill = drills.indexOf(this.config.wardenStart);
     this.lastRow = this.config.wardenStart === "lastRow";
     this.phase = this.lastRow ? "enrage" : drill >= 0 ? "final" : this.config.wardenStart;
+    this.blockDrill = this.config.wardenStart === "block";
+    this.pillarDrill = pillarStarts.indexOf(this.config.wardenStart);
+    const coreDrill = coreStarts.indexOf(this.config.wardenStart);
+    if (this.blockDrill) this.phase = "obelisk";
+    if (this.pillarDrill >= 0 || coreDrill >= 0) this.phase = "shield";
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
     const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0 });
     this.feed = { east: feed(), west: feed() };
-    this.patternIndex = null;
+    this.patternIndex = this.pillarDrill >= 0 ? this.pillarDrill : null;
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
@@ -179,6 +202,11 @@ export class WardensEncounter {
     this.casts = this.phantomShots = 0;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
+    if (coreDrill >= 0) {
+      this.downs = coreDrill;
+      // Inferred starting health inside each WIKI exposure band.
+      this.core.hp = Math.floor(hp * [1, 0.7, 0.5][coreDrill]);
+    }
     this.window = null;
     this.edge = this.lastRow ? 37 : 45; // CACHE southern and northern rows
     this.fall = null;
@@ -198,6 +226,8 @@ export class WardensEncounter {
     this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
     this.pillarClips = [];
     this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
+    // Inferred practice lead-in. Leave time for the first peak animation.
+    if (this.pillarDrill >= 0) this.beamAt = this.config.acceleration ? 9 : 11;
     this.spellAt = this.phase === "enrage" ? 1 : 5;
     this.bombAt = this.phase === "enrage" ? 1 : 7;
     this.lightningAt = 1;
@@ -223,6 +253,10 @@ export class WardensEncounter {
     return { ...defaults };
   }
   getDefaultPlayerStart(m = {}) {
+    // Inferred practice positions. Start adjacent to the ejected core.
+    if (coreStarts.includes(m.wardenStart)) return [m.wardenRoute === "east" ? 37 : 27, 34];
+    if (pillarStarts.includes(m.wardenStart)) return [32, 40];
+    if (m.wardenStart === "block") return [32, 37];
     if (m.wardenStart === "lastRow") return [32, 37]; // CACHE middle of the last row
     return [...(["final", "enrage", ...drills].includes(m.wardenStart) ? finalStart : playerStart)];
   }
@@ -267,6 +301,7 @@ export class WardensEncounter {
       multiCombat: true,
       isTombsOfAmascut: true,
       playerHitRange: shieldHitRange,
+      adjustPlannedPlayerHit: adjustShieldHit,
       targetTile: true,
       playerMovementLocked: ({ tick }) => tick < this.boundUntil,
       modifyPlayerCombatParams: (params, { player }) =>
@@ -336,11 +371,26 @@ export class WardensEncounter {
   phantom(i) {
     const side = other(this.side);
     const id = side === "east" ? ["Zebak", "Ba-Ba"][i] : ["Akkha", "Kephri"][i];
-    return actor(id, ids[side].phantoms[i], i ? [21, 33] : [39, 33], { decor: true }); // OBS Zebak and Ba-Ba, mirrored route inferred
+    // OBS nC5KYKvTjgglNMFMhjRfQQ and 0BroP9WsrWeD8xn5aRj1Lg.
+    // Face inward across the platform. Opposite pair inferred.
+    const phantom = actor(id, ids[side].phantoms[i], i ? [21, 33] : [39, 33], { decor: true });
+    phantom.facing = phantom.lockedFacing = i ? 1345 : 703;
+    return phantom;
   }
   createNpcs() {
-    if (this.phase === "obelisk") return initial(this.raid);
-    if (this.phase === "shield") return [this.shieldNpc(), this.pillar(), this.dormant()];
+    if (this.phase === "obelisk") {
+      const npcs = initial(this.raid);
+      if (this.blockDrill) npcs.find((n) => n.id === "obelisk").untargetable = true;
+      return npcs;
+    }
+    if (this.phase === "shield") {
+      const shield = this.shieldNpc();
+      if (this.pillarDrill >= 0 || coreStarts.includes(this.config.wardenStart)) {
+        shield.untargetable = true;
+        shield.combat.targetId = null;
+      }
+      return [shield, this.pillar(), this.dormant()];
+    }
     const show = !this.lastRow || this.config.lastPhantoms !== "off";
     return [
       this.restored(),
@@ -407,8 +457,16 @@ export class WardensEncounter {
       this.attackAt = c.tick + this.openingDelay();
       this.mark("Phase 3");
     }
-    if (this.phase === "obelisk") charge(this, c);
-    if (this.phase === "shield") shield(this, c);
+    if (this.phase === "obelisk") {
+      charge(this, c);
+      if (this.blockDrill && Object.values(this.feed).some((line) => line.releaseAt === c.tick)) {
+        this.mark("Blocked · West " + this.feed.west.blocks + " · East " + this.feed.east.blocks);
+      }
+    }
+    if (this.phase === "shield" && c.tick === 1 && coreStarts.includes(this.config.wardenStart)) {
+      this.mark("Core practice");
+      this.openCore(c, c.world.getNpc("shield"));
+    } else if (this.phase === "shield") shield(this, c);
     if (["shield", "falling", "core"].includes(this.phase)) pillarEffects(this, c);
     if (this.returnAt !== null && c.tick === this.returnAt + 1 && this.phase === "final")
       cue(c, "restored", "recoil"); // OBS 9680
@@ -632,8 +690,21 @@ export class WardensEncounter {
         : (this.waveEnd ?? c.tick) + this.interval;
   }
   processPostTick(c) {
-    if (this.outcome.phase === "resolving" && c.tick === this.outcome.completionTick)
-      cue(c, "phantom-enraged", "end");
+    // OBS nC5KYKvTjgglNMFMhjRfQQ and xxu3uGr2SMplZGVEySOUUw:
+    // attacking phantoms vanish at +3, ruins at +22, backdrop at +25.
+    // Alternate route mirrored by inference.
+    if (this.outcome.phase === "resolving") {
+      const elapsed = c.tick - this.outcome.decisiveTick;
+      const remove = (id) => {
+        if (c.world.getNpc(id)) c.despawnNpc(id);
+      };
+      if (elapsed === 3) for (const id of ["Zebak", "Ba-Ba", "Akkha", "Kephri"]) remove(id);
+      if (elapsed === 22) {
+        for (const id of this.outcome.completionActorIds) remove(id);
+        cue(c, "phantom-enraged", "end");
+      }
+      if (elapsed === 25) remove("phantom-enraged");
+    }
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
       this.outcome = { ...this.outcome, phase: "victory" };
     if (this.outcome.phase !== "active") return [];
@@ -697,6 +768,7 @@ export class WardensEncounter {
   onNpcDefeated(defeat, c, ownership) {
     if (defeat.npcId !== "restored" || ownership !== "encounter-owned") return;
     this.pending = [];
+    this.strikes = [];
     effect(c, { wardenSound: "defeat" });
     // OBS 0BroP9WsrWeD8xn5aRj1Lg, five successive sections of Tumeken's
     // destruction are animated together for 22 ticks. Alternate route inferred.
@@ -713,7 +785,7 @@ export class WardensEncounter {
     this.outcome = {
       phase: "resolving",
       decisiveTick: defeat.tick,
-      completionTick: defeat.tick + 22, // OBS Tumeken, inferred Elidinis
+      completionTick: defeat.tick + 25, // OBS Tumeken, inferred Elidinis
       primaryActorId: "restored",
       completionActorIds: sections,
     };

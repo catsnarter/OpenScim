@@ -126,7 +126,7 @@ export const presentation = (BaseScene) => ({
     tagline: "Tombs of Amascut • Solo",
     blurb: "Choose your opponent at the obelisk, expose its core and survive the final stand.",
     setupContext:
-      "Block the orange east trough for Elidinis or the blue west trough for Tumeken. Switch styles at each shield and use melee on cores and siphons. Dodge the floor attacks. Enable practice markers or overhead hints in setup for extra guidance.",
+      "Block the orange east trough for Elidinis or the blue west trough for Tumeken. Switch styles at each shield and use melee on cores and siphons. Dodge the floor attacks. Practice blocking, a repeating pillar attack or a core exposure in Start at. Ctrl+R retries your start.",
     wikiUrl: "https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens",
   },
 });

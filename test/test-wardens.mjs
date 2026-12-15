@@ -162,6 +162,36 @@ try {
       });
     }
   }
+  // Restart through the same reset path used for practice. A previous
+  // pattern, a missing floor row or a core must not survive a new start.
+  for (const [start, phase] of [
+    ["windmill", "shield"],
+    ["core2", "core"],
+    ["block", "obelisk"],
+    ["windmill", "shield"],
+  ]) {
+    const initial = await page.evaluate((wardenStart) => {
+      const cfg = { wardenStart, wardenRoute: "east", infiniteHealth: true };
+      engine.reset(undefined, undefined, cfg);
+      engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...cfg });
+      const start = engine.getEncounterSnapshot().state;
+      const before = [start.full, start.warnings.length, start.edge, engine.getState().playerPosition];
+      for (let i = 0; i < (wardenStart === "core2" ? 9 : 1); i++)
+        engine.advanceTick(engine.getState().playerPosition);
+      return before;
+    }, start);
+    assert.deepEqual(initial, [
+      false,
+      0,
+      45,
+      start === "block" ? [32, 37] : start === "core2" ? [37, 34] : [32, 40],
+    ]);
+    await page.waitForFunction(
+      (phase) => window.room?.phase === phase && window.room.tomb && !window.room.pit,
+      phase,
+      { timeout: 120000 },
+    );
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

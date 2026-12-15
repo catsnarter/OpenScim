@@ -1,5 +1,5 @@
 import { rowWidth, supported } from "./floor.js";
-// Only the unrecorded shockwave uses custom attack geometry.
+// Custom geometry supplements the cache models. Distances and colors inferred.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function geometry(scene, id) {
@@ -94,6 +94,85 @@ function pit(scene, edge) {
     quad([lo, y, z], [hi, y, z], [hi, y + 1, z], [lo, y + 1, z], colors[y - 38]);
   }
   return mesh();
+}
+
+// Inferred exposed edge. Draw in the empty portion of the floor only.
+// A half-collapsed row needs its own mask until the intact edge moves.
+function fracture(scene, s, z) {
+  const { quad, mesh } = geometry(scene, "fracture");
+  const lost = (x, y) => y >= 38 && y <= 45 && Math.abs(x - 32) < rowWidth(y) / 2 && !supported([x, y], s);
+  const surface = z + 0.04;
+  let visible = false;
+  for (let y = s.edge; y <= Math.min(45, s.edge + 1); y++) {
+    const half = Math.floor(rowWidth(y) / 2);
+    for (let x = 32 - half; x <= 32 + half; x++) {
+      if (!lost(x, y)) continue;
+      if (y === s.edge)
+        quad([x, y, surface], [x + 1, y, surface], [x + 1, y + 1, surface], [x, y + 1, surface], "#050409");
+      // Short facets darken away from each intact neighbour.
+      for (const [dx, dy] of [
+        [0, -1],
+        [-1, 0],
+        [1, 0],
+        [0, 1],
+      ]) {
+        const nx = x + dx,
+          ny = y + dy;
+        if (ny > 45 || Math.abs(nx - 32) >= rowWidth(ny) / 2 || !supported([nx, ny], s)) continue;
+        visible = true;
+        const point = (u, v, h) => [
+          x + 0.5 + dx * (0.5 - v) + dy * u,
+          y + 0.5 + dy * (0.5 - v) - dx * u,
+          surface + h,
+        ];
+        for (const [a, b, h1, h2, c] of [
+          [0, 0.035, 0.028, 0.02, "#553840"],
+          [0.035, 0.12, 0.02, 0.012, "#301e2a"],
+          [0.12, 0.22, 0.012, 0.004, "#160e1b"],
+        ])
+          quad(point(-0.5, a, h1), point(0.5, a, h1), point(0.5, b, h2), point(-0.5, b, h2), c);
+      }
+    }
+  }
+  return visible ? mesh(true) : null;
+}
+
+// Inferred contact flash beneath the CACHE bolt. It starts only on
+// impact and decays inside one tick. No extra warning or tile outline.
+function lightning(scene, s, z, time) {
+  const { quad, mesh } = geometry(scene, "impact");
+  let visible = false;
+  for (const hit of s.strikes) {
+    if (hit.source !== "Red lightning") continue;
+    const age = Math.max(0, time - hit.due);
+    if (age >= 0.85) continue;
+    for (const [x, y] of hit.tiles) {
+      if (!supported([x, y], s)) continue;
+      visible = true;
+      const r = 0.12 + 0.35 * age;
+      const tint = age < 0.2 ? "#ffd8b0" : age < 0.5 ? "#ed5747" : "#7e292f";
+      for (let i = 0; i < 5; i++) {
+        const angle = x * 3 + y + (i * Math.PI * 2) / 5,
+          dx = Math.cos(angle),
+          dy = Math.sin(angle);
+        const point = (along, across, h) => [
+          x + 0.5 + along * dx - across * dy,
+          y + 0.5 + along * dy + across * dx,
+          z + 0.07 + h,
+        ];
+        const width = 0.04 * (1 - age);
+        const height = age * (0.85 - age) * (i % 2 ? 1.8 : 0.9);
+        quad(
+          point(r * age, 0, height),
+          point(r * 0.9, width, height + width),
+          point(r, 0, height + 2 * width),
+          point(r * 0.9, -width, height + width),
+          tint,
+        );
+      }
+    }
+  }
+  return visible ? mesh(true) : null;
 }
 
 // CACHE animated scenery extends across the entire map square. Bound each
@@ -290,6 +369,21 @@ export function drawPlatform(scene, queue, s, time, camera) {
     for (const [x, commands] of rows[s.edge - 37].tiles) {
       if (s.fall.at[x] > s.tick) queue.commands.push(...commands);
     }
+  }
+  if (s.edge < 45 || s.fall?.y === s.edge) {
+    // Reuse the strip between row changes, including across camera moves.
+    const state = scene.platform;
+    if (state.edge !== s.edge || state.fall !== s.fall || (state.step !== s.tick && s.fall?.y === s.edge)) {
+      state.edge = s.edge;
+      state.fall = s.fall;
+      state.step = s.tick;
+      state.rim = fracture(scene, s, z);
+    }
+    if (state.rim) queue.commands.push(state.rim);
+  }
+  if (s.phase === "enrage" && s.strikes.length) {
+    const flash = lightning(scene, s, z, time);
+    if (flash) queue.commands.push(flash);
   }
   const wave = waves(scene, s, z, time);
   if (wave) queue.commands.push(wave);

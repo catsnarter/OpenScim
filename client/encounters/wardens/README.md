@@ -25,6 +25,29 @@ Shadow presets remain available.
    siphons and watch for the two phantoms. During enrage, move south
    as the floor disappears and dodge the marked lightning.
 
+## Focused practice
+
+Use **Start at** to pick a drill. Ctrl+R retries with the selected setup.
+Clear a saved practice restart point first if you want the original
+starting position. Only **Full fight** counts for room achievements.
+
+| Start | What to practise |
+| --- | --- |
+| P1 · Energy blocking | Intercept either feed. The obelisk stays up, and the replay marks cumulative west and east blocks on each release. |
+| P2 · Converging beams, Windmill or Lightning skulls | The chosen pattern repeats with the normal recharge interval. The shield is inactive. Acceleration and Penetration still apply. |
+| P2 · First, Second or Third core | Begin at a shield break beside the drop. Switch to melee, use your specials, then continue normally when the shield reforms. |
+
+The core drills start at 100%, 70% and 50% health. These practice
+values select the 21, 29 and 37 tick exposure windows. During a full
+fight, remaining health at ejection determines the window. Individual
+hits of a dagger special transfer damage separately, capped at the
+remaining HP. The two landing ticks precede each window.
+
+Tumeken uses the arena's melee route search to reach a cardinal edge
+of the player's tile without moving its five-by-five footprint through
+the obelisk. The route and one-tile pursuit speed are inferred. The
+scripted approach from the alcove still runs first.
+
 ## Last row practice
 
 Choose **Last row** to begin at (32, 37) with nine walkable tiles and
@@ -92,6 +115,12 @@ the ordinary maximum over the first 42,000 points. The upper bound is
 20 percentage points higher. Both bounds round down before the roll.
 Gear and prayers are evaluated at launch. The Tombs equipment bonuses
 apply throughout the encounter. The earth weakness comes from the monster table.
+
+The [calculator's bolt rules](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/dists/bolts.ts)
+use the adjusted shield maximum for diamond and onyx bolts. Ruby bolts
+retain their HP-based effect. The Dark bow special rolls both arrows
+in the shield range and caps each at 48. These are calculator-based
+rules. The available recordings do not confirm proc frequencies.
 
 ## Phase one and two replay checks
 
@@ -287,8 +316,11 @@ The floor slams, siphon flights, lightning and flying debris use cache
 graphics. Animation sounds accompany the separate recorded sound cues
 for core exposure, skulls, collapse, lightning and transitions. The
 background form changes four ticks after the first lightning warning.
-The five-part defeat takes 22 ticks for Tumeken and is mirrored for
-Elidinis by inference.
+In the two duos, the attacking phantoms disappear three ticks after
+defeat. The five sections disappear at +22, then the background figure
+finishes at +25. Elidinis mirrors that timing by inference. The exposed
+edges of a breaking row and the brief sparks under lightning impacts
+are visual approximations. They never mark a safe tile or add a warning.
 
 ## Sound and rendering checks
 
@@ -321,8 +353,9 @@ measure time between successive scene builds.
   Prayer checks, shield regeneration, special selection, pillar recharge
   after interruptions, uninterrupted standard-speed beam intervals,
   beam damage boundaries and timing on later downs remain approximate.
-- Verify non-uniform special attacks and bolt procs separately. The shield
-  range applies to uniform rolls, including spells with a minimum hit.
+- Verify bolt effects and the Dark bow special in recordings. Other
+  non-uniform specials need individual checks. Standard spell minimums
+  still apply after the uniform shield roll.
 - Verify solo siphon positions, threshold caps, skull skip timing,
   phantom targeting, the alternate route and exact damage checks.
   The group logs do not establish the solo layouts. The order of tiles

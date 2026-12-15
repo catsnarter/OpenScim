@@ -367,6 +367,16 @@ for (const scenario of scenarios.slice(0, 2)) {
   const result = await runScenario(scenario, {
     onTick(t, e) {
       const s = e.getEncounterSnapshot().state;
+      // OBS both duos. Restore scenery disappears in three stages.
+      const end = e.encounter.outcome;
+      if (end.phase === "resolving" || end.phase === "victory") {
+        const age = s.tick - end.decisiveTick;
+        const present = (id) => !!e.worldState.getNpc(id);
+        assert.equal(present(s.side === "west" ? "Zebak" : "Akkha"), age < 3);
+        assert.equal(present(s.side === "west" ? "Ba-Ba" : "Kephri"), age < 3);
+        assert.equal(present("ruin-0"), age < 22);
+        assert.equal(present("phantom-enraged"), age < 25);
+      }
       // OBS west approach. Mirror on the opposite side.
       if ((s.phase === "waking" || s.phase === "shield") && steps.length < 5) {
         const n = e.worldState.getNpc("shield") ?? e.worldState.getNpc(s.side);
@@ -791,6 +801,13 @@ function draw(time, edge = 37, camera) {
 }
 const dropping = draw(128.5, 38);
 assert.ok(!dropping.some((c) => c.meshId === "tile30"));
+const rim = dropping.find((c) => c.meshId === "wardens-fracture");
+assert.ok(rim.positions.length && rim.positions.every(Number.isFinite));
+const sparks = dropping.find((c) => c.meshId === "wardens-impact");
+assert.ok(sparks.positions.length && sparks.positions.every(Number.isFinite));
+// OBS 2197 may remain over the void. No ground flash on a vanished slab.
+for (let i = 0; i < sparks.positions.length; i += 3) assert.equal(Math.floor(sparks.positions[i + 1]), 37);
+assert.ok(!draw(128.95, 38).some((c) => c.meshId === "wardens-impact"));
 assert.ok(dropping.some((c) => c.meshId === "tile31"));
 assert.ok(!draw(132).some((c) => c.meshId === "tile31"));
 assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
