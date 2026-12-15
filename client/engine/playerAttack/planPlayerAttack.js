@@ -124,6 +124,17 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
       return { ...hit, damage: damage === hit.damage ? adjusted : { ...hit.damage, base: adjusted } };
     });
   }
+  // Optional encounter rule for effects that depend on the final range,
+  // or damage distributions that don't have a simple uniform range.
+  const adjustHit = attackInput.encounterRules?.adjustPlannedPlayerHit;
+  if (adjustHit) {
+    scaledAttackPlan = mapAttackPlanHits(scaledAttackPlan, (hit, index) =>
+      adjustHit({
+        hit, index, profile, target: attackInput.target, style, weaponId,
+        diagnostics: attackPlan.diagnostics,
+      }) ?? hit,
+    );
+  }
   const spellId = attackInput.spellId;
   // Optional, per target: spells its style rule leaves out
   // (alwaysMaximumPlayerHitExceptSpells), and spells that always hit it once
