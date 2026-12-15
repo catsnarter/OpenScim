@@ -1077,10 +1077,16 @@ for (const hp of [1, 99]) {
       assert.equal(lizard.check(record), scenario !== "special" || tick === 24, scenario);
     });
   }
-  // From the first phase, the start alone fails neither.
+  // From the first phase, the start alone fails neither, even with "Start at" changed mid-fight (that applies to the
+  // next run only).
   const record = newRun(KIND, 0);
-  await run({ ticks: 3, mechanics: { greatOlmStartPhase: "first", greatOlmFirstWall: "west" } }, (tick, engine) => {
+  await run({
+    ticks: 4, mechanics: { greatOlmStartPhase: "first", greatOlmFirstWall: "west" },
+    script: (tick, api) => tick === 2 && api.mechanics({ greatOlmStartPhase: "final" }),
+  }, (tick, engine) => {
     observeTick(record, engine, engine.getLastTickEvents(), achievements);
+    assert.equal(engine.getEncounterSnapshot().state.startPhase, "first", "the run's own start");
+    if (tick >= 3) assert.equal(engine.mechanicsConfig.greatOlmStartPhase, "final", "the setting has changed");
     assert.equal(record.facts.startedLate, undefined, "a run from the first phase");
     assert.equal(perfect.check(record), true);
     assert.equal(lizard.check(record), true);

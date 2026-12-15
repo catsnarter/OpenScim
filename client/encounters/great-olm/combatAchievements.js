@@ -18,9 +18,9 @@ const perfectSources = ["Teleport", "Flame wall", "Crystal bomb", "Crystal burst
 const startedLate = (run) => Boolean(run.facts.startedLate);
 
 export const greatOlmCombatAchievements = {
-  observe(state, facts, { engine } = {}) {
-    const start = engine?.mechanicsConfig?.greatOlmStartPhase;
-    if (start && start !== "first") facts.startedLate = true;
+  observe(state, facts) {
+    // The phase the run started at, not the setting: a change of "Start at" mid-fight applies only at the next run.
+    if (state.startPhase && state.startPhase !== "first") facts.startedLate = true;
     if (state.regrowths > 0) facts.regrown = true;
     if (state.acidBackToBack) facts.acidBackToBack = true;
     if (state.lastPhaseSpecials > 0) facts.lastPhaseSpecial = true;

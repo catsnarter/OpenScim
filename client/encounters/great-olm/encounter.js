@@ -1162,6 +1162,8 @@ class GreatOlmEncounter {
       kind: this.kind,
       state: {
         phase: this.phase,
+        // The phase this run started at (the setup's "Start at" as the run began; a change applies at the next run).
+        startPhase: startPhases[this.startPhase],
         phaseName: this.phaseAt(this.phaseIndex).name,
         phasePowers: [...this.phasePowers],
         side: this.side,
