@@ -12,7 +12,7 @@ import { noteAid } from "../../combatAchievements/runs.js";
 
 const dawnActorId = "dawn"; // encounter.js; not imported, as encounter.js imports this
 const sources = { prison: "Dusk's prison", rockfall: "Dawn's rockfall", lightning: "Lightning", blinding: "Dusk's blinding attack" };
-// A hit that did damage: the blinding attack brought to nothing by a prayer is not "taking damage".
+// A hit that did damage.
 const hitBy = (source) => (run) => (run.hits[source]?.damaged ?? 0) > 0;
 const healed = (run) => Boolean(run.facts.dawnHealed);
 const secondPrison = (run) => Boolean(run.facts.secondPrison);

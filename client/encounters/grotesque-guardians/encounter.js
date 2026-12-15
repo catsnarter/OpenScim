@@ -7,7 +7,9 @@
 //   her, a stone ball that holds the player); nothing harms Dusk, who walks
 //   to the player and swings every 6 ticks;
 // - second, from 55% of Dawn's hitpoints: she flies off and Dusk fights
-//   alone; 11 ticks in, rocks fall on ten or eleven tiles;
+//   alone; 11 ticks in comes his blinding attack, which blinds, throws and
+//   hits a player still beside him 3 ticks on, as rocks fall on ten or
+//   eleven tiles;
 // - the lightning, from 55% of Dusk's: sixteen vortices, one under the
 //   player; then the third phase, Dawn again, with three energy spheres that
 //   heal her 90 each unless the player walks onto them;
@@ -17,8 +19,8 @@
 //
 // OBS is 51 whole kills of one player's Outside recordings (9 December 2026),
 // all with melee and Protect from Melee. Not in them, and so not here or from
-// the wiki alone: a second prison's timing, the blinding attack's knock-back,
-// and what any other prayer leaves of a hit.
+// the wiki alone: a second prison's timing, a throw by the blinding attack
+// other than southward, and what any other prayer leaves of a hit.
 import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { createSeededRandom } from "../../engine/random.js";
 import { getWeaponCategory } from "../../data/weaponCategories.js";
@@ -57,13 +59,28 @@ const stoneReach = 4;
 const stoneLandTicks = 3; // OBS: its projectile lands 1.8 to 3.8 ticks on, most often 2.8
 const stoneMax = 15; // WIKI: "deals up to 15"
 const stoneHoldTicks = 10; // WIKI: "freezes for 10 ticks"
-// The blinding attack. OBS: a third of his attacks alone (33 of 109) are another animation (7788); on a player beside
-// him with Protect from Melee it hit as his slash does, a tick on (0 in 32 of 33, and one 1). WIKI (Strategies):
-// "simply move one tile away from Dusk to avoid the attack"; "high 20s" when hit; Dusk's page: "33 (special attack)".
-// Inferred: that animation is it, a melee hit that the prayer cuts as it does his slash, on whoever is beside or
-// under him a tick after it starts. The wiki's knock-back is not here: no recording shows how far.
-const blindingChance = 1 / 3;
-const blindingMax = 33;
+// His slash alone has a second animation (OBS: 7788 in 33 of 109 of his attacks alone), which hits as the other does
+// (through Protect from Melee, 0 in 32 of 33 and one 1).
+const otherSlashChance = 1 / 3;
+// The blinding attack. OBS, 51 kills: his animation (7802) 11 ticks into the second phase, as the first rocks fall,
+// in place of an attack. 3 ticks on, a player within a tile of him is blinded (12 of 12; none of the 39 who had
+// stepped 2 tiles or more away): the player's animation 7208 and a white screen. A tick later he is thrown straight
+// away from Dusk to the roof's edge (12 of 12, 1 to 5 tiles, all southward; inferred: the other sides alike, and from
+// under him or off a corner southward), 2 ticks after that he gets up (785), and 5 ticks after the blinding he
+// takes 21 to 35 (12 hits, all with Protect from Melee on) and walks again the tick after. WIKI: "30+ damage".
+// The white screen is not drawn here.
+const blindTicks = 3;
+const blindThrowTicks = 1;
+const blindRiseTicks = 3;
+const blindHitTicks = 5;
+const blindHeldTicks = 6;
+const blindDamage = [21, 35];
+// OBS: he takes no step in the 12 ticks after its animation (51 of 51, the player 2 tiles or more off him in most);
+// his next steps were 17 to 20 ticks after it.
+const blindStandsTicks = 12;
+export const blindedSeq = 7208;
+export const thrownSeq = 368;
+export const risingSeq = 785;
 export const blindingSource = "Dusk's blinding attack";
 // The trample. WIKI (Dusk): "if players stand under Dusk in the 2nd or last phase ... they will be trampled and
 // receive 30-40 damage"; Strategies: "up to 40". OBS: three hits of 25, 26 and 26, each on a player under him for a
@@ -81,9 +98,16 @@ const dawnLeaveTicks = 5; // OBS: Dusk can be attacked 5 ticks after she stops (
 const duskAloneFirst = 5; // OBS: his first attack, ticks into the second phase (50 of 51)
 const rockfallAt = 11; // OBS: ticks into the second phase (50 of 51)
 const afterRockfall = 10; // OBS: his next attack (36 of 43; 11 or 12 in the rest)
+// OBS: rocks again, without his animation or a pause in his attacks, in 4 of the 20 second phases that lasted 15
+// ticks past the first: 15 or 16 ticks after it in 3, 24 in one. Inferred from those: 15 ticks after a rockfall and
+// every 9 after, 1 time in 6.
+const rockfallAgain = 15;
+const rockfallRetry = 9;
+const rockfallAgainChance = 1 / 6;
 const rockLandTicks = [6, 7, 8, 9]; // OBS: 117, 128, 146 and 145 of 536 rocks
 const rockEdge = [10, 22]; // WIKI: "Edges up to 22"; OBS: no hit under 10
-const rockDirect = [23, 35]; // OBS: hits up to 35; inferred: those over 22 were under the rock itself
+// OBS: 29 hits of 10 to 20, each a tile from a rock; none of the recorded player's was under one. Inferred: the rock
+// itself hits as its edge does (the hits over 22 in that phase were the blinding attack's).
 const rockStunTicks = 10; // WIKI: "A direct hit stuns for 10 ticks"
 const vortexTicks = 4; // OBS: the vortices appear 4 ticks after the lightning starts (45 of 51)
 const vortexCount = 16; // OBS (51 of 51), one on the tile the player stood on the tick before (51 of 51)
@@ -184,6 +208,8 @@ class GrotesqueGuardiansEncounter {
     this.prison = null; // { centre, flames, gap, standsAt, burstsAt }
     this.prisons = 0; // how many he has made
     this.heldUntil = -1; // the player cannot move before this tick
+    this.blindingAt = null; // the tick the blinding attack lands, while it is coming
+    this.duskStandsUntil = -1; // Dusk takes no step up to this tick
     this.playerWas = null; // the player's tile as the tick began
     this.underTicks = 0; // ticks in a row the player has ended under Dusk
     this.finalStyle = null; // "melee" | "range"
@@ -442,6 +468,7 @@ class GrotesqueGuardiansEncounter {
   // He walks to the player, a tile a tick, till he is beside him (OBS).
   moveDusk(dusk, context) {
     if (!dusk.alive || !["first", "second", "third", "fourth"].includes(this.stage)) return [];
+    if (this.stage === "second" && context.tick <= this.duskStandsUntil) return [];
     const player = context.world.getPlayer();
     const side = dusk.size;
     if (distanceTo(player.position, dusk.position, side) <= 1) return [];
@@ -465,27 +492,14 @@ class GrotesqueGuardiansEncounter {
     const beside = distanceTo(player.position, dusk.position, dusk.size) <= 1;
     if (this.stage === "second" && !this.rockfallDone && context.tick >= this.stageAt + rockfallAt) {
       this.rockfall(context);
+      this.blinding(context);
       this.duskNextAt = context.tick + afterRockfall;
       return result;
     }
     if (this.stage === "fourth") return this.finalAttack(dusk, player, beside, context, result);
     if (!["first", "second", "third"].includes(this.stage) || !beside) return result; // he swings when he reaches the player
     this.duskNextAt = context.tick + attackSpeed;
-    if (this.stage === "second" && this.random() < blindingChance) {
-      const roll = rollNpcAttack({
-        attacker: dusk, target: player, random: this.random,
-        plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: blindingMax, impactDelayTicks: 1, sourceDeathPolicy: "cancel-before-impact" },
-      });
-      emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "blinding", kind: "grotesque_dusk_blinding", impactDelayTicks: 1 });
-      this.later(1, (ctx) => {
-        const guardian = this.dusk(ctx.world);
-        const target = ctx.world.getPlayer();
-        if (!roll?.accuracySucceeded || !guardian?.alive || !target.alive || distanceTo(target.position, guardian.position, guardian.size) > 1) return;
-        this.pending.push({ baseDamage: roll.rolledDamage, attackType: "melee", source: blindingSource, prayerReduction: { type: "reduce", value: meleePrayerLeaves }, playerPosition: [...target.position] });
-      });
-      return result;
-    }
-    const clipId = this.stage === "second" ? "slash" : "swing";
+    const clipId = this.stage !== "second" ? "swing" : this.random() < otherSlashChance ? "otherSlash" : "slash";
     const attack = rollNpcAttack({
       attacker: dusk, target: player, random: this.random,
       plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: duskSwingMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
@@ -493,6 +507,41 @@ class GrotesqueGuardiansEncounter {
     emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId, kind: "grotesque_dusk_melee", impactDelayTicks: 1 });
     if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
     return result;
+  }
+  // His blinding attack: whoever is within a tile of him 3 ticks on is blinded, thrown to the roof's edge and hit.
+  blinding(context) {
+    this.blindingAt = this.now + blindTicks;
+    this.duskStandsUntil = this.now + blindStandsTicks;
+    this.visual(context, { animations: [[duskActorId, "blinding"]] });
+    this.later(blindTicks, (ctx) => {
+      this.blindingAt = null;
+      const dusk = this.dusk(ctx.world);
+      const player = ctx.world.getPlayer();
+      if (this.stage !== "second" || !dusk?.alive || !player.alive || distanceTo(player.position, dusk.position, dusk.size) > 1) return;
+      ctx.tickEvents.emit({ type: "player_special_animation", sequenceId: blindedSeq });
+      this.heldUntil = Math.max(this.heldUntil, this.now + blindHeldTicks);
+      this.later(blindThrowTicks, (c) => {
+        const guardian = this.dusk(c.world);
+        const thrown = c.world.getPlayer();
+        if (!thrown.alive) return;
+        if (guardian) {
+          const [x, y] = thrown.position;
+          const [gx, gy] = guardian.position;
+          const within = (v, from) => v >= from && v < from + guardian.size;
+          const step = within(x, gx) || !within(y, gy) ? [0, y > gy + guardian.size - 1 ? 1 : -1] : [x < gx ? -1 : 1, 0];
+          let tile = [x, y];
+          while (onFloor([tile[0] + step[0], tile[1] + step[1]])) tile = [tile[0] + step[0], tile[1] + step[1]];
+          c.teleportPlayer(tile);
+          this.playerWas = [...tile];
+        }
+        c.tickEvents.emit({ type: "player_special_animation", sequenceId: thrownSeq });
+      });
+      this.later(blindRiseTicks, (c) => c.world.getPlayer().alive && c.tickEvents.emit({ type: "player_special_animation", sequenceId: risingSeq }));
+      this.later(blindHitTicks, (c) => {
+        const hurt = c.world.getPlayer();
+        if (hurt.alive) this.pending.push({ baseDamage: blindDamage, attackType: "typeless", source: blindingSource, playerPosition: [...hurt.position] });
+      });
+    });
   }
   // Ten or eleven rocks (OBS: 14 and 36 of 50), each on a tile of the roof, landing 6 to 9 ticks on.
   rockfall(context) {
@@ -511,11 +560,18 @@ class GrotesqueGuardiansEncounter {
         const player = ctx.world.getPlayer();
         const distance = near(player.position, tile);
         if (!player.alive || distance > 1) return;
-        this.pending.push({ baseDamage: distance === 0 ? rockDirect : rockEdge, attackType: "typeless", source: rockSource, playerPosition: [...player.position] });
+        this.pending.push({ baseDamage: rockEdge, attackType: "typeless", source: rockSource, playerPosition: [...player.position] });
         if (distance === 0) this.heldUntil = this.now + rockStunTicks;
       });
     }
-    this.visual(context, { animations: [[duskActorId, "rockfall"]], graphics, projectiles });
+    this.visual(context, { graphics, projectiles });
+    const stageAt = this.stageAt;
+    const again = (ctx) => {
+      if (this.stage !== "second" || this.stageAt !== stageAt) return;
+      if (this.random() < rockfallAgainChance) this.rockfall(ctx);
+      else this.later(rockfallRetry, again);
+    };
+    this.later(rockfallAgain, again);
   }
   lightning(dusk, context) {
     this.enter("lightning");
@@ -583,8 +639,10 @@ class GrotesqueGuardiansEncounter {
       if (!guardian) return;
       guardian.npcTypeId = npcTypeIds.duskAbsorbing;
       guardian.size = largeSize;
-      // He grows from 4 x 4 to 6 x 6 where he stands, kept on the roof (inferred).
-      guardian.position = [Math.min(guardian.position[0], floor.maxX - largeSize + 1), Math.min(guardian.position[1], floor.maxY - largeSize + 1)];
+      // OBS: he grows from 4 x 4 to 6 x 6 about his middle, a tile west and south (49 of 51; 2 west at the east
+      // wall in the other 2). Inferred: kept on the roof at every wall alike.
+      const onRoof = (value, min, max) => Math.max(min, Math.min(value - 1, max - largeSize + 1));
+      guardian.position = [onRoof(guardian.position[0], floor.minX, floor.maxX), onRoof(guardian.position[1], floor.minY, floor.maxY)];
       guardian.previousPosition = [...guardian.position];
       guardian.formulaStats = duskStats(true);
       this.visual(ctx, { animations: [[duskActorId, "grow"]] });
@@ -767,6 +825,7 @@ class GrotesqueGuardiansEncounter {
         prison: this.prison ? { centre: this.prison.centre, gap: this.prison.gap, flames: standing ? this.prison.flames : [], standsAt: this.prison.standsAt, burstsAt: this.prison.burstsAt } : null,
         prisons: this.prisons,
         heldUntil: this.heldUntil,
+        blindingAt: this.blindingAt,
         finalStyle: this.finalStyle,
       },
       visuals: {},

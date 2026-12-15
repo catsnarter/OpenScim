@@ -15,6 +15,7 @@ async function ticksOf(name) {
         prison: state.prison && { ...state.prison, flames: state.prison.flames.map((tile) => tile.join()) },
         dusk: dusk && { hp: dusk.vitals.hp, type: dusk.npcTypeId, size: dusk.size, untargetable: !!dusk.untargetable }, dawn: dawn && { hp: dawn.vitals.hp, type: dawn.npcTypeId },
         player: engine.player().position.join(), outcome: engine.getEncounterSnapshot().outcome?.phase ?? engine.encounter.getOutcome().phase,
+        anims: engine.getLastTickEvents().filter((event) => event.type === "player_special_animation").map((event) => event.sequenceId),
         pulled: engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 1157),
         hammer: engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 401),
         hits: engine.damageHistory.filter((hit) => hit.tick === tick).map((hit) => ({ source: hit.source, amount: hit.effectiveDamage ?? hit.damage })),
@@ -118,17 +119,31 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.equal(fourth.at(-1).outcome, "victory");
 }
 {
-  // With no prayer beside him, both of Dusk's attacks alone land: the slash up to 15, the blinding attack up to 33.
+  // With no prayer beside him, Dusk's slash lands for up to 15.
   const { ticks } = await ticksOf("no-prayer");
-  const hits = ticks.flatMap((tick) => tick?.hits ?? []);
-  const blinding = hits.filter((hit) => hit.source === "Dusk's blinding attack");
-  assert.ok(blinding.length > 0 && blinding.every((hit) => hit.amount <= 33), JSON.stringify(blinding));
-  assert.ok(blinding.some((hit) => hit.amount > 15));
+  const slashes = ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk");
+  assert.ok(slashes.length > 0 && slashes.every((hit) => hit.amount <= 15) && slashes.some((hit) => hit.amount > 3), JSON.stringify(slashes));
+  // The blinding attack, with the first rocks: beside him 3 ticks on, the player is blinded, thrown
+  // straight away from him to the roof's edge a tick later, gets up 2 ticks after that, takes 21 to 35 five ticks
+  // after the blinding, and walks again the tick after.
+  {
+    const rocks = first(ticks, (tick) => tick.incoming.some((entry) => entry.kind === "rock"));
+    const blinded = ticks.findIndex((tick) => tick?.anims.includes(7208));
+    assert.equal(blinded, rocks + 3);
+    assert.ok(ticks[blinded + 1].anims.includes(368) && ticks[blinded + 3].anims.includes(785));
+    const [bx, by] = ticks[blinded].player.split(",").map(Number), [tx, ty] = ticks[blinded + 1].player.split(",").map(Number);
+    assert.ok((tx === bx && [23, 38].includes(ty)) || (ty === by && [25, 40].includes(tx)), ticks[blinded].player + " to " + ticks[blinded + 1].player);
+    for (let n = blinded + 1; n <= blinded + 5; n++) assert.equal(ticks[n].player, ticks[blinded + 1].player, "held on tick " + n);
+    const blinding = ticks.flatMap((tick, n) => (tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack").map((hit) => ({ ...hit, n })));
+    assert.equal(blinding.length, 1);
+    assert.ok(blinding[0].n === blinded + 5 && blinding[0].amount >= 21 && blinding[0].amount <= 35, JSON.stringify(blinding));
+  }
   // Under him for a second tick in a row: trampled for 25 to 40, whatever the prayer.
   const trampled = (await ticksOf("trampled")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's trample");
   assert.ok(trampled.length > 0 && trampled.every((hit) => hit.amount >= 25 && hit.amount <= 40), JSON.stringify(trampled));
-  // Through Protect from Melee, as in the kill, the blinding attack leaves a fifth at most.
-  const prayed = (await ticksOf("kill")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack");
-  assert.ok(prayed.every((hit) => hit.amount <= 6), JSON.stringify(prayed));
+  // The kill's player steps 2 tiles off him as it comes, and is not blinded; the one who stands is, through his prayer.
+  assert.ok(!(await ticksOf("kill")).ticks.some((tick) => tick?.anims.includes(7208) || tick?.hits.some((hit) => hit.source === "Dusk's blinding attack")));
+  const stood = (await ticksOf("stands")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack");
+  assert.ok(stood.length === 1 && stood[0].amount >= 21 && stood[0].amount <= 35, JSON.stringify(stood));
 }
 console.log("Grotesque Guardians: the four phases in order, the rockfall, the lightning, the spheres and the prison.");

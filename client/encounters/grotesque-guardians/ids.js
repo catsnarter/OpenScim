@@ -34,8 +34,8 @@ export const seqIds = {
   duskAloneIdle: 7779, // OBS: second phase
   duskAloneWalk: 7780, // OBS
   duskSlash: 7786, // OBS: his slash in the second phase (76 of 109)
-  duskBlinding: 7788, // OBS: the other 33; inferred: the blinding attack (encounter.js)
-  duskRockfall: 7802, // OBS: as the rocks' shadows appear
+  duskOtherSlash: 7788, // OBS: the other 33
+  duskBlinding: 7802, // OBS: 11 ticks into the second phase, as the first rocks' shadows appear: the blinding attack
   duskLightningIdle: 7791, // OBS: his stand through the lightning
   duskLightning: 7792, // OBS: as the vortices appear
   duskAbsorb: 7795, // OBS: 5 ticks after Dawn's death

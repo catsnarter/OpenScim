@@ -6,7 +6,7 @@
 // OBS 51 kills, as in encounter.js; the counts are of area sounds. Delays in cycles. Only the sounds that go with
 // one event every time are here. The rest of what the recordings hold is the player's own (his weapons, food, thralls
 // and spells), which are not this fight's to play.
-import { dawnActorId, duskActorId, hammerSeq, pulledSeq } from "./encounter.js";
+import { dawnActorId, duskActorId, hammerSeq, pulledSeq, blindedSeq, thrownSeq, risingSeq } from "./encounter.js";
 import { spotAnims } from "./ids.js";
 
 // A rock of the rockfall, from its tile: one for each rock (589 of 589), 170, 200, 230 or 255 cycles on (135, 138,
@@ -28,8 +28,8 @@ const essence = { id: 429, range: 15 };
 const struck = 10015;
 
 // The player's own: the hammer's blow with its animation (119 of 119), and the pull into the prison with his (51 of
-// 51). Neither names a tile.
-const ofPlayer = new Map([[hammerSeq, 2567], [pulledSeq, 3201]]);
+// 51), and the blinding attack's three: blinded, thrown and getting up (12 of 12 each). None names a tile.
+const ofPlayer = new Map([[hammerSeq, 2567], [pulledSeq, 3201], [blindedSeq, 1472], [thrownSeq, 1629], [risingSeq, 2455]]);
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 const atTile = ({ id, range }, position, delayCycles = 0) => ({ id, range, position: [...position], ...(delayCycles ? { delayCycles } : {}), channel: "area" });

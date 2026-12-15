@@ -31,7 +31,7 @@ const roofObjects = () => ({
 
 const dawnClips = { kick: seqIds.dawnKick, ranged: seqIds.dawnRanged, cast: seqIds.dawnCast, lightning: seqIds.dawnLightning, leave: seqIds.dawnLeave, return: seqIds.dawnReturn, death: seqIds.dawnDeath, crumble: seqIds.dawnCrumble };
 const duskClips = {
-  swing: seqIds.duskSwing, slash: seqIds.duskSlash, blinding: seqIds.duskBlinding, rockfall: seqIds.duskRockfall, lightning: seqIds.duskLightning,
+  swing: seqIds.duskSwing, slash: seqIds.duskSlash, otherSlash: seqIds.duskOtherSlash, blinding: seqIds.duskBlinding, lightning: seqIds.duskLightning,
   absorb: seqIds.duskAbsorb, grow: seqIds.duskGrow, finalMelee: seqIds.duskFinalMelee, finalRanged: seqIds.duskFinalRanged, death: seqIds.duskDeath, crumble: seqIds.duskCrumble,
 };
 const dawnForm = (npcTypeId) => ({ npcTypeId, idleSeqId: seqIds.dawnIdle, walkSeqId: seqIds.dawnIdle, attackClips: dawnClips, deathSeqId: seqIds.dawnDeath });
@@ -64,7 +64,7 @@ export const presentation = (BaseScene) => ({
   presentation: {
     title: "Grotesque Guardians",
     tagline: "Slayer Tower roof",
-    blurb: "Dawn and Dusk in four phases: rockfall, lightning, energy spheres and the prison of flames.",
+    blurb: "Dawn and Dusk in four phases: the blinding attack, rockfall, lightning, energy spheres and the prison of flames.",
     wikiUrl: "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
     portrait: { npcTypeId: npcTypeIds.dusk, framing: { yaw: -30, pitch: -12, focusHeight: 0.6, span: 0.7 } },
   },
