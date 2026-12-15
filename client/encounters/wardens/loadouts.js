@@ -1,16 +1,18 @@
 // WIKI Tombs of Amascut/Strategies, Wardens equipment. CACHE item ids.
 // Keep all three styles accessible even after a different P1 block.
-// Inferred supplies for a solo room. Use drinkable restores, brews and
-// anglerfish in place of raid supplies that have no client effects.
+// Inferred solo supplies. WIKI doses: one salt, one adrenaline, two
+// Ambrosias and four Nectars. Retain restores for long attempts.
 const supplies = { equippedAmmo: { id: 11212 }, selectedSpell: null, spellbook: "standard" };
 function bag(items) {
   return [
     ...items,
-    12695,
-    2444,
+    27343,
+    27339,
+    27347,
+    27347,
     ...Array(4).fill(3024),
-    ...Array(4).fill(6685),
-    ...Array(18 - items.length).fill(13441),
+    ...Array(4).fill(27315),
+    ...Array(16 - items.length).fill(13441),
   ];
 }
 export const loadouts = {

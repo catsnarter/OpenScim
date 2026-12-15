@@ -192,6 +192,21 @@ try {
       { timeout: 120000 },
     );
   }
+  // Allow the app to process the lethal tick so its own outcome screen
+  // opens. The drill must not include any times from the previous runs.
+  await page.evaluate(() => {
+    const cfg = { wardenStart: "lastRow", wardenLevel: "500", infiniteHealth: false };
+    engine.reset(undefined, undefined, cfg);
+    engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...cfg });
+    engine.advanceTick(engine.getState().playerPosition);
+  });
+  const report = page.locator('[aria-label="Death Screen"] .fight-report');
+  await report.locator("summary").click({ timeout: 120000 });
+  const text = await report.innerText();
+  assert.match(text, /Practice times · Level 500/i);
+  assert.match(text, /Enrage/);
+  assert.doesNotMatch(text, /P1|P2|Core damage/i);
+  assert.match(text, /Damage taken · missed prayers/i);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

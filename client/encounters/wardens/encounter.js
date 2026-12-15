@@ -1,5 +1,7 @@
 import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
+import { combatPhase, fightReport } from "./report.js";
+import { tombsSupplies } from "../../toa/supplies.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
 import {
@@ -174,6 +176,8 @@ export class WardensEncounter {
     this.interval = { standard: 7, overclocked: 6, double: 4, insanity: 3 }[this.config.wardenSpeed];
     if (ctx && !changed && this.phase) return;
     this.tick = 0;
+    this.phaseTicks = {};
+    this.coreWindows = [];
     this.side = this.config.wardenRoute;
     const drill = drills.indexOf(this.config.wardenStart);
     this.lastRow = this.config.wardenStart === "lastRow";
@@ -300,6 +304,13 @@ export class WardensEncounter {
     return {
       multiCombat: true,
       isTombsOfAmascut: true,
+      consumables: tombsSupplies,
+      specialAttacks: {
+        fractionalCost: true,
+        // WIKI Liquid adrenaline. The engine uses this for instant specials too.
+        energyCostMultiplier: ({ player }) =>
+          player.activeEffects.some((effect) => effect.type === "liquid_adrenaline") ? 0.5 : 1,
+      },
       playerHitRange: shieldHitRange,
       adjustPlannedPlayerHit: adjustShieldHit,
       targetTile: true,
@@ -489,6 +500,8 @@ export class WardensEncounter {
     this.strikes = this.pending.filter(
       (h) => h.due === c.tick && h.tiles.length && ["final", "siphons", "enrage"].includes(this.phase),
     );
+    const phase = combatPhase(this.phase);
+    this.phaseTicks[phase] = (this.phaseTicks[phase] ?? 0) + 1;
     const hits = impacts(this, c);
     if (this.waveEnd === c.tick) {
       if (!this.waveHit) this.dodged++;
@@ -585,6 +598,7 @@ export class WardensEncounter {
     // OBS first damage at break +9, last first-down hits at +29.
     // WIKI 21/29/37 ticks. The two landing ticks precede this window.
     this.window = exposeCore(this.core, c.tick + 2);
+    this.coreWindows.push({ ...this.window, down: this.downs, maxHp: this.core.maxHp });
     c.spawnNpc(
       actor("core", ids[this.side].core, this.coreTile, {
         size: 1,
@@ -799,6 +813,8 @@ export class WardensEncounter {
         side: this.side,
         style: this.style,
         coreHp: this.core.hp,
+        phaseTicks: { ...this.phaseTicks },
+        coreWindows: this.coreWindows.slice(),
         energy:
           this.phase === "obelisk"
             ? Object.values(this.feed).flatMap((line) => line.packets.map((p) => p.tile))
@@ -865,6 +881,8 @@ export const definition = {
     loadsMapLocs: true,
     collision: { mode: "custom" }, // CACHE
     loadouts,
+    consumables: tombsSupplies,
+    fightReport,
     combatAchievements,
     isWorkInProgress: true,
     victory: { title: "VICTORY", narrative: "THE WARDENS DEFEATED", accent: "gold" },

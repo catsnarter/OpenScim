@@ -25,6 +25,35 @@ Shadow presets remain available.
    siphons and watch for the two phantoms. During enrage, move south
    as the floor disappears and dodge the marked lightning.
 
+## Raid supplies
+
+All three solo presets carry the same raid supplies. The quantities are
+practice choices, independent of the Helpful Spirit and supply invocations.
+The three-tick shared potion delay and removal of empty containers are
+inferred. Only the Wardens room enables these items.
+
+| Supply | Effect at level 99 |
+| --- | --- |
+| [Smelling salts](https://oldschool.runescape.wiki/w/Smelling_salts) | Crush for 125 in all five combat stats and 25% run energy. Repeats every 15 seconds for eight minutes. Eligible for automatic pre-pot. |
+| [Liquid adrenaline](https://oldschool.runescape.wiki/w/Liquid_adrenaline) | Halves special costs for 150 seconds. A dagger special spends 12.5%. Use manually before a down. |
+| [Nectar](https://oldschool.runescape.wiki/w/Nectar) | Heals 17 HP up to 116. Drains 5% of each current combat stat plus five, rounded down. |
+| [Ambrosia](https://oldschool.runescape.wiki/w/Ambrosia) | Fills HP to 125, prayer to 123 and run energy to full. Cures venom and poison. |
+
+## Fight breakdown
+
+Expand **Fight breakdown** after a victory or death. The clock stops on
+the decisive tick, excluding the ending animation. P1 includes waking,
+P2 includes restoration, and P3 includes siphons. Enrage is shown separately.
+Practice starts show only the time played. Each down shows the actual
+core HP removed, the percentage of its maximum, and the delay from the
+first hittable tick to the first damaging hit. A zero delay is on time.
+
+Damage taken is grouped by mechanic and uses the engine's effective damage,
+including damage with infinite health enabled. Only attacks with a prayer
+check count toward misses. Chip damage through the correct prayer is still
+damage. The victory total counts player hits across all phases, capped at
+the HP remaining on each target.
+
 ## Focused practice
 
 Use **Start at** to pick a drill. Ctrl+R retries with the selected setup.
@@ -362,9 +391,13 @@ measure time between successive scene builds.
   within a row, displacement, lightning placement and density after the
   first 18 bursts are inferred. The custom shockwave follows the
   simulated impact rings.
-- Solo practice omits team mechanics, path levels and raid
-  supplies. The phase tests clear both routes with finite health at
-  raid level zero. The replay fixtures use infinite health to test progression.
+- Solo practice omits team mechanics, path levels and supply selection.
+  The level-zero regression keeps the original non-raid potions. Run
+  `node test/test-wardens-levels.mjs` for seeded finite-health clears
+  with the Shadow preset on both routes at 150, 300 and 500, plus 500
+  with Ancient Haste, Acceleration, Penetration and Insanity. The scripts
+  use regular inputs and inspect simulated warnings. These are regression
+  checks and do not verify the inferred mechanics against live play.
 - The room judges Down Do Specs and Better get movin'. The remaining
   normal Tombs tasks are untracked here, including Perfect Wardens,
   Dropped the ball, No skipping allowed, Helpful spirit who?, Hardcore

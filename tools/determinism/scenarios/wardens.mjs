@@ -35,7 +35,13 @@ function fight(tick, api) {
   useWeapon(api, weapon);
   if (player.attackTarget !== target) attack(api, target);
 }
-const { equipment, inventory, supplies } = loadouts.shadow;
+const { equipment, supplies } = loadouts.shadow;
+// Preserve the original un-salted baseline (CACHE supplies). The level
+// tests use the current preset and exercise the Tombs doses separately.
+const inventory = [
+  ...loadouts.shadow.inventory.slice(0, 13),
+  12695, 2444, ...Array(4).fill(3024), ...Array(4).fill(6685), ...Array(5).fill(13441),
+];
 const full = { kind: "wardens", ticks: 1600, equipment, inventory, supplies, script: fight };
 export const scenarios = [
   { ...full, name: "wardens/solo", seed: 21, mechanics: { infiniteHealth: true } },
