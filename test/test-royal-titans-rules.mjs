@@ -186,7 +186,7 @@ const setHp = (engine, id, hp) => {
   const standing = state(engine).walls.filter((wall) => wall.kind === kind && wall.tile[1] === row);
   assert.deepEqual(standing.map((wall) => wall.tile[0]).sort(), [29, 30, 32, 33]);
   const [burn] = hitsFrom(engine, kind === "fire" ? "Fire" : "Icicles");
-  assert.ok(burn && burn.effectiveDamage <= 12 && burn.attackType === "typeless");
+  assert.ok(burn && burn.effectiveDamage >= 6 && burn.effectiveDamage <= 12 && burn.attackType === "typeless");
   assert.equal(npcs(engine, kind === "fire" ? FIRE : ICICLES).length, 4);
   // A wall's tile is closed, the tile beside the row open.
   assert.equal(engine.encounter.blocked([29, row]), true);
@@ -263,7 +263,8 @@ const setHp = (engine, id, hp) => {
   const came = npcs(engine, FIRE_ELEMENTAL);
   assert.equal(came.length, 3);
   assert.equal(new Set(came.map((npc) => npc.position[0])).size, 1);
-  assert.deepEqual(came.map((npc) => npc.position[1]).sort(), [33, 34, 35]);
+  const rows = came.map((npc) => npc.position[1]).sort();
+  assert.ok([33, 34, 35].includes(rows[0]) && rows[1] === rows[0] + 1 && rows[2] === rows[0] + 2, "rows " + rows); // OBS: from 33, 34 or 35
   assert.ok(came.every((npc) => npc.vitals.hp === 40)); // TABLE
   // Her next call: not for 30 to 61 ticks after this one, and never while any of these stand (OBS).
   const branda = engine.encounter.titans.branda;
@@ -279,7 +280,7 @@ const setHp = (engine, id, hp) => {
   // Water Blast on the middle one, with more than +70 magic attack: its most every time (WIKI), and the ones beside
   // it struck for as much the tick after.
   assert.ok(engine.player().equipmentStats.attackMagic >= 70);
-  const target = came.find((npc) => npc.position[1] === 34);
+  const target = came.find((npc) => npc.position[1] === rows[1]);
   // A fire spell on a fire elemental is an ordinary cast: no such rule.
   const rules = engine.encounter.getEngineRules();
   assert.equal(rules.playerMinimumHit(20, { player: { ...engine.player(), manualCastSpell: "Fire Blast" } }, { style: "magic", target }), 0);
@@ -295,7 +296,7 @@ const setHp = (engine, id, hp) => {
   assert.ok(others.every((npc) => 40 - npc.vitals.hp >= dealt || !npc.alive), "the ones beside it were struck");
 }
 {
-  // Left alone they blow up 16 to 39 ticks after they came: a tick into it a player beside one is hurt (3 to 10),
+  // Left alone they blow up 16 to 41 ticks after they came: a tick into it a player beside one is hurt (3 to 10),
   // and a tick later it is gone.
   const engine = fight({ seed: 13 });
   place(engine, [31, 31]);
@@ -304,8 +305,8 @@ const setHp = (engine, id, hp) => {
   until(engine, () => state(engine).elementals.length > 0, 120);
   const cameAt = now(engine);
   const ids = state(engine).elementals.map((each) => each.id);
-  until(engine, () => ids.every((id) => !actor(engine, id)), 45);
-  assert.ok(now(engine) - cameAt >= 18 && now(engine) - cameAt <= 42, "gone after " + (now(engine) - cameAt));
+  until(engine, () => ids.every((id) => !actor(engine, id)), 47);
+  assert.ok(now(engine) - cameAt >= 18 && now(engine) - cameAt <= 44, "gone after " + (now(engine) - cameAt));
   const blasts = [...hitsFrom(engine, "Ice elemental"), ...hitsFrom(engine, "Fire elemental")].filter((hit) => hit.attackType === "typeless");
   assert.ok(blasts.length > 0, "one blew up beside the player");
   assert.ok(blasts.every((hit) => hit.effectiveDamage >= 3 && hit.effectiveDamage <= 10));
@@ -368,7 +369,7 @@ const setHp = (engine, id, hp) => {
   until(engine, () => now(engine) === hitsAt[0], 10);
   const bursts = hitsFrom(engine, "Elemental Blast");
   assert.equal(bursts.length, 1);
-  assert.ok(bursts[0].effectiveDamage >= 18 && bursts[0].effectiveDamage <= 30 && bursts[0].attackType === "typeless");
+  assert.ok(bursts[0].effectiveDamage >= 15 && bursts[0].effectiveDamage <= 30 && bursts[0].attackType === "typeless");
   place(engine, safe);
   until(engine, () => state(engine).blast === null, 10);
   assert.equal(now(engine), chargedAt + 13);

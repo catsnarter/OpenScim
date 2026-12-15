@@ -98,12 +98,13 @@ const leapDamage = [15, 30]; // WIKI: 15 to 30 to a player where it lands
 const firstBlastTicks = 8; // OBS (2 of 2): the first blast is charged 8 ticks after the later landing
 const blastReleaseTicks = 6; // OBS: the release 6 ticks after the charge
 const blastHitTicks = [7, 9, 11]; // OBS: its three bursts, on a player off the safe tile as the tick before ended
-const blastDamage = [18, 30]; // WIKI: up to 30; OBS: 18 to 30 (11 bursts); inferred: from 18
+const blastDamage = [15, 30]; // WIKI: up to 30; OBS (93 fights): 15 to 30, 82 bursts of 88 on a player off the safe tile (the rest 0 or 6)
 const safeTileGoneTicks = 13; // OBS: the safe tile's marker goes 13 ticks after the charge
 const afterBlastTicks = 14; // OBS: the titans' next turn 14 ticks after a charge
 const blastAfterActionTicks = 8; // OBS: a blast is charged 8 ticks after the turn before it
-const turnsBetweenBlasts = [1, 3]; // OBS: 1, 2 or 3 turns between blasts (9 gaps)
-const safeRows = [30, 32]; // OBS (9 of 9): with both alive the safe tile is in the three middle rows
+// OBS (93 fights, 337 gaps): 1, 2 or 3 turns between blasts, 65, 178 and 94 times: about 2, 5 and 3 in 10.
+const turnsBetweenBlasts = [[1, 2], [2, 5], [3, 3]];
+const safeRows = [30, 32]; // OBS (400 of 400 blasts): with both alive the safe tile is in the three middle rows
 const defeatedTicks = 1; // OBS: a dead titan is its kneeling self a tick later
 const victoryTicks = 5; // inferred: the fight is over as the second titan has knelt
 // WIKI: "a hidden +500% (a 6x multiplier) to ranged accuracy whenever the titans are out of melee distance", and as
@@ -141,7 +142,7 @@ const lines = royalTitansLines;
 const wallRows = [26, 36];
 const wallOnPlayerChance = [1, 4];
 const wallFormTicks = 4; // WIKI, OBS
-const wallDamage = [0, 12]; // WIKI: "up to 12 damage" (OBS: 11 and 12)
+const wallDamage = [6, 12]; // WIKI: "up to 12 damage"; OBS (17 burns): 6 to 12
 const wallFadeTicks = 38; // OBS: a wall starts to go 38 ticks after it stands
 const wallGoneTicks = 39; // OBS: and is gone a tick later
 // WIKI: fire is doused by "Water Blast or higher" or an ice spell of the Ancient Magicks, icicles melted by "Fire Blast
@@ -157,10 +158,12 @@ const elementalComeTicks = 2; // OBS: they come 2 ticks into the call
 const elementalWakeTicks = 2; // OBS: and stand 2 ticks as they appear
 const elementalSpeed = 4; // TABLE
 const elementalMaxHit = 4; // TABLE (OBS: 3, 4 and 3)
-const elementalFuse = [16, 39]; // OBS: they blew up 16 to 39 ticks after they came (7 of them)
+const elementalFuse = [16, 41]; // OBS (93 fights, 342 of them): they blew up 16 to 41 ticks after they came
 const elementalBlast = [3, 10]; // OBS: 3 to 10 (WIKI: 8 to 10) to a player beside it, a tick after it starts
-// OBS: the rows they come on, in a column: beside their titan's side at first, the middle rows once the titans stand on the strip.
-const elementalRows = { early: { fire: 33, ice: 25 }, late: { fire: 32, ice: 28 } };
+// OBS (93 fights, 637 calls): the first of the column's three rows. In the first phase, at their titan's end of the
+// strip: fire from row 33, 34 or 35 (35, 33 and 30 calls), ice from 25, 26 or 27 (40, 36 and 32). In the second, the
+// middle rows: fire from 32 (205 of 207), ice from 28 (220 of 220).
+const elementalRows = { early: { fire: [33, 35], ice: [25, 27] }, late: { fire: [32, 32], ice: [28, 28] } };
 const sureMagicBonus = 70; // WIKI: from +70 magic attack a spell of the other element always hits one
 const opposite = { fire: "ice", ice: "fire" };
 const titanOf = { fire: "branda", ice: "eldric" };
@@ -238,6 +241,12 @@ class RoyalTitansEncounter {
   }
   chance([times, outOf]) {
     return this.random() * outOf < times;
+  }
+  // One of [value, weight] pairs, by weight.
+  weighted(pairs) {
+    let roll = this.random() * pairs.reduce((sum, [, weight]) => sum + weight, 0);
+    for (const [value, weight] of pairs) if ((roll -= weight) < 0) return value;
+    return pairs.at(-1)[0];
   }
   pick(list) {
     return list[Math.floor(this.random() * list.length)];
@@ -640,7 +649,7 @@ class RoyalTitansEncounter {
     this.later(elementalComeTicks, (ctx) => {
       if (this.phase === "done" || !this.actor(ctx.world, titan.key)?.alive) return;
       const x = this.randomInt([platform.minX, platform.maxX]);
-      const first = (this.phase === "one" ? elementalRows.early : elementalRows.late)[kind];
+      const first = this.randomInt((this.phase === "one" ? elementalRows.early : elementalRows.late)[kind]);
       // OBS (duo): a call's three all go for one player, either as often (180 calls and 186).
       const targetId = this.anyPlayer(ctx)?.id ?? "player";
       for (let n = 0; n < elementalsPerCall; n++) this.spawnElemental(kind, [x, first + n], ctx, n === 0, targetId);
@@ -828,7 +837,7 @@ class RoyalTitansEncounter {
     if (this.now < this.late.at) return;
     if (this.late.kind === "blast") {
       this.chargeBlast(living, context);
-      this.late = { at: this.now + afterBlastTicks, kind: "turn", left: this.randomInt(turnsBetweenBlasts) };
+      this.late = { at: this.now + afterBlastTicks, kind: "turn", left: this.weighted(turnsBetweenBlasts) };
       return;
     }
     for (const titan of living) {
