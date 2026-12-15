@@ -83,9 +83,15 @@ function playEncounter(seed, switchMelee) {
     const here = player.position;
     const edge = (tile) => distance([boss.position[0] + 1, boss.position[1] + 1], tile) - 1;
     const bomb = bombs.find((target) => !target.dying);
-    // WIKI: his melee protection drops during gathering. In the final ring
-    // switch while he deflects ranged, keeping the bow for distant bombs.
-    const melee = switchMelee && (phase === "gather" || (phase === "curses" && curse.deflect === "range" && !bomb));
+    // The crack to stand on next, and the tile of it that blocks.
+    const crack = cracks.find((c) => c.inTicks >= 2);
+    const block = crack?.tiles.at(crack.withSlam ? -3 : -1);
+    // Melee reach is the four sides of his footprint, not its corners.
+    const beside = (tile) => edge(tile) === 1 && Math.min(Math.abs(tile[0] - boss.position[0] - 1), Math.abs(tile[1] - boss.position[1] - 1)) < 2;
+    // WIKI: his melee protection drops during gathering: switch while beside him and on the crack to block, or with
+    // none to block (a melee attack from elsewhere would walk off the crack). In the final ring switch while he
+    // deflects ranged, keeping the bow for distant bombs.
+    const melee = switchMelee && ((phase === "gather" && beside(here) && (!block || distance(here, block) === 0)) || (phase === "curses" && curse.deflect === "range" && !bomb));
     const itemId = melee ? obligator : setup.equipment.weapon;
     if (player.equipment.weapon !== itemId) {
       const inventoryIndex = player.inventory.findIndex((item) => item?.id === itemId);
@@ -124,8 +130,6 @@ function playEncounter(seed, switchMelee) {
     // Prioritize active bombs over Ocellus and hold shots going into Deflect Ranged.
     if (["waiting", "travel", "charge", "centre", "gather"].includes(phase)) {
       pray(protection);
-      const crack = cracks.find((c) => c.inTicks >= 2);
-      const block = crack?.tiles.at(crack.withSlam ? -3 : -1);
       if (block && distance(here, block)) walk(block);
       else if (!block && ["gather", "centre"].includes(phase) && edge(here) <= 2) {
         const dx = Math.sign(here[0] - boss.position[0] - 1);
