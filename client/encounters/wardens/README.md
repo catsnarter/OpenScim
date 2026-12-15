@@ -166,8 +166,12 @@ with the shield reforming. Tumeken uses the same timing by inference.
 
 ## Phase three arena
 
-The 3D scene loads region 15696, plane 1 from the local cache. The floor
-consists of 147 decorations (45646–45648). Rows 37 through 45 are 9, 11,
+The 3D scene loads both lower planes of region 15696 from the local cache.
+Plane 0 provides the steps, broken floor, stonework and the ground under
+the Warden and phantoms. Plane 1 provides the pillars, floating debris and
+147 removable floor decorations (45646–45648). Both use the region's own
+height data, aligned to the last row. Only the removable floor is walkable.
+Rows 37 through 45 are 9, 11,
 13, 15, 17, 19, 21, 21 and 21 tiles wide. The Warden's southwest corner
 is (30, 32). The two phantoms appear at (39, 33) and (21, 33). Use the
 tick after the scene transition for coordinates, since the NPC spawn

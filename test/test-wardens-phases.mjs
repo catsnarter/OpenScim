@@ -422,6 +422,11 @@ const tomb = {},
   playerMesh = {};
 const scene = {
   platform: {
+    ruins: {
+      renderLocs(q) {
+        q.commands.push({ meshId: "wardens-ruins" });
+      },
+    },
     room: {
       renderLocs(q) {
         q.commands.push({ meshId: "wardens-15696" });
@@ -460,6 +465,7 @@ function draw(time, edge = 37) {
     ],
   };
   drawPlatform(scene, queue, s, time);
+  assert.equal(queue.commands.filter((c) => c.meshId === "wardens-ruins").length, 1);
   assert.ok(queue.commands.includes(playerMesh));
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
   return queue.commands;

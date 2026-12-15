@@ -36,7 +36,9 @@ try {
         scene.isNpcLoaded() &&
         scene.isLocsLoaded(),
       null,
-      { timeout: 120000 },
+      // A cold cache builds both rooms and every detachable floor tile
+      // before the first frame. Give it the same budget as navigation.
+      { timeout: 300000 },
     )
     .catch((e) => {
       throw new Error(errors.join("\n") || e.message);
@@ -68,6 +70,7 @@ try {
         waves: ids.includes("wardens-waves"),
         phase: args[0].simulationState.encounter.state.phase,
         voidRoom: ids.includes("wardens-15696"),
+        ruins: ids.includes("wardens-ruins"),
         // A cache row can produce both an opaque and a transparent mesh.
         rows: new Set(
           ids.flatMap((id) => {
@@ -105,6 +108,7 @@ try {
       assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
     }
     assert.equal(room.voidRoom, start !== "shield");
+    assert.equal(room.ruins, start !== "shield");
     assert.equal(room.tomb, start === "shield");
     if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
     if (start === "shield") assert.equal(room.rows, 0);
@@ -116,6 +120,7 @@ try {
         timeout: 120000,
       });
       assert.equal(await page.evaluate(() => window.room.rows), 8);
+      assert.ok(await page.evaluate(() => window.room.ruins));
     }
     if (start === "wave4") {
       assert.ok(room.waves);

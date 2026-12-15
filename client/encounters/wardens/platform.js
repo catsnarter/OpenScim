@@ -193,33 +193,38 @@ function waves(scene, s, z, time) {
   return visible ? mesh(true) : null;
 }
 
-// CACHE 15696 plane 1. The plane below is the rewards chamber. OBS: 147 walkable floor decorations.
+// CACHE 15696 has scenery on two planes. Only the 147 decorations on
+// plane 1 form the playable platform. Plane 2 is a separate room.
 export const finalSquare = { x: 61, y: 80 };
-const finalConfig = { terrainMapSquare: finalSquare, floorLevel: 1 };
 
 export async function loadPlatform(scene, loader) {
-  const map = await scene.lastTerrainArgs.mapLoader.loadLocations(
-    finalSquare.x,
-    finalSquare.y,
-    undefined,
-    finalConfig,
-  );
-  if (!map) throw new Error("Missing Wardens final map 15696");
+  const { mapLoader } = scene.lastTerrainArgs;
+  const [map, terrain] = await Promise.all([
+    mapLoader.loadLocations(finalSquare.x, finalSquare.y),
+    mapLoader.loadMapSquare(finalSquare.x, finalSquare.y),
+  ]);
+  if (!map || !terrain) throw new Error("Missing Wardens final map 15696");
+  // Anchor both planes to the actor surface without mutating the shared
+  // map cache. CACHE local (32,37) is the centre of the last intact row.
+  const offset = scene.terrainHeights[32][37] - terrain.tileHeights[1][32][37];
+  const terrainHeightPlanes = terrain.tileHeights
+    .slice(0, 2)
+    .map((plane) => plane.map((column) => column.map((height) => height + offset)));
   const entries = map.locations
-    .filter((loc) => loc.level === 0)
+    .filter((loc) => loc.level === 0 || loc.level === 1)
     .map((location) => ({
       location,
       locType: loader.loadLocType(location.id),
-      terrainHeightPlanes: [scene.terrainHeights],
+      terrainHeightPlanes,
       mapSquareOffset: { x: 0, y: 0 },
       terrainContextOrigin: { x: 0, y: 0 },
     }))
     .filter((e) => e.locType);
-  const tiles = entries.filter(({ location: l }) => l.id >= 45646 && l.id <= 45648);
+  const tiles = entries.filter(({ location: l }) => l.level === 1 && l.id >= 45646 && l.id <= 45648);
   const make = async (locations, id) => {
     const renderer = new scene.locRenderer.constructor();
-    renderer.setTerrainHeights(scene.terrainHeights);
-    await renderer.load(loader, locations, { bounds: null, levels: [0] });
+    renderer.setTerrainHeights(terrainHeightPlanes[0]);
+    await renderer.load(loader, locations, { bounds: null, levels: [0, 1] });
     for (const [i, command] of renderer.cachedLocMeshes.entries()) {
       command.meshId = id + (i ? "-" + i : "");
     }
@@ -227,8 +232,12 @@ export async function loadPlatform(scene, loader) {
   };
 
   const room = await make(
-    entries.filter((e) => !tiles.includes(e)),
+    entries.filter((e) => e.location.level === 1 && !tiles.includes(e)),
     "wardens-15696",
+  );
+  const ruins = await make(
+    entries.filter((e) => e.location.level === 0),
+    "wardens-ruins",
   );
   const rows = [];
   // OBS/CACHE actual decoration placements, partitioned for row loss.
@@ -247,9 +256,11 @@ export async function loadPlatform(scene, loader) {
   }
   return {
     room,
+    ruins,
     rows,
     dispose() {
       room.dispose();
+      ruins.dispose();
       for (const row of rows) {
         for (const tile of row.tiles.values()) tile.dispose();
         row.dispose();
@@ -268,7 +279,8 @@ export function drawPlatform(scene, queue, s, time) {
       for (const frame of frames) for (const command of frame) scene.tombFrames.add(command);
   }
   queue.commands = queue.commands.filter((c) => !hidden.has(c) && !scene.tombFrames.has(c));
-  const { room, rows } = scene.platform;
+  const { room, ruins, rows } = scene.platform;
+  ruins.renderLocs(queue);
   room.renderLocs(queue);
   for (let y = 37; y <= s.edge; y++) if (y !== s.fall?.y) rows[y - 37].renderLocs(queue);
   const z = -scene.terrainHeights[32][37] / 128; // CACHE height units
