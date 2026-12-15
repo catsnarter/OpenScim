@@ -8,17 +8,23 @@ export function dodge(api, s) {
       .flatMap((h) => h.tiles.map(String)),
   );
   const [x, y] = p.position;
+  // In enrage keep two rows clear of the collapsing edge and use the
+  // wider middle of the floor.
+  const enrage = s.phase === "enrage";
+  const top = enrage && s.edge != null ? Math.max(37, Math.min(41, s.edge - 2)) : 41;
+  // The last row (y 37) is nine tiles wide: use all of it.
+  const reach = !enrage ? 1 : top === 37 ? 4 : 2;
   if (
     !unsafe.has(String(p.position)) &&
-    y <= 41 &&
+    y <= top &&
     y >= 37 &&
-    Math.abs(x - 32) <= 1
+    Math.abs(x - 32) <= reach
   )
     return false;
   const allowed = api.engine.encounter.getArenaConfig().walkableTiles;
   const options = [];
-  for (let a = 31; a <= 33; a++)
-    for (let b = 38; b <= 41; b++) {
+  for (let a = 32 - reach; a <= 32 + reach; a++)
+    for (let b = 37; b <= top; b++) {
       const tile = [a, b];
       if (allowed.has(String(tile)) && !unsafe.has(String(tile)))
         options.push(tile);

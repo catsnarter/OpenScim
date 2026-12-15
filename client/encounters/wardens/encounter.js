@@ -230,6 +230,7 @@ export class WardensEncounter {
     this.casts = this.phantomShots = 0;
     this.akkhaStyle = "range";
     this.zebakStyle = null;
+    this.lastSlamAt = null;
     this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
@@ -695,6 +696,16 @@ export class WardensEncounter {
     // zero or one. This core leaves on the killing tick.
     this.deadline = c.tick + 2;
   }
+  // OBS each channel began three ticks after the last slam, 0-3 ticks
+  // after the threshold hit (48 of 48 waves, solo 4 of 4, all on the
+  // four-tick cycle). Inferred for the other speeds: a crossing after
+  // that tick waits for the next slam. A practice start before any slam
+  // begins at once.
+  waveReady(c) {
+    const n = c.world.getNpc("restored");
+    if (!n || nextSiphonThreshold(n.vitals, this.waves) === null) return false;
+    return this.lastSlamAt === null || c.tick - this.lastSlamAt === 3;
+  }
   beginWave(c, n) {
     // OBS 9682 and form 11764 precede 1447 and 2226 by two ticks
     // across 44 waves. Mirror the timing for Elidinis by inference.
@@ -907,8 +918,9 @@ export class WardensEncounter {
     if (this.phase === "siphons") this.finishWave(c, n);
     if (this.phase === "final") {
       if (this.waveEnd != null || (this.returnAt !== null && c.tick < this.returnAt + 2)) return [];
-      if (nextSiphonThreshold(n.vitals, this.waves) !== null) this.beginWave(c, n);
-      else if (n.vitals.hp <= n.vitals.maxHp * 0.05) {
+      if (nextSiphonThreshold(n.vitals, this.waves) !== null) {
+        if (this.waveReady(c)) this.beginWave(c, n);
+      } else if (n.vitals.hp <= n.vitals.maxHp * 0.05) {
         // WIKI
         this.phase = "enrage";
         this.mark("Enrage");

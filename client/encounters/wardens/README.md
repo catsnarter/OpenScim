@@ -433,6 +433,7 @@ estimate.
 
 | Reference tick | Offset | Observation |
 | --- | --- | --- |
+| Last slam | +3 | The channel starts, 0–3 ticks after the hit that crossed the threshold (48 of 48 waves). |
 | Channel starts | 0 | Tumeken changes to 11764 and plays 9682. |
 | Channel starts | +2 | Landing markers 1447 and outbound flights 2226 appear. |
 | Channel starts | +6 | The first skull 11772 appears after one tick of launch delay and three in flight. |
@@ -540,8 +541,10 @@ measure time between successive scene builds.
   non-uniform specials need individual checks.
 - Verify threshold caps, skull skip timing, phantom targeting, the
   alternate route and exact damage checks. The solo layouts come from
-  one clear. Each wave began three ticks after a slam in all 48 waves;
-  the simulation still begins on the threshold hit. Zebak's phantom
+  one clear. Each wave began three ticks after a slam in all 48 waves,
+  all on the four-tick cycle; the simulation does the same at every
+  speed, and a crossing after that tick waits for the next slam. On
+  Insanity the channel takes the tick of the next slam. Zebak's phantom
   switched style on 27% of spits; the 0.3 chance and its damage range
   are inferred from group clears near raid level 300. The order of tiles
   within a row, displacement, exact Insanity acceleration, lightning

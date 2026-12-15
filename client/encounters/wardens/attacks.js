@@ -286,6 +286,9 @@ export function shield(f, c) {
 export const slams = ["east", "west", "both"];
 export function slam(f, c) {
   if (c.tick < f.attackAt) return;
+  // A crossed threshold takes the tick three after the last slam, even
+  // when the next slam falls due on it (Insanity, inferred).
+  if (f.waveReady(c)) return;
   const side = slams[f.slamIndex];
   cue(c, "restored", side);
   floorSlam(c, side);
@@ -300,6 +303,7 @@ export function slam(f, c) {
     queue(f, c, delay, "Floor slam", [18, 38], tiles, "typeless", { side, castAt: c.tick });
   f.slamIndex = (f.slamIndex + 1) % 3;
   f.attackAt = c.tick + f.interval;
+  f.lastSlamAt = c.tick;
 }
 
 // OBS 0BroP9WsrWeD8xn5aRj1Lg in Akkha's room. The ranged/magic

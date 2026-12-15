@@ -408,6 +408,7 @@ assert.deepEqual(
 for (const scenario of scenarios.slice(0, 2)) {
   const phases = [],
     waves = new Set(),
+    channelChecked = new Set(),
     forms = new Set();
   let restoration, firstFinal, edge, downs, broken, landing, defeated;
   const steps = [];
@@ -451,12 +452,18 @@ for (const scenario of scenarios.slice(0, 2)) {
       if (s.phase === "restoring") restoration ??= t;
       if (s.phase === "final") firstFinal ??= t;
       if (s.phase === "siphons") waves.add(s.waves);
+      // OBS each channel begins three ticks after the last slam (48 of 48).
+      if (s.phase === "siphons" && phases.at(-2) !== "siphons" && phases.at(-1) === "siphons" && !channelChecked.has(s.waves)) {
+        channelChecked.add(s.waves);
+        assert.equal(t - e.encounter.lastSlamAt, 3, "wave " + s.waves);
+      }
       if (s.phase === "core") downs = s.downs;
       if (s.phase === "enrage") edge = s.edge;
       for (const n of e.worldState.getNpcs()) forms.add(n.npcTypeId);
     },
   });
   assert.equal(result.outcome, "victory", scenario.name + " " + phases.join(" "));
+  assert.equal(channelChecked.size, 4);
   assert.deepEqual(steps, scenario.mechanics.wardenRoute === "east" ? [43, 42, 41, 40, 39] : [17, 18, 19, 20, 21]);
   // OBS median two ticks from the last core splat to the message.
   assert.equal(restoration - defeated, 2);
