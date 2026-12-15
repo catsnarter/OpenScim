@@ -200,6 +200,7 @@ export class WardensEncounter {
     if (ctx && !changed && this.phase) return;
     this.tick = 0;
     this.phaseTicks = {};
+    this.attackTime = {};
     this.coreWindows = [];
     this.side = this.config.wardenRoute;
     const drill = drills.indexOf(this.config.wardenStart);
@@ -833,6 +834,26 @@ export class WardensEncounter {
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
       this.outcome = { ...this.outcome, phase: "victory" };
     if (this.outcome.phase !== "active") return [];
+    // After player attacks, a ready weapon means this tick passed unused.
+    // Count movement and switching, but exclude binds, skulls, transitions,
+    // the two core landing ticks (OBS), and untargetable practice dummies.
+    const targetId = { obelisk: "obelisk", shield: "shield", core: "core", final: "restored", enrage: "restored" }[
+      this.phase
+    ];
+    const active = targetId && c.world.getNpc(targetId);
+    if (
+      active && !active.untargetable && c.tick >= this.boundUntil &&
+      (targetId !== "core" || c.tick >= this.window.opensAt) && c.world.getPlayer().alive
+    ) {
+      const label = targetId === "core" ? "Core " + this.downs : combatPhase(this.phase);
+      const previous = this.attackTime[label];
+      const idle = active.alive && c.getPlayerWeaponState().cooldown === 0;
+      // Replace entries so earlier replay snapshots keep their own totals.
+      this.attackTime[label] = {
+        ticks: (previous?.ticks ?? 0) + 1,
+        idle: (previous?.idle ?? 0) + Number(idle),
+      };
+    }
     // Swap forms after the statue's second step. A newly spawned NPC
     // doesn't move on the tick it joins the world.
     if (this.phase === "waking" && c.tick >= this.deadline) {
@@ -930,6 +951,7 @@ export class WardensEncounter {
         style: this.style,
         coreHp: this.core.hp,
         phaseTicks: { ...this.phaseTicks },
+        attackTime: { ...this.attackTime },
         coreWindows: this.coreWindows.slice(),
         energy: packets.map((p) => p.tile),
         ...(packets.length ? { energyFrom: packets.map((p) => p.from) } : {}),

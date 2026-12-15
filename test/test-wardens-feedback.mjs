@@ -93,9 +93,56 @@ assert.match(
   /Full fight.*Insanity/,
 );
 
+// An interrupted core with two damage splats from one tick. Count the
+// final hit once and exclude the unused tail of the exposure.
+{
+  const run = {
+    ...state, tick: 26,
+    coreWindows: [{ down: 1, opensAt: 10, closesAt: 31, maxHp: 300 }],
+    attackTime: { "Core 1": { ticks: 3, idle: 1 } },
+  };
+  const damageHistory = [
+    { tick: 3, targetId: "player", source: "Akkha magic", attackType: "magic", activePrayer: "ProtectRange",
+      prayedCorrectly: false, effectiveDamage: 0 },
+    { tick: 4, targetId: "player", source: "Warden range", attackType: "range", activePrayer: null,
+      prayedCorrectly: false, effectiveDamage: 9 },
+    { tick: 5, targetId: "player", source: "Floor slam", attackType: "typeless", effectiveDamage: 21 },
+    { tick: 6, targetId: "player", source: "Energy absorption", effectiveDamage: 40 },
+    { tick: 12, targetId: "core", source: "PlayerAttack", hpBefore: 90, hpAfter: 40 },
+    { tick: 12, targetId: "core", source: "PlayerAttack", hpBefore: 40, hpAfter: 0 },
+  ];
+  const section = (name) => fightReport({ encounter: { state: run }, damageHistory }).sections
+    .find(({ title }) => title.startsWith(name))?.rows;
+  assert.deepEqual(section("Damage on avoidable hits · 30 HP"), [["Largest source", "Floor slam · 21 HP"]]);
+  assert.deepEqual(section("First missed"), [
+    ["0:01.8 · Akkha magic", "Ranged → Magic"],
+    ["0:02.4 · Warden range", "Off → Ranged"],
+  ]);
+  assert.deepEqual(section("Weapon ready"), [["Core 1", "1 of 3t · 0:00.6"]]);
+  assert.deepEqual(section("Core efficiency"), [["Down 1", "1/3 ticks with damage · 50.0 DPS"]]);
+  damageHistory.pop();
+  run.tick = 14;
+  assert.deepEqual(section("Core efficiency"), [["Down 1", "1/5 ticks with damage · 16.7 DPS"]]);
+}
+
 // Replay a complete fight. Rendering the same instant twice must leave
 // the simulation untouched and produce identical positions after a seek.
 const scene = { terrainHeights: { 32: { 34: 0, 37: 0 } }, YH: () => 1 };
+// Build a peak overlapping volley, then reuse the scene for a different
+// frame. Previously queued positions and shades must survive both draws.
+{
+  const s = { phase: "obelisk", energy: [], tick: 30,
+    warnings: ["Tumeken drones", "Elidinis drones"].map((source) => ({ source, due: 32 })) };
+  const queue = { commands: [] };
+  drawParticles(scene, queue, s, 30.4, []);
+  const first = queue.commands[0];
+  const copy = structuredClone(first);
+  assert.ok(first.positions.length / 3 < 10416); // previous peak without energy
+  assert.equal(first.positions.length, first.perVertexHslColors.length * 3);
+  drawParticles(scene, queue, s, 30.8, []);
+  assert.notDeepEqual(queue.commands[1].positions, first.positions);
+  assert.deepEqual(first, copy);
+}
 const seen = new Set();
 const cleared = [];
 let parity;
@@ -164,6 +211,13 @@ const result = await runScenario(scenarios[0], {
         title.startsWith("Energy Siphon"),
       );
       assert.equal(section.rows.length, 4);
+      assert.ok(s.attackTime.P1.ticks < s.phaseTicks.P1);
+      assert.ok(s.attackTime.P3.ticks < s.phaseTicks.P3);
+      for (const { down, opensAt, closesAt } of s.coreWindows) {
+        const entry = s.attackTime["Core " + down];
+        assert.ok(entry.ticks > 0 && entry.ticks <= closesAt - opensAt);
+        assert.ok(entry.idle < entry.ticks);
+      }
       assert.ok(section.rows.every(([, outcome]) => outcome.includes("HP reflected")));
     }
     const draw = () => {
