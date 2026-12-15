@@ -183,7 +183,7 @@ try {
     }
     if (start === "wave4") {
       assert.equal(room.rows, 9);
-      assert.deepEqual(skullCounts, [0, 0, 0, 0, 0, 0, 6]);
+      assert.deepEqual(skullCounts, [0, 0, 0, 0, 0, 0, 7]);
       assert.equal(
         await page.evaluate(
           () =>

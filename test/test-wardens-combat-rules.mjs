@@ -37,8 +37,8 @@ const magic = { style: "magic", target: { id: "shield" }, hit: spell };
 assert.equal(adjustShieldHit(magic).damage, base);
 assert.equal(adjustShieldHit({ ...magic, target: { id: "core" } }), undefined);
 assert.equal(spell.damage.kind, "minimum");
-// WIKI above 55%, inferred bind exactly at the boundary.
-for (const hp of [549, 550, 551]) assert.equal(usesDivine({ hp, maxHp: 1000 }), hp > 550);
+// OBS divines at 60.7% and above, Imprisonment at 58.6% and below.
+for (const hp of [599, 600, 601]) assert.equal(usesDivine({ hp, maxHp: 1000 }), hp >= 600);
 
 // WIKI health bands. Test the exact cutoffs and a fraction below each.
 for (const [hp, ticks] of [

@@ -82,35 +82,38 @@ export function beams(type, step, origin) {
   });
 }
 export const safe = (x, slam) => (slam === "east" ? x < 32 : slam === "west" ? x > 32 : x === 32); // WIKI
-// WIKI four solo batches. Inferred routes around the public practice
-// markers UAe5QF0D and sidb e980Qf-I87E (region 15696). These are
-// approximations, not recorded NPC positions. Keep each step in melee reach.
+// OBS the solo clear HZBO722IUL1TfbDWUIzAYA: four, five, six and seven
+// skulls on these tiles. Duos and trios had 9, 10, 13 and 15.
 export const layouts = [
   [
-    [30, 42],
-    [32, 42],
-    [34, 42],
-  ],
-  [
-    [29, 44],
-    [31, 43],
-    [33, 43],
-    [35, 44],
-  ],
-  [
-    [28, 40],
-    [30, 39],
-    [32, 40],
-    [34, 39],
-    [36, 40],
-  ],
-  [
-    [27, 41],
     [29, 42],
-    [31, 41],
-    [33, 41],
+    [32, 40],
+    [32, 44],
     [35, 42],
-    [37, 41],
+  ],
+  [
+    [28, 44],
+    [30, 41],
+    [32, 44],
+    [34, 41],
+    [36, 44],
+  ],
+  [
+    [30, 40],
+    [30, 42],
+    [30, 44],
+    [34, 40],
+    [34, 42],
+    [34, 44],
+  ],
+  [
+    [26, 41],
+    [28, 44],
+    [30, 41],
+    [32, 44],
+    [34, 41],
+    [36, 44],
+    [38, 41],
   ],
 ];
 // WIKI Energy Siphon pushes a player off a spawn tile without damage.

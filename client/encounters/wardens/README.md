@@ -216,7 +216,19 @@ projectiles fly for four. Timing the first down from the shield break,
 span +9 through +29. The core disappears at +30. In
 [nepp's recording](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ)
 and UIM Evelyn's, the restoration message follows the killing hit by
-four ticks.
+four ticks. Across all 13 recordings it follows the last core splat by
+0–6 ticks (median 2) and the core's removal by zero or one. Animation
+9734 starts nine ticks after the message, and the restored form six
+ticks after that.
+
+Shields reformed at 60.7% health or more used divine projectiles (10
+shields). All 13 below 60%, including 56.4% and 58.6%, used Imprisonment.
+The simulation switches at 60%, not the wiki's 55%. Ordinary shield casts
+still dealt 0–9 through the correct prayer (257 hits) against 15–44
+through the wrong one. Practice lets a fifth through. Divines were always
+blocked (66 hits). After [the 15 December duo](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA)'s
+first down left five ticks of charge, the beam fired one tick after
+reformation. A resumed beam can now wait as little as one tick.
 
 ### Standard-speed checks
 
@@ -316,15 +328,31 @@ Ticks below count from the first appearance of the obelisk in each run.
 
 The 30 public Outside profiles listed 847 fights, including 21 Tombs
 recordings. [Laie's new solo run](https://outside.wiki/laie/fight/aHnN_Ac3JE7nuu4O2jBrGA)
-ended at Zebak. The 13 Wardens recordings still cover 11 distinct
-group clears, all with Elidinis in P2. None shows Tumeken's P2 approach,
-melee timing or core drop.
+ended at Zebak. On 15 December 2026 the relay held 14 Wardens
+recordings of 12 distinct clears, all with Elidinis in P2. Two are second
+views of clears above (laie OYdSJoeAGkSKRpiDIXElgg of nepp f80owdSvb7LROafrZYCnyg,
+nepp -ae753c843x2Hh75d-smDg of laie 1aBHM8OCUbpTnu9ffYNXmA). The twelfth,
+[Laie's solo clear](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
+is the first solo Wardens recording: no other player appears until the
+chest. None shows Tumeken's P2 approach, melee timing or core drop.
 
 Both duos and trios used the same four sets of 9, 10, 13 and 15 skulls.
 All 517 positions across 44 waves matched a returning projectile (2226).
 The last skull can disappear before a tick shows it reversed (11773).
 Counting reversed forms alone would misclassify successful clears.
-No wave establishes the solo layouts or the skip deadline.
+The solo clear used four sets of 4, 5, 6 and 7 skulls, now the
+simulation's layouts. No wave was missed, so the skip deadline and the
+shockwave remain estimates. The slowest group clear took 17 ticks from
+landing to the last hit (13 skulls) and the slowest solo wave 10.
+The solo player struck a skull every tick. In the simulation a click
+takes effect on the next tick, so the two- and three-tile gaps between
+recorded skulls cost a step and a hit each. The inferred Insanity
+deadline allows two ticks per skull plus three; the others allow the
+skull count plus 15.
+
+Reflected damage was the same for every wave of a clear: 100 at 2,080
+health (solo), 180–220 at 3,680–4,440 and 280 at 5,420. That is five
+percent of the restored Warden's maximum in steps of 20.
 
 ## Phase three arena
 
@@ -374,7 +402,12 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   neighbours were close to uniform. The inferred 2.5 selection weight
   applies to the player's tile until drawn. Last row drills stay uniform.
   Only [one clear](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA)
-  reached bursts 19–21. Later counts are inferred.
+  reached bursts 19–21. Later counts are inferred. The burst counts
+  include a twelfth clear, [a duo on 15 December](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
+  which reached burst 14.
+- OBS lightning dealt 11–27 in 35 hits across 11 distinct clears, about 19
+  on average. Normal and Expert raids hit alike, so the damage does not
+  scale with raid level. Solo and low-level values are unrecorded.
 - OBS three players occupied a second strike tile within the same burst
   at replay ticks 3560, 4096 and 3756. Each took damage on the first
   strike only. The simulation still renders every subsequent strike.
@@ -392,10 +425,11 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
 
 ### Energy Siphon timing
 
-The eleven distinct group clears include [a trio](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+The eleven distinct group clears and the solo clear include [a trio](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
 and [a duo](https://outside.wiki/nepp/fight/xxu3uGr2SMplZGVEySOUUw).
-All use Tumeken in P3. Applying their timing to solo play and the other
-route is inferred. The solo layouts and skip deadline remain estimates.
+All use Tumeken in P3. The solo clear matched every offset below in its
+four waves. The other route is inferred. The skip deadline remains an
+estimate.
 
 | Reference tick | Offset | Observation |
 | --- | --- | --- |
@@ -404,7 +438,7 @@ route is inferred. The solo layouts and skip deadline remain estimates.
 | Channel starts | +6 | The first skull 11772 appears after one tick of launch delay and three in flight. |
 | Last skull hit | +1 | The set disappears and 2226 flies back. |
 | Return launch | +1 | Tumeken changes to 11762 and recoils. |
-| Return launch | +2 | Reflected damage appears in 43 of 44 waves. One shows +1. The simulation follows the 58-cycle flight. |
+| Return launch | +2 | Reflected damage appears in 47 of 48 waves. One shows +1. The simulation follows the 58-cycle flight. |
 | Return launch | +10 | The next slam starts on the observed four-tick route. |
 
 OBS struck skulls change to untargetable 11773 on the following tick
@@ -504,9 +538,12 @@ measure time between successive scene builds.
   beam damage boundaries and timing on later downs remain approximate.
 - Verify bolt effects and the Dark bow special in recordings. Other
   non-uniform specials need individual checks.
-- Verify solo siphon positions, threshold caps, skull skip timing,
-  phantom targeting, the alternate route and exact damage checks.
-  The group logs do not establish the solo layouts. The order of tiles
+- Verify threshold caps, skull skip timing, phantom targeting, the
+  alternate route and exact damage checks. The solo layouts come from
+  one clear. Each wave began three ticks after a slam in all 48 waves;
+  the simulation still begins on the threshold hit. Zebak's phantom
+  switched style on 27% of spits; the 0.3 chance and its damage range
+  are inferred from group clears near raid level 300. The order of tiles
   within a row, displacement, exact Insanity acceleration, lightning
   placement and density after the first 21 bursts are inferred.
   The custom shockwave follows the simulated damage bands.

@@ -458,7 +458,8 @@ for (const scenario of scenarios.slice(0, 2)) {
   });
   assert.equal(result.outcome, "victory", scenario.name + " " + phases.join(" "));
   assert.deepEqual(steps, scenario.mechanics.wardenRoute === "east" ? [43, 42, 41, 40, 39] : [17, 18, 19, 20, 21]);
-  assert.equal(restoration - defeated, 4);
+  // OBS median two ticks from the last core splat to the message.
+  assert.equal(restoration - defeated, 2);
   assert.equal(firstFinal - restoration, 15);
   assert.ok(downs > 0);
   // WIKI damage bands with the fixture's Shadow and twisted bow in mage gear.

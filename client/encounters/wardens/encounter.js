@@ -229,6 +229,7 @@ export class WardensEncounter {
     this.slamIndex = 0;
     this.casts = this.phantomShots = 0;
     this.akkhaStyle = "range";
+    this.zebakStyle = null;
     this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
@@ -495,8 +496,9 @@ export class WardensEncounter {
       if (this.config.wardenHints) say(c, "player", name(other(this.side)) + " is restored!");
       this.deadline = c.tick + 15; // OBS restoration message to first definition
     }
-    // OBS 9734 starts nine ticks after the final core dies.
-    if (this.phase === "restoring" && c.tick === this.deadline - 10) cue(c, "pillar", "collapse");
+    // OBS 9734 starts nine ticks after the restoration message and six
+    // before the restored form (13 of 13 Outside recordings).
+    if (this.phase === "restoring" && c.tick === this.deadline - 6) cue(c, "pillar", "collapse");
     if (this.phase === "restoring" && c.tick >= this.deadline) {
       c.despawnNpc("kneeling");
       c.despawnNpc("pillar");
@@ -528,10 +530,11 @@ export class WardensEncounter {
         this.resumeFinal(boss);
         cue(c, "restored", "recoil"); // OBS 9680
       }
-      // OBS 43 of 44 group returns hit two ticks after launch, matching
-      // the 58-cycle flight. WIKI solo reflection fraction.
+      // OBS 47 of 48 returns hit two ticks after launch, matching the
+      // 58-cycle flight. OBS reflection 100 at 2,080 health (solo) up to
+      // 280 at 5,420: five percent in steps of 20, the same every wave.
       if (c.tick === this.returnAt + 2) {
-        const reflected = Math.min(boss.vitals.hp - 1, Math.round(boss.vitals.maxHp * 0.053));
+        const reflected = Math.min(boss.vitals.hp - 1, Math.round((boss.vitals.maxHp * 0.05) / 20) * 20);
         boss.vitals.hp -= reflected;
         this.waveHistory.at(-1).reflected = reflected;
         if (reflected > 0)
@@ -613,7 +616,9 @@ export class WardensEncounter {
     const remaining = this.beamAt - c.tick;
     const interrupted = this.pillarClips.some(([at, clip]) => clip === "cool" && at >= c.tick);
     const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : 28;
-    this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(3, remaining - 4));
+    // OBS HZBO722IUL1TfbDWUIzAYA's first down left five ticks and the
+    // beam fired one tick after reformation: floor at one.
+    this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(1, remaining - 4));
     // OBS the next charge animation can still play in the first four
     // ticks of a down, e.g. +290 and +324 in the duos.
     this.pillarClips = [];
@@ -685,7 +690,10 @@ export class WardensEncounter {
     cue(c, "dormant", "restore"); // OBS 9664 at final core defeat
     this.pending = [];
     this.boundUntil = 0;
-    this.deadline = c.tick + 4; // OBS final core damage to restoration message
+    // OBS the restoration message follows the last core splat by 0-6
+    // ticks, median 2 (13 Outside recordings), and the core's removal by
+    // zero or one. This core leaves on the killing tick.
+    this.deadline = c.tick + 2;
   }
   beginWave(c, n) {
     // OBS 9682 and form 11764 precede 1447 and 2226 by two ticks
@@ -700,7 +708,11 @@ export class WardensEncounter {
     this.returnAt = null;
     // OBS 1447 marks spawns four ticks before 11772 becomes available.
     this.spawnAt = this.siphonAt + 4;
-    this.deadline = this.spawnAt + positions.length + (this.interval === 3 ? 6 : 15); // inferred Insanity margin
+    // Inferred margins; no recorded wave was missed. The solo clear took
+    // up to 10 ticks from landing. The recorded tiles sit two or three
+    // apart, so Insanity allows a step and a hit per skull plus three.
+    const count = positions.length;
+    this.deadline = this.spawnAt + (this.interval === 3 ? 2 * count + 3 : count + 15);
     this.waveHistory.push({ wave: this.waves, total: positions.length, reversed: 0, result: "Channeling" });
     this.mark("Siphons " + this.waves);
   }

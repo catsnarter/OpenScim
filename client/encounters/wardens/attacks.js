@@ -18,11 +18,12 @@ import { scaleToaDamage } from "../../toa/zebak/rules.js";
 // Scheduling and damage ranges below are inferred for solo unless marked.
 // The projectile style is fixed at launch. The engine checks prayer at impact.
 export function queue(f, ctx, delay, source, baseDamage, tiles = [], attackType = "typeless", extra = {}) {
-  // WIKI fixed energy interception and solo shot caps. Other base ranges
-  // are inferred. Reuse the Tombs damage curve, including its +150% cap.
+  // WIKI fixed energy interception and solo shot caps. OBS red lightning
+  // is fixed too. Other base ranges are inferred. Reuse the Tombs damage
+  // curve, including its +150% cap.
   const scale = (value) => scaleToaDamage(value, f.raid);
   const damage =
-    source === "Energy absorption" || source.endsWith(" charged shot")
+    source === "Energy absorption" || source === "Red lightning" || source.endsWith(" charged shot")
       ? baseDamage
       : Array.isArray(baseDamage)
         ? baseDamage.map(scale)
@@ -136,7 +137,11 @@ function cast(f, c, source, style, divine = false, animate = true) {
   if (f.config.wardenHints) say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
   cue(c, source, animate && source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
   // WIKI 22 base maximum for the active Warden, other ranges inferred.
-  queue(f, c, delay, label + " " + style, divine ? [26, 48] : source === "shield" ? [6, 22] : [6, 26], [], style);
+  // OBS the shield's ordinary casts still dealt 0-9 through the correct
+  // prayer (257 hits, 12 distinct clears) against 15-44 through the
+  // wrong one; divines were always blocked (66). The fifth is inferred.
+  const leak = !divine && source === "shield" && style !== "melee" ? { prayerReduction: { type: "reduce", value: 0.2 } } : {};
+  queue(f, c, delay, label + " " + style, divine ? [26, 48] : source === "shield" ? [6, 22] : [6, 26], [], style, leak);
 }
 // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
 function startPillar(f, c) {
@@ -347,11 +352,19 @@ export function phantoms(f, c) {
     // WIKI first phantom at second wave
     const source = f.side === "west" ? "Zebak" : "Akkha";
     if (source === "Zebak") {
-      const style = f.random() < 0.5 ? "range" : "magic";
+      // OBS the style changed on 125 of 461 consecutive spits (27%) in
+      // 12 distinct clears, 15 of 39 solo. Inferred 0.3.
+      const flip = { range: "magic", magic: "range" };
+      const style = !f.zebakStyle
+        ? f.random() < 0.5 ? "range" : "magic"
+        : f.random() < 0.3 ? flip[f.zebakStyle] : f.zebakStyle;
+      f.zebakStyle = style;
       if (f.config.wardenHints) say(c, source, style.toUpperCase());
       spit(c, style);
-      // OBS four ticks to split, three to arrival. Inferred damage check on arrival.
-      queue(f, c, 7, source + " " + style, [6, 26], [], style);
+      // OBS four ticks to split, three to arrival. The prayer is checked
+      // at +7 (all 282 protected hits blocked). OBS 7-37 unprotected near
+      // raid level 300 (about 19 hits); the base range is inferred.
+      queue(f, c, 7, source + " " + style, [3, 17], [], style);
     } else {
       // WIKI ranged opener and chip through protection. Fraction inferred.
       const style = f.akkhaStyle;
@@ -436,23 +449,24 @@ export function enrage(f, c) {
   const step = elapsed % 6;
   if (elapsed >= 0 && step < 3) {
     if (!step) f.recent = [];
-    // OBS upper medians by six-tick burst across eleven distinct Outside
-    // clears. Only 1aBHM8OCUbpTnu9ffYNXmA reached the last three below.
+    // OBS upper medians by six-tick burst across twelve distinct Outside
+    // clears, HZBO722IUL1TfbDWUIzAYA the twelfth. Only 1aBHM8OCUbpTnu9ffYNXmA
+    // reached the last three below.
     const counts = [
       [9, 7, 6],
       [9, 8, 7],
       [9, 8, 6],
-      [17, 15, 13],
-      [18, 14, 11],
+      [17, 15, 14],
+      [18, 15, 11],
       [18, 13, 11],
-      [21, 15, 12],
+      [21, 16, 12],
       [16, 12, 10],
       [15, 13, 9],
       [17, 13, 9],
-      [16, 10, 9],
+      [16, 11, 9],
       [17, 11, 10],
-      [16, 11, 8],
-      [11, 8, 7],
+      [17, 11, 8],
+      [12, 8, 6],
       [11, 8, 6],
       [12, 8, 7],
       [11, 7, 5],
@@ -488,7 +502,9 @@ export function enrage(f, c) {
       if (index === target) target = -1;
       else if (index < target) target--;
     }
-    if (tiles.length) queue(f, c, 3, "Red lightning", [12, 26], tiles, "typeless", { lightningBurst: burst });
+    // OBS 35 hits of 11-27 across 11 distinct clears, Normal and
+    // Expert alike: unscaled by raid level.
+    if (tiles.length) queue(f, c, 3, "Red lightning", [11, 27], tiles, "typeless", { lightningBurst: burst });
     f.recent.push(...tiles.map(key));
   }
   return breaking && Object.values(f.fall.at).includes(c.tick);

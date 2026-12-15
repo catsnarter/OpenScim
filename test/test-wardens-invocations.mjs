@@ -47,7 +47,8 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       f.slamIndex = 2;
       f.beginWave(ctx(1), boss);
       assert.equal(f.interval, period);
-      assert.equal(f.deadline - f.spawnAt, f.waveHistory[0].total + (period === 3 ? 6 : 15));
+      const total = f.waveHistory[0].total;
+      assert.equal(f.deadline - f.spawnAt, period === 3 ? 2 * total + 3 : total + 15);
       f.endWave(ctx(20));
       assert.equal(f.slamIndex, period === 3 ? 2 : 0);
 

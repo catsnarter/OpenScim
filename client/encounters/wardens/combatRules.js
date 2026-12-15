@@ -78,10 +78,12 @@ export function adjustShieldHit(input) {
   }
 }
 
-// WIKI Divine Projectile above 55% core health. Inferred Imprisonment
-// on the boundary. Use the same test for cast selection and reformation.
+// OBS divines at 60.7-74% health in 10 shields and Imprisonment in all
+// 13 below 60%, 56.4% and 58.6% included (12 distinct Outside clears).
+// The WIKI's 55% is too low; the cut between 58.6% and 60.7% is inferred
+// at 60%. Use the same test for cast selection and reformation.
 export function usesDivine(core) {
-  return 100 * core.hp > 55 * core.maxHp;
+  return 100 * core.hp >= 60 * core.maxHp;
 }
 
 // Evaluate the health band once when the core becomes targetable. A hit
