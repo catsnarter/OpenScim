@@ -14,6 +14,10 @@ export const stairs = [
   [33, 46],
 ];
 export const tombFloor = [...floor, ...stairs];
+// OBS 0BroP9WsrWeD8xn5aRj1Lg +313 at (25,46), other captures at x21.
+// The 2235 and 2236 footprints reach all four edges. Corners inferred.
+export const shieldFloor = [];
+for (let y = 22; y <= 46; y++) for (let x = 21; x <= 43; x++) shieldFloor.push([x, y]);
 export const key = ([x, y]) => x + 64 * y; // CACHE local stride
 export const distance = ([x, y], [a, b]) => Math.max(Math.abs(x - a), Math.abs(y - b));
 
@@ -47,11 +51,11 @@ export function circle(tile, radius, tiles = floor) {
 export function beams(type, step, origin) {
   // WIKI axes converge, four arms rotate, skull's cardinal neighbours are safe.
   if (type === "skull")
-    return circle(origin, 3, tombFloor).filter(
+    return circle(origin, 3, shieldFloor).filter(
       ([x, y]) =>
         !(distance(origin, [x, y]) <= 2 && (x === origin[0] || y === origin[1]) && distance(origin, [x, y]) > 0),
     );
-  return tombFloor.filter(([x, y]) => {
+  return shieldFloor.filter(([x, y]) => {
     const dx = x - 32,
       dy = y - 34;
     if (type === "converge") {
@@ -59,7 +63,8 @@ export function beams(type, step, origin) {
       const vertical = step < 12;
       const [along, across] = vertical ? [Math.abs(dy), Math.abs(dx)] : [Math.abs(dx), Math.abs(dy)];
       const width = vertical ? (along === 2 ? 0 : along - 1) : along;
-      return along >= 2 && across <= Math.min(9, width) && (vertical ? 12 : 11) - along + across === step % 12;
+      const cap = along === (vertical ? 12 : 11) ? 10 : 9;
+      return along >= 2 && across <= Math.min(cap, width) && (vertical ? 12 : 11) - along + across === step % 12;
     }
     // OBS 2236 and 2234 cover five 18-degree sectors per quarter turn.
     // The cardinal tiles belong to both sectors adjoining the axis.

@@ -96,11 +96,27 @@ the full collision boundary or the exact drone footprint.
 starts with melee and magic protection. Open with ranged. Tumeken pursues
 into melee distance, so protect against melee before contact. Switch prayer
 for a divine projectile. For Imprisonment, moving during the wind-up leaves
-the targeted tile behind. The strategy guide describes the initial target
-position. The simulator uses the animation start as that instant.
+the targeted tile behind if you move after the lock. The simulator samples
+the position one tick before launch, as measured below.
 The [Core page](https://oldschool.runescape.wiki/w/Core) identifies Tumeken's
 core as 11770. The current table gives 21, 29 and 37 attackable ticks
 based on HP at ejection. The fivefold damage transfer applies to both routes.
+
+### Additional trio replay
+
+[Nepp's later clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+brings the public sample to 15 Tombs recordings, 11 reaching Wardens.
+All 11 are group perspectives on Elidinis P2. The three players' positions
+match all three Imprisonment destinations at +313. One player moves from
+(26, 41) at +312 to (28, 41) at +313 and (30, 41) at +314. The projectile
+appears at +314 targeting (28, 41). Another player reaches (25, 46).
+The phase two floor includes the outer beam tiles. Exact corner collision
+remains inferred.
+
+The first shield breaks at +143. A skull launched at +141 still bursts
+at +145. Returning cores appear as projectile 2240 at +172 and +270,
+with 60 cycles of delay and 90 cycles to arrival. Both arrivals coincide
+with the shield reforming. Tumeken uses the same timing by inference.
 
 ## Phase three arena
 

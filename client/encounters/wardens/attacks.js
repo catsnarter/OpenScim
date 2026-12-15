@@ -103,6 +103,9 @@ export function shield(f, c) {
   const npc = c.world.getNpc("shield");
   if (!npc?.alive) return;
   const player = c.world.getPlayer();
+  // OBS 0BroP9WsrWeD8xn5aRj1Lg, +312..314. 2210 targets the tile
+  // one tick before release, after the first tick of the wind-up.
+  if (f.shot?.bind && f.shot.due === c.tick + 1) f.shot.tile = [...player.position];
   // OBS animation 9660/9661 precedes projectile creation by two ticks.
   // 2241 and 2224 travel three ticks, divine projectiles travel four.
   if (f.shot?.due === c.tick) {
@@ -133,9 +136,7 @@ export function shield(f, c) {
           ? "magic"
           : "range";
       cue(c, "shield", special ? "magic" : style);
-      // WIKI Imprisonment locks the tile when the cast starts. Moving
-      // during the wind-up must not drag the projectile onto the player.
-      f.shot = { due: c.tick + 2, style, divine, tile: bind ? [...player.position] : null };
+      f.shot = { due: c.tick + 2, style, divine, bind };
     }
     f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS six ticks fast, seven standard
   }

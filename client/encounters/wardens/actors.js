@@ -101,7 +101,9 @@ export function initial() {
 export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.world.getPlayer()) {
   const npc = ctx.world.getNpc(source);
   if (!npc) return;
-  // Inferred heights and arc. CACHE thirty client cycles per tick.
+  // OBS 0BroP9WsrWeD8xn5aRj1Lg returning core. Other heights and arc
+  // inferred. CACHE thirty client cycles per tick.
+  const returning = source === "core" && spotAnimId === 2240;
   const animations = clipId ? [{ actorId: source, clipId, delayCycles: 0 }] : [];
   const projectiles = spotAnimId
     ? [
@@ -112,12 +114,18 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
             ? { kind: "tile", position: [...target] }
             : { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
           // OBS 2237/2238 wait a tick before moving. 2225 waits 23 cycles.
-          startDelayCycles: spotAnimId === 2237 || spotAnimId === 2238 ? 30 : spotAnimId === 2225 ? 23 : 0,
+          startDelayCycles: returning
+            ? 60
+            : spotAnimId === 2237 || spotAnimId === 2238
+              ? 30
+              : spotAnimId === 2225
+                ? 23
+                : 0,
           endDelayCycles: delay * 30,
-          slope: 12,
-          startOffset: 48,
-          startHeight: 85,
-          endHeight: 30,
+          slope: returning ? 20 : 12,
+          startOffset: returning ? 64 : 48,
+          startHeight: returning ? 80 : 85,
+          endHeight: returning ? 250 : 30,
         },
       ]
     : [];

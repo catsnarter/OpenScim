@@ -19,7 +19,7 @@ import {
   say,
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
-import { floor, tombFloor, finalFloor, layouts, trough } from "./floor.js";
+import { shieldFloor, tombFloor, finalFloor, layouts, trough } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -162,9 +162,14 @@ export class WardensEncounter {
     const final = ["final", "enrage", "siphons"].includes(this.phase);
     const tiles = final
       ? finalFloor.filter((p) => p[1] <= this.edge)
-      : tombFloor.filter(([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1);
+      : (this.phase === "obelisk" ? tombFloor : shieldFloor).filter(
+          ([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1,
+        );
     return {
-      bounds: { minX: 22, maxX: 42, minY: 23, maxY: final ? 45 : 46 },
+      bounds:
+        final || this.phase === "obelisk"
+          ? { minX: 22, maxX: 42, minY: 23, maxY: final ? 45 : 46 }
+          : { minX: 21, maxX: 43, minY: 22, maxY: 46 },
       collisionMap: null,
       walkableTiles: new Set(tiles.map((p) => p.join(","))),
     };
@@ -342,7 +347,9 @@ export class WardensEncounter {
     // 20-25 when accelerated. Inferred cap for the remaining charge.
     const recharge = this.config.acceleration ? 24 : 28;
     this.beamRemaining = Math.min(recharge, Math.max(4, this.beamAt - c.tick));
-    this.pending = this.pending.filter((h) => !h.source.startsWith("Obelisk"));
+    // OBS 0BroP9WsrWeD8xn5aRj1Lg +141 launch, +143 break, +145
+    // skull burst. Stop new launches but let airborne skulls land.
+    this.pending = this.pending.filter((h) => !h.source.startsWith("Obelisk") || h.source === "Obelisk skull");
     c.despawnNpc("shield");
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));
     cue(c, "kneeling", "kneel");
@@ -356,7 +363,7 @@ export class WardensEncounter {
     // A moving Warden may kneel next to a wall or the pillar. Eject onto
     // the nearest open tile outside its footprint, never through the wall.
     const walkable = this.getArenaConfig().walkableTiles;
-    this.coreTile = floor
+    this.coreTile = shieldFloor
       .filter(
         ([a, b]) =>
           walkable.has(a + "," + b) &&
@@ -443,11 +450,17 @@ export class WardensEncounter {
       c.despawnNpc("obelisk");
       c.spawnNpc(this.pillar());
       this.phase = "waking";
+      setArenaConfig(this.getArenaConfig());
       this.deadline = c.tick + 17; // OBS +2 to transform and +15 to first move
     } else if (this.phase === "shield" && npc("shield") && !npc("shield").alive) this.openCore(c, npc("shield"));
     else if (this.phase === "core") {
       this.core.hp = npc("core")?.vitals.hp ?? 0;
       if (!this.core.hp) this.closeCore(c);
+      else if (c.tick === this.window.closesAt - 1) {
+        // OBS returning 2240 at +172 and +270. It reaches 11755
+        // three ticks later, on the same tick as shield reformation.
+        cue(c, "core", null, 2240, 3, npc("kneeling"));
+      }
     }
     const n = npc("restored");
     if (!n?.alive) return [];

@@ -83,17 +83,22 @@ for (const acceleration of [false, true]) {
   f.attackAt = 1;
   shield(f, { ...context, tick: 1 });
   assert.equal(impacts(f, { ...context, tick: 1 })[0].attackType, "melee");
-  // WIKI move during the wind-up. The prison stays on the cast tile.
+  // OBS 0BroP9WsrWeD8xn5aRj1Lg +312..314. Distinguish the animation
+  // tile, the locked tile and the tile occupied at release.
   f.core.hp = 0.5 * f.core.maxHp;
   f.specialAt = 2;
+  assert.ok(f.getArenaConfig().walkableTiles.has("25,46"));
+  blocker.position = [26, 41];
   const cast = f.attackAt;
   shield(f, { ...context, tick: cast });
-  blocker.position[1]++;
+  blocker.position[0] = 28;
+  shield(f, { ...context, tick: cast + 1 });
+  blocker.position[0] = 30;
   shield(f, { ...context, tick: cast + 2 });
   const impact = cast + 2 + (acceleration ? 3 : 4);
   assert.equal(f.pending[0].due, impact);
-  assert.deepEqual(f.pending[0].tiles, [[38, 34]]);
-  if (!acceleration) blocker.position[1]--;
+  assert.deepEqual(f.pending[0].tiles, [[28, 41]]);
+  if (!acceleration) blocker.position[0] = 28;
   assert.equal(impacts(f, { ...context, tick: impact }).length, acceleration ? 0 : 1);
   assert.equal(f.boundUntil > impact, !acceleration);
   f.attackAt = Infinity;
@@ -136,24 +141,41 @@ for (const [x, lanes] of [
   );
 }
 assert.deepEqual(beams("converge", 1), [
+  [31, 22],
+  [33, 22],
   [32, 23],
   [32, 45],
   [31, 46],
   [33, 46],
 ]);
 assert.deepEqual(beams("converge", 13), [
+  [21, 33],
+  [43, 33],
   [22, 34],
   [42, 34],
+  [21, 35],
+  [43, 35],
 ]);
-// OBS 2236 clipped to the practice floor, one full windmill rotation.
+// OBS 2235 and 2236, full footprints including the perimeter.
+for (const [start, count] of [
+  [0, 274],
+  [12, 272],
+]) {
+  const tiles = Array.from({ length: 12 }, (_, i) => beams("converge", start + i)).flat();
+  assert.equal(tiles.length, count);
+  assert.equal(new Set(tiles.map((p) => p.join(","))).size, count);
+}
 assert.deepEqual(
-  Array.from({ length: 5 }, (_, i) => beams("windmill", i).filter(([, y]) => y <= 45).length),
-  [92, 92, 100, 128, 100],
+  Array.from({ length: 5 }, (_, i) => beams("windmill", i).length),
+  [108, 108, 118, 156, 118],
 );
 assert.ok(drones("east").every(([x, y]) => !drones("west").some(([a, b]) => x === a && y === b)));
 assert.equal(beams("skull", 0, center).length, 41); // WIKI 7x7 less eight safe tiles
 assert.deepEqual(
-  Array.from({ length: 5 }, (_, i) => beams("windmill", i).filter(([, y]) => y === 46).length),
+  Array.from(
+    { length: 5 },
+    (_, i) => beams("windmill", i).filter(([x, y]) => y === 46 && Math.abs(x - 32) === 1).length,
+  ),
   [1, 1, 0, 0, 0],
 );
 
