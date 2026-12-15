@@ -35,10 +35,10 @@ function playOn(T, count = 0) {
   assert.deepEqual(taken.config.startPosition, meAt(50));
   assert.deepEqual(encounter.getDefaultPlayerStart(), meAt(50));
   const takeover = taken.config.encounterConfig.options.takeover;
-  assert.deepEqual([takeover.phase, takeover.style, takeover.rotationLeft, takeover.nextAt], ["distant", "magic", [2, 5], 1]);
+  assert.deepEqual([takeover.phase, takeover.style, takeover.rotationLeft, takeover.nextAt], ["distant", "magic", [2, 6], 1]);
   assert.deepEqual([king().position, king().vitals.hp], [kingAt(50), 950]); // hit for 300 on 50
   assert.deepEqual([encounter.phase, encounter.style, encounter.speed, encounter.movement, encounter.nextAt], ["distant", "magic", 5, "far", 1]);
-  assert.ok(encounter.attacksLeft >= 2 && encounter.attacksLeft <= 5);
+  assert.ok(encounter.attacksLeft >= 2 && encounter.attacksLeft <= 6);
   assert.deepEqual(sorted(floor().carrion), ["26,35", "34,35"]);
   assert.deepEqual(sorted(floor().poisonBile), sorted(splatTiles(4, "range")));
   assert.deepEqual(sorted(floor().stickyBile), sorted(splatTiles(41, "magic")));

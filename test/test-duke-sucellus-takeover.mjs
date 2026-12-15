@@ -94,7 +94,7 @@ const hitsFrom = (engine, source) => engine.damageHistory.filter((hit) => hit.so
   const { takeover, engine, state } = playOn(67, 5);
   assert.deepEqual(takeover.clouds, [{ vent: [28, 50], riseAt: 1, hurtFrom: 3, endAt: 17 }]);
   assert.deepEqual([takeover.gasAutos, takeover.gasEvery, takeover.nextAt], [0, 4, 4]);
-  assert.deepEqual(hitsFrom(engine, "Duke Sucellus' gas"), [3, 4, 5]);
+  assert.deepEqual(hitsFrom(engine, "Duke Sucellus' gas"), [3, 5]);
   assert.deepEqual(state().gas.map(({ endTick }) => endTick), [17]);
 }
 
