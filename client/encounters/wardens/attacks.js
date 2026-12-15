@@ -68,7 +68,9 @@ export function charge(f, c) {
       if (line.charged) {
         // OBS 2238 is the west shot, 2237 east. Both fly 420 cycles.
         cue(c, side, null, side === "west" ? 2238 : 2237, 14);
-        queue(f, c, 14, name(side) + " charged shot", side === "west" ? [15, 30] : [22, 45]); // WIKI solo caps
+        // WIKI solo caps are 45 for Elidinis and 30 for Tumeken.
+        // Inferred lower bounds retain the previous half-cap range.
+        queue(f, c, 14, name(side) + " charged shot", side === "west" ? [22, 45] : [15, 30]);
       } else {
         // OBS objects appear three ticks after 9667 and animate four
         // ticks later. Damage frame inferred from the first animation.
@@ -104,10 +106,9 @@ export function shield(f, c) {
   // OBS animation 9660/9661 precedes projectile creation by two ticks.
   // 2241 and 2224 travel three ticks, divine projectiles travel four.
   if (f.shot?.due === c.tick) {
-    const { style, divine, bind } = f.shot;
+    const { style, divine, tile } = f.shot;
     f.shot = null;
-    if (bind) {
-      const tile = [...player.position];
+    if (tile) {
       say(c, "shield", "Imprisonment!");
       // OBS 2210 lasts 120 cycles at standard speed, 90 with Acceleration.
       const flight = f.config.acceleration ? 3 : 4;
@@ -132,7 +133,9 @@ export function shield(f, c) {
           ? "magic"
           : "range";
       cue(c, "shield", special ? "magic" : style);
-      f.shot = { due: c.tick + 2, style, divine, bind };
+      // WIKI Imprisonment locks the tile when the cast starts. Moving
+      // during the wind-up must not drag the projectile onto the player.
+      f.shot = { due: c.tick + 2, style, divine, tile: bind ? [...player.position] : null };
     }
     f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS six ticks fast, seven standard
   }

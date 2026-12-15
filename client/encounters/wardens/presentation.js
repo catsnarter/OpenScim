@@ -43,6 +43,10 @@ function hint(s) {
   const phase = phaseHint(s);
   const shot = s.incoming;
   if (!shot) return phase;
+  if (shot.source.endsWith(" charged shot"))
+    return (
+      phase + "\n" + shot.source + " · Max " + shot.baseDamage[1] + " · Impact in " + (shot.due - s.tick) + "t"
+    );
   const respond = shot.bind
     ? "Move off the marked tile"
     : "Protect from " + { range: "Missiles", magic: "Magic", melee: "Melee" }[shot.attackType];
@@ -60,7 +64,14 @@ function phaseHint(s) {
     case "rising":
       return name(s.side) + " rises  ·  Switch to " + (s.style === "range" ? "Ranged" : "Magic");
     case "shield":
-      return name(s.side) + "  ·  Use " + (s.style === "range" ? "Ranged" : "Magic") + "  ·  Core " + s.coreHp;
+      return (
+        name(s.side) +
+        "  ·  Use " +
+        (s.style === "range" ? "Ranged" : "Magic") +
+        "  ·  Core " +
+        s.coreHp +
+        (s.side === "east" && !s.incoming ? "\nProtect from Melee up close" : "")
+      );
     case "core":
       return "Melee the core  ·  " + remaining + " ticks  ·  " + s.coreHp + " HP";
     case "defeated":

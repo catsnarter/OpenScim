@@ -7,12 +7,12 @@ import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield } = await import("../client/encounters/wardens/attacks.js");
+const { charge, shield, impacts } = await import("../client/encounters/wardens/attacks.js");
 // OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
 // through tick 31, then steps off. Check launch and impact separately.
 const charging = new WardensEncounter();
 charging.configureRunStart({ ancientHaste: true });
-const blocker = { position: [35, 34] };
+const blocker = { position: [35, 34], size: 1 };
 const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} } };
 const releases = [];
 for (let tick = 1; tick <= 71; tick++) {
@@ -36,6 +36,18 @@ assert.deepEqual(
 );
 assert.equal(droneCenters("west").length, 30);
 assert.equal(droneCenters("east").length, 32);
+// WIKI solo charged shots and sidb's stair markers in region 15184.
+assert.deepEqual(
+  charging.pending.filter((h) => h.source.endsWith(" charged shot")).map((h) => [h.source, h.baseDamage[1]]),
+  [
+    ["Elidinis charged shot", 45],
+    ["Tumeken charged shot", 30],
+  ],
+);
+for (const x of [31, 33]) {
+  assert.ok(charging.getArenaConfig().walkableTiles.has(x + ",46"));
+  for (const side of ["east", "west"]) assert.ok(!drones(side).some(([a, b]) => a === x && b === 46));
+}
 // OBS cd96OVMmCrNFZgFdwVULBQ and IkFDNM835zIRvN5Ctdqq1Q. The blocker
 // steps off the east mouth on the last intercepted tick in each trio.
 for (const [leave, east] of [
@@ -57,15 +69,33 @@ for (const [leave, east] of [
 // OBS 2210 flight and 9728 ordering. Isolate the pillar from shield damage.
 for (const acceleration of [false, true]) {
   const f = new WardensEncounter();
-  f.configureRunStart({ wardenStart: "shield", acceleration });
+  f.configureRunStart({ wardenStart: "shield", wardenRoute: "east", acceleration });
   const npc = f.shieldNpc();
+  assert.deepEqual(npc.overheadPrayers, ["melee", "magic"]);
+  assert.equal(npc.combat.attackRange, 1);
+  assert.equal(f.style, "range");
   const context = {
     ...ctx,
     world: { getPlayer: () => blocker, getNpc: (id) => (id === "shield" ? npc : undefined) },
   };
-  f.shot = { due: 1, bind: true };
+  // WIKI Tumeken closes to melee and hits without a projectile delay.
+  blocker.position = [38, 34];
+  f.attackAt = 1;
   shield(f, { ...context, tick: 1 });
-  assert.equal(f.pending[0].due, acceleration ? 4 : 5);
+  assert.equal(impacts(f, { ...context, tick: 1 })[0].attackType, "melee");
+  // WIKI move during the wind-up. The prison stays on the cast tile.
+  f.core.hp = 0.5 * f.core.maxHp;
+  f.specialAt = 2;
+  const cast = f.attackAt;
+  shield(f, { ...context, tick: cast });
+  blocker.position[1]++;
+  shield(f, { ...context, tick: cast + 2 });
+  const impact = cast + 2 + (acceleration ? 3 : 4);
+  assert.equal(f.pending[0].due, impact);
+  assert.deepEqual(f.pending[0].tiles, [[38, 34]]);
+  if (!acceleration) blocker.position[1]--;
+  assert.equal(impacts(f, { ...context, tick: impact }).length, acceleration ? 0 : 1);
+  assert.equal(f.boundUntil > impact, !acceleration);
   f.attackAt = Infinity;
   f.patternIndex = 0;
   for (const [index, period] of [38, 62, 46].entries()) {
@@ -108,6 +138,8 @@ for (const [x, lanes] of [
 assert.deepEqual(beams("converge", 1), [
   [32, 23],
   [32, 45],
+  [31, 46],
+  [33, 46],
 ]);
 assert.deepEqual(beams("converge", 13), [
   [22, 34],
@@ -115,11 +147,15 @@ assert.deepEqual(beams("converge", 13), [
 ]);
 // OBS 2236 clipped to the practice floor, one full windmill rotation.
 assert.deepEqual(
-  Array.from({ length: 5 }, (_, i) => beams("windmill", i).length),
+  Array.from({ length: 5 }, (_, i) => beams("windmill", i).filter(([, y]) => y <= 45).length),
   [92, 92, 100, 128, 100],
 );
 assert.ok(drones("east").every(([x, y]) => !drones("west").some(([a, b]) => x === a && y === b)));
 assert.equal(beams("skull", 0, center).length, 41); // WIKI 7x7 less eight safe tiles
+assert.deepEqual(
+  Array.from({ length: 5 }, (_, i) => beams("windmill", i).filter(([, y]) => y === 46).length),
+  [1, 1, 0, 0, 0],
+);
 
 // The three indexed Outside clears each have 15 ticks between the restoration
 // message and first restored definition. The core can take two or three downs.

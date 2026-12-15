@@ -7,7 +7,8 @@ invocations are set separately.
 
 1. Attack the obelisk. Intercept energy in the east trough to fight
    Elidinis next, or the west trough to fight Tumeken. Watch the floor
-   and move away from incoming orbs.
+   and dodge the drones. Charged shots are unavoidable in solo play.
+   Keep enough health for up to 45 from Elidinis and 30 from Tumeken.
 2. Switch between magic and ranged for the shield. Avoid the pillar's
    beams and melee the exposed core. Save dagger specials for the core.
 3. The other Warden restores. Move between the safe lanes, melee the
@@ -82,6 +83,25 @@ converging beams to windmill to skulls, starting at different points.
 The speed settings are inferred from timing. The recordings do not
 establish the party's full invocation list.
 
+## Solo and Tumeken checks
+
+The [strategy guide](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+gives the solo shot caps and the stair-side refuge during paired drone
+attacks. The two practice tiles (31, 46) and (33, 46) are inferred from
+the region 15184 markers in [sidb's YouTube guide description](https://www.youtube.com/watch?v=e980Qf-I87E).
+They remain vulnerable to phase two beams. The markers do not establish
+the full collision boundary or the exact drone footprint.
+
+[Tumeken's Warden](https://oldschool.runescape.wiki/w/Tumeken%27s_Warden)
+starts with melee and magic protection. Open with ranged. Tumeken pursues
+into melee distance, so protect against melee before contact. Switch prayer
+for a divine projectile. For Imprisonment, moving during the wind-up leaves
+the targeted tile behind. The strategy guide describes the initial target
+position. The simulator uses the animation start as that instant.
+The [Core page](https://oldschool.runescape.wiki/w/Core) identifies Tumeken's
+core as 11770. The current table gives 21, 29 and 37 attackable ticks
+based on HP at ejection. The fivefold damage transfer applies to both routes.
+
 ## Phase three arena
 
 The 3D scene loads region 15696, plane 1 from the local cache. The floor
@@ -103,7 +123,8 @@ siphons, so their counts and positions do not establish the solo layouts.
 
 ## Inferred or missing
 
-- Verify the mirrored Tumeken route, solo targeting, energy lane selection,
+- Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
+  solo skull targeting, energy lane selection, minimum charged-shot damage,
   drone damage frames and charge meter under other blocking patterns.
   Prayer checks, shield regeneration, special selection, pillar recharge
   after interruptions, uninterrupted standard-speed beam intervals,

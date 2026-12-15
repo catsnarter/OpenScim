@@ -7,6 +7,13 @@ for (let y = 23; y <= 45; y++) for (let x = 22; x <= 42; x++) floor.push([x, y])
 // CACHE region 15696 plane 1, objects 45646..45648 at y 37 through 45.
 export const rowWidth = (y) => Math.min(21, 9 + 2 * (y - 37));
 export const finalFloor = floor.filter(([x, y]) => y >= 37 && Math.abs(x - 32) < rowWidth(y) / 2);
+// WIKI simultaneous UFOs leave refuge beside the stairs. Inferred from
+// sidb's published region 15184 markers (YouTube e980Qf-I87E).
+export const stairs = [
+  [31, 46],
+  [33, 46],
+];
+export const tombFloor = [...floor, ...stairs];
 export const key = ([x, y]) => x + 64 * y; // CACHE local stride
 export const distance = ([x, y], [a, b]) => Math.max(Math.abs(x - a), Math.abs(y - b));
 
@@ -34,17 +41,17 @@ export function drones(side) {
   // Inferred 3x3 contact area around each recorded anchor.
   return floor.filter((tile) => centers.some((p) => distance(p, tile) <= 1));
 }
-export function circle(tile, radius) {
-  return floor.filter((p) => distance(tile, p) <= radius);
+export function circle(tile, radius, tiles = floor) {
+  return tiles.filter((p) => distance(tile, p) <= radius);
 }
 export function beams(type, step, origin) {
   // WIKI axes converge, four arms rotate, skull's cardinal neighbours are safe.
   if (type === "skull")
-    return circle(origin, 3).filter(
+    return circle(origin, 3, tombFloor).filter(
       ([x, y]) =>
         !(distance(origin, [x, y]) <= 2 && (x === origin[0] || y === origin[1]) && distance(origin, [x, y]) > 0),
     );
-  return floor.filter(([x, y]) => {
+  return tombFloor.filter(([x, y]) => {
     const dx = x - 32,
       dy = y - 34;
     if (type === "converge") {
@@ -105,6 +112,8 @@ export function markers(state, flat = false) {
     }
     for (const tile of state.energy ?? []) paint(tile, "#ffed9c", 1, "◆");
   }
+  if (state.phase === "obelisk" && state.warnings.filter((h) => h.source.endsWith(" drones")).length === 2)
+    for (const tile of stairs) paint(tile, "#37F597", 0.8, "Stairs");
   if (state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
   if (state.phase === "final") {
     for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);

@@ -21,7 +21,7 @@ export const ids = {
     statue: 11749,
     shield: [11756, 11757],
     down: 11758,
-    core: 11770, // inferred counterpart
+    core: 11770, // WIKI Core, Tumeken variant
     final: 11762,
     phantoms: [11774, 11775],
   },

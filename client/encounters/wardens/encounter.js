@@ -19,7 +19,7 @@ import {
   say,
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
-import { floor, finalFloor, layouts, trough } from "./floor.js";
+import { floor, tombFloor, finalFloor, layouts, trough } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -162,9 +162,9 @@ export class WardensEncounter {
     const final = ["final", "enrage", "siphons"].includes(this.phase);
     const tiles = final
       ? finalFloor.filter((p) => p[1] <= this.edge)
-      : floor.filter(([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1);
+      : tombFloor.filter(([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1);
     return {
-      bounds: { minX: 22, maxX: 42, minY: 23, maxY: 45 },
+      bounds: { minX: 22, maxX: 42, minY: 23, maxY: final ? 45 : 46 },
       collisionMap: null,
       walkableTiles: new Set(tiles.map((p) => p.join(","))),
     };
@@ -222,8 +222,9 @@ export class WardensEncounter {
   shieldNpc() {
     const n = actor("shield", ids[this.side].shield[this.downs % 2], this.shieldPosition, {
       role: "boss",
+      // WIKI Tumeken pursues to melee. Elidinis' stopping distance is inferred.
       range: this.side === "east" ? 1 : 9,
-    }); // inferred ranges
+    });
     n.overheadPrayers = ["melee", this.style === "magic" ? "range" : "magic"];
     return n;
   }
@@ -501,7 +502,9 @@ export class WardensEncounter {
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
         warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),
         slam: this.pending.find((h) => h.source === "Floor slam")?.side ?? slams[this.slamIndex],
-        incoming: this.pending.find((h) => h.attackType !== "typeless" || h.bind),
+        incoming: this.pending.find(
+          (h) => h.attackType !== "typeless" || h.bind || h.source.endsWith(" charged shot"),
+        ),
         skipped: this.skipped,
         full: this.config.wardenStart === "obelisk",
         config: this.config,
