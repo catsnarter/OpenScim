@@ -1,6 +1,6 @@
 // The combat achievement tasks of the bosses client/combatAchievements/bosses.js names (WIKI: Combat
 // Achievements/All tasks, its `combat_achievement` bucket), written by tools/fetch-combat-achievements.mjs from
-// tools/combat-achievements/tasks.json, which has every task: do not edit by hand. 186 of 655 tasks.
+// tools/combat-achievements/tasks.json, which has every task: do not edit by hand. 191 of 655 tasks.
 export const combatAchievementTasks = [
   {"gameId":98,"name":"Corrupted Gauntlet Veteran","monster":"Corrupted Hunllef","description":"Complete the Corrupted Gauntlet 5 times.","tier":"elite","type":"Kill Count"},
   {"gameId":99,"name":"Corrupted Gauntlet Master","monster":"Corrupted Hunllef","description":"Complete the Corrupted Gauntlet 10 times.","tier":"master","type":"Kill Count"},
@@ -25,6 +25,11 @@ export const combatAchievementTasks = [
   {"gameId":144,"name":"Alchemical Speed-Chaser","monster":"Alchemical Hydra","description":"Kill the Alchemical Hydra in less than 1 minute 45 seconds.","tier":"master","type":"Speed"},
   {"gameId":145,"name":"Alchemical Speed-Runner","monster":"Alchemical Hydra","description":"Kill the Alchemical Hydra in less than 1 minute 20 seconds.","tier":"grandmaster","type":"Speed"},
   {"gameId":146,"name":"Working Overtime","monster":"Alchemical Hydra","description":"Kill the Alchemical Hydra 15 times without leaving the room.","tier":"master","type":"Stamina"},
+  {"gameId":206,"name":"Sarachnis Novice","monster":"Sarachnis","description":"Kill Sarachnis 10 times.","tier":"easy","type":"Kill Count"},
+  {"gameId":207,"name":"Sarachnis Champion","monster":"Sarachnis","description":"Kill Sarachnis 25 times.","tier":"medium","type":"Kill Count"},
+  {"gameId":208,"name":"Ready to Pounce","monster":"Sarachnis","description":"Kill Sarachnis without her using her range attack twice in a row.","tier":"hard","type":"Mechanical"},
+  {"gameId":209,"name":"Inspect Repellent","monster":"Sarachnis","description":"Kill Sarachnis without her dealing damage to anyone.","tier":"hard","type":"Perfection"},
+  {"gameId":210,"name":"Newspaper Enthusiast","monster":"Sarachnis","description":"Kill Sarachnis with a crush weapon.","tier":"medium","type":"Restriction"},
   {"gameId":268,"name":"Vorkath Veteran","monster":"Vorkath","description":"Kill Vorkath 50 times.","tier":"elite","type":"Kill Count"},
   {"gameId":269,"name":"Vorkath Master","monster":"Vorkath","description":"Kill Vorkath 100 times.","tier":"master","type":"Kill Count"},
   {"gameId":270,"name":"The Walk","monster":"Vorkath","description":"Hit Vorkath 12 times during the acid special without getting hit by his rapid fire or the acid pools.","tier":"master","type":"Mechanical"},
