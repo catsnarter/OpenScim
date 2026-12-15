@@ -66,26 +66,40 @@ try {
         phase: args[0].simulationState.encounter.state.phase,
         voidRoom: ids.includes("wardens-15696"),
         // A cache row can produce both an opaque and a transparent mesh.
-        rows: new Set(ids.flatMap(id => {
-          const match = /^wardens-row-(\d+)/.exec(id);
-          return match ? [Number(match[1])] : [];
-        })).size,
+        rows: new Set(
+          ids.flatMap((id) => {
+            const match = /^wardens-row-(\d+)/.exec(id);
+            return match ? [Number(match[1])] : [];
+          }),
+        ).size,
         tomb: queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c)),
       };
       return queue;
     };
   });
-  for (const start of ["final", "enrage", "shield"]) {
+  for (const start of ["wave4", "final", "enrage", "shield"]) {
     await page.evaluate((wardenStart) => {
-      engine.reset(undefined, undefined, { wardenStart });
-      engine.setMechanicsConfig({ ...engine.mechanicsConfig, wardenStart });
+      const config = { wardenStart, wardenLevel: wardenStart === "wave4" ? "500" : "0" };
+      engine.reset(undefined, undefined, config);
+      engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...config });
+      if (wardenStart === "wave4") engine.advanceTick(engine.getState().playerPosition);
     }, start);
-    await page.waitForFunction((start) => window.room?.phase === start, start, { timeout: 120000 });
+    await page.waitForFunction((phase) => window.room?.phase === phase, start === "wave4" ? "siphons" : start, {
+      timeout: 120000,
+    });
     const room = await page.evaluate(() => window.room);
     assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.tomb, start === "shield");
     if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
     if (start === "shield") assert.equal(room.rows, 0);
+    if (start === "wave4") {
+      assert.equal(room.rows, 9);
+      assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 6);
+      assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {
+        hp: 528,
+        maxHp: 2640,
+      });
+    }
   }
   assert.deepEqual(errors, []);
 } finally {

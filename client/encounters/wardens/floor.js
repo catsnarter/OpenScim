@@ -76,35 +76,46 @@ export function beams(type, step, origin) {
   });
 }
 export const safe = (x, slam) => (slam === "east" ? x < 32 : slam === "west" ? x > 32 : x === 32); // WIKI
-// Inferred solo routes, ordered for one-tick melee. WIKI four batches.
+// WIKI four solo batches. Inferred routes around the public practice
+// markers UAe5QF0D and sidb e980Qf-I87E (region 15696). These are
+// approximations, not recorded NPC positions. Keep each step in melee reach.
 export const layouts = [
   [
-    [30, 41],
-    [32, 41],
-    [34, 41],
+    [30, 42],
+    [32, 42],
+    [34, 42],
   ],
   [
-    [29, 41],
-    [31, 41],
-    [33, 41],
-    [35, 41],
+    [29, 44],
+    [31, 43],
+    [33, 43],
+    [35, 44],
   ],
   [
-    [28, 41],
-    [30, 41],
-    [32, 41],
-    [34, 41],
-    [36, 41],
+    [28, 40],
+    [30, 39],
+    [32, 40],
+    [34, 39],
+    [36, 40],
   ],
   [
     [27, 41],
-    [29, 41],
+    [29, 42],
     [31, 41],
     [33, 41],
-    [35, 41],
+    [35, 42],
     [37, 41],
   ],
 ];
+// WIKI Energy Siphon pushes a player off a spawn tile without damage.
+// Inferred tie-break toward the inside of the platform.
+export function displaceFromSkulls(pos, positions) {
+  const occupied = new Set(positions.map(key));
+  if (!occupied.has(key(pos))) return null;
+  return finalFloor
+    .filter((p) => distance(p, pos) === 1 && !occupied.has(key(p)))
+    .sort(([x, y], [a, b]) => (x - 32) ** 2 + (y - 41) ** 2 - (a - 32) ** 2 - (b - 41) ** 2)[0];
+}
 export function markers(state, flat = false) {
   const result = new Map();
   function paint(tile, color, opacity = 0.65, label) {
@@ -120,7 +131,12 @@ export function markers(state, flat = false) {
   if (state.phase === "obelisk" && state.warnings.filter((h) => h.source.endsWith(" drones")).length === 2)
     for (const tile of stairs) paint(tile, "#37F597", 0.8, "Stairs");
   if (state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
-  if (state.phase === "final") {
+  if (state.phase === "siphons") {
+    // Inferred skip lanes from the public Kr0t9emh practice markers.
+    for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
+    for (const [i, p] of state.activeSkulls.entries()) paint(p, "#ff917a", 0.7, String(i + 1));
+  }
+  if (state.phase === "final" && !state.waveEnd) {
     for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
   }
   if (state.phase === "enrage") {

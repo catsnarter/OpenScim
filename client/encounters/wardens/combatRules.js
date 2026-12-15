@@ -2,6 +2,15 @@
 // WIKI: https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies
 // WIKI: https://oldschool.runescape.wiki/w/Core
 
+// WIKI DPS calculator, src/lib/scaling/TombsOfAmascut.ts. Apply the
+// integer percentage before rounding HP. Core HP grows at a quarter rate.
+export function soloHp(base, level, core = false) {
+  const percent = Math.floor((level * (core ? 1 : 4)) / 10);
+  const hp = base + Math.floor((base * percent) / 100);
+  const step = hp > 300 ? 10 : hp > 100 ? 5 : 1;
+  return Math.round(hp / step) * step;
+}
+
 // WIKI DPS calculator, PlayerVsNPCCalc.applyP2WardensDamageModifier.
 // The shield compresses the normal max hit into a 20 percentage point
 // band. Floor each bound independently, before rolling the hit.

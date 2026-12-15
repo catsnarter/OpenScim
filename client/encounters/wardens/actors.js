@@ -2,6 +2,7 @@ import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monste
 import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
 import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { emitInfernoVisual } from "../inferno/events.js";
+import { soloHp } from "./combatRules.js";
 
 // CACHE, TABLE: IDs, footprints and idle sequences. OBS: 11751, 11753 and
 // 11762 also appear in all three Outside clears in the local replay index.
@@ -50,16 +51,22 @@ export function actor(
   id,
   npcTypeId,
   position,
-  { hp, maximum = hp, role = "minion", size = 5, range = 0, decor = false } = {},
+  { hp, maximum = hp, role = "minion", size = 5, range = 0, decor = false, raid = 0 } = {},
 ) {
-  const stats = getMonsterFormulaStats(npcTypeId) ?? getMonsterFormulaStats(ids.obelisk);
+  // TABLE the default row for both restored IDs is Enraged. Start on
+  // Damaged until the last stand explicitly resets Defence.
+  const stats =
+    getMonsterFormulaStats(npcTypeId, id === "restored" ? "Damaged" : undefined) ??
+    getMonsterFormulaStats(ids.obelisk);
   if (id === "core" || id.startsWith("skull-")) {
     // WIKI melee always deals its maximum to the core and reverses solo siphons.
     stats.alwaysMaximumPlayerHitStyles = ["melee"];
     stats.alwaysAccuratePlayerHit = true;
   }
   if (id === "shield") stats.alwaysAccuratePlayerHit = true; // WIKI
-  const base = getMonsterHitpoints(npcTypeId) ?? 1; // inferred for decorative NPCs
+  // WIKI the engine scales defence rolls without changing drainable levels.
+  if (raid) stats.toaRaidLevel = raid;
+  const base = soloHp(getMonsterHitpoints(npcTypeId) ?? 1, raid); // TABLE
   return definition.createActor(
     {
       id,
@@ -91,9 +98,9 @@ export function actor(
     {},
   );
 }
-export function initial() {
+export function initial(raid = 0) {
   return [
-    actor("obelisk", ids.obelisk, obeliskTile, { role: "boss", size: 3 }),
+    actor("obelisk", ids.obelisk, obeliskTile, { role: "boss", size: 3, raid }),
     ...["east", "west"].map((s) => actor(s, ids[s].statue, statues[s], { decor: true })),
   ];
 }

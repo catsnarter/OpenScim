@@ -60,4 +60,17 @@ export const scenarios = [
     mechanics: { infiniteHealth: true, wardenStart: "enrage" },
     script() {},
   },
+  {
+    ...full,
+    name: "wardens/skip",
+    seed: 24,
+    ticks: 35,
+    mechanics: { infiniteHealth: true, wardenStart: "wave4", wardenSpeed: "insanity", wardenLevel: "500" },
+    script(tick, api) {
+      // Inferred practice line. Run inward as the front reaches x27.
+      const s = api.engine.getEncounterSnapshot().state;
+      if (s.phase === "siphons") api.moveTo(26, 41);
+      if (s.waveEnd && s.waveEnd - s.tick === 6) api.moveTo(28, 41);
+    },
+  },
 ];

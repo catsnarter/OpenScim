@@ -7,11 +7,56 @@ import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts } = await import("../client/encounters/wardens/attacks.js");
+const { charge, shield, impacts, queue } = await import("../client/encounters/wardens/attacks.js");
+const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
+// TABLE base levels and WIKI scaling. No additional levels from toggles.
+const scaled = new WardensEncounter();
+scaled.configureRunStart({ wardenLevel: "500", acceleration: true });
+assert.equal(scaled.createNpcs()[0].vitals.maxHp, 780);
+assert.equal(scaled.shieldNpc().vitals.maxHp, 420);
+assert.equal(scaled.core.maxHp, 6750);
+assert.equal(scaled.restored().vitals.maxHp, 2640);
+assert.equal(scaled.restored().formulaStats.toaRaidLevel, 500);
+assert.equal(scaled.restored().formulaStats.levels.defence, 150);
+queue(scaled, { tick: 0 }, 1, "Floor slam", [10, 20]);
+assert.deepEqual(scaled.pending[0].baseDamage, [25, 50]);
+for (const group of layouts) {
+  const ids = new Set(group.map(String));
+  assert.equal(ids.size, group.length);
+  for (const tile of group) {
+    const landing = displaceFromSkulls(tile, group);
+    assert.ok(finalFloor.some((p) => String(p) === String(tile)));
+    assert.ok(finalFloor.some((p) => String(p) === String(landing)));
+    assert.ok(!ids.has(String(landing)));
+  }
+}
+// The practice script runs across the front. Holding the same start
+// tile instead must register a hit and never give reflected damage.
+const skip = scenarios.find((s) => s.name === "wardens/skip");
+for (const cross of [true, false]) {
+  let end;
+  await runScenario(
+    { ...skip, script: cross ? skip.script : (t, api) => api.moveTo(26, 41) },
+    {
+      onTick(t, e) {
+        end = e.getEncounterSnapshot().state;
+        assert.equal(e.worldState.getNpc("restored").vitals.hp, 528);
+        if (t === 1) {
+          assert.equal(end.waves, 4);
+          assert.equal(end.activeSkulls.length, layouts[3].length);
+          assert.ok(e.worldState.getNpc("Zebak") && e.worldState.getNpc("Ba-Ba"));
+          assert.deepEqual(e.worldState.getNpc("restored").overheadPrayers, ["melee", "range", "magic"]);
+        }
+      },
+    },
+  );
+  assert.equal(end.skipped, 1);
+  assert.equal(end.dodged, Number(cross));
+}
 // OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
 // through tick 31, then steps off. Check launch and impact separately.
 const charging = new WardensEncounter();
-charging.configureRunStart({ ancientHaste: true });
+charging.configureRunStart({ ancientHaste: true, wardenLevel: "500" });
 const blocker = { position: [35, 34], size: 1 };
 const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} } };
 const releases = [];

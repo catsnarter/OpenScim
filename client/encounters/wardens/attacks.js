@@ -1,11 +1,21 @@
 import { isNpcInAttackRange } from "../shared/npcAttack.js";
 import { beams, circle, distance, drones, finalFloor, key, safe } from "./floor.js";
 import { cue, name, say } from "./actors.js";
+import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
 // The projectile style is fixed at launch. The engine checks prayer at impact.
 export function queue(f, ctx, delay, source, baseDamage, tiles = [], attackType = "typeless", extra = {}) {
-  f.pending.push({ due: ctx.tick + delay, source, baseDamage, tiles, attackType, ...extra });
+  // WIKI fixed energy interception and solo shot caps. Other base ranges
+  // are inferred. Reuse the Tombs damage curve, including its +150% cap.
+  const scale = (value) => scaleToaDamage(value, f.raid);
+  const damage =
+    source === "Energy absorption" || source.endsWith(" charged shot")
+      ? baseDamage
+      : Array.isArray(baseDamage)
+        ? baseDamage.map(scale)
+        : scale(baseDamage);
+  f.pending.push({ due: ctx.tick + delay, source, baseDamage: damage, tiles, attackType, ...extra });
 }
 export function impacts(f, ctx) {
   const hits = [];
@@ -13,6 +23,11 @@ export function impacts(f, ctx) {
     if (hit.due !== ctx.tick) continue;
     const playerPosition = ctx.world.getPlayer().position;
     if (hit.tiles.length && !hit.tiles.some((tile) => key(playerPosition) === key(tile))) continue;
+    // Inferred one damage roll per detonation, even when running outwards.
+    if (hit.source === "Siphon shockwave") {
+      if (f.waveHit) continue;
+      f.waveHit = true;
+    }
     if (hit.bind) f.boundUntil = ctx.tick + 6;
     hits.push({
       source: hit.source,
@@ -70,7 +85,9 @@ export function charge(f, c) {
         cue(c, side, null, side === "west" ? 2238 : 2237, 14);
         // WIKI solo caps are 45 for Elidinis and 30 for Tumeken.
         // Inferred lower bounds retain the previous half-cap range.
-        queue(f, c, 14, name(side) + " charged shot", side === "west" ? [22, 45] : [15, 30]);
+        const cap = side === "west" ? 45 : 30;
+        const max = Math.min(cap, scaleToaDamage(side === "west" ? 18 : 12, f.raid)); // inferred base at 0
+        queue(f, c, 14, name(side) + " charged shot", [Math.floor(max / 2), max]);
       } else {
         // OBS objects appear three ticks after 9667 and animate four
         // ticks later. Damage frame inferred from the first animation.
@@ -97,7 +114,8 @@ function cast(f, c, source, style, divine = false, animate = true) {
   const label = divine ? "Divine projectile" : source === "shield" ? "Warden" : source;
   say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
   cue(c, source, animate && source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
-  queue(f, c, delay, label + " " + style, divine ? [26, 48] : [6, 26], [], style);
+  // WIKI 22 base maximum for the active Warden, other ranges inferred.
+  queue(f, c, delay, label + " " + style, divine ? [26, 48] : source === "shield" ? [6, 22] : [6, 26], [], style);
 }
 export function shield(f, c) {
   const npc = c.world.getNpc("shield");
@@ -255,8 +273,10 @@ export function enrage(f, c) {
 }
 export function shockwave(f, c, remaining) {
   // WIKI moving wave can be skipped by crossing after its inner edge passes.
-  for (let r = 0; r <= 11; r++) {
-    const tiles = finalFloor.filter((tile) => distance(tile, [32, 41]) === r);
-    if (tiles.length) queue(f, c, 1 + r, "Siphon shockwave", Math.min(99, remaining * 24), tiles);
-  }
+  f.waveHit = false;
+  // Inferred square rings from the centre, one tile per tick. WIKI user
+  // guide estimates about 75 damage per missed skull at high raid levels.
+  const rings = Map.groupBy(finalFloor, (tile) => distance(tile, [32, 41]));
+  for (const [radius, tiles] of rings) queue(f, c, 1 + radius, "Siphon shockwave", remaining * 30, tiles);
+  f.waveEnd = c.tick + 1 + Math.max(...rings.keys());
 }

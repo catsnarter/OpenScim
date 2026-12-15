@@ -2,7 +2,7 @@ import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
-import { coreDamage, exposeCore, nextSiphonThreshold, shieldHitRange } from "./combatRules.js";
+import { coreDamage, exposeCore, nextSiphonThreshold, shieldHitRange, soloHp } from "./combatRules.js";
 import {
   actor,
   initial,
@@ -19,14 +19,18 @@ import {
   say,
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
-import { shieldFloor, tombFloor, finalFloor, layouts, trough } from "./floor.js";
+import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
+// WIKI raid levels 0-600. Presets scale stats independently of practice toggles.
+const levels = [0, 150, 300, 350, 400, 450, 500, 540, 600];
+const drills = ["wave1", "wave2", "wave3", "wave4"]; // WIKI four siphon sets
 const distanceSquared = ([x, y], [a, b]) => (x - a) ** 2 + (y - b) ** 2;
 export const mapSquare = { x: 59, y: 80 }; // CACHE 15184
 const defaults = {
   wardenStart: "obelisk",
+  wardenLevel: "0",
   wardenRoute: "west",
   wardenSpeed: "standard",
   ancientHaste: false,
@@ -43,8 +47,14 @@ const toggles = [
       ["obelisk", "Full fight"],
       ["shield", "Phase 2"],
       ["final", "Phase 3"],
+      ...drills.map((value, i) => [value, "Skulls " + (i + 1)]),
       ["enrage", "Enrage"],
     ],
+  },
+  {
+    key: "wardenLevel",
+    label: "Raid level",
+    choices: levels.map((n) => [String(n), String(n)]),
   },
   {
     key: "wardenRoute",
@@ -94,14 +104,19 @@ export class WardensEncounter {
   configureRunStart(mechanics, ctx) {
     const previous = this.config;
     this.config = Object.fromEntries(Object.keys(defaults).map((k) => [k, mechanics[k] ?? defaults[k]]));
+    this.raid = levels.includes(Number(this.config.wardenLevel)) ? Number(this.config.wardenLevel) : 0;
+    this.config.wardenLevel = String(this.raid);
     const changed =
-      previous.wardenStart !== this.config.wardenStart || previous.wardenRoute !== this.config.wardenRoute;
+      previous.wardenLevel !== this.config.wardenLevel ||
+      previous.wardenStart !== this.config.wardenStart ||
+      previous.wardenRoute !== this.config.wardenRoute;
     // WIKI slam periods in ticks.
     this.interval = { standard: 7, overclocked: 6, double: 4, insanity: 3 }[this.config.wardenSpeed];
     if (ctx && !changed && this.phase) return;
     this.tick = 0;
     this.side = this.config.wardenRoute;
-    this.phase = this.config.wardenStart;
+    const drill = drills.indexOf(this.config.wardenStart);
+    this.phase = drill >= 0 ? "final" : this.config.wardenStart;
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
@@ -115,10 +130,11 @@ export class WardensEncounter {
     this.shieldPosition = [...starts[this.side]];
     this.coreTile = null;
     this.downs = 0;
-    this.waves = this.phase === "enrage" ? 4 : 0;
+    this.waves = this.phase === "enrage" ? 4 : Math.max(0, drill);
     this.slamIndex = 0;
     this.casts = this.phantomShots = 0;
-    this.core = { hp: getMonsterHitpoints(ids[this.side].down), maxHp: getMonsterHitpoints(ids[this.side].down) };
+    const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
+    this.core = { hp, maxHp: hp };
     this.window = null;
     this.edge = 45; // OBS north edge
     this.fellAt = null;
@@ -126,6 +142,10 @@ export class WardensEncounter {
     this.markers = [];
     this.skulls = [];
     this.skipped = 0;
+    this.dodged = 0;
+    this.waveEnd = null;
+    this.waveHit = false;
+    this.activeSkulls = [];
     this.lastShieldHit = 0;
     this.deadline = 0;
     this.attackAt = this.phase === "shield" ? 8 : this.interval; // inferred, same delay as startShield
@@ -151,7 +171,7 @@ export class WardensEncounter {
     return { ...defaults };
   }
   getDefaultPlayerStart(m = {}) {
-    return [...(["final", "enrage"].includes(m.wardenStart) ? finalStart : playerStart)];
+    return [...(["final", "enrage", ...drills].includes(m.wardenStart) ? finalStart : playerStart)];
   }
   getIntroConfig() {
     return null;
@@ -227,6 +247,7 @@ export class WardensEncounter {
   shieldNpc() {
     const n = actor("shield", ids[this.side].shield[this.downs % 2], this.shieldPosition, {
       role: "boss",
+      raid: this.raid,
       // WIKI Tumeken pursues to melee. Elidinis' stopping distance is inferred.
       range: this.side === "east" ? 1 : 9,
     });
@@ -234,7 +255,11 @@ export class WardensEncounter {
     return n;
   }
   restored() {
-    const n = actor("restored", ids[other(this.side)].final, finalTile, { role: "boss" });
+    const n = actor("restored", ids[other(this.side)].final, finalTile, { role: "boss", raid: this.raid });
+    // Start the drill at the selected WIKI threshold. Normal post-tick
+    // processing spawns the wave, including the relevant phantoms.
+    if (drills.includes(this.config.wardenStart))
+      n.vitals.hp = Math.floor((n.vitals.maxHp * (80 - 20 * this.waves)) / 100);
     if (this.phase === "enrage") {
       n.vitals.hp = Math.floor(n.vitals.maxHp * 0.25); // WIKI 5% plus 20%
       n.formulaStats.levels.defence = 180; // WIKI
@@ -247,9 +272,13 @@ export class WardensEncounter {
     return actor(id, ids[side].phantoms[i], i ? [21, 33] : [39, 33], { decor: true }); // OBS Zebak and Ba-Ba, mirrored route inferred
   }
   createNpcs() {
-    if (this.phase === "obelisk") return initial();
+    if (this.phase === "obelisk") return initial(this.raid);
     if (this.phase === "shield") return [this.shieldNpc(), this.pillar()];
-    return [this.restored(), ...(this.phase === "enrage" ? [this.phantom(0), this.phantom(1)] : [])];
+    return [
+      this.restored(),
+      ...(this.waves >= 2 ? [this.phantom(0)] : []),
+      ...(this.waves >= 3 ? [this.phantom(1)] : []),
+    ];
   }
   pillar() {
     return actor("pillar", ids.broken, obeliskTile, { size: 3, decor: true });
@@ -312,6 +341,11 @@ export class WardensEncounter {
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
     this.strikes = this.pending.filter((h) => h.due === c.tick && h.source === "Red lightning");
     const hits = impacts(this, c);
+    if (this.waveEnd === c.tick) {
+      if (!this.waveHit) this.dodged++;
+      this.mark(this.waveHit ? "Shockwave hit" : "Skull skip");
+      this.waveEnd = null;
+    }
     // WIKI imprisonment stops new attacks without cancelling shots in flight.
     if (this.tick < this.boundUntil && c.getPlayerWeaponState().cooldown === 0) c.delayNextAttack("player", 1);
     return hits;
@@ -405,7 +439,12 @@ export class WardensEncounter {
   beginWave(c, n) {
     this.phase = "siphons";
     n.untargetable = true;
+    n.overheadPrayers = ["melee", "range", "magic"]; // WIKI Energy Siphon
     const positions = layouts[this.waves++];
+    const player = c.world.getPlayer();
+    const moved = displaceFromSkulls(player.position, positions);
+    if (moved) c.teleportPlayer(moved, player.facing);
+    this.activeSkulls = positions;
     this.skulls = positions.map((p, i) => {
       const id = "skull-" + this.waves + "-" + i;
       c.spawnNpc(actor(id, ids.skull, p, { size: 1, hp: 1 })); // WIKI solo
@@ -424,7 +463,11 @@ export class WardensEncounter {
     say(c, "restored", "Destroy the siphons!");
   }
   finishWave(c, n) {
-    const remaining = this.skulls.filter((id) => c.world.getNpc(id)?.alive).length;
+    this.activeSkulls = this.skulls
+      .map((id) => c.world.getNpc(id))
+      .filter((n) => n?.alive)
+      .map((n) => [...n.position]);
+    const remaining = this.activeSkulls.length;
     if (remaining && c.tick < this.deadline) return;
     if (remaining) {
       this.skipped++;
@@ -432,16 +475,25 @@ export class WardensEncounter {
     } else n.vitals.hp = Math.max(1, n.vitals.hp - Math.round(n.vitals.maxHp * 0.053)); // WIKI
     for (const id of this.skulls) if (c.world.getNpc(id)) c.despawnNpc(id);
     this.skulls = [];
+    this.activeSkulls = [];
     n.untargetable = false;
+    n.overheadPrayers = [];
     if (this.interval !== 3) this.slamIndex = 0; // WIKI Insanity resumes cycle
     this.phase = "final";
-    this.attackAt = c.tick + this.interval;
+    this.attackAt = (this.waveEnd ?? c.tick) + this.interval;
   }
   processPostTick(c) {
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
       this.outcome = { ...this.outcome, phase: "victory" };
     if (this.outcome.phase !== "active") return [];
     const npc = (id) => c.world.getNpc(id);
+    // WIKI both P3 forms share the same drain floor. The obelisk can
+    // lose 40 of its 100 base Defence, independent of raid level.
+    const target = npc("restored") ?? npc("obelisk");
+    if (target) {
+      const levels = target.formulaStats.levels;
+      levels.defence = Math.max(target.id === "restored" ? 120 : 60, levels.defence);
+    }
     if (this.phase === "obelisk" && !npc("obelisk")?.alive) {
       const diff = this.feed.east.blocks - this.feed.west.blocks;
       if (diff) this.side = diff > 0 ? "west" : "east";
@@ -466,6 +518,7 @@ export class WardensEncounter {
     if (!n?.alive) return [];
     if (this.phase === "siphons") this.finishWave(c, n);
     if (this.phase === "final") {
+      if (this.waveEnd != null) return [];
       if (nextSiphonThreshold(n.vitals, this.waves) !== null) this.beginWave(c, n);
       else if (n.vitals.hp <= n.vitals.maxHp * 0.05) {
         // WIKI
@@ -519,6 +572,9 @@ export class WardensEncounter {
           (h) => h.attackType !== "typeless" || h.bind || h.source.endsWith(" charged shot"),
         ),
         skipped: this.skipped,
+        dodged: this.dodged,
+        activeSkulls: this.activeSkulls,
+        waveEnd: this.waveEnd ?? null,
         full: this.config.wardenStart === "obelisk",
         config: this.config,
       },

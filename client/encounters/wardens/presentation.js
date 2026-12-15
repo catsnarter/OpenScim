@@ -54,6 +54,7 @@ function hint(s) {
 }
 function phaseHint(s) {
   const remaining = Math.max(0, s.deadline - s.tick);
+  if (s.waveEnd) return "Shockwave  ·  Run across the moving edge  ·  " + (s.waveEnd - s.tick) + " ticks";
   switch (s.phase) {
     case "obelisk":
       return "Block a trough to choose the other Warden";
@@ -79,7 +80,15 @@ function phaseHint(s) {
     case "restoring":
       return name(other(s.side)) + " returns in " + remaining + " ticks";
     case "siphons":
-      return "Melee siphons  ·  " + remaining + " ticks";
+      return (
+        "Skulls " +
+        s.waves +
+        "/4  ·  " +
+        s.activeSkulls.length +
+        " left  ·  " +
+        remaining +
+        " ticks\nMelee or run inward across the wave"
+      );
     case "enrage":
       return s.collapseAt === null
         ? "Last row  ·  Dodge the lightning"
@@ -116,7 +125,7 @@ export const presentation = (BaseScene) => ({
           this.hintElement = label;
           document.body.append(label);
         }
-        const message = hint(s);
+        const message = (s.config.wardenLevel === "0" ? "" : "RL " + s.config.wardenLevel + "  ·  ") + hint(s);
         if (this.hintElement.textContent !== message) this.hintElement.textContent = message;
         if (this.markerState !== s || this.markerMode !== options.renderMode) {
           this.markerState = s;

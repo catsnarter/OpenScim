@@ -1,7 +1,7 @@
 # The Wardens
 
-Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3 or
-Enrage in setup. The route setting breaks a tie at the obelisk and picks
+Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3,
+Skulls 1–4 or Enrage in setup. The route setting breaks a tie at the obelisk and picks
 the phase two opponent when jumping ahead. Floor speed and the individual
 invocations are set separately.
 
@@ -14,6 +14,30 @@ invocations are set separately.
 3. The other Warden restores. Move between the safe lanes, melee the
    siphons and watch for the two phantoms. During enrage, move south
    as the floor disappears and dodge the marked lightning.
+
+## Raid level and skull practice
+
+Raid level defaults to 0. Pick 150, 300, 350, 400, 450, 500, 540 or 600
+to scale the room. The total is independent of the practice toggles so
+you can rehearse Insanity at any level. The engine scales defence rolls
+without raising drainable Defence. The [Wiki DPS calculator](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/scaling/TombsOfAmascut.ts)
+gives the HP rounding rules and the slower core scaling. The standard
+Tombs damage multiplier stops growing at raid level 375. Energy absorption
+stays fixed and solo charged shots retain their individual caps.
+
+Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
+threshold. Each starts with the phantoms appropriate to that wave.
+Melee every skull for reflected damage. Alternatively, stand on a blue
+skip marker and run two tiles inward when the moving front is about
+to hit the tile between you and your destination. A successful skip
+avoids the hit but gives no reflected damage. The timeline marks the
+outcome. Insanity preserves the next slam direction.
+
+The practice routes use [solo markers](https://pastebin.com/UAe5QF0D),
+[sidb's tiles](https://www.youtube.com/watch?v=e980Qf-I87E) and
+[skip lanes](https://pastebin.com/Kr0t9emh). These are player markers.
+The exact NPC placements, timers, displacement direction, shockwave
+geometry and damage per missed skull are inferred.
 
 ## Evidence
 
@@ -152,7 +176,7 @@ siphons, so their counts and positions do not establish the solo layouts.
   Row loss is simulated as one collision change per row. Individual
   tiles in the logs disappear over four ticks. The fall animation and
   lightning indicators are practice visuals.
-- Solo practice omits team mechanics, full raid-level scaling and raid
+- Solo practice omits team mechanics, path levels and raid
   supplies. Scripted clears use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining
   normal Tombs tasks are untracked here, including Perfect Wardens,

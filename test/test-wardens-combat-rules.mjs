@@ -5,7 +5,15 @@ import {
   exposeCore,
   nextSiphonThreshold,
   shieldRange,
+  soloHp,
 } from "../client/encounters/wardens/combatRules.js";
+
+// WIKI DPS calculator, solo raid HP before and after the rounding boundary.
+assert.equal(soloHp(140,150),225);
+assert.equal(soloHp(140,300),310);
+assert.equal(soloHp(260,400),680);
+assert.equal(soloHp(880,500),2640);
+assert.equal(soloHp(4500,500,true),6750);
 
 // WIKI DPS calculator. Minimum, next interpolation step and upper cap.
 for (const [roll, low, high] of [
