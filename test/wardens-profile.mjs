@@ -27,12 +27,13 @@ export async function profileWardens(page) {
       Number(values.sort((a, b) => a - b)[Math.floor((values.length - 1) * p)].toFixed(2));
     try {
       for (const [start, warmup, phase] of [
+        ["obelisk", 26, "obelisk"], // Overlapping drone volleys and energy feeds
         ["shield", 5, "shield"],
         ["wave4", 5, "siphons"],
         ["enrage", 2, "enrage"],
         ["lastRow", 1, "enrage"],
       ]) {
-        const cfg = { wardenStart: start, infiniteHealth: true };
+        const cfg = { wardenStart: start, infiniteHealth: true, ancientHaste: true };
         frames = [];
         engine.reset(undefined, undefined, cfg);
         engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...cfg });
@@ -56,6 +57,7 @@ export async function profileWardens(page) {
         const intervals = frames.slice(1).map((f, i) => f.before - frames[i].before);
         rows.push({
           start,
+          phases: [...new Set(frames.map((f) => f.phase))].join("/"),
           frames: frames.length,
           fps: Number(((1000 * intervals.length) / elapsed).toFixed(2)),
           frameMsP95: percentile(intervals, 0.95),
@@ -72,9 +74,12 @@ export async function profileWardens(page) {
     } finally {
       scene.build = original;
     }
-    return { renderer, width: innerWidth, height: innerHeight, rows };
+    const batches = scene.spotAnimRenderer.batchFamilies.map(({ ids, status, boundBytes }) =>
+      ({ effects: ids.join("/"), status, boundBytes }));
+    return { renderer, width: innerWidth, height: innerHeight, rows, batches };
   });
   console.log(report.renderer, report.width, report.height);
   console.table(report.rows);
+  console.table(report.batches);
   return report;
 }

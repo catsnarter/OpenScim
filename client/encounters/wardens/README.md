@@ -2,8 +2,8 @@
 
 Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3,
 Skulls 1–4, Enrage or Last row in setup. The route setting breaks a tie at the obelisk and picks
-the phase two opponent when jumping ahead. Floor speed and the individual
-invocations are set separately.
+the phase two opponent when jumping ahead. **Invocation presets** sets
+the level and the room mechanics together. You can also edit them separately.
 
 **Practice markers** and **Overhead hints** are independent and default
 to off. The normal attack graphics and sounds still play. The setup
@@ -30,7 +30,9 @@ Shadow presets remain available.
 All three solo presets carry the same raid supplies. The quantities are
 practice choices, independent of the Helpful Spirit and supply invocations.
 The three-tick shared potion delay and removal of empty containers are
-inferred. Only the Wardens room enables these items.
+inferred. Only the Wardens room enables these items. Smelling salts and
+Liquid adrenaline display separate HUD timers while active. Reusing an
+item updates its timer. Both timers follow the simulated effects in replays.
 
 | Supply | Effect at level 99 |
 | --- | --- |
@@ -53,6 +55,12 @@ including damage with infinite health enabled. Only attacks with a prayer
 check count toward misses. Chip damage through the correct prayer is still
 damage. The victory total counts player hits across all phases, capped at
 the HP remaining on each target.
+
+The report shows the two solo task criteria. The Perfect Wardens practice
+section shows missing settings, the number of avoidable damage events and
+the first source and time. It excludes absorbed energy, solo charged shots
+and residual damage on correctly protected attacks. This classification is
+inferred. The team achievement stays locked in solo play.
 
 ## Focused practice
 
@@ -95,6 +103,19 @@ each group three ticks after its warning. A tile clear of lightning can
 still be targeted by a phantom.
 
 ## Raid level and skull practice
+
+The presets are an inferred progression for this room. They leave the
+route, practice start, markers and supplies alone. Choosing a lower preset
+also clears the higher preset's invocations. A manual edit clears the
+selection whenever the settings no longer match a preset.
+
+| Level | Floor slams | Other invocations |
+| --- | --- | --- |
+| 150 | Overclocked | None |
+| 300 | Overclocked 2 | Ancient Haste, Acceleration, Penetration |
+| 400 | Insanity | Same as 300 |
+| 450 | Insanity | Same as 400 plus Stay Vigilant |
+| 500 | Insanity | Same as 450 plus Aerial Assault |
 
 Raid level defaults to 0. Pick 150, 300, 350, 400, 450, 500, 540 or 600
 to scale the room. The total is independent of the practice toggles so
@@ -333,6 +354,12 @@ Akkha and Ba-Ba, and Helpful spirit who? checks the whole raid.
 
 ## Effects and timing
 
+The 3D energy packets follow the recorded lanes and the drones appear at
+the observed anchors. The shapes, colours, shield arcs and particle motion
+are inferred. Combat ticks drive the core burst, restoration pulse, floor
+impacts, skull fragments, lightning forks and final destruction. Flat mode
+keeps its tile markers. The decorative effects use no combat random draws.
+
 In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for
 divine attacks (19 of 20). The first divine attack appeared on casts
@@ -370,7 +397,7 @@ To profile with a local test server running, set `TEST_ORIGIN` to its
 origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`.
 The test reports the WebGL renderer, viewport, average FPS, 95th percentile
 frame interval, median scene build time and median draw command count
-for the P2 windmill, fourth skull wave, enrage and last row. Compare runs
+for P1 drones, P2 windmill, fourth skull wave, enrage and last row. Compare runs
 on the same hardware and viewport with similar system load. Frame intervals
 measure time between successive scene builds.
 
