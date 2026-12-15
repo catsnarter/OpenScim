@@ -128,7 +128,9 @@ export function playerFromObservation(observation, toLocal) {
 
 /**
  * The run that takes over `recording` (parseRecording's) at `tick`:
- *   { kind, config, notes, observation }
+ *   { kind, tick, config, notes, observation }
+ * `tick` is where the run begins: `tick`, or the earlier one the encounter chose (the Colosseum restarts a wave),
+ * where `observation` is of.
  * config is the engine's run config (createSimulationEngine) but for objTypeLoader and the seeds; `kind` may name
  * the encounter's kind where the recording leaves it open (a fight not yet started could be either version).
  * Throws RecordingError: "no-takeover" when no encounter reads this recording, or the encounter's own reason
@@ -143,11 +145,16 @@ export function takeOverRecording(recording, tick, { kind: askedKind } = {}) {
   const mapSquare = encounterRegistry.getDescriptorOfKindOrVariant(kind)?.mapSquare;
   if (!mapSquare) throw new RecordingError("no-map-square", { kind });
   const toLocal = localTileOf(mapSquare);
-  const player = playerFromObservation(observation, toLocal);
-  const encounter = recordingTakeover.read(observation, { kind, toLocal });
+  // An encounter may begin earlier than the tick handed over (`at`: a wave from its start), the player as he was then.
+  const encounter = recordingTakeover.read(observation, { kind, toLocal, recording, observeAt: (at) => observeRecording(recording, at) });
+  const at = Number.isInteger(encounter.at) && encounter.at < tick ? encounter.at : tick;
+  const playerObservation = at === tick ? observation : observeRecording(recording, at);
+  if (playerObservation.me.hpNow <= 0) throw new RecordingError("player-dead", { tick: at });
+  const player = playerFromObservation(playerObservation, toLocal);
   return {
     kind,
-    observation,
+    tick: at,
+    observation: playerObservation,
     notes: [...player.notes, ...(encounter.notes ?? [])],
     config: {
       // The player's tile goes with the encounter's state: a restart (the encounter's default start) begins there too.

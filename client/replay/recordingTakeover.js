@@ -8,7 +8,8 @@
 //   page -> simulator     { type: "openscim:takeover", version: 1, recording, tick, kind? }
 //                           recording: the JSON lines of the recording (unzipped), at least to `tick`
 //                           kind: the encounter's kind, where the recording leaves it open
-//   simulator -> page     { type: "openscim:takeover-result", version: 1, ok, kind?, notes?, reason? }
+//   simulator -> page     { type: "openscim:takeover-result", version: 1, ok, kind?, tick?, notes?, reason? }
+//                           tick: where the run begins, `tick` or before it (the Colosseum restarts a wave)
 // A framing page may send another recording at any time, to take over again.
 //
 // The application calls listenForRecordingTakeover once its profile is ready (assets/application.js).
@@ -51,7 +52,7 @@ export function takeOverRecordingText(text, tick, { kind, enterEncounter }) {
       { equipment: config.equipment, inventory: config.inventory, supplies: config.combatSupplies },
       { carriedPlayer: config.carriedPlayer, encounterOptions: config.encounterConfig.options },
     );
-    return { ok: true, kind: taken.kind, notes: taken.notes };
+    return { ok: true, kind: taken.kind, tick: taken.tick, notes: taken.notes };
   } catch (error) {
     return { ok: false, reason: error instanceof RecordingError ? error.reason : "error", message: error.message };
   }
@@ -71,7 +72,7 @@ export function listenForRecordingTakeover({ enterEncounter, notify }) {
     const { recording, tick, kind } = event.data;
     const result = takeOverRecordingText(recording, tick, { kind, enterEncounter });
     const shown = result.ok
-      ? { tone: "success", message: "Taken over at tick " + tick + (result.notes.length ? ": " + result.notes.map((note) => notes[note] ?? note).join("; ") : "") + "." }
+      ? { tone: "success", message: "Taken over at tick " + result.tick + (result.notes.length ? ": " + result.notes.map((note) => notes[note] ?? note).join("; ") : "") + "." }
       : { tone: "error", message: reasons[result.reason] ?? "The recording couldn't be taken over (" + result.message + ")." };
     notify(shown);
     event.source.postMessage({ type: "openscim:takeover-result", version, ...result }, event.origin);

@@ -56,11 +56,14 @@ import { buildSandboxDefinition } from "./sandbox/encounter.js";
 //                      recordingTakeover.js): kindOf(observation, asked)
 //                      answers the kind the recording is a fight of (or
 //                      null, not this encounter's); read(observation,
-//                      { kind, toLocal }) answers { takeover, notes? }, the
-//                      encounter's options.takeover (with playerStart
-//                      added: its getDefaultPlayerStart answers it, so a
-//                      restart begins there). findRecordingTakeover
-//                      answers from it
+//                      { kind, toLocal, recording, observeAt }) answers
+//                      { takeover, notes?, at? }, the encounter's
+//                      options.takeover (with playerStart added: its
+//                      getDefaultPlayerStart answers it, so a restart
+//                      begins there); `at`, a tick before the observed
+//                      one, begins the run there instead, the player as
+//                      observeAt(at) has him (the Colosseum: a wave from
+//                      its start). findRecordingTakeover answers from it
 // A definition is written beside its encounter, in the encounter.js of its
 // directory, and found here: see the list below.
 //
