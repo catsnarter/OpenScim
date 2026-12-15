@@ -100,20 +100,28 @@ const victoryTicks = 5; // inferred: the fight is over as the second titan has k
 const rangedDefence = 700; // TABLE
 const openRangedDefence = 63;
 
-// OBS: what each said, by the moment (both recordings); a titan's own where only it said them.
-const lines = {
-  back: {
-    branda: ["Time to feel the strength of fire!", "Ready to face my power!", "Time to feel my strength!"],
-    eldric: ["No more running, face me now!", "You can't escape me!", "Ready to face my power!", "Here I come!"],
-  },
-  leap: { branda: ["No more holding back!", "This is no game anymore!"], eldric: ["The real battle begins now!"] },
-  blast: {
-    branda: ["Can you withstand this power?", "Behold the power of fire!", "Time to taste my wrath!", "Time to face your doom!", "Face the force of my fury!"],
-    eldric: ["Can you withstand this power?", "Let's see how you handle this!", "Time to face your doom!", "Tremble before the strength of ice!", "Face the force of my fury!", "Behold the power of ice!", "Time to taste my wrath!"],
-  },
-  enraged: { branda: "Time to show you my full strength!", eldric: "Feel the full strength of my wrath now!" },
-  enragedBlast: { branda: "Prepare to be scorched!", eldric: "Time to see the power of ice!" }, // OBS (3 of 3)
+// OBS (93 fights, 1,341 lines): what each said, by the moment, each line about as often as the others; most are both
+// titans', a few one's own. An enraged titan charges a blast with the same lines as before (25 such lines, 12 different).
+const sharedLines = {
+  back: ["Ready to face my power!", "Here I come!", "You can't escape me!", "I'll crush you now!", "No more running, face me now!", "I'm coming for you!", "Time to feel my strength!"],
+  leap: ["Time to finish this!", "This is no game anymore!", "No more holding back!", "You'll regret provoking me!", "Let's end this fight!", "Time to meet your end!", "Your time is up!", "The real battle begins now!"],
+  blast: ["Can you withstand this power?", "Face the force of my fury!", "Time to taste my wrath!", "Time to face your doom!", "Let's see how you handle this!"],
+  enraged: [
+    "Time to show you my full strength!", "Feel the full strength of my wrath now!", "At last, I can unleash my true power!", "Finally I can unleash my true power!",
+    "No more holding back! Prepare to feel my full strength!", "Now, there's nothing holding me back!", "The time has come to show you my true power!",
+  ],
 };
+const ownLines = {
+  back: { branda: ["Time to feel the strength of fire!"], eldric: ["Time to feel the strength of ice!"] },
+  leap: { branda: [], eldric: [] },
+  blast: {
+    branda: ["Feel the heat of my wrath!", "Prepare to be scorched!", "Behold the power of fire!", "Time to feel my flames!"],
+    eldric: ["Time to see the power of ice!", "Tremble before the strength of ice!", "Feel the wrath of the ice!", "Behold the power of ice!"],
+  },
+  enraged: { branda: ["Be prepare for the true power of fire!"], eldric: ["Be prepare for the true power of ice!"] }, // sic
+};
+export const royalTitansLines = Object.fromEntries(Object.entries(sharedLines).map(([moment, shared]) => [moment, { branda: [...shared, ...ownLines[moment].branda], eldric: [...shared, ...ownLines[moment].eldric] }]));
+const lines = royalTitansLines;
 
 // --- walls ---------------------------------------------------------------------------------------------------------
 const wallRows = [27, 36]; // OBS: walls came on rows 27 to 36 (11 walls)
@@ -795,7 +803,7 @@ class RoyalTitansEncounter {
       for (const titan of living) {
         if (!titan.enraged || titan.enrageLine) continue;
         titan.enrageLine = true;
-        this.say(context, titan.id, lines.enraged[titan.key]);
+        this.say(context, titan.id, this.pick(lines.enraged[titan.key]));
       }
     }
     if (this.now < this.late.at) return;
@@ -820,7 +828,7 @@ class RoyalTitansEncounter {
       titan.lastActionAt = this.now;
       const actor = this.actor(context.world, titan.key);
       this.visual(context, { animations: [[titan.id, "charge"]], graphics: titan.key === "branda" ? [onActor(spotAnims.brandaCharge, actor)] : [] });
-      const line = alone ? lines.enragedBlast[titan.key] : this.pick(lines.blast[titan.key]);
+      const line = this.pick(lines.blast[titan.key]);
       this.later(1, (ctx) => this.actor(ctx.world, titan.key)?.alive && this.say(ctx, titan.id, line));
     }
   }

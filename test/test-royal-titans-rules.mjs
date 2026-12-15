@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
 
 const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
-const { royalTitansDefinition } = await import("../client/encounters/royal-titans/encounter.js");
+const { royalTitansDefinition, royalTitansLines } = await import("../client/encounters/royal-titans/encounter.js");
 const { royalTitansCombatAchievements } = await import("../client/encounters/royal-titans/combatAchievements.js");
 
 // --- the setups ----------------------------------------------------------------
@@ -385,8 +385,10 @@ const setHp = (engine, id, hp) => {
   until(engine, () => state(engine).blast !== null && now(engine) > state(engine).blast.chargedAt + 1, 60, () => lines.push(...said(engine)));
   lines.push(...said(engine));
   assert.equal(state(engine).blast.safe[1], 28);
-  assert.ok(lines.includes("Time to show you my full strength!"));
-  assert.ok(lines.includes("Prepare to be scorched!"));
+  // OBS: her enraged line, then one of her blast's lines, as before.
+  assert.equal(lines.length, 2);
+  assert.ok(royalTitansLines.enraged.branda.includes(lines[0]), lines[0]);
+  assert.ok(royalTitansLines.blast.branda.includes(lines[1]), lines[1]);
   // Her bursts take every tile but the safe one: Eldric's side too.
   place(engine, [state(engine).blast.safe[0] === 29 ? 30 : 29, 28]);
   until(engine, () => state(engine).blast === null, 14);
