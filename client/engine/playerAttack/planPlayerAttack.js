@@ -98,7 +98,7 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
   if (null === attackPlan || "unsupported" === attackPlan.kind) {
     return attackPlan;
   }
-  const scaledAttackPlan =
+  let scaledAttackPlan =
     undefined === maximumHitScale
       ? attackPlan
       : scaleAttackPlanMaximumHit(attackPlan, maximumHitScale);
@@ -106,6 +106,19 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
   const playerMinimumHit = attackInput.encounterRules?.playerMinimumHit;
   const formulaStats = attackInput.target.formulaStats;
   const style = attackInput.delivery.style;
+  // Resolve optional encounter-specific damage ranges at launch, so the
+  // projection, XP prediction and delayed impact share the same roll.
+  const rangeForHit = attackInput.encounterRules?.playerHitRange;
+  if (rangeForHit) {
+    scaledAttackPlan = mapAttackPlanHits(scaledAttackPlan, (hit, index) => {
+      if (hit.damage.kind !== "uniform") return hit;
+      const range = rangeForHit({
+        target: attackInput.target, style, weaponId, index,
+        diagnostics: attackPlan.diagnostics, profile, damage: hit.damage,
+      });
+      return range ? { ...hit, damage: { ...hit.damage, ...range } } : hit;
+    });
+  }
   const spellId = attackInput.spellId;
   // Optional, per target: spells its style rule leaves out
   // (alwaysMaximumPlayerHitExceptSpells), and spells that always hit it once
