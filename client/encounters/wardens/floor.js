@@ -7,6 +7,12 @@ for (let y = 23; y <= 45; y++) for (let x = 22; x <= 42; x++) floor.push([x, y])
 // CACHE region 15696 plane 1, objects 45646..45648 at y 37 through 45.
 export const rowWidth = (y) => Math.min(21, 9 + 2 * (y - 37));
 export const finalFloor = floor.filter(([x, y]) => y >= 37 && Math.abs(x - 32) < rowWidth(y) / 2);
+// OBS 45646..45648 disappear independently. Only the outer row can be partial.
+export function supported([x, y], state) {
+  return y <= state.edge && !(state.fall?.y === y && state.fall.at[x] <= state.tick);
+}
+// OBS 2220..2223 begin after 60 client cycles plus six per tile from (32,37).
+export const slamDelay = ([x, y]) => 2 + Math.max(Math.abs(x - 32), y - 37) / 5;
 // WIKI simultaneous UFOs leave refuge beside the stairs. Inferred from
 // sidb's published region 15184 markers (YouTube e980Qf-I87E).
 export const stairs = [
@@ -142,17 +148,17 @@ export function markers(state, flat = false) {
   if (state.phase === "enrage") {
     if (flat)
       for (const tile of finalFloor)
-        if (tile[1] > state.edge) {
+        if (!supported(tile, state)) {
           paint(tile, "#1D0D2B", 0.96);
           result.get(key(tile)).fillOpacity = 1;
         }
-    if (state.collapseAt !== null && state.collapseAt - state.tick <= 3)
-      for (const p of finalFloor) if (p[1] === state.edge) paint(p, "#FF9339", 0.95);
+    if (state.fall?.y === state.edge || (state.collapseAt !== null && state.collapseAt - state.tick <= 3))
+      for (const p of finalFloor) if (p[1] === state.edge && supported(p, state)) paint(p, "#FF9339", 0.95);
   }
   // The most imminent impact owns the tile when attacks overlap.
   for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
-      if (state.phase === "enrage" && tile[1] > state.edge) continue;
+      if (state.phase === "enrage" && !supported(tile, state)) continue;
       const urgent = warning.due - state.tick <= 1;
       const color =
         warning.source === "Red lightning"

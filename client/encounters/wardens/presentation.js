@@ -4,7 +4,7 @@ import { ids, name, other } from "./actors.js";
 import { markers } from "./floor.js";
 import { drawPlatform, loadPlatform } from "./platform.js";
 
-// CACHE sequence and spot IDs. Inferred assignment of paired slam clips.
+// CACHE sequence and spot IDs. OBS 11762 east, west, both. Paired 11761 clips inferred.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
   npcTypeId,
   idleSeqId,
@@ -14,7 +14,9 @@ const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
 const renderConfig = {
   terrainMapSquare: mapSquare,
   locRender: { bounds: null, levels: [0], excludedLocIds: [45627, 45747] }, // CACHE static obelisk
-  spotAnimIds: [2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240, 2241],
+  spotAnimIds: [
+    2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240, 2241,
+  ],
   preloadNpcTypes: [
     preload(ids.obelisk, 9720, { charge: 9721 }),
     preload(ids.broken, 9723, { charge: 9724, beam: 9728 }),
@@ -29,12 +31,17 @@ const renderConfig = {
       preload(
         side.final,
         9657,
-        { east: 9676, west: 9674, both: 9678, enrage: 9684 },
+        {
+          ...(side === ids.east ? { east: 9675, west: 9677, both: 9679 } : { east: 9674, west: 9676, both: 9678 }),
+          siphon: 9682,
+          enrage: 9684,
+          roar: 9685,
+        },
         { deathSeqId: 9663, bossDeathAnimationEnabled: true },
       ),
     ]),
-    preload(11774, 9618),
-    preload(11775, 9738),
+    preload(11774, 9618, { spit: 9626 }),
+    preload(11775, 9738, { throw: 9743 }),
     preload(11776, 9572),
     preload(11777, 9764),
   ],
@@ -90,6 +97,7 @@ function phaseHint(s) {
         " ticks\nMelee or run inward across the wave"
       );
     case "enrage":
+      if (s.fall?.y === s.edge) return "Row breaking  ·  Move south";
       return s.collapseAt === null
         ? "Last row  ·  Dodge the lightning"
         : "Enrage  ·  " + (s.edge - 36) + " rows  ·  Collapse in " + (s.collapseAt - s.tick) + "t";

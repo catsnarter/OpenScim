@@ -63,6 +63,9 @@ try {
       const queue = build(...args);
       const ids = queue.commands.map((c) => c.meshId);
       window.room = {
+        fragments: ids.filter((id) => id?.startsWith?.("wardens-tile-")).length,
+        lightning: ids.includes("wardens-lightning"),
+        waves: ids.includes("wardens-waves"),
         phase: args[0].simulationState.encounter.state.phase,
         voidRoom: ids.includes("wardens-15696"),
         // A cache row can produce both an opaque and a transparent mesh.
@@ -92,7 +95,17 @@ try {
     assert.equal(room.tomb, start === "shield");
     if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
     if (start === "shield") assert.equal(room.rows, 0);
+    if (start === "enrage") {
+      await page.evaluate(() => {
+        for (let i = 0; i < 4; i++) engine.advanceTick(engine.getState().playerPosition);
+      });
+      await page.waitForFunction(() => window.room?.lightning && window.room.fragments > 0, null, {
+        timeout: 120000,
+      });
+      assert.equal(await page.evaluate(() => window.room.rows), 8);
+    }
     if (start === "wave4") {
+      assert.ok(room.waves);
       assert.equal(room.rows, 9);
       assert.equal(await page.evaluate(() => engine.getEncounterSnapshot().state.activeSkulls.length), 6);
       assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {

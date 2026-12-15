@@ -1,6 +1,17 @@
 import { isNpcInAttackRange } from "../shared/npcAttack.js";
-import { beams, circle, distance, drones, finalFloor, key, safe } from "./floor.js";
-import { cue, name, say } from "./actors.js";
+import {
+  beams,
+  circle,
+  distance,
+  drones,
+  finalFloor,
+  key,
+  safe,
+  slamDelay,
+  supported,
+  rowWidth,
+} from "./floor.js";
+import { cue, name, say, spit } from "./actors.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
@@ -211,11 +222,13 @@ export function slam(f, c) {
   const side = slams[f.slamIndex];
   cue(c, "restored", side);
   say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
-  // WIKI propagation gives distant players a later dodge.
-  for (let i = 0; i < 3; i++) {
-    const tiles = finalFloor.filter(([x, y]) => !safe(x, side) && Math.min(2, Math.floor((y - 37) / 4)) === i);
-    if (tiles.length) queue(f, c, 2 + i, "Floor slam", [18, 38], tiles, "typeless", { side });
-  }
+  // Inferred hit check on the first whole tick at or after the recorded graphic.
+  const groups = Map.groupBy(
+    finalFloor.filter(([x]) => !safe(x, side)),
+    (p) => Math.ceil(slamDelay(p)),
+  );
+  for (const [delay, tiles] of groups)
+    queue(f, c, delay, "Floor slam", [18, 38], tiles, "typeless", { side, castAt: c.tick });
   f.slamIndex = (f.slamIndex + 1) % 3;
   f.attackAt = c.tick + f.interval;
 }
@@ -232,29 +245,57 @@ export function phantoms(f, c) {
         : Math.floor(f.phantomShots / 3) % 2
           ? "magic"
           : "range";
-    cast(f, c, source, style);
+    if (source === "Zebak") {
+      say(c, source, style.toUpperCase());
+      spit(c, style);
+      // OBS four ticks to split, three to arrival. Inferred damage check on arrival.
+      queue(f, c, 7, source + " " + style, [6, 26], [], style);
+    } else cast(f, c, source, style);
     f.phantomShots++;
-    f.spellAt = c.tick + (f.fast ? 4 : 6);
+    f.spellAt = c.tick + (f.phase === "enrage" ? 5 : 8); // OBS 9626 and 9743
   }
   if (f.waves >= 3 && c.tick >= f.bombAt) {
     // WIKI second phantom at third wave
     const source = f.side === "west" ? "Ba-Ba" : "Kephri";
+    if (source === "Ba-Ba") cue(c, source, "throw");
     const radius = source === "Kephri" && f.config.aerialAssault ? 1 : 0;
     queue(f, c, 4, source + " impact", [10, 28], circle(c.world.getPlayer().position, radius));
-    f.bombAt = c.tick + (f.fast ? 5 : 8);
+    f.bombAt = c.tick + (f.phase === "enrage" ? 5 : 8);
   }
 }
 
+function breakingRow(f, tick) {
+  // OBS 2228 launches from the centre in batch one. Each side generally
+  // contains runs of four different offsets. Inferred seeded permutations.
+  const at = { 32: tick };
+  for (const sign of [-1, 1]) {
+    const offsets = [];
+    for (let i = 1; i < rowWidth(f.edge) / 2; i++) {
+      if (!offsets.length) offsets.push(0, 1, 2, 3);
+      const choices = offsets.filter((d) => i === 1 || tick + d !== at[32 + sign * (i - 1)]);
+      const d = choices[Math.floor(f.random() * choices.length)];
+      offsets.splice(offsets.indexOf(d), 1);
+      at[32 + sign * i] = tick + d;
+    }
+  }
+  return { y: f.edge, start: tick, at };
+}
 export function enrage(f, c) {
-  if (c.tick >= f.collapseAt && f.edge > 37) {
-    f.edge--;
-    f.collapseAt = c.tick + 18; // OBS north to south every 18 ticks
-    const [x, y] = c.world.getPlayer().position;
-    if (y > f.edge) {
-      const limit = Math.min(10, f.edge - 33);
-      c.teleportPlayer([Math.min(32 + limit, Math.max(32 - limit, x)), f.edge], c.world.getPlayer().facing);
+  if (c.tick === f.lightningAt - 3) cue(c, "restored", "roar"); // OBS 9685
+  if (c.tick === f.collapseAt && f.edge > 37) {
+    f.fall = breakingRow(f, c.tick);
+    f.collapseAt += 18; // OBS north to south every 18 ticks
+  }
+  const breaking = f.fall?.y === f.edge;
+  if (breaking) {
+    const player = c.world.getPlayer();
+    const [x, y] = player.position;
+    if (y === f.edge && f.fall.at[x] === c.tick) {
+      const limit = Math.floor(rowWidth(y - 1) / 2);
+      c.teleportPlayer([Math.min(32 + limit, Math.max(32 - limit, x)), y - 1], player.facing);
       queue(f, c, 0, "Collapsing floor", [10, 18]);
     }
+    if (c.tick === f.fall.start + 3) f.edge--;
   }
   // OBS 1446 warnings in three consecutive ticks per six-tick cycle.
   // 2197 impacts always follow three ticks later in the eight captures.
@@ -262,14 +303,37 @@ export function enrage(f, c) {
   const step = elapsed % 6;
   if (elapsed >= 0 && step < 3) {
     if (!step) f.recent = [];
-    // Inferred density from the opening 18 ticks and subsequent rows.
-    const density = elapsed < 18 ? 0.06 : 0.17;
-    const tiles = finalFloor.filter(
-      ([x, y]) => y <= f.edge && !f.recent.includes(key([x, y])) && f.random() < density,
-    );
+    // OBS median warning counts by six-tick burst, nine distinct Outside
+    // clears. Inferred sampling without replacement and last-row scaling.
+    const counts = [
+      [9, 7, 6],
+      [9, 8, 7],
+      [9, 8, 6],
+      [17, 15, 12],
+      [18, 14, 11],
+      [18, 12, 11],
+      [21, 15, 12],
+      [16, 12, 10],
+      [15, 13, 9],
+      [17, 13, 10],
+      [16, 10, 9],
+      [17, 11, 10],
+      [17, 12, 8],
+      [12, 8, 7],
+      [11, 7, 6],
+      [12, 8, 7],
+      [11, 7, 5],
+      [12, 7, 4],
+    ];
+    const pool = finalFloor.filter((p) => supported(p, f) && !f.recent.includes(key(p)));
+    const count = counts[Math.floor(elapsed / 6)]?.[step] ?? Math.ceil(pool.length * 0.22);
+    const tiles = [];
+    while (pool.length && tiles.length < count)
+      tiles.push(pool.splice(Math.floor(f.random() * pool.length), 1)[0]);
     if (tiles.length) queue(f, c, 3, "Red lightning", [12, 26], tiles);
     f.recent.push(...tiles.map(key));
   }
+  return breaking;
 }
 export function shockwave(f, c, remaining) {
   // WIKI moving wave can be skipped by crossing after its inner edge passes.

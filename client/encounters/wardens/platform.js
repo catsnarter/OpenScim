@@ -1,4 +1,4 @@
-import { rowWidth } from "./floor.js";
+import { rowWidth, supported, slamDelay } from "./floor.js";
 // Practice lightning is drawn above the cache floor.
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -38,30 +38,37 @@ function geometry(scene, id) {
   return { quad, diamond, mesh };
 }
 
-function lightning(scene, s, z) {
+function lightning(scene, s, z, time) {
   const { quad, diamond, mesh } = geometry(scene, "lightning");
   let visible = false;
   for (const hit of [...s.warnings, ...s.strikes]) {
     if (hit.source !== "Red lightning") continue;
-    const left = hit.due - s.tick;
+    const left = hit.due - time;
     for (const [x, y] of hit.tiles) {
-      if (y > s.edge) continue;
+      if (!supported([x, y], s)) continue;
       visible = true;
       const a = x + 0.5,
         b = y + 0.5;
-      diamond(a, b, left > 1 ? 0.24 : 0.45, z + 0.014, left > 1 ? "#952449" : "#ef182b");
-      diamond(a, b, left > 1 ? 0.13 : 0.26, z + 0.018, left > 1 ? "#421128" : "#ff9d62");
-      if (left !== 0) continue;
+      const r = 0.46 - 0.08 * Math.max(0, left);
+      diamond(a, b, r, z + 0.014, left > 1 ? "#952449" : "#ef182b");
+      diamond(a, b, r * 0.72, z + 0.018, left > 1 ? "#421128" : "#ff9d62");
+      if (hit.due !== s.tick) continue;
+      const pulse = Math.max(0.08, 1 + left);
+      const bend = Math.sin(x * 7 + y + hit.due + left * 9) * 0.16;
       // Two crossed ribbons keep the flash visible when the camera turns.
       for (const axis of [0, 1]) {
-        const point = (offset, h, width) => [a + (axis ? width : offset), b + (axis ? offset : width), z + h];
+        const point = (offset, h, width) => [
+          a + (axis ? width * pulse : offset),
+          b + (axis ? offset : width * pulse),
+          z + h,
+        ];
         const path = [
           [0, 0.03],
-          [-0.16, 0.64],
+          [-0.16 + bend, 0.64],
           [0.09, 0.53],
-          [-0.08, 1.35],
+          [-0.08 - bend, 1.35],
           [0.15, 1.21],
-          [0, 2.25],
+          [bend, 2.25],
         ];
         for (let i = 1; i < path.length; i++) {
           const p = path[i - 1],
@@ -72,6 +79,72 @@ function lightning(scene, s, z) {
             point(...q, 0.044),
             point(...q, -0.044),
             i % 2 ? "#ff3b38" : "#ffc27c",
+          );
+        }
+      }
+    }
+  }
+  return visible ? mesh(true) : null;
+}
+
+// Inferred practice effects. Derive every frame from the snapshot so a
+// replay seek or reset never retains particles from the previous timeline.
+function waves(scene, s, z, time) {
+  const { quad, diamond, mesh } = geometry(scene, "waves");
+  let visible = false;
+  for (const h of [...s.warnings, ...s.strikes]) {
+    const slam = h.source === "Floor slam";
+    const shock = h.source === "Siphon shockwave";
+    if (!slam && !shock && !h.source.endsWith(" impact")) continue;
+    for (const p of h.tiles) {
+      if (!supported(p, s)) continue;
+      const [x, y] = p;
+      if (!slam && !shock) {
+        const high = z + 0.12 + Math.max(0, h.due - time) ** 2 * 0.42;
+        diamond(x + 0.5, y + 0.5, 0.36, z + 0.04, "#a02c19");
+        diamond(x + 0.5, y + 0.5, 0.23, high, "#ffca73");
+        visible = true;
+        continue;
+      }
+      const age = time - (slam ? h.castAt + slamDelay(p) : h.due);
+      if (age < -0.35 || age >= 1) continue;
+      visible = true;
+      const peak = z + 0.04 + 0.36 * Math.sin((Math.PI * (age + 0.35)) / 1.35);
+      const top = [x + 0.5, y + 0.5, peak];
+      const corners = [
+        [x, y, z + 0.03],
+        [x + 1, y, z + 0.03],
+        [x + 1, y + 1, z + 0.03],
+        [x, y + 1, z + 0.03],
+      ];
+      for (let i = 0; i < 4; i++)
+        quad(
+          corners[i],
+          corners[(i + 1) % 4],
+          top,
+          top,
+          shock ? (i % 2 ? "#c33c5e" : "#842443") : i % 2 ? "#cc7028" : "#8a482b",
+        );
+      diamond(x + 0.5, y + 0.5, 0.17, peak + 0.01, shock ? "#ffbaba" : "#ffdf87");
+    }
+  }
+  if (s.phase === "siphons") {
+    // OBS 2227 travels from (32,35) to each active skull over three ticks,
+    // with another pulse every two. Inferred arc and colour.
+    for (const [x, y] of s.activeSkulls) {
+      visible = true;
+      const age = time - s.siphonAt;
+      for (let t = age % 2; t <= 3; t += 2) {
+        if (t > age) break;
+        for (let i = 0; i < 5; i++) {
+          const u = (t - i * 0.07) / 3;
+          if (u < 0) continue;
+          diamond(
+            32.5 + (x - 32) * u,
+            35.5 + (y - 35) * u,
+            0.16 - i * 0.025,
+            z + 3.1 - 2.5 * u + Math.sin(Math.PI * u),
+            i ? "#e84265" : "#ffe3bd",
           );
         }
       }
@@ -95,9 +168,11 @@ export async function loadPlatform(scene, loader) {
   const entries = map.locations
     .filter((loc) => loc.level === 0)
     .map((location) => ({
-      location, locType: loader.loadLocType(location.id),
+      location,
+      locType: loader.loadLocType(location.id),
       terrainHeightPlanes: [scene.terrainHeights],
-      mapSquareOffset: { x: 0, y: 0 }, terrainContextOrigin: { x: 0, y: 0 },
+      mapSquareOffset: { x: 0, y: 0 },
+      terrainContextOrigin: { x: 0, y: 0 },
     }))
     .filter((e) => e.locType);
   const tiles = entries.filter(({ location: l }) => l.id >= 45646 && l.id <= 45648);
@@ -120,14 +195,25 @@ export async function loadPlatform(scene, loader) {
   for (let y = 37; y <= 45; y++) {
     const row = tiles.filter(({ location: l }) => l.localY === y);
     if (row.length !== rowWidth(y)) throw new Error("Incomplete Wardens floor at " + y);
-    rows.push(await make(row, "wardens-row-" + y));
+    const intact = await make(row, "wardens-row-" + y);
+    intact.tiles = new Map();
+    // Keep a single draw for intact rows. Only split the breaking row.
+    if (y > 37)
+      for (const entry of row) {
+        const x = entry.location.localX;
+        intact.tiles.set(x, await make([entry], "wardens-tile-" + x + "-" + y));
+      }
+    rows.push(intact);
   }
   return {
     room,
     rows,
     dispose() {
       room.dispose();
-      for (const row of rows) row.dispose();
+      for (const row of rows) {
+        for (const tile of row.tiles.values()) tile.dispose();
+        row.dispose();
+      }
     },
   };
 }
@@ -144,20 +230,31 @@ export function drawPlatform(scene, queue, s, time) {
   queue.commands = queue.commands.filter((c) => !hidden.has(c) && !scene.tombFrames.has(c));
   const { room, rows } = scene.platform;
   room.renderLocs(queue);
-  for (let y = 37; y <= s.edge; y++) rows[y - 37].renderLocs(queue);
-  if (s.phase === "enrage") {
-    if (scene.flashTick !== s.tick || scene.flashEdge !== s.edge) {
-      scene.flashTick = s.tick;
-      scene.flashEdge = s.edge;
-      scene.flash = lightning(scene, s, -scene.terrainHeights[32][37] / 128); // CACHE height units
+  for (let y = 37; y <= s.edge; y++) if (y !== s.fall?.y) rows[y - 37].renderLocs(queue);
+  const z = -scene.terrainHeights[32][37] / 128; // CACHE height units
+  if (s.fall) {
+    const { y, at } = s.fall;
+    for (const [x, tile] of rows[y - 37].tiles) {
+      const age = time - at[x];
+      if (age < 0) tile.renderLocs(queue);
+      else if (age < 3) {
+        // OBS 2228 leaves each lost tile for (32,10), duration 90 cycles.
+        // Inferred shrinking fragment and arc in place of a full slab.
+        const u = age / 3,
+          scale = (1 - u) ** 3;
+        const modelMatrix = identity();
+        modelMatrix[0] = modelMatrix[5] = modelMatrix[10] = scale;
+        modelMatrix[12] = (x + 0.5) * (1 - scale) + (32 - x) * u;
+        modelMatrix[13] = (y + 0.5) * (1 - scale) + (10 - y) * u;
+        modelMatrix[14] = z * (1 - scale) + 6.25 * u + 1.8 * Math.sin(Math.PI * u);
+        for (const cmd of tile.cachedLocMeshes) queue.commands.push({ ...cmd, modelMatrix });
+      }
     }
-    if (scene.flash) queue.commands.push(scene.flash);
   }
-  const age = time - s.fellAt;
-  // OBS row removal spans four ticks. Inferred fall curve.
-  if (s.edge < 45 && age >= 0 && age < 4) {
-    const modelMatrix = identity();
-    modelMatrix[14] = -0.5 * age * age;
-    for (const command of rows[s.edge + 1 - 37].cachedLocMeshes) queue.commands.push({ ...command, modelMatrix });
+  const wave = waves(scene, s, z, time);
+  if (wave) queue.commands.push(wave);
+  if (s.phase === "enrage") {
+    const flash = lightning(scene, s, z, time);
+    if (flash) queue.commands.push(flash);
   }
 }

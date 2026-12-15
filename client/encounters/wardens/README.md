@@ -156,10 +156,28 @@ reached phase three. They include shared perspectives on group raids.
 Examples include [nepp](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ),
 [laie](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA) and
 [nepp's earlier raid](https://outside.wiki/nepp/fight/f80owdSvb7LROafrZYCnyg).
-OBS rows disappear from north to south at 18-tick intervals. The first
-row starts one tick after the first lightning warning. Lightning graphics
-1446 precede 2197 on the same tile by three ticks. These logs showed group
-siphons, so their counts and positions do not establish the solo layouts.
+The P3 comparison uses nine distinct group fights, counting alternate
+views of the same clear once. See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg).
+
+- OBS Tumeken (11762) uses 9675 east, 9677 west and 9679 on both sides.
+  All 46,668 slam graphics (2220–2223) fit a delay of 60 client cycles
+  plus six per tile of Chebyshev distance from (32, 37). The simulation
+  rounds up to the next whole tick for damage.
+- OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
+  2227 travels to active skulls in three ticks. Zebak attacks 8, 4 and 5
+  ticks after the second, third and fourth skull markers respectively.
+  Ba-Ba starts 8 and 5 ticks after the third and fourth. Both attack every
+  eight ticks during uninterrupted P3 attacks and every five in enrage.
+  The pot splits after four ticks and the
+  fragments arrive three ticks later.
+- OBS 9684 precedes the first warning by five ticks. Each six-tick
+  burst has three warning ticks followed by three impact ticks.
+  No tile repeated within a burst across 4,417 warnings (1446).
+  Practice uses observed burst counts and seeded tile selection.
+- OBS the first row starts one tick after the first lightning warning.
+  Every 18 ticks another row breaks over four ticks, starting with a
+  group that includes the centre tile. Collision changes with each
+  group. The fragments follow the three-tick 2228 flight toward (32, 10).
 
 ## Inferred or missing
 
@@ -172,10 +190,11 @@ siphons, so their counts and positions do not establish the solo layouts.
 - Verify non-uniform special attacks and bolt procs separately. The shield
   range applies to uniform rolls, including spells with a minimum hit.
 - Verify solo siphon positions, threshold caps, skull skip timing,
-  phantom targeting, the alternate route and lightning density.
-  Row loss is simulated as one collision change per row. Individual
-  tiles in the logs disappear over four ticks. The fall animation and
-  lightning indicators are practice visuals.
+  phantom targeting, the alternate route and exact damage checks.
+  The group logs do not establish the solo layouts. The order of tiles
+  within a row, displacement, lightning placement and density after the
+  first 18 bursts are inferred. Slams, shockwaves, siphon pulses,
+  fragments and lightning use custom practice visuals.
 - Solo practice omits team mechanics, path levels and raid
   supplies. Scripted clears use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining

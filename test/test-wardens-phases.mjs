@@ -7,7 +7,7 @@ import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts, queue } = await import("../client/encounters/wardens/attacks.js");
+const { charge, shield, impacts, queue, enrage, slam } = await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
 const scaled = new WardensEncounter();
@@ -330,12 +330,68 @@ for (const [i, width] of [9, 11, 13, 15, 17, 19, 21, 21, 21].entries()) {
 assert.deepEqual(fight.restored().position, [30, 32]);
 assert.deepEqual(fight.phantom(0).position, [39, 33]);
 assert.deepEqual(fight.phantom(1).position, [21, 33]);
-fight.edge = 37; // OBS last row
+// OBS 9675 east covers 78 tiles. The side and rear of the platform
+// receive their graphics later even when one coordinate is close.
+const testSlam = new WardensEncounter();
+testSlam.configureRunStart({ wardenStart: "final", wardenRoute: "west", wardenSpeed: "double" });
+assert.equal(testSlam.attackAt, 6);
+slam(testSlam, { ...ctx, tick: 10 });
+assert.equal(testSlam.attackAt, 14);
+// OBS 1447 to first phantom animations in the three group waves.
+for (const [wave, spit, bomb] of [
+  [2, 8, null],
+  [3, 4, 8],
+  [4, 5, 5],
+]) {
+  const drill = new WardensEncounter();
+  drill.configureRunStart({ wardenStart: "wave" + wave, wardenRoute: "west" });
+  drill.beginWave({ ...ctx, tick: 1, spawnNpc() {}, teleportPlayer() {} }, drill.restored());
+  assert.equal(drill.spellAt, 1 + spit);
+  if (bomb !== null) assert.equal(drill.bombAt, 1 + bomb);
+}
+const dueAt = (x, y) => testSlam.pending.find((h) => h.tiles.some(([a, b]) => a === x && b === y))?.due;
+assert.equal(testSlam.pending.flatMap((h) => h.tiles).length, 78);
+assert.equal(dueAt(32, 37), 12);
+assert.equal(dueAt(38, 39), 14);
+assert.equal(dueAt(32, 45), 14);
+assert.equal(dueAt(31, 37), undefined);
+// OBS 1446, 2197 and 2228. Test every intermediate collision mask,
+// displacement on losing support, and continued last-row warnings.
+const runner = { position: [32, 45], facing: 0 };
+let pushed = 0;
+const collapseCtx = {
+  world: { getPlayer: () => runner },
+  teleportPlayer(p) {
+    pushed++;
+    runner.position = p;
+  },
+};
+let previous = 147;
+for (let tick = 1; tick <= 150; tick++) {
+  fight.tick = tick;
+  const changed = enrage(fight, { ...collapseCtx, tick });
+  const live = fight.getArenaConfig().walkableTiles;
+  assert.equal(changed, previous !== live.size);
+  if (tick === 2) assert.equal(live.has("32,45"), false);
+  if (tick >= 2 && tick <= 4) assert.ok(live.size > 126 && live.size < previous);
+  if (tick === 5) assert.equal(live.size, 126);
+  assert.ok(live.has(runner.position.join(",")));
+  previous = live.size;
+  const step = (tick - 1) % 6;
+  if (step < 3) {
+    const hit = fight.pending.find((h) => h.source === "Red lightning" && h.due === tick + 3);
+    assert.ok(hit.tiles.every((p) => live.has(p.join(","))));
+    if (tick <= 3) assert.equal(hit.tiles.length, [9, 7, 6][step]);
+    assert.equal(new Set(fight.recent).size, fight.recent.length);
+  }
+  impacts(fight, { ...collapseCtx, tick });
+}
+assert.equal(pushed, 8);
+assert.equal(fight.edge, 37);
 const tiles = fight.getArenaConfig().walkableTiles;
 assert.equal(tiles.size, 9);
 assert.ok([...tiles].every((tile) => tile.endsWith(",37")));
-// The last collapse removes the row from collision
-// immediately, animates it below the floor, then discards its mesh.
+// Lost tiles fly toward the recorded target, then leave the draw queue.
 const tomb = {},
   troughMesh = {},
   playerMesh = {};
@@ -348,6 +404,7 @@ const scene = {
     },
     rows: Array.from({ length: 9 }, (_, i) => ({
       cachedLocMeshes: [{ meshId: "wardens-row-" + (37 + i) }],
+      tiles: new Map([[30, { cachedLocMeshes: [{ meshId: "wardens-tile-30-38" }] }]]),
       renderLocs(q) {
         q.commands.push(...this.cachedLocMeshes);
       },
@@ -364,7 +421,7 @@ function draw(time, edge = 37) {
     phase: "enrage",
     tick: Math.floor(time),
     edge,
-    fellAt: 128,
+    fall: edge === 37 ? { y: 38, at: { 30: 128 } } : null,
     warnings: [],
     strikes: [
       {
@@ -383,10 +440,10 @@ function draw(time, edge = 37) {
   return queue.commands;
 }
 const dropping = draw(128.5);
-assert.ok(dropping.find((c) => c.meshId === "wardens-row-38").modelMatrix[14] < 0);
+assert.ok(dropping.find((c) => c.meshId === "wardens-tile-30-38").modelMatrix[14] > 0);
 const bolts = dropping.find((c) => c.meshId === "wardens-lightning");
 assert.ok(bolts.positions.every((v, i) => i % 3 !== 1 || v <= 38));
-assert.ok(!draw(132).some((c) => c.meshId === "wardens-row-38"));
+assert.ok(!draw(132).some((c) => c.meshId === "wardens-tile-30-38"));
 assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
 const rules = fight.getEngineRules();
 const skull = { id: "skull-1-1" };

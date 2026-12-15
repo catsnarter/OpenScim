@@ -19,7 +19,7 @@ import {
   say,
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
-import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls } from "./floor.js";
+import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -137,7 +137,8 @@ export class WardensEncounter {
     this.core = { hp, maxHp: hp };
     this.window = null;
     this.edge = 45; // OBS north edge
-    this.fellAt = null;
+    this.fall = null;
+    this.siphonAt = null;
     this.recent = [];
     this.markers = [];
     this.skulls = [];
@@ -148,10 +149,10 @@ export class WardensEncounter {
     this.activeSkulls = [];
     this.lastShieldHit = 0;
     this.deadline = 0;
-    this.attackAt = this.phase === "shield" ? 8 : this.interval; // inferred, same delay as startShield
+    this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
     this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
-    this.spellAt = 5;
-    this.bombAt = 7;
+    this.spellAt = this.phase === "enrage" ? 1 : 5;
+    this.bombAt = this.phase === "enrage" ? 1 : 7;
     this.lightningAt = 1;
     this.collapseAt = this.lightningAt + 1; // OBS first row begins one tick after the warning
     if (changed && ctx?.world.getNpcs().length) {
@@ -167,6 +168,10 @@ export class WardensEncounter {
   getNpcDefinitions() {
     return this.definitions;
   }
+  openingDelay() {
+    // OBS 11762 to first 9675 on the four-tick cycle. Other speeds inferred.
+    return this.side === "west" && this.interval === 4 ? 6 : this.interval;
+  }
   getDefaultMechanicsConfig() {
     return { ...defaults };
   }
@@ -181,7 +186,7 @@ export class WardensEncounter {
     // placeholder for the live obelisk and is removed with it.
     const final = ["final", "enrage", "siphons"].includes(this.phase);
     const tiles = final
-      ? finalFloor.filter((p) => p[1] <= this.edge)
+      ? finalFloor.filter((p) => supported(p, this))
       : (this.phase === "obelisk" ? tombFloor : shieldFloor).filter(
           ([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1,
         );
@@ -324,22 +329,19 @@ export class WardensEncounter {
       setArenaConfig(this.getArenaConfig());
       c.teleportPlayer(finalStart, 0);
       c.spawnNpc(this.restored());
-      this.attackAt = c.tick + this.interval;
+      this.attackAt = c.tick + this.openingDelay();
       this.mark("Phase 3");
     }
     if (this.phase === "obelisk") charge(this, c);
     if (this.phase === "shield") shield(this, c);
     if (this.phase === "final") slam(this, c);
     if (this.phase === "enrage") {
-      const previous = this.edge;
-      enrage(this, c);
-      if (previous !== this.edge) {
-        this.fellAt = c.tick;
-        setArenaConfig(this.getArenaConfig());
-      }
+      if (enrage(this, c)) setArenaConfig(this.getArenaConfig());
     }
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
-    this.strikes = this.pending.filter((h) => h.due === c.tick && h.source === "Red lightning");
+    this.strikes = this.pending.filter(
+      (h) => h.due === c.tick && h.tiles.length && ["final", "siphons", "enrage"].includes(this.phase),
+    );
     const hits = impacts(this, c);
     if (this.waveEnd === c.tick) {
       if (!this.waveHit) this.dodged++;
@@ -437,6 +439,8 @@ export class WardensEncounter {
     this.deadline = c.tick + 4; // OBS final core damage to restoration message
   }
   beginWave(c, n) {
+    this.siphonAt = c.tick;
+    cue(c, "restored", "siphon");
     this.phase = "siphons";
     n.untargetable = true;
     n.overheadPrayers = ["melee", "range", "magic"]; // WIKI Energy Siphon
@@ -457,7 +461,13 @@ export class WardensEncounter {
     }
     if (this.waves === 3) {
       c.spawnNpc(this.phantom(1));
-      this.bombAt = c.tick + 6;
+      this.bombAt = this.spellAt;
+    }
+    // OBS 0BroP9WsrWeD8xn5aRj1Lg and eight other clears. Relative to
+    // 1447, Zebak starts at +8, +4, +5. Ba-Ba joins at +8 then +5.
+    if (this.side === "west" && this.waves >= 2) {
+      this.spellAt = c.tick + [8, 4, 5][this.waves - 2];
+      if (this.waves >= 3) this.bombAt = c.tick + (this.waves === 3 ? 8 : 5);
     }
     this.mark("Siphons " + this.waves);
     say(c, "restored", "Destroy the siphons!");
@@ -527,7 +537,7 @@ export class WardensEncounter {
         this.pending = this.pending.filter((h) => h.source !== "Floor slam");
         n.formulaStats.levels.defence = 180;
         healNpc(n, Math.floor(n.vitals.maxHp * 0.2), c.tickEvents);
-        this.lightningAt = c.tick + 1; // inferred transition delay
+        this.lightningAt = c.tick + 5; // OBS 9684 to 1446
         this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
       }
@@ -563,7 +573,8 @@ export class WardensEncounter {
         waves: this.waves,
         deadline: this.phase === "core" ? this.window.closesAt : this.deadline,
         edge: this.edge,
-        fellAt: this.fellAt,
+        fall: this.fall,
+        siphonAt: this.siphonAt,
         strikes: this.strikes,
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,
         warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),

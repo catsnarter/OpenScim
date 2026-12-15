@@ -138,6 +138,40 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
     : [];
   emitInfernoVisual(ctx.tickEvents, { animations, projectiles, graphics: [] });
 }
+// OBS 0BroP9WsrWeD8xn5aRj1Lg, 9626 followed by a pot and then a
+// player-targeted fragment. Use the first ranged fragment for solo.
+export function spit(ctx, style) {
+  const player = ctx.world.getPlayer();
+  const magic = style === "magic";
+  emitInfernoVisual(ctx.tickEvents, {
+    animations: [{ actorId: "Zebak", clipId: "spit", delayCycles: 0 }],
+    projectiles: [
+      {
+        spotAnimId: magic ? 2177 : 2179,
+        sourcePosition: [39, 36],
+        target: { kind: "tile", position: [37, 39] },
+        startDelayCycles: 30,
+        endDelayCycles: 120,
+        slope: 20,
+        startOffset: 0,
+        startHeight: 200,
+        endHeight: 500,
+      },
+      {
+        spotAnimId: magic ? 2181 : 2187,
+        sourcePosition: [37, 39],
+        target: { kind: "actor", actorId: player.id, size: player.size, position: [...player.position] },
+        startDelayCycles: 120,
+        endDelayCycles: 210,
+        slope: 127,
+        startOffset: 0,
+        startHeight: 500,
+        endHeight: 90,
+      },
+    ],
+    graphics: [],
+  });
+}
 export function say(ctx, actorId, overheadText) {
   ctx.tickEvents.emit({
     type: "overhead_text",
