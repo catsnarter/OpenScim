@@ -1,0 +1,567 @@
+# The Wardens
+
+Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3,
+Skulls 1–4, Enrage or Last row in setup. The route setting breaks a tie at the obelisk and picks
+the phase two opponent when jumping ahead. **Invocation presets** sets
+the level and the room mechanics together. You can also edit them separately.
+
+**Practice markers** and **Overhead hints** are independent and default
+to off. The normal attack graphics and sounds still play. The setup
+switch for last-row phantoms controls the attacking pair. The figure
+behind the platform is scenery.
+
+The Budget setup starts with a rune crossbow and diamond bolts (e).
+Use the trident with mystic robes for magic shields and the tentacle
+or dagger with a defender on the core. The Bow of Faerdhinen and
+Shadow presets remain available.
+
+1. Attack the obelisk. Intercept energy in the east trough to fight
+   Elidinis next, or the west trough to fight Tumeken. Watch the floor
+   and dodge the drones. Charged shots are unavoidable in solo play.
+   Keep enough health for up to 45 from Elidinis and 30 from Tumeken.
+2. Switch between magic and ranged for the shield. Avoid the pillar's
+   beams and melee the exposed core. Save dagger specials for the core.
+3. The other Warden restores. Move between the safe lanes, melee the
+   siphons and watch for the two phantoms. During enrage, move south
+   as the floor disappears and dodge the marked lightning.
+
+## Raid supplies
+
+All three solo presets carry the same raid supplies. The quantities are
+practice choices, independent of the Helpful Spirit and supply invocations.
+The three-tick shared potion delay and removal of empty containers are
+inferred. Only the Wardens room enables these items. Smelling salts and
+Liquid adrenaline display separate HUD timers while active. Reusing an
+item updates its timer. Both timers follow the simulated effects in replays.
+
+| Supply | Effect at level 99 |
+| --- | --- |
+| [Smelling salts](https://oldschool.runescape.wiki/w/Smelling_salts) | Crush for 125 in all five combat stats and 25% run energy. Repeats every 15 seconds for eight minutes. Eligible for automatic pre-pot. |
+| [Liquid adrenaline](https://oldschool.runescape.wiki/w/Liquid_adrenaline) | Halves special costs for 150 seconds. A dagger special spends 12.5%. Use manually before a down. |
+| [Nectar](https://oldschool.runescape.wiki/w/Nectar) | Heals 17 HP up to 116. Drains 5% of each current combat stat plus five, rounded down. |
+| [Ambrosia](https://oldschool.runescape.wiki/w/Ambrosia) | Fills HP to 125, prayer to 123 and run energy to full. Cures venom and poison. |
+
+## Fight breakdown
+
+Expand **Fight breakdown** after a victory or death. The clock stops on
+the decisive tick, excluding the ending animation. P1 includes waking,
+P2 includes restoration, and P3 includes siphons. Enrage is shown separately.
+Practice starts show only the time played. Each down shows the actual
+core HP removed, the percentage of its maximum, and the delay from the
+first hittable tick to the first damaging hit. A zero delay is on time.
+
+The Energy Siphon section shows how many skulls you reversed in each
+wave. For a clear, it shows ticks from landing to your final skull hit
+and the HP reflected on arrival. A missed deadline shows whether the
+shockwave hit you or you skipped it. An unfinished wave keeps its
+current status. Reflected HP is separate from your own attack total.
+
+Damage taken is grouped by mechanic and uses the engine's effective damage,
+including damage with infinite health enabled. Only attacks with a prayer
+check count toward misses. Chip damage through the correct prayer is still
+damage. The victory total counts player hits across all phases, capped at
+the HP remaining on each target.
+
+The report shows the two solo task criteria. The Perfect Wardens practice
+section shows missing settings, the number of avoidable damage events and
+the first source and time. It excludes absorbed energy, solo charged shots
+and residual damage on correctly protected attacks. This classification is
+inferred. The team achievement stays locked in solo play.
+
+The review shows the first three missed prayers, including zeroes, with
+the prayer active on impact and the one needed. Damage on avoidable hits
+is the HP lost on those hits. Some damage may still get through prayer.
+Weapon idle time counts ticks that ended ready with a live target, including
+movement and gear changes. Cooldowns, binds, skull waves, non-targetable
+drills and transitions are excluded. The denominator is the target window
+including attacks and cooldowns. Core DPS starts on the first damageable
+tick and ends at closure, the killing hit or the end of a partial drill.
+Several splats on the same tick contribute all their HP and one hit tick.
+
+## Focused practice
+
+Use **Start at** to pick a drill. Ctrl+R retries with the selected setup.
+Clear a saved practice restart point first if you want the original
+starting position. Only **Full fight** counts for room achievements.
+
+| Start | What to practise |
+| --- | --- |
+| P1 · Energy blocking | Intercept either feed. The obelisk stays up, and the replay marks cumulative west and east blocks on each release. |
+| P2 · Converging beams, Windmill or Lightning skulls | The chosen pattern repeats with the normal recharge interval. The shield is inactive. Acceleration and Penetration still apply. |
+| P2 · First, Second or Third core | Begin at a shield break beside the drop. Switch to melee, use your specials, then continue normally when the shield reforms. |
+
+The core drills start at 100%, 70% and 50% health. These practice
+values select the 21, 29 and 37 tick exposure windows. During a full
+fight, remaining health at ejection determines the window. Individual
+hits of a dagger special transfer damage separately, capped at the
+remaining HP. The two landing ticks precede each window.
+
+Tumeken uses the arena's melee route search to reach a cardinal edge
+of the player's tile without moving its five-by-five footprint through
+the obelisk. The route and one-tile pursuit speed are inferred. The
+scripted approach from the alcove still runs first.
+
+## Last row practice
+
+Choose **Last row** to begin at (32, 37) with nine walkable tiles and
+the Warden at 25% health. The two drill settings apply only to this start.
+Try Light lightning with phantoms off to practise movement, then turn
+on the phantoms to add prayer switches and targeted impacts.
+
+| Setting | Options |
+| --- | --- |
+| Lightning | Off, Light (3 tiles per burst), Normal (6), Heavy (8) |
+| Phantoms | Off, Slow (every 8 ticks), Normal (every 5 ticks) |
+
+These are practice presets. The available recordings end before the last row.
+Each six-tick lightning burst marks three successive groups and strikes
+each group three ticks after its warning. Lightning can hit you once per
+burst. Other hazards resolve independently. A tile clear of lightning can
+still be targeted by a phantom.
+
+## Raid level and skull practice
+
+The presets are an inferred progression for this room. They leave the
+route, practice start, markers and supplies alone. Choosing a lower preset
+also clears the higher preset's invocations. A manual edit clears the
+selection whenever the settings no longer match a preset.
+
+| Level | Floor slams | Other invocations |
+| --- | --- | --- |
+| 150 | Overclocked | None |
+| 300 | Overclocked 2 | Ancient Haste, Acceleration, Penetration |
+| 400 | Insanity | Same as 300 |
+| 450 | Insanity | Same as 400 plus Stay Vigilant |
+| 500 | Insanity | Same as 450 plus Aerial Assault |
+
+Raid level defaults to 0. Pick 150, 300, 350, 400, 450, 500, 540 or 600
+to scale the room. The total is independent of the practice toggles so
+you can rehearse Insanity at any level. The engine scales defence rolls
+without raising drainable Defence. The [Wiki DPS calculator](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/scaling/TombsOfAmascut.ts)
+gives the HP rounding rules and the slower core scaling. The standard
+Tombs damage multiplier stops growing at raid level 375. Energy absorption
+stays fixed and solo charged shots retain their individual caps.
+
+Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
+threshold. The Warden channels for two ticks before launching the skulls.
+New phantoms join at launch. The drill starts one step from the first
+skull. With practice markers enabled, numbering starts from the closer
+end at launch. It stays fixed while you move. The tiles appear four
+ticks before you can melee the skulls. Step off them
+before they land to avoid displacement.
+Melee every skull for reflected damage. Alternatively, stand on a blue
+skip marker (26, 42) or (38, 42). Click two tiles toward the centre
+as the skulls burst. Walking one tile or waiting a tick gets you hit.
+A successful skip
+avoids the hit but gives no reflected damage. The timeline marks the
+outcome. Insanity preserves the next slam direction.
+
+The practice routes use [solo markers](https://pastebin.com/UAe5QF0D),
+[sidb's tiles](https://www.youtube.com/watch?v=e980Qf-I87E) and
+[skip lanes](https://pastebin.com/Kr0t9emh). The skip cue and positions
+come from the [solo guide description](https://www.youtube.com/watch?v=sNjEZ09ZRR4).
+The [two-tick model](https://www.reddit.com/r/ironscape/comments/1my59ig/)
+checks the centre first (x28–36), then the sides. These are player markers.
+The exact NPC placements, timers, displacement direction, shockwave
+geometry and damage per missed skull are inferred.
+
+## Evidence
+
+The local replay index (OBS) covers [clear one](https://outside.wiki/uim_evelyn/fight/cWzt-Ete93nYAkePYl1PvA),
+[clear two](https://outside.wiki/uim_evelyn/fight/YHu-m-uO7KTxa6SzUn-2Rw)
+and [clear three](https://outside.wiki/laie/fight/D_NXF4SgHCWCqT0aI_-2DQ).
+All three follow obelisk 11751, shield 11753 and restored Warden 11762.
+The restoration delay from the message is 15 ticks. Each clear has four
+siphon groups. The cores appear three, three and two times respectively.
+These are observations of individual clears, not a fixed number of downs.
+
+The [OSRS Wiki strategy guide](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+and [Core](https://oldschool.runescape.wiki/w/Core) inform the mechanics
+and equipment. The [Wardens walkthrough](https://www.youtube.com/watch?v=83-tTv7tGd4)
+and [Bowfa three-down guide](https://www.youtube.com/watch?v=sNjEZ09ZRR4)
+provided chapter and description context only. No timings came from video.
+
+The [Wiki DPS calculator](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/PlayerVsNPCCalc.ts)
+provides the shield formula and the second twisted bow accuracy multiplier.
+For a uniform ranged or magic hit, subtract a third of the defence roll
+from the attack roll. The lower damage bound scales from 15% to 40% of
+the ordinary maximum over the first 42,000 points. The upper bound is
+20 percentage points higher. Both bounds round down before the roll.
+Gear and prayers are evaluated at launch. The Tombs equipment bonuses
+apply throughout the encounter. The earth weakness comes from the monster table.
+
+The [calculator's bolt rules](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/dists/bolts.ts)
+use the adjusted shield maximum for diamond and onyx bolts. Ruby bolts
+retain their HP-based effect. The Dark bow special rolls both arrows
+in the shield range and caps each at 48. These are calculator-based
+rules. For standard spells the shield replaces the original minimum
+along with the maximum. A protected hit or zero leaves the idle shield
+timer running. The available recordings do not confirm proc frequencies.
+
+## Phase one and two replay checks
+
+In [UIM Evelyn's recording](https://outside.wiki/uim_evelyn/fight/cWzt-Ete93nYAkePYl1PvA),
+tick zero is the appearance of 11751. Blocking the east feed at (35, 34)
+through tick 31 gives 15 three-damage hits on odd ticks from 3 through 31.
+The west and east drones appear at ticks 31 and 46. West launches 2238
+at 55 and east launches 2237 at 71. Each shot travels for 14 ticks.
+The simulator fits a charge meter to these events. The logs show the
+interceptions and releases but do not expose the meter itself.
+
+The group recordings cover Elidinis in phase two. In the accelerated
+sequence, attack animations start six ticks apart. Normal projectiles
+launch two ticks into the animation and fly for three ticks. Divine
+projectiles fly for four. Timing the first down from the shield break,
+2240 launches at +5, core 11771 appears at +7 and recorded melee hits
+span +9 through +29. The core disappears at +30. In
+[nepp's recording](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ)
+and UIM Evelyn's, the restoration message follows the killing hit by
+four ticks. Across all 13 recordings it follows the last core splat by
+0–6 ticks (median 2) and the core's removal by zero or one. Animation
+9734 starts nine ticks after the message, and the restored form six
+ticks after that.
+
+Shields reformed at 60.7% health or more used divine projectiles (10
+shields). All 13 below 60%, including 56.4% and 58.6%, used Imprisonment.
+The simulation switches at 60%, not the wiki's 55%. Ordinary shield casts
+still dealt 0–9 through the correct prayer (257 hits) against 15–44
+through the wrong one. Practice lets a fifth through. Divines were always
+blocked (66 hits). After [the 15 December duo](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA)'s
+first down left five ticks of charge, the beam fired one tick after
+reformation. A resumed beam can now wait as little as one tick.
+
+### Standard-speed checks
+
+On 13 December 2026 the 30 public Outside profile lists contained 828
+fight entries. Fourteen were Tombs recordings. The two additions were
+[nepp's first trio](https://outside.wiki/nepp/fight/IkFDNM835zIRvN5Ctdqq1Q)
+and [second trio](https://outside.wiki/nepp/fight/cd96OVMmCrNFZgFdwVULBQ).
+Both show two other players and Elidinis (11753) in phase two.
+
+In both, the first energy packets appear at +2 and repeat every two
+ticks. The unblocked west Warden starts 9667 at +38 and in the longer
+opening again at +72. Leaving (34, 34) at +38 or +42 lets the first
+east packet through at +40 or +44. East starts 9667 at +58 or +60
+respectively. The west shot at +75 waits 30 client cycles before
+moving and arrives 420 cycles after creation.
+
+Both trios show seven ticks between phase two casts. All twelve
+Imprisonment projectiles (2210) last 120 cycles, compared with 90
+in the faster recordings. The first pillar attack starts 37 or 38
+ticks after activation. Across the recordings the pillar cycles from
+converging beams to windmill to skulls, starting at different points.
+The speed settings are inferred from timing. The recordings do not
+establish the party's full invocation list.
+
+## Solo and Tumeken checks
+
+The [strategy guide](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+gives the solo shot caps and the stair-side refuge during paired drone
+attacks. The two practice tiles (31, 46) and (33, 46) are inferred from
+the region 15184 markers in [sidb's YouTube guide description](https://www.youtube.com/watch?v=e980Qf-I87E).
+They remain vulnerable to phase two beams. The markers do not establish
+the full collision boundary or the exact drone footprint.
+
+[Tumeken's Warden](https://oldschool.runescape.wiki/w/Tumeken%27s_Warden)
+starts with melee and magic protection. Open with ranged. Tumeken pursues
+into melee distance, so protect against melee before contact. Switch prayer
+for a divine projectile. For Imprisonment, moving during the wind-up leaves
+the targeted tile behind if you move after the lock. The simulator samples
+the position one tick before launch, as measured below.
+The [Core page](https://oldschool.runescape.wiki/w/Core) identifies Tumeken's
+core as 11770. The current table gives 21, 29 and 37 attackable ticks
+based on HP at ejection. The fivefold damage transfer applies to both routes.
+
+### Additional trio replay
+
+[Nepp's later clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+brings the public sample to 15 Tombs recordings, 11 reaching Wardens.
+All 11 are group perspectives on Elidinis P2. The three players' positions
+match all three Imprisonment destinations at +313. One player moves from
+(26, 41) at +312 to (28, 41) at +313 and (30, 41) at +314. The projectile
+appears at +314 targeting (28, 41). Another player reaches (25, 46).
+The phase two floor includes the outer beam tiles. Exact corner collision
+remains inferred.
+
+The first shield breaks at +143. A skull launched at +141 still bursts
+at +145. Returning cores appear as projectile 2240 at +172 and +270,
+with 60 cycles of delay and 90 cycles to arrival. Both arrivals coincide
+with the shield reforming. Tumeken uses the same timing by inference.
+
+### Two more duos
+
+The next scan on 13 December 2026 found five more Tombs entries among
+878 listings on 30 public profiles. Only [nepp's first duo](https://outside.wiki/nepp/fight/nC5KYKvTjgglNMFMhjRfQQ)
+and [second duo](https://outside.wiki/nepp/fight/xxu3uGr2SMplZGVEySOUUw)
+reached Wardens. Both show a teammate and Elidinis (11753) in P2.
+That brings the total to 20 Tombs entries and 13 Wardens perspectives.
+Ticks below count from the first appearance of the obelisk in each run.
+
+- In both runs the teammate arrived at +2 and absorbed 20 pulses. At
+  (35, 34) they took three damage on odd ticks +3 through +41. At
+  (34, 34) they took three on even ticks +4 through +42. East drones
+  appeared at +48 and +46 respectively. Both east shots launched at +73.
+- In the first duo the first divine shot launched at +176, two ticks
+  after the eighth wind-up. In both duos the third shield used
+  Imprisonment on casts five and nine. All eight projectile destinations
+  match the last completed player positions before release. The simulation
+  samples these positions before movement on the launch tick.
+- In the second duo, the vertical line (2234) covered 22 tiles at +160,
+  the horizontal line 20 at +166. The returning fronts (2235) began one
+  tick later on each axis, with 274 and 272 tiles. This repeated at
+  +302 and +308. All four lines use two client cycles per tile of distance.
+- The windmill warned 108 tiles at +194, the shield broke at +196,
+  and the same sector fired at +197. The next pillar attack began 20
+  ticks after reformation. After a later break at +323 the shield rose
+  at +363 and the pillar fired at +368. At +429 the shield broke just
+  before the skull flashes at +430. The pillar cooled without firing.
+  The simulation infers damage on committed sectors and approximates
+  charge progress across interruptions.
+- The two duos add eight skull waves, 13,422 slam graphics and 957
+  lightning warnings. Both show warnings on tiles removed that same
+  tick and strikes over newly opened gaps. In the combined sample,
+  70 of 73 player positions on a strike tile immediately before the
+  impact tick coincided with positive damage on that tick. The hits
+  lack a unique cause. This supports the existing pre-movement check.
+
+### 14 December 2026 replay check
+
+The 30 public Outside profiles listed 847 fights, including 21 Tombs
+recordings. [Laie's new solo run](https://outside.wiki/laie/fight/aHnN_Ac3JE7nuu4O2jBrGA)
+ended at Zebak. On 15 December 2026 the relay held 14 Wardens
+recordings of 12 distinct clears, all with Elidinis in P2. Two are second
+views of clears above (laie OYdSJoeAGkSKRpiDIXElgg of nepp f80owdSvb7LROafrZYCnyg,
+nepp -ae753c843x2Hh75d-smDg of laie 1aBHM8OCUbpTnu9ffYNXmA). The twelfth,
+[Laie's solo clear](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
+is the first solo Wardens recording: no other player appears until the
+chest. None shows Tumeken's P2 approach, melee timing or core drop.
+
+Both duos and trios used the same four sets of 9, 10, 13 and 15 skulls.
+All 517 positions across 44 waves matched a returning projectile (2226).
+The last skull can disappear before a tick shows it reversed (11773).
+Counting reversed forms alone would misclassify successful clears.
+The solo clear used four sets of 4, 5, 6 and 7 skulls, now the
+simulation's layouts. No wave was missed, so the skip deadline and the
+shockwave remain estimates. The slowest group clear took 17 ticks from
+landing to the last hit (13 skulls) and the slowest solo wave 10.
+The solo player struck a skull every tick. In the simulation a click
+takes effect on the next tick, so the two- and three-tile gaps between
+recorded skulls cost a step and a hit each. The inferred Insanity
+deadline allows two ticks per skull plus three; the others allow the
+skull count plus 15.
+
+Reflected damage was the same for every wave of a clear: 100 at 2,080
+health (solo), 180–220 at 3,680–4,440 and 280 at 5,420. That is five
+percent of the restored Warden's maximum in steps of 20.
+
+## Phase three arena
+
+The 3D scene loads both lower planes of region 15696 from the local cache.
+Plane 0 provides the steps, broken floor, stonework and the ground under
+the Warden and phantoms. Plane 1 provides the pillars, floating debris and
+147 removable floor decorations (45646–45648). Both use the region's own
+height data, aligned to the last row. Only the removable floor is walkable.
+Rows 37 through 45 are 9, 11,
+13, 15, 17, 19, 21, 21 and 21 tiles wide. The Warden's southwest corner
+is (30, 32). The two phantoms appear at (39, 33) and (21, 33). Use the
+tick after the scene transition for coordinates, since the NPC spawn
+event can still reference the previous map. The 2D view uses tile markers.
+
+The replay checks below cover eleven distinct group fights. Some public
+recordings show different perspectives on the same raid.
+Examples include [nepp](https://outside.wiki/nepp/fight/Y3k7Kc7xmn5NN4hLyC94WQ),
+[laie](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA) and
+[nepp's earlier raid](https://outside.wiki/nepp/fight/f80owdSvb7LROafrZYCnyg).
+See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg).
+
+- OBS Tumeken (11762) uses 9675 east, 9677 west and 9679 on both sides.
+  All 60,090 slam graphics (2220–2223) fit a delay of 60 client cycles
+  plus six per tile of Chebyshev distance from (32, 37). The simulation
+  rounds up to the next whole tick for damage.
+- OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
+- OBS all 44 group waves use the same channel and return sequence.
+  See the timing table below. Zebak attacks 8, 4 and 5
+  ticks after the second, third and fourth skull markers respectively.
+  Ba-Ba starts 8 and 5 ticks after the third and fourth. Both attack every
+  eight ticks during uninterrupted P3 attacks and every five in enrage.
+  The pot splits after four ticks and the
+  fragments arrive three ticks later.
+- OBS all 827 Ba-Ba warnings (2250) match a player's last tile before
+  the throw. Excluding the Warden's death animation, damage coincided
+  with 16 of 16 players on marked tiles immediately before tick +6,
+  including eight who moved off on that tick. At +4 it was 0 of 59.
+  Hits lack a source tag. The simulation checks the original tile
+  before movement at +6, even if the next rock is already falling.
+  Applying this group timing to solo play is inferred.
+- OBS 9684 precedes the first warning by five ticks. Each six-tick
+  burst has three warning ticks followed by three impact ticks.
+  No tile repeated within a burst across 5,374 warnings (1446).
+  Practice uses observed burst counts and seeded tile selection.
+  Of 884 eligible player positions immediately before a warning, 318
+  were marked. Uniform sampling would predict about 145. West and east
+  neighbours were close to uniform. The inferred 2.5 selection weight
+  applies to the player's tile until drawn. Last row drills stay uniform.
+  Only [one clear](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA)
+  reached bursts 19–21. Later counts are inferred. The burst counts
+  include a twelfth clear, [a duo on 15 December](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
+  which reached burst 14.
+- OBS lightning dealt 11–27 in 35 hits across 11 distinct clears, about 19
+  on average. Normal and Expert raids hit alike, so the damage does not
+  scale with raid level. Solo and low-level values are unrecorded.
+- OBS three players occupied a second strike tile within the same burst
+  at replay ticks 3560, 4096 and 3756. Each took damage on the first
+  strike only. The simulation still renders every subsequent strike.
+- OBS the first row starts one tick after the first lightning warning.
+  Every 18 ticks another row breaks over four ticks, starting with a
+  group that includes the centre tile. Collision changes with each
+  group. The fragments follow the three-tick 2228 flight toward (32, 10).
+  Across 56 complete rows, none of the 922 neighbouring pairs away
+  from the centre fell together. The simulator draws each next batch
+  using the frequencies recorded for that neighbour's previous batch.
+- [Insanity](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+  speeds up the final phase. Practice infers an opening of four ticks
+  and two lightning bursts between rows instead of three. It retains
+  the [six-tick dodge cycle](https://www.reddit.com/r/ironscape/comments/1u0a9s7/toa_insanity_help/).
+
+### Energy Siphon timing
+
+The eleven distinct group clears and the solo clear include [a trio](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+and [a duo](https://outside.wiki/nepp/fight/xxu3uGr2SMplZGVEySOUUw).
+All use Tumeken in P3. The solo clear matched every offset below in its
+four waves. The other route is inferred. The skip deadline remains an
+estimate.
+
+| Reference tick | Offset | Observation |
+| --- | --- | --- |
+| Last slam | +3 | The channel starts, 0–3 ticks after the hit that crossed the threshold (48 of 48 waves). |
+| Channel starts | 0 | Tumeken changes to 11764 and plays 9682. |
+| Channel starts | +2 | Landing markers 1447 and outbound flights 2226 appear. |
+| Channel starts | +6 | The first skull 11772 appears after one tick of launch delay and three in flight. |
+| Last skull hit | +1 | The set disappears and 2226 flies back. |
+| Return launch | +1 | Tumeken changes to 11762 and recoils. |
+| Return launch | +2 | Reflected damage appears in 47 of 48 waves. One shows +1. The simulation follows the 58-cycle flight. |
+| Return launch | +10 | The next slam starts on the observed four-tick route. |
+
+OBS struck skulls change to untargetable 11773 on the following tick
+while the set is incomplete. Active skulls face away from the Warden.
+Reversed skulls turn back toward it. All 216 recorded volleys of 2227 before
+the return tick include every position, including reversed skulls. The
+two-tick pulse clock continues across all four waves in each clear.
+The starting offset varies, so practice picks it from the encounter seed.
+Partial pulses on the return tick are omitted.
+
+## Route differences
+
+[Nepp's group clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
+shows Elidinis walking from x16 to x21 one tile at a time at ticks
+2297–2301. Tumeken follows a mirrored path before chasing the player.
+Starting directly at Phase 2 skips the walk.
+
+The [strategy guide](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
+describes Akkha's phantom opening with ranged and switching every
+three attacks unless Stay Vigilant is enabled. Protect before launch.
+[Kephri's fireball](https://oldschool.runescape.wiki/w/Kephri%27s_Phantom)
+uses magic and gains a larger hit and a three-by-three area with Aerial
+Assault. In [Akkha's room](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg),
+9772 and 9774 precede projectile release by two ticks. The phantom
+checks protection at release and signals a change with a spear animation.
+In [Kephri's room](https://outside.wiki/laie/fight/aHnN_Ac3JE7nuu4O2jBrGA),
+all 50 paired fireballs rose for three ticks (1481), then locked the
+player's last completed tile before falling for three ticks (2266).
+Move after the shadow appears. Transferring those clips and timings
+to the phantoms, damage bands and residual damage through prayer are inferred.
+
+[Down Do Specs](https://oldschool.runescape.wiki/w/Down_Do_Specs) and
+[Better get movin'](https://oldschool.runescape.wiki/w/Better_get_movin%27)
+require the full fight at raid level 150 or higher. Perfect Wardens
+requires a team. Dropped the ball and No skipping allowed belong to
+Akkha and Ba-Ba, and Helpful spirit who? checks the whole raid.
+
+## Effects and timing
+
+The 3D energy packets follow the recorded lanes and the drones appear at
+the observed anchors. The shapes, colours, shield arcs and particle motion
+are inferred. Combat ticks drive the core burst, restoration pulse, floor
+impacts, skull fragments, lightning forks and final destruction. Flat mode
+keeps its tile markers. The decorative effects use no combat random draws.
+
+In the first nine distinct Outside group runs, player-targeted shots supported
+three ticks of flight for ordinary attacks (188 of 204) and four for
+divine attacks (19 of 20). The first divine attack appeared on casts
+four through seven when the shield lasted long enough. The later duos
+extend the observed range to cast eight. The simulator samples four
+through eight uniformly. The weights, repeats and alternate route are inferred.
+
+Each pillar special begins with three flashes per tick for four ticks.
+The floor slams, siphon flights, lightning and flying debris use cache
+graphics. Animation sounds accompany the separate recorded sound cues
+for core exposure, skulls, collapse, lightning and transitions. The
+background form changes four ticks after the first lightning warning.
+In the two duos, the attacking phantoms disappear three ticks after
+defeat. The five sections disappear at +22, then the background figure
+finishes at +25. Elidinis mirrors that timing by inference. The exposed
+edges of a breaking row and the brief sparks under lightning impacts
+are visual approximations. They never mark a safe tile or add a warning.
+
+## Sound and rendering checks
+
+The mix uses the nearest skull for each simultaneous landing or pulse.
+All skulls still emit their visuals. The gains are inferred from the
+cached samples. Lightning accents the first impact in each burst and
+attenuates the next two because the previous samples are still playing.
+Run `node test/test-wardens-audio.mjs` to check peak and sustained levels
+for the fourth wave, core, awakening, collapse, lightning and victory.
+This check excludes player sounds, music and sounds from animation frames.
+
+The 3D scene omits the transparent part of Ba-Ba's falling rock (2250)
+because it projects a vertical streak over the pit. The opaque rock and
+the separate target warning remain. The ruins, pillars, rows and tile
+templates each have a distinct mesh source ID so they can stay in the
+GPU cache together. Animated scenery is culled only when the full
+animation bounds are outside the camera view.
+
+To profile with a local test server running, set `TEST_ORIGIN` to its
+origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`.
+The test reports the WebGL renderer, viewport, average FPS, 95th percentile
+frame interval, median and 95th percentile build times, median command
+count, peak particle vertices, projectile launches per tick and reset time
+for P1 drones, P2 windmill, fourth skull wave, enrage and last row. Compare runs
+on the same hardware and viewport with similar system load. Frame intervals
+measure time between successive scene builds.
+
+## Inferred or missing
+
+- Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
+  solo skull targeting, energy lane selection, minimum charged-shot damage,
+  drone damage frames and charge meter under other blocking patterns.
+  Prayer checks, shield regeneration, special selection, pillar recharge
+  after interruptions, uninterrupted standard-speed beam intervals,
+  beam damage boundaries and timing on later downs remain approximate.
+- Verify bolt effects and the Dark bow special in recordings. Other
+  non-uniform specials need individual checks.
+- Verify threshold caps, skull skip timing, phantom targeting, the
+  alternate route and exact damage checks. The solo layouts come from
+  one clear. Each wave began three ticks after a slam in all 48 waves,
+  all on the four-tick cycle; the simulation does the same at every
+  speed, and a crossing after that tick waits for the next slam. On
+  Insanity the channel takes the tick of the next slam. Zebak's phantom
+  switched style on 27% of spits; the 0.3 chance and its damage range
+  are inferred from group clears near raid level 300. The order of tiles
+  within a row, displacement, exact Insanity acceleration, lightning
+  placement and density after the first 21 bursts are inferred.
+  The custom shockwave follows the simulated damage bands.
+- Solo practice omits team mechanics, path levels and supply selection.
+  The level-zero regression keeps the original non-raid potions. Run
+  `node test/test-wardens-levels.mjs` for seeded finite-health clears
+  with the Shadow preset on both routes at 150, 300 and 500, plus 500
+  with Ancient Haste, Acceleration, Penetration and Insanity. The scripts
+  use regular inputs and inspect simulated warnings. These are regression
+  checks and do not verify the inferred mechanics against live play.
+- The room judges Down Do Specs and Better get movin'. The remaining
+  normal Tombs tasks are untracked here, including Perfect Wardens,
+  Dropped the ball, No skipping allowed, Helpful spirit who?, Hardcore
+  Raiders, Hardcore Tombs, Perfect Het, Perfect Apmeken, Perfect Crondis,
+  I'm in a rush, Tomb Explorer, Tombs Speed Runner, You are not prepared,
+  Chompington, Perfect Akkha, Perfect Ba-Ba, Perfect Zebak, Perfect
+  Scabaras, Perfect Kephri, Tomb Looter and Tomb Raider. Expert tasks and
+  raid completions are outside the room's achievement tracking.
