@@ -108,9 +108,23 @@ export function initial(raid = 0) {
 export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.world.getPlayer()) {
   const npc = ctx.world.getNpc(source);
   if (!npc) return;
-  // OBS 0BroP9WsrWeD8xn5aRj1Lg returning core. Other heights and arc
-  // inferred. CACHE thirty client cycles per tick.
+  // OBS 0BroP9WsrWeD8xn5aRj1Lg and Y3k7Kc7xmn5NN4hLyC94WQ.
+  // CACHE thirty client cycles per tick. The alternate route is inferred.
   const returning = source === "core" && spotAnimId === 2240;
+  const path = returning
+    ? [80, 250, 20, 64, 60]
+    : {
+        2237: [350, 80, 40, 64, 30],
+        2238: [350, 80, 40, 64, 30],
+        2224: [400, 100, 12, 128, 0],
+        2241: [400, 100, 12, 128, 0],
+        2204: [400, 100, 12, 64, 0],
+        2206: [400, 100, 12, 64, 0],
+        2208: [400, 100, 12, 64, 0],
+        2210: [400, 40, 12, 64, 0],
+        2225: [400, 15, 40, 64, 23],
+        2240: [380, 50, 127, 124, 0],
+      }[spotAnimId];
   const animations = clipId ? [{ actorId: source, clipId, delayCycles: 0 }] : [];
   const projectiles = spotAnimId
     ? [
@@ -120,19 +134,12 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
           target: Array.isArray(target)
             ? { kind: "tile", position: [...target] }
             : { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
-          // OBS 2237/2238 wait a tick before moving. 2225 waits 23 cycles.
-          startDelayCycles: returning
-            ? 60
-            : spotAnimId === 2237 || spotAnimId === 2238
-              ? 30
-              : spotAnimId === 2225
-                ? 23
-                : 0,
+          startDelayCycles: path[4],
           endDelayCycles: delay * 30,
-          slope: returning ? 20 : 12,
-          startOffset: returning ? 64 : 48,
-          startHeight: returning ? 80 : 85,
-          endHeight: returning ? 250 : 30,
+          slope: path[2],
+          startOffset: path[3],
+          startHeight: path[0],
+          endHeight: path[1],
         },
       ]
     : [];

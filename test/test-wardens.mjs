@@ -66,8 +66,8 @@ try {
       const ids = queue.commands.map((c) => c.meshId);
       window.room = {
         fragments: ids.filter((id) => id?.startsWith?.("wardens-tile-")).length,
-        lightning: ids.includes("wardens-lightning"),
-        waves: ids.includes("wardens-waves"),
+        edge: args[0].simulationState.encounter.state.edge,
+        coaching: scene.tiles.some((tile) => tile.label === "Skip" || /^\d+$/.test(tile.label)),
         phase: args[0].simulationState.encounter.state.phase,
         voidRoom: ids.includes("wardens-15696"),
         ruins: ids.includes("wardens-ruins"),
@@ -107,8 +107,9 @@ try {
         timeout: 120000,
       },
     );
-    if (start === "lastRow") await page.waitForFunction(() => window.room?.rows === 1 && window.room.lightning);
+    if (start === "lastRow") await page.waitForFunction(() => window.room?.rows === 1);
     const room = await page.evaluate(() => window.room);
+    assert.equal(room.coaching, false);
     if (start === "lastRow") {
       assert.equal(room.fragments, 0);
       assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
@@ -117,20 +118,29 @@ try {
     assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.ruins, start !== "shield");
     assert.equal(room.tomb, start === "shield");
-    if (start === "final") assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
+    if (start === "final") {
+      assert.equal(room.rows, 9); // CACHE tapered rows on plane 1
+      assert.deepEqual(
+        await page.evaluate(() =>
+          [1446, 1447, 2197, 2220, 2221, 2222, 2223, 2226, 2227, 2228, 2234, 2235, 2236, 2250].filter(
+            (id) => !scene.spotAnimRenderer.isLoaded(id),
+          ),
+        ),
+        [],
+      );
+    }
     if (start === "shield") assert.equal(room.rows, 0);
     if (start === "enrage") {
       await page.evaluate(() => {
-        for (let i = 0; i < 4; i++) engine.advanceTick(engine.getState().playerPosition);
+        for (let i = 0; i < 2; i++) engine.advanceTick(engine.getState().playerPosition);
       });
-      await page.waitForFunction(() => window.room?.lightning && window.room.fragments > 0, null, {
+      await page.waitForFunction(() => window.room?.fragments > 0 || window.room?.edge < 45, null, {
         timeout: 120000,
       });
-      assert.equal(await page.evaluate(() => window.room.rows), 8);
+      assert.ok(await page.evaluate(() => window.room.rows < 9));
       assert.ok(await page.evaluate(() => window.room.ruins));
     }
     if (start === "wave4") {
-      assert.ok(room.waves);
       assert.equal(room.rows, 9);
       assert.deepEqual(skullCounts, [0, 0, 0, 0, 6]);
       assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {

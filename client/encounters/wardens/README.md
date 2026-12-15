@@ -5,6 +5,11 @@ Skulls 1–4, Enrage or Last row in setup. The route setting breaks a tie at the
 the phase two opponent when jumping ahead. Floor speed and the individual
 invocations are set separately.
 
+**Practice markers** and **Overhead hints** are independent and default
+to off. The normal attack graphics and sounds still play. The setup
+switch for last-row phantoms controls the attacking pair. The figure
+behind the platform is scenery.
+
 1. Attack the obelisk. Intercept energy in the east trough to fight
    Elidinis next, or the west trough to fight Tumeken. Watch the floor
    and dodge the drones. Charged shots are unavoidable in solo play.
@@ -206,6 +211,22 @@ views of the same clear once. See also [nepp's three-player clear](https://outsi
   group that includes the centre tile. Collision changes with each
   group. The fragments follow the three-tick 2228 flight toward (32, 10).
 
+## Effects and timing
+
+In nine distinct Outside group runs, player-targeted shots supported
+three ticks of flight for ordinary attacks (188 of 204) and four for
+divine attacks (19 of 20). The first divine attack appeared on casts
+four through seven when the shield lasted long enough. The simulator
+samples those slots uniformly. Repeats and the opposite route are inferred.
+
+Each pillar special begins with three flashes per tick for four ticks.
+The floor slams, siphon flights, lightning and flying debris use cache
+graphics. Animation sounds accompany the separate recorded sound cues
+for core exposure, skulls, collapse, lightning and transitions. The
+background form changes four ticks after the first lightning warning.
+The five-part defeat takes 22 ticks for Tumeken and is mirrored for
+Elidinis by inference.
+
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
@@ -220,8 +241,8 @@ views of the same clear once. See also [nepp's three-player clear](https://outsi
   phantom targeting, the alternate route and exact damage checks.
   The group logs do not establish the solo layouts. The order of tiles
   within a row, displacement, lightning placement and density after the
-  first 18 bursts are inferred. Slams, shockwaves, siphon pulses,
-  fragments and lightning use custom practice visuals.
+  first 18 bursts are inferred. Shockwaves and Kephri impacts still
+  use custom visuals.
 - Solo practice omits team mechanics, path levels and raid
   supplies. Scripted clears use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining

@@ -12,6 +12,7 @@ import {
   rowWidth,
 } from "./floor.js";
 import { cue, name, say, spit } from "./actors.js";
+import { floorSlam, effect, graphic, pillarFlashes } from "./effects.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
@@ -113,7 +114,7 @@ export function charge(f, c) {
     line.shot = !line.shot;
     line.releaseAt = c.tick + 3;
     cue(c, side, "release");
-    say(c, side, line.charged ? "Charged shot!" : "Drones!");
+    if (f.config.wardenHints) say(c, side, line.charged ? "Charged shot!" : "Drones!");
   }
 }
 
@@ -123,7 +124,7 @@ function cast(f, c, source, style, divine = false, animate = true) {
     : { range: 2241, magic: source === "shield" ? 2224 : 2208 }[style]; // CACHE
   const delay = divine ? 4 : style === "melee" ? 0 : 3;
   const label = divine ? "Divine projectile" : source === "shield" ? "Warden" : source;
-  say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
+  if (f.config.wardenHints) say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
   cue(c, source, animate && source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
   // WIKI 22 base maximum for the active Warden, other ranges inferred.
   queue(f, c, delay, label + " " + style, divine ? [26, 48] : source === "shield" ? [6, 22] : [6, 26], [], style);
@@ -141,10 +142,11 @@ export function shield(f, c) {
     const { style, divine, tile } = f.shot;
     f.shot = null;
     if (tile) {
-      say(c, "shield", "Imprisonment!");
+      if (f.config.wardenHints) say(c, "shield", "Imprisonment!");
       // OBS 2210 lasts 120 cycles at standard speed, 90 with Acceleration.
       const flight = f.config.acceleration ? 3 : 4;
       cue(c, "shield", null, 2210, flight, tile);
+      effect(c, { graphics: [graphic(1447, tile)] });
       queue(f, c, flight, "Imprisonment", [8, 18], [tile], "typeless", { bind: true });
     } else {
       if (divine) c.setProtectionPrayer(null);
@@ -153,6 +155,9 @@ export function shield(f, c) {
   }
   if (c.tick >= f.attackAt) {
     const close = isNpcInAttackRange(npc, player, 1);
+    // OBS first divine on casts 4–7 in Outside groups reaching it.
+    // Equal weighting and the alternate route are inferred.
+    f.specialAt ??= 4 + Math.floor(f.random() * 4);
     const special = ++f.casts >= f.specialAt;
     const divine = special && f.core.hp > 0.55 * f.core.maxHp; // WIKI
     const bind = special && !divine;
@@ -169,6 +174,11 @@ export function shield(f, c) {
     }
     f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS six ticks fast, seven standard
   }
+  // OBS the last charging stage leads 9728 by eight ticks with
+  // Acceleration, ten on standard. The earlier stage is approximate on restarts.
+  if (f.beamAt - c.tick === (f.config.acceleration ? 20 : 28)) cue(c, "pillar", "build");
+  if (f.beamAt - c.tick === (f.config.acceleration ? 8 : 10)) cue(c, "pillar", "peak");
+  for (const [tick, clip] of f.pillarClips) if (c.tick === tick) cue(c, "pillar", clip);
   if (c.tick >= f.beamAt) {
     // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
     const cycle = ["converge", "windmill", "skull"];
@@ -176,7 +186,20 @@ export function shield(f, c) {
     const type = cycle[f.patternIndex];
     f.patternIndex = (f.patternIndex + 1) % cycle.length;
     cue(c, "pillar", "beam");
-    say(c, "pillar", type === "skull" ? "Lightning skull" : type === "converge" ? "Converging beam" : "Windmill");
+    pillarFlashes(f, c, type);
+    // OBS 9727/9732/9733, then 9729 and 9724. Skull duration varies.
+    const coolAt = c.tick + { skull: 21, converge: 13, windmill: 37 }[type];
+    f.pillarClips = [
+      [c.tick + (type === "skull" ? 2 : 1), type],
+      [coolAt, "cool"],
+      [coolAt + 3, "charge"],
+    ];
+    if (f.config.wardenHints)
+      say(
+        c,
+        "pillar",
+        type === "skull" ? "Lightning skull" : type === "converge" ? "Converging beam" : "Windmill",
+      );
     // OBS ten 2225 launches at two-tick intervals, each with four ticks of flight.
     if (type === "skull") f.skullAt = c.tick + 3;
     const count = type === "converge" ? 24 : type === "windmill" ? 12 : 0;
@@ -198,6 +221,7 @@ export function shield(f, c) {
     // Inferred solo target selection within the arena.
     const tile = [22 + Math.floor(f.random() * 21), 23 + Math.floor(f.random() * 23)];
     cue(c, "pillar", null, 2225, 4, tile);
+    effect(c, { graphics: [graphic(1447, tile)] });
     queue(
       f,
       c,
@@ -221,7 +245,9 @@ export function slam(f, c) {
   if (c.tick < f.attackAt) return;
   const side = slams[f.slamIndex];
   cue(c, "restored", side);
-  say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
+  floorSlam(c, side);
+  if (f.config.wardenHints)
+    say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
   // Inferred hit check on the first whole tick at or after the recorded graphic.
   const groups = Map.groupBy(
     finalFloor.filter(([x]) => !safe(x, side)),
@@ -249,7 +275,7 @@ export function phantoms(f, c) {
           ? "magic"
           : "range";
     if (source === "Zebak") {
-      say(c, source, style.toUpperCase());
+      if (f.config.wardenHints) say(c, source, style.toUpperCase());
       spit(c, style);
       // OBS four ticks to split, three to arrival. Inferred damage check on arrival.
       queue(f, c, 7, source + " " + style, [6, 26], [], style);
@@ -260,7 +286,11 @@ export function phantoms(f, c) {
   if (f.waves >= 3 && c.tick >= f.bombAt) {
     // WIKI second phantom at third wave
     const source = f.side === "west" ? "Ba-Ba" : "Kephri";
-    if (source === "Ba-Ba") cue(c, source, "throw");
+    if (source === "Ba-Ba") {
+      cue(c, source, "throw");
+      // OBS 2250 begins twenty cycles after the throw.
+      effect(c, { graphics: [graphic(2250, c.world.getPlayer().position, 20)] });
+    }
     const radius = source === "Kephri" && f.config.aerialAssault ? 1 : 0;
     queue(f, c, 4, source + " impact", [10, 28], circle(c.world.getPlayer().position, radius));
     f.bombAt = c.tick + period;

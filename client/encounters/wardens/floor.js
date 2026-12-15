@@ -123,29 +123,36 @@ export function displaceFromSkulls(pos, positions) {
     .sort(([x, y], [a, b]) => (x - 32) ** 2 + (y - 41) ** 2 - (a - 32) ** 2 - (b - 41) ** 2)[0];
 }
 export function markers(state, flat = false) {
+  const guides = state.config?.wardenMarkers;
   const result = new Map();
   function paint(tile, color, opacity = 0.65, label) {
     result.set(key(tile), { x: tile[0], y: tile[1], color, opacity, ...(label ? { label } : {}) });
   }
   if (state.phase === "obelisk") {
-    for (const side of ["east", "west"]) {
-      for (const p of trough(side)) paint(p, side === "east" ? "#FFA634" : "#4FD7FA", 0.36);
-      paint([side === "east" ? 36 : 28, 34], "#FFDF8F", 0.75, side === "east" ? "Tumeken" : "Elidinis");
-    }
+    if (guides)
+      for (const side of ["east", "west"]) {
+        for (const p of trough(side)) paint(p, side === "east" ? "#FFA634" : "#4FD7FA", 0.36);
+        paint([side === "east" ? 36 : 28, 34], "#FFDF8F", 0.75, side === "east" ? "Tumeken" : "Elidinis");
+      }
     for (const tile of state.energy ?? []) paint(tile, "#ffed9c", 1, "◆");
   }
-  if (state.phase === "obelisk" && state.warnings.filter((h) => h.source.endsWith(" drones")).length === 2)
+  if (
+    guides &&
+    state.phase === "obelisk" &&
+    state.warnings.filter((h) => h.source.endsWith(" drones")).length === 2
+  )
     for (const tile of stairs) paint(tile, "#37F597", 0.8, "Stairs");
-  if (state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
-  if (state.phase === "siphons") {
+  if (guides && state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
+  if ((guides || flat) && state.phase === "siphons") {
     // Inferred skip lanes from the public Kr0t9emh practice markers.
-    for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
+    if (guides) for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
     for (const [i, p] of state.skullTiles.entries()) {
-      if (state.tick < state.spawnAt) paint(p, "#f7ba56", 0.55, String(i + 1));
-      else if (state.activeSkulls.some((tile) => key(tile) === key(p))) paint(p, "#ff917a", 0.7, String(i + 1));
+      if (state.tick < state.spawnAt) paint(p, "#f7ba56", 0.55, guides ? String(i + 1) : undefined);
+      else if (state.activeSkulls.some((tile) => key(tile) === key(p)))
+        paint(p, "#ff917a", 0.7, guides ? String(i + 1) : undefined);
     }
   }
-  if (state.phase === "final" && !state.waveEnd) {
+  if (guides && state.phase === "final" && !state.waveEnd) {
     for (const x of [31, 32, 33]) paint([x, 40], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
   }
   if (state.phase === "enrage") {
@@ -155,12 +162,23 @@ export function markers(state, flat = false) {
           paint(tile, "#1D0D2B", 0.96);
           result.get(key(tile)).fillOpacity = 1;
         }
-    if (state.fall?.y === state.edge || (state.collapseAt !== null && state.collapseAt - state.tick <= 3))
+    if (
+      (guides || flat) &&
+      (state.fall?.y === state.edge || (state.collapseAt !== null && state.collapseAt - state.tick <= 3))
+    )
       for (const p of finalFloor) if (p[1] === state.edge && supported(p, state)) paint(p, "#FF9339", 0.95);
   }
   // The most imminent impact owns the tile when attacks overlap.
   for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
+      if (
+        !guides &&
+        !flat &&
+        !warning.source.endsWith(" drones") &&
+        warning.source !== "Kephri impact" &&
+        warning.source !== "Siphon shockwave"
+      )
+        continue;
       if (state.phase === "enrage" && !supported(tile, state)) continue;
       const urgent = warning.due - state.tick <= 1;
       const color =

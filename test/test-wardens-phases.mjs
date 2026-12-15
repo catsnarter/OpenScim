@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import { attack, equip, offensive, special, use } from "../tools/determinism/scenarios/common.mjs";
-import { beams, center, drones, droneCenters, safe, trough } from "../client/encounters/wardens/floor.js";
+import { beams, center, drones, droneCenters, safe, trough, markers } from "../client/encounters/wardens/floor.js";
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
+const { enrageEffects, siphon, wardensAudio } = await import("../client/encounters/wardens/effects.js");
+const { cue } = await import("../client/encounters/wardens/actors.js");
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts, queue, enrage, slam } = await import("../client/encounters/wardens/attacks.js");
+const { charge, shield, impacts, queue, enrage, slam, phantoms } =
+  await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
 const scaled = new WardensEncounter();
@@ -139,6 +142,7 @@ for (const acceleration of [false, true]) {
   assert.ok(f.getArenaConfig().walkableTiles.has("25,46"));
   blocker.position = [26, 41];
   const cast = f.attackAt;
+  assert.equal(cast - 1, acceleration ? 6 : 7);
   shield(f, { ...context, tick: cast });
   blocker.position[0] = 28;
   shield(f, { ...context, tick: cast + 1 });
@@ -154,10 +158,36 @@ for (const acceleration of [false, true]) {
   f.patternIndex = 0;
   for (const [index, period] of [38, 62, 46].entries()) {
     const tick = f.beamAt;
-    shield(f, { ...context, tick });
+    const flashes = [];
+    shield(f, { ...context, tick, tickEvents: { emit: (e) => flashes.push(...(e.graphics ?? [])) } });
+    // OBS four bursts of three, on the perimeter around the pillar.
+    assert.equal(flashes.length, 12);
+    for (const [i, g] of flashes.entries()) {
+      const [x, y] = g.target.position;
+      assert.equal(Math.max(Math.abs(x - 32), Math.abs(y - 34)), 2);
+      assert.equal(g.spotAnimId, [2199, 2200, 2198][index]);
+      assert.equal(g.delayCycles, 30 * Math.floor(i / 3));
+    }
     assert.equal(f.beamAt - tick, period + (acceleration ? 0 : 8));
     assert.equal(f.patternIndex, (index + 1) % 3);
   }
+}
+// WIKI Tumeken P2 leads to Akkha and Kephri. Test both invocations
+// against the same roll and the same target, away from the edges.
+for (const enabled of [false, true]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({
+    wardenStart: "enrage",
+    wardenRoute: "east",
+    stayVigilant: enabled,
+    aerialAssault: enabled,
+  });
+  f.random = () => 0.75;
+  const player = { ...blocker, position: [32, 41] };
+  phantoms(f, { ...ctx, tick: 1, world: { ...ctx.world, getPlayer: () => player } });
+  assert.equal(f.pending[0].attackType, enabled ? "magic" : "range");
+  assert.equal(f.pending[1].source, "Kephri impact");
+  assert.equal(f.pending[1].tiles.length, enabled ? 9 : 1);
 }
 const { getCombatAchievements } = await import("../client/combatAchievements/tracker.js");
 
@@ -281,8 +311,8 @@ for (const scenario of scenarios.slice(0, 2)) {
   assert.ok(edge >= 37 && edge <= 45);
   const expected =
     scenario.mechanics.wardenRoute === "east"
-      ? [11756, 11770, 11761, 11777, 11776]
-      : [11753, 11771, 11762, 11774, 11775]; // OBS Elidinis, inferred counterpart
+      ? [11756, 11770, 11761, 11777, 11776, 11759, 11767, 11768, 11766]
+      : [11753, 11771, 11762, 11774, 11775, 11760, 11767, 11768, 11765]; // OBS Elidinis, inferred counterpart
   for (const id of expected) assert.ok(forms.has(id), "missing form " + id);
 }
 
@@ -334,7 +364,7 @@ for (const [lastLightning, count] of [
   assert.equal(row.getArenaConfig().walkableTiles.size, 9);
   assert.deepEqual(
     row.createNpcs().map((n) => n.id),
-    ["restored"],
+    ["restored", "phantom-enraged"],
   );
   for (let tick = 1; tick <= 3; tick++) {
     row.tick = tick;
@@ -357,10 +387,25 @@ assert.deepEqual(fight.phantom(0).position, [39, 33]);
 assert.deepEqual(fight.phantom(1).position, [21, 33]);
 // OBS 9675 east covers 78 tiles. The side and rear of the platform
 // receive their graphics later even when one coordinate is close.
+for (const [wardenSpeed, period] of Object.entries({ standard: 7, overclocked: 6, double: 4, insanity: 3 })) {
+  const speed = new WardensEncounter();
+  speed.configureRunStart({ wardenStart: "final", wardenSpeed });
+  slam(speed, { ...ctx, tick: 10 });
+  assert.equal(speed.attackAt, 10 + period);
+}
+
 const testSlam = new WardensEncounter();
 testSlam.configureRunStart({ wardenStart: "final", wardenRoute: "west", wardenSpeed: "double" });
 assert.equal(testSlam.attackAt, 6);
-slam(testSlam, { ...ctx, tick: 10 });
+const visuals = [];
+const tickEvents = { emit: (event) => visuals.push(event) };
+slam(testSlam, { ...ctx, tickEvents, tick: 10 });
+assert.ok(!visuals.some((e) => e.type === "overhead_text"));
+const impacts3d = visuals.flatMap((e) => e.graphics ?? []);
+assert.equal(impacts3d.length, 78);
+assert.ok(impacts3d.every((g) => g.spotAnimId >= 2220 && g.spotAnimId <= 2223));
+assert.equal(impacts3d.find((g) => String(g.target.position) === "38,39").delayCycles, 96);
+assert.equal(markers(testSlam.getSnapshot().state).length, 0);
 assert.equal(testSlam.attackAt, 14);
 // OBS 1447 to first phantom animations in the three group waves.
 for (const [wave, spit, bomb] of [
@@ -380,6 +425,12 @@ assert.equal(dueAt(32, 37), 12);
 assert.equal(dueAt(38, 39), 14);
 assert.equal(dueAt(32, 45), 14);
 assert.equal(dueAt(31, 37), undefined);
+testSlam.config.wardenHints = true;
+testSlam.config.wardenMarkers = true;
+slam(testSlam, { ...ctx, tickEvents, tick: 14 });
+assert.ok(visuals.some((e) => e.type === "overhead_text" && e.overheadText === "Move east"));
+assert.ok(markers(testSlam.getSnapshot().state).some((m) => m.color === "#37F597"));
+
 // OBS 1446, 2197 and 2228. Test every intermediate collision mask,
 // displacement on losing support, and continued last-row warnings.
 const runner = { position: [32, 45], facing: 0 };
@@ -416,7 +467,39 @@ assert.equal(fight.edge, 37);
 const tiles = fight.getArenaConfig().walkableTiles;
 assert.equal(tiles.size, 9);
 assert.ok([...tiles].every((tile) => tile.endsWith(",37")));
-// Lost tiles fly toward the recorded target, then leave the draw queue.
+// OBS 2228 replaces a tile as soon as it leaves collision. A single
+// crackle plays on each impact tick, regardless of how many tiles strike.
+const storm = new WardensEncounter();
+storm.configureRunStart({ wardenStart: "enrage" });
+for (let tick = 1; tick <= 6; tick++) {
+  storm.tick = tick;
+  const context = { ...ctx, tick, tickEvents };
+  enrage(storm, context);
+  enrageEffects(storm, context);
+  impacts(storm, context);
+}
+const debris = visuals.flatMap((e) => e.projectiles ?? []).filter((p) => p.spotAnimId === 2228);
+assert.equal(debris.length, 21);
+assert.equal(new Set(debris.map((p) => p.sourcePosition.join(","))).size, 21);
+assert.ok(debris.every((p) => p.endDelayCycles === 90 && String(p.target.position) === "32,10"));
+assert.equal(visuals.filter((e) => e.wardenSound === "strike").length, 3);
+const audio = wardensAudio.rules.inferno_visual;
+assert.equal(audio.resolve({}).kind, "pass");
+const collapse = audio.resolve(visuals.find((e) => e.wardenSound === "collapse"));
+assert.deepEqual(
+  collapse.sound.map((s) => s.delayCycles),
+  [0, 30, 60, 90],
+);
+assert.ok(collapse.sound.every((s) => s.channel === "area" && String(s.position) === "32,45"));
+siphon({ tickEvents }, layouts[0], "launch");
+assert.ok(visuals.at(-1).projectiles.every((p) => p.startDelayCycles === 30 && p.endDelayCycles === 120));
+siphon({ tickEvents }, layouts[0], "clear");
+assert.equal(visuals.at(-1).projectiles[0].endDelayCycles, 58);
+assert.equal(audio.resolve(visuals.at(-1)).sound[0].id, 6087);
+const fromShield = { tickEvents, world: { getPlayer: () => blocker, getNpc: () => testSlam.shieldNpc() } };
+cue(fromShield, "shield", null, 2241, 3);
+const shot = visuals.at(-1).projectiles[0];
+assert.deepEqual([shot.startHeight, shot.endHeight, shot.startOffset, shot.endDelayCycles], [400, 100, 128, 90]);
 const tomb = {},
   troughMesh = {},
   playerMesh = {};
@@ -434,7 +517,10 @@ const scene = {
     },
     rows: Array.from({ length: 9 }, (_, i) => ({
       cachedLocMeshes: [{ meshId: "wardens-row-" + (37 + i) }],
-      tiles: new Map([[30, { cachedLocMeshes: [{ meshId: "wardens-tile-30-38" }] }]]),
+      tiles: new Map([
+        [30, [{ meshId: "tile30" }]],
+        [31, [{ meshId: "tile31" }]],
+      ]),
       renderLocs(q) {
         q.commands.push(...this.cachedLocMeshes);
       },
@@ -451,7 +537,7 @@ function draw(time, edge = 37) {
     phase: "enrage",
     tick: Math.floor(time),
     edge,
-    fall: edge === 37 ? { y: 38, at: { 30: 128 } } : null,
+    fall: edge <= 38 ? { y: 38, at: { 30: 128, 31: 129 } } : null,
     warnings: [],
     strikes: [
       {
@@ -470,11 +556,10 @@ function draw(time, edge = 37) {
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
   return queue.commands;
 }
-const dropping = draw(128.5);
-assert.ok(dropping.find((c) => c.meshId === "wardens-tile-30-38").modelMatrix[14] > 0);
-const bolts = dropping.find((c) => c.meshId === "wardens-lightning");
-assert.ok(bolts.positions.every((v, i) => i % 3 !== 1 || v <= 38));
-assert.ok(!draw(132).some((c) => c.meshId === "wardens-tile-30-38"));
+const dropping = draw(128.5, 38);
+assert.ok(!dropping.some((c) => c.meshId === "tile30"));
+assert.ok(dropping.some((c) => c.meshId === "tile31"));
+assert.ok(!draw(132).some((c) => c.meshId === "tile31"));
 assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
 const rules = fight.getEngineRules();
 const skull = { id: "skull-1-1" };

@@ -11,6 +11,7 @@ import {
   other,
   name,
   starts,
+  statues,
   playerStart,
   finalStart,
   finalTile,
@@ -20,6 +21,7 @@ import {
 } from "./actors.js";
 import { charge, shield, slam, slams, phantoms, enrage, impacts, queue, shockwave } from "./attacks.js";
 import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
+import { effect, enrageEffects, pillarEffects, siphon } from "./effects.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -35,6 +37,8 @@ const defaults = {
   wardenLevel: "0",
   wardenRoute: "west",
   wardenSpeed: "standard",
+  wardenHints: false,
+  wardenMarkers: false,
   ancientHaste: false,
   acceleration: false,
   penetration: false,
@@ -97,6 +101,8 @@ const toggles = [
     ],
   },
   ...Object.entries({
+    wardenMarkers: "Practice markers",
+    wardenHints: "Overhead hints",
     ancientHaste: "Ancient Haste",
     acceleration: "Acceleration",
     penetration: "Penetration",
@@ -152,7 +158,7 @@ export class WardensEncounter {
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
-    this.specialAt = 6; // OBS typical first divine projectile, other runs vary
+    this.specialAt = null;
     this.shieldPosition = [...starts[this.side]];
     this.coreTile = null;
     this.downs = 0;
@@ -178,6 +184,7 @@ export class WardensEncounter {
     this.lastShieldHit = 0;
     this.deadline = 0;
     this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
+    this.pillarClips = [];
     this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
     this.spellAt = this.phase === "enrage" ? 1 : 5;
     this.bombAt = this.phase === "enrage" ? 1 : 7;
@@ -300,6 +307,20 @@ export class WardensEncounter {
     }
     return n;
   }
+  dormant() {
+    const side = other(this.side);
+    // CACHE dormant pair, OBS east statue during Elidinis P2.
+    return actor("dormant", side === "east" ? 11760 : 11759, statues[side], { decor: true });
+  }
+  backdrop(enraged = false) {
+    // OBS 11767 behind the arena. This figure never launches attacks.
+    const n = actor(enraged ? "phantom-enraged" : "phantom", enraged ? 11768 : 11767, [28, 7], {
+      size: 8,
+      decor: true,
+    });
+    n.facing = 1030;
+    return n;
+  }
   phantom(i) {
     const side = other(this.side);
     const id = side === "east" ? ["Zebak", "Ba-Ba"][i] : ["Akkha", "Kephri"][i];
@@ -307,10 +328,11 @@ export class WardensEncounter {
   }
   createNpcs() {
     if (this.phase === "obelisk") return initial(this.raid);
-    if (this.phase === "shield") return [this.shieldNpc(), this.pillar()];
+    if (this.phase === "shield") return [this.shieldNpc(), this.pillar(), this.dormant()];
     const show = !this.lastRow || this.config.lastPhantoms !== "off";
     return [
       this.restored(),
+      this.backdrop(this.phase === "enrage"),
 
       ...(show && this.waves >= 2 ? [this.phantom(0)] : []),
       ...(show && this.waves >= 3 ? [this.phantom(1)] : []),
@@ -332,8 +354,14 @@ export class WardensEncounter {
     if (this.phase === "waking" && c.tick === this.deadline - 15) {
       // OBS broken obelisk to powered Warden is two ticks. Leave the
       // statue in view through the wake animation before it moves.
+      // OBS 9663 and 9669 begin together two ticks after the pillar breaks.
+      cue(c, this.side, "awaken");
       c.despawnNpc(other(this.side));
-      say(c, this.side, name(this.side) + " awakens!");
+      c.spawnNpc(this.dormant());
+      cue(c, "dormant", "sleep");
+      cue(c, "pillar", "charge");
+      effect(c, { wardenSound: "awaken" });
+      if (this.config.wardenHints) say(c, this.side, name(this.side) + " awakens!");
     }
     if (this.phase === "waking" && c.tick >= this.deadline) {
       c.despawnNpc(this.side);
@@ -349,25 +377,38 @@ export class WardensEncounter {
       this.startShield(c);
     }
     if (this.phase === "defeated" && c.tick >= this.deadline) {
-      c.despawnNpc("kneeling");
-      c.despawnNpc("pillar");
       this.phase = "restoring";
-      say(c, "player", name(other(this.side)) + " is restored!");
+      if (this.config.wardenHints) say(c, "player", name(other(this.side)) + " is restored!");
       this.deadline = c.tick + 15; // OBS restoration message to first definition
     }
+    // OBS 9734 starts nine ticks after the final core dies.
+    if (this.phase === "restoring" && c.tick === this.deadline - 10) cue(c, "pillar", "collapse");
     if (this.phase === "restoring" && c.tick >= this.deadline) {
+      c.despawnNpc("kneeling");
+      c.despawnNpc("pillar");
+      c.despawnNpc("dormant");
       this.phase = "final";
       setArenaConfig(this.getArenaConfig());
       c.teleportPlayer(finalStart, 0);
       c.spawnNpc(this.restored());
+      c.spawnNpc(this.backdrop());
       this.attackAt = c.tick + this.openingDelay();
       this.mark("Phase 3");
     }
     if (this.phase === "obelisk") charge(this, c);
     if (this.phase === "shield") shield(this, c);
+    if (["shield", "falling", "core"].includes(this.phase)) pillarEffects(this, c);
+    if (this.returnAt !== null && c.tick === this.returnAt + 1 && this.phase === "final")
+      cue(c, "restored", "recoil"); // OBS 9680
     if (this.phase === "final") slam(this, c);
     if (this.phase === "enrage") {
+      // OBS background form changes four ticks after the first warning.
+      if (c.tick === this.lightningAt + 4 && c.world.getNpc("phantom")) {
+        c.despawnNpc("phantom");
+        c.spawnNpc(this.backdrop(true));
+      }
       if (enrage(this, c)) setArenaConfig(this.getArenaConfig());
+      enrageEffects(this, c);
     }
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
     this.strikes = this.pending.filter(
@@ -391,14 +432,14 @@ export class WardensEncounter {
     // four ticks after reformation. Next special slot is inferred.
     this.attackAt = c.tick + (this.downs ? 4 : 8);
     this.casts = 0;
-    this.specialAt = this.downs ? (this.core.hp <= this.core.maxHp * 0.55 ? 1 : 2) : 6;
+    this.specialAt = this.downs ? (this.core.hp <= this.core.maxHp * 0.55 ? 1 : 2) : null;
     if (this.downs) cue(c, "shield", "rise");
     if (!this.downs) {
       this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
-      cue(c, "pillar", "charge");
+      if (this.config.wardenStart === "shield") cue(c, "pillar", "charge");
     } else this.beamAt = c.tick + this.beamRemaining;
     this.lastShieldHit = c.tick;
-    say(c, "shield", "Use " + this.style);
+    if (this.config.wardenHints) say(c, "shield", "Use " + this.style);
     if (!this.downs) this.mark("Phase 2");
   }
   openCore(c, n) {
@@ -410,6 +451,7 @@ export class WardensEncounter {
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
+    this.pillarClips = [];
     // OBS interrupted attacks restart within 25-31 ticks on standard,
     // 20-25 when accelerated. Inferred cap for the remaining charge.
     const recharge = this.config.acceleration ? 24 : 28;
@@ -451,7 +493,8 @@ export class WardensEncounter {
         maximum: this.core.maxHp,
       }),
     );
-    say(c, "kneeling", "Core exposed!");
+    if (this.config.wardenHints) say(c, "kneeling", "Core exposed!");
+    effect(c, { wardenSound: "core", soundTiles: [this.coreTile] });
     this.mark("Core " + this.downs);
   }
   closeCore(c) {
@@ -465,6 +508,8 @@ export class WardensEncounter {
       return;
     }
     this.phase = "defeated";
+    cue(c, "kneeling", "collapse");
+    cue(c, "dormant", "restore"); // OBS 9664 at final core defeat
     this.pending = [];
     this.boundUntil = 0;
     this.deadline = c.tick + 4; // OBS final core damage to restoration message
@@ -494,8 +539,9 @@ export class WardensEncounter {
       this.spellAt = c.tick + [8, 4, 5][this.waves - 2];
       if (this.waves >= 3) this.bombAt = c.tick + (this.waves === 3 ? 8 : 5);
     }
+    siphon(c, positions, "launch");
     this.mark("Siphons " + this.waves);
-    say(c, "restored", "Destroy the siphons!");
+    if (this.config.wardenHints) say(c, "restored", "Destroy the siphons!");
   }
   finishWave(c, n) {
     if (c.tick < this.spawnAt) return;
@@ -505,6 +551,7 @@ export class WardensEncounter {
       const moved = displaceFromSkulls(player.position, positions);
       if (moved) c.teleportPlayer(moved, player.facing);
       this.activeSkulls = positions;
+      effect(c, { wardenSound: "landing", soundTiles: positions });
       this.skulls = positions.map((p, i) => {
         const id = "skull-" + this.waves + "-" + i;
         c.spawnNpc(actor(id, ids.skull, p, { size: 1, hp: 1 })); // WIKI solo
@@ -517,12 +564,16 @@ export class WardensEncounter {
       .filter((n) => n?.alive)
       .map((n) => [...n.position]);
     const remaining = this.activeSkulls.length;
+    // OBS 2227 begins one tick after landing and repeats every two.
+    if (remaining && c.tick < this.deadline && (c.tick - this.spawnAt) % 2 === 1)
+      siphon(c, this.activeSkulls, "pulse");
     if (remaining && c.tick < this.deadline) return;
     if (remaining) {
       this.skipped++;
       shockwave(this, c, remaining);
     } else {
       this.returnAt = c.tick;
+      siphon(c, layouts[this.waves - 1], "clear");
       n.vitals.hp = Math.max(1, n.vitals.hp - Math.round(n.vitals.maxHp * 0.053)); // WIKI
     }
     for (const id of this.skulls) if (c.world.getNpc(id)) c.despawnNpc(id);
@@ -539,6 +590,8 @@ export class WardensEncounter {
         : (this.waveEnd ?? c.tick) + this.interval;
   }
   processPostTick(c) {
+    if (this.outcome.phase === "resolving" && c.tick === this.outcome.completionTick)
+      cue(c, "phantom-enraged", "end");
     if (this.outcome.phase === "resolving" && c.tick >= this.outcome.completionTick)
       this.outcome = { ...this.outcome, phase: "victory" };
     if (this.outcome.phase !== "active") return [];
@@ -586,6 +639,7 @@ export class WardensEncounter {
         this.lightningAt = c.tick + 5; // OBS 9684 to 1446
         this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
+        cue(c, "phantom", "enrage");
       }
     }
     return [];
@@ -593,12 +647,25 @@ export class WardensEncounter {
   onNpcDefeated(defeat, c, ownership) {
     if (defeat.npcId !== "restored" || ownership !== "encounter-owned") return;
     this.pending = [];
+    effect(c, { wardenSound: "defeat" });
+    // OBS 0BroP9WsrWeD8xn5aRj1Lg, five successive sections of Tumeken's
+    // destruction are animated together for 22 ticks. Alternate route inferred.
+    const sections = [];
+    c.despawnNpc("restored");
+    for (let i = 0; i < 5; i++) {
+      const id = "ruin-" + i;
+      sections.push(id);
+      const part = actor(id, this.side === "west" ? 11765 : 11766, [30, 32 - 5 * i], { decor: true });
+      part.facing = 1024;
+      c.spawnNpc(part);
+      cue(c, id, "break" + i);
+    }
     this.outcome = {
       phase: "resolving",
       decisiveTick: defeat.tick,
-      completionTick: defeat.tick + 5, // inferred
+      completionTick: defeat.tick + 22, // OBS Tumeken, inferred Elidinis
       primaryActorId: "restored",
-      completionActorIds: ["restored"],
+      completionActorIds: sections,
     };
   }
   getSnapshot() {

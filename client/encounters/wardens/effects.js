@@ -1,0 +1,184 @@
+import { createSeededRandom } from "../../engine/random.js";
+import { emitInfernoVisual } from "../inferno/events.js";
+import { finalFloor, safe, slamDelay, supported } from "./floor.js";
+
+// OBS Outside 0BroP9WsrWeD8xn5aRj1Lg and Y3k7Kc7xmn5NN4hLyC94WQ.
+// Only server sounds go here. The cache already plays the frame sounds
+// for kneeling, core pulses, slams and attacks.
+const sounds = {
+  core: [[6201, 0, 15]],
+  landing: [[6159, 0, 6]],
+  pulse: [[6230, 0, 7]],
+  clear: [
+    [6087, 0],
+    [6183, 50],
+    [6038, 59],
+    [6110, 73],
+    [6243, 73],
+    [6215, 120],
+    [6115, 188],
+  ],
+  strike: [[6116, 0]],
+  crack: [[6160, 0]],
+  collapse: [
+    [6247, 0, 9],
+    [6153, 30, 9],
+    [6124, 60, 9],
+    [6219, 90, 9],
+  ],
+  awaken: [
+    [6065, 0],
+    [6167, 164],
+  ],
+  defeat: [
+    [6143, 0],
+    [6044, 330],
+  ],
+};
+
+export const wardensAudio = {
+  layerName: "wardens",
+  rules: {
+    inferno_visual: {
+      preloadIds: Object.values(sounds)
+        .flat()
+        .map(([id]) => id),
+      resolve({ wardenSound, soundTiles }) {
+        if (!Object.hasOwn(sounds, wardenSound)) return { kind: "pass" };
+        return {
+          kind: "play",
+          sound: sounds[wardenSound].flatMap(([id, delayCycles, range]) =>
+            range
+              ? soundTiles.map((position) => ({ channel: "area", id, delayCycles, range, position }))
+              : [{ channel: "sfx", id, delayCycles }],
+          ),
+        };
+      },
+    },
+  },
+};
+
+export function effect(ctx, { graphics = [], projectiles = [], animations = [], wardenSound, soundTiles }) {
+  emitInfernoVisual(ctx.tickEvents, {
+    graphics,
+    projectiles,
+    animations,
+    ...(wardenSound ? { wardenSound, soundTiles } : {}),
+  });
+}
+
+const tile = (position) => ({ kind: "tile", position });
+export const graphic = (spotAnimId, position, delayCycles = 0, height = 0) => ({
+  spotAnimId,
+  target: tile(position),
+  height,
+  delayCycles,
+  onGround: height === 0,
+});
+
+// OBS 2220..2223 have the same footprint. Choose the cosmetic variant
+// without consuming the seeded rolls used by the fight.
+export function floorSlam(ctx, side) {
+  const graphics = finalFloor
+    .filter(([x]) => !safe(x, side))
+    .map((p) => {
+      const [x, y] = p;
+      const variant = (x * 37 + y * 19 + x * y * 7 + ctx.tick * 13) % 4;
+      return graphic(2220 + variant, p, Math.round(slamDelay(p) * 30));
+    });
+  effect(ctx, { graphics });
+}
+
+// OBS 2226 from the Warden to the floor and back, 2227 to surviving skulls.
+export function siphon(ctx, positions, stage) {
+  const out = stage === "launch",
+    pulse = stage === "pulse";
+  const projectiles = positions.map((p) => ({
+    spotAnimId: pulse ? 2227 : 2226,
+    sourcePosition: pulse ? [32, 35] : out ? [32, 36] : p,
+    target: tile(out || pulse ? p : [32, 36]),
+    startDelayCycles: out ? 30 : 0,
+    endDelayCycles: out ? 120 : pulse ? 90 : 58,
+    startHeight: pulse ? 400 : out ? 350 : 80,
+    endHeight: pulse ? 20 : out ? 80 : 350,
+    slope: pulse ? 0 : 20,
+    startOffset: pulse ? 70 : 0,
+  }));
+  effect(ctx, {
+    projectiles,
+    graphics: out ? positions.map((p) => graphic(1447, p)) : [],
+    wardenSound: out ? null : stage,
+    soundTiles: pulse ? positions : undefined,
+  });
+}
+
+export function enrageEffects(f, ctx) {
+  // OBS the crack precedes each 2228 volley by two ticks.
+  if (f.edge > 37 && ctx.tick === f.collapseAt - 2) effect(ctx, { wardenSound: "crack" });
+  if (f.fall && ctx.tick - f.fall.start < 4) {
+    const { y, at, start } = f.fall;
+    const projectiles = Object.keys(at)
+      .filter((x) => at[x] === ctx.tick)
+      .map((x) => ({
+        spotAnimId: 2228,
+        sourcePosition: [Number(x), y],
+        target: tile([32, 10]),
+        startDelayCycles: 0,
+        endDelayCycles: 90,
+        startHeight: 0,
+        endHeight: 800,
+        slope: 20,
+        startOffset: 0,
+      }));
+    effect(ctx, { projectiles, wardenSound: ctx.tick === start ? "collapse" : null, soundTiles: [[32, y]] });
+  }
+  for (const h of f.pending) {
+    if (h.source !== "Red lightning") continue;
+    const left = h.due - ctx.tick;
+    if (left !== 3 && left !== 0) continue;
+    const graphics = h.tiles.filter((p) => supported(p, f)).map((p) => graphic(left ? 1446 : 2197, p));
+    if (graphics.length) effect(ctx, { graphics, wardenSound: left ? null : "strike" });
+  }
+}
+
+// OBS 0BroP9WsrWeD8xn5aRj1Lg: three flashes per tick for four ticks,
+// including repeats, on the outside of a five-tile square. Inferred
+// uniform sampling, independent of combat rolls.
+const rim = Array.from({ length: 16 }, (_, i) => {
+  const step = i % 4;
+  return [
+    [30 + step, 32],
+    [34, 32 + step],
+    [34 - step, 36],
+    [30, 36 - step],
+  ][Math.floor(i / 4)];
+});
+export function pillarFlashes(f, ctx, type) {
+  const id = { skull: 2198, converge: 2199, windmill: 2200 }[type];
+  const random = createSeededRandom(f.seed ^ ctx.tick);
+  const graphics = Array.from({ length: 12 }, (_, i) =>
+    graphic(id, rim[Math.floor(random() * rim.length)], 30 * Math.floor(i / 3)),
+  );
+  effect(ctx, { graphics });
+}
+
+// OBS 2236 leads the windmill by three ticks. Queue each moving front
+// only while the pillar is active so a down cancels future fronts.
+export function pillarEffects(f, ctx) {
+  for (const h of f.pending) {
+    const left = h.due - ctx.tick;
+    if (h.source === "Obelisk windmill" && (left === 0 || left === 3)) {
+      effect(ctx, {
+        graphics: h.tiles.map(([x, y]) =>
+          graphic(left ? 2236 : 2234, [x, y], left ? 30 : 2 * Math.max(Math.abs(x - 32), Math.abs(y - 34))),
+        ),
+      });
+    } else if (left === 0 && h.source === "Obelisk converge") {
+      effect(ctx, { graphics: h.tiles.map((p) => graphic(2235, p)) });
+    } else if (left === 0 && h.source === "Obelisk skull") {
+      effect(ctx, { graphics: h.tiles.map((p) => graphic(2198, p)) });
+    } else if (left === 0 && h.source === "Imprisonment") {
+      effect(ctx, { graphics: h.tiles.map((p) => graphic(2212, p, 0, 10)) });
+    }
+  }
+}
