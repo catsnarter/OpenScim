@@ -19,10 +19,12 @@ try {
   // The Alchemical Hydra's first setup wears a helmet (11865). Its local icon is taken away here, so that the test
   // doesn't depend on which icons the manifest has: 11865 got one (#181) and the test failed.
   await page.route("**/assets/items/11865.png", (route) => route.fulfill({status: 404, body: ""}));
-  await page.goto(process.env.TEST_ORIGIN + "/");
+  await page.goto(process.env.TEST_ORIGIN + "/", {waitUntil: "domcontentloaded", timeout: 120000});
 
-  await page.getByRole("button", {name: "Menu", exact: true}).click();
-  await page.getByText("Encounters", {exact: true}).click();
+  await page.locator(".loading-screen").waitFor({state: "hidden", timeout: 120000});
+  const entry = page.getByText("Encounters", {exact: true}).first();
+  if (!(await entry.isVisible())) await page.locator('[data-launcher="menu"]:visible').first().click();
+  await entry.click();
   await page.getByPlaceholder("Search encounters...").fill("hydra");
   await page.getByText("Alchemical Hydra", {exact: true}).first().click();
   await page.getByRole("button", {name: "Edit setup", exact: true}).click();
