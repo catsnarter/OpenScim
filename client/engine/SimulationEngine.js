@@ -4411,9 +4411,9 @@ var SimulationEngine = class {
     );
   }
   getPrayerRestoreProjectionRules() {
-    const itemRestrictions = this.getEncounterRules()?.itemRestrictions;
+    const { itemRestrictions, consumables } = this.getEncounterRules() ?? {};
     return {
-      consumables: this.getEncounterRules()?.consumables,
+      ...(consumables === undefined ? {} : { consumables }),
       allowed: true !== itemRestrictions?.blockPrayerRestore,
       ...(itemRestrictions?.prayerRestoreMultiplier === undefined
         ? {}
