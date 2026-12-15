@@ -1835,16 +1835,19 @@ const toCurses = (seed = 3) => {
   assert.equal(ocellus.vitals.hp, 4725 - 100);
 }
 {
-  // OBS (REC, 11 raids): never one Obliteration line all three times.
+  // OBS (REC, 23 fights): one Obliteration line all three times in 1; when the first two were one, the third the
+  // other in 10 of 11.
   const { void: v } = fight().encounter;
   const lines = new Set();
-  for (let n = 0; n < 200; n++) {
+  let firstTwoOne = 0, thirdOther = 0;
+  for (let n = 0; n < 400; n++) {
     v.reset();
     const said = [v.obliterationLine(), v.obliterationLine(), v.obliterationLine()];
-    assert.ok(new Set(said).size === 2, String(said));
+    if (said[0] === said[1]) firstTwoOne++, thirdOther += said[2] !== said[0];
     said.forEach((line) => lines.add(line));
   }
   assert.deepEqual([...lines].sort(), ["Obliteration...", "Run... It matters not..."]);
+  assert.ok(thirdOther < firstTwoOne && thirdOther > 0.8 * firstTwoOne, `${thirdOther} of ${firstTwoOne}`);
 }
 {
   // OBS (REC, his head icon): Deflect Melee from 0 to 24 of each cycle, Soul Split from 25 to 29, Deflect Ranged from

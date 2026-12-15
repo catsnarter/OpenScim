@@ -97,7 +97,8 @@ const insolenceDamage = [35, 45]; // WIKI: up to 45; OBS (REC, 7 hits): 35 to 43
 const crackTicks = 16; // OBS (REC, 21 of 21)
 // WIKI: at 75%, 50% and 25%; OBS (REC, 18 of 18): his bar at 74 to 76, 49 to 52, 25 to 26.
 const thresholds = [0.75, 0.5, 0.25];
-const obliterationLines = ["Obliteration...", "Run... It matters not..."]; // OBS (REC: 10 and 8)
+const obliterationLines = ["Obliteration...", "Run... It matters not..."]; // OBS (REC, 25 fights: 38 and 34)
+const thirdLineOther = 10 / 11; // OBS (REC): see obliterationLine()
 // The game's messages, in its red (mes_hl_red; inferred: the "#ff3045" the other fights' red messages use). OBS (REC:
 // sendtherapy's raids of 2026-12-04, outside.wiki/sendtherapy/fight/-xkmXF03kQ9UM3KBAkYIuA and m9lNSrj2gfJYIzkFZsDwtQ):
 // "Ocellus disrupts your concentration, severing your prayer!" on the tick a Void Spin takes the prayer down (3 of 3,
@@ -584,11 +585,13 @@ export class VoidPhase {
     return this.active && tick < this.floatUntil && tick >= this.floatUntil - untetherFloat[1] + untetherFloat[0];
   }
 
-  // OBS (REC, 11 raids, 33 charges): one of his two lines, and never one line all three times (0 of 11, where
-  // chance would have it in 3). inferred: the third the other, when the first two were one.
+  // OBS (REC, 23 fights with all three charges): one of his two lines, and one line all three times in 1 (outside.wiki/
+  // sendtherapy/fight/-xkmXF03kQ9UM3KBAkYIuA), where chance would have it in 6: when the first two were one, the third
+  // the other in 10 of 11. inferred: drawn as often.
   obliterationLine() {
     const said = this.obliterationsSaid;
-    const line = said.length === 2 && said[0] === said[1] ? obliterationLines.find((each) => each !== said[0]) : this.e.pick(obliterationLines);
+    const other = said.length === 2 && said[0] === said[1] && this.e.random() < thirdLineOther;
+    const line = other ? obliterationLines.find((each) => each !== said[0]) : this.e.pick(obliterationLines);
     said.push(line);
     return line;
   }
