@@ -1,15 +1,14 @@
 // The Royal Titans' rules (client/encounters/royal-titans/), each fought out in the engine on the trimmed cache: the
 // first phase's beat (Branda off on tick 4, Eldric on 6, a cast 3 ticks later, the walk along the side, the second
-// cast, the way back to the player's rows and four or five stomps 7 ticks apart); the stomp on its three rows only, and
-// nothing of it through Protect from Melee; a wall 4 ticks after its warning, none under the player, who is hurt
-// instead; fire and icicles destroying each other; the spells that take a wall and its neighbours away, and the ones
-// that do not; no elementals before 100 damage, three in a column after; the spells that always hit them for their
-// most and strike the ones beside; their blowing up; a wall killing the other element's; the second phase at 35%: the
-// leap, the landing and its throw, the rows it takes; the Elemental Blast's safe tile and its three bursts; the
-// enraged survivor; the kneeling titan; the ranged defence of a titan that is away; the kill; the setups
-// (loadouts.js); the practice actions, boss hitpoints presets and tile markers; and the judges of the combat
-// achievements. Plain Node with the harness's module hooks and the
-// trimmed cache.
+// cast, the way back to the player's rows and four or five stomps 7 ticks apart); which way a titan faces, standing and
+// walking; the stomp on its three rows only, and nothing of it through Protect from Melee; a wall 4 ticks after its
+// warning, none under the player, who is hurt instead; fire and icicles destroying each other; the spells that take a
+// wall and its neighbours away, and the ones that do not; no elementals before 100 damage, three in a column after; the
+// spells that always hit them for their most and strike the ones beside; their blowing up; a wall killing the other
+// element's; the second phase at 35%: the leap, the landing and its throw, the rows it takes; the Elemental Blast's
+// safe tile and its three bursts; the enraged survivor; the kneeling titan; the ranged defence of a titan that is away;
+// the kill; the setups (loadouts.js); the practice actions, boss hitpoints presets and tile markers; and the judges of
+// the combat achievements. Plain Node with the harness's module hooks and the trimmed cache.
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
 
@@ -133,6 +132,43 @@ const setHp = (engine, id, hp) => {
   assert.ok(stomps.length === 4 || stomps.length === 5, "stomps: " + stomps.length);
   assert.deepEqual(stomps, stomps.map((_, n) => first + 7 * n));
   assert.equal(now(engine), stomps.at(-1) + 9); // her first step away, 9 ticks after her last stomp
+}
+
+// --- facing -------------------------------------------------------------------------
+// OBS: standing, a titan faces the strip (Branda east), never the player; it turns away 2 ticks before its first step
+// off; walking, it faces its steps; arrived, its last step, until it casts or stomps.
+{
+  const engine = fight();
+  place(engine, [33, 36]); // up the strip to her north-east: a titan turning to him would face neither way
+  const branda = actor(engine, "branda");
+  const seen = {};
+  for (let i = 0; i < 16; i++) {
+    tick(engine);
+    seen[now(engine)] = { at: [...branda.position], moving: branda.isMoving, action: branda.actionFacing, facing: branda.facing };
+  }
+  const look = (t) => seen[t] ?? assert.fail("tick " + t);
+  assert.equal(look(1).action, 1536);
+  for (const t of [2, 3]) {
+    assert.deepEqual(look(t).at, [26, 30]);
+    assert.equal(look(t).action, 512, "tick " + t); // turned away, not yet walking
+  }
+  for (const t of [4, 5]) {
+    assert.equal(look(t).moving, true);
+    assert.equal(look(t).action, undefined); // its steps
+    assert.equal(look(t).facing, 512);
+  }
+  assert.equal(look(6).action, 512); // there: its last step's way
+  for (const t of [7, 8, 14]) assert.equal(look(t).action, 1536, "tick " + t); // the cast turns her to the strip
+  // Back by the strip: her last step's way until her first stomp, then the strip's.
+  let lastStep = null;
+  until(engine, () => state(engine).branda.state === "stomping", 60, () => {
+    if (branda.isMoving) lastStep = branda.facing;
+  });
+  assert.notEqual(lastStep, null);
+  assert.equal(branda.actionFacing, lastStep);
+  const stompAt = state(engine).branda.at;
+  until(engine, () => now(engine) === stompAt, 3);
+  assert.equal(branda.actionFacing, 1536); // turned by the stomp
 }
 
 // --- the stomp ---------------------------------------------------------------------

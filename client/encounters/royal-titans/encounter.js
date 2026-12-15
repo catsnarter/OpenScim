@@ -79,6 +79,13 @@ const stompsPerVisit = 4;
 // Solo (28 visits): the same, the player's own rows.
 const fifthStompChance = [3, 8]; // OBS (93 fights): 4 stomps in 61 whole visits and 5 in 31; inferred: the chance, whatever the walk back took
 const nextCycleTicks = 9; // OBS: it walks off again 9 ticks after its last stomp
+// OBS (91 fights, first phase): standing, a titan faces the strip, east for Branda and west for Eldric (8,880 ticks
+// after an action), never a player; it turns away from it 2 ticks before its first step off (288 walks of 301, the
+// rest 1); walking, it faces its steps; arrived, it faces its last step until its next cast or stomp (778 of 814),
+// which turns it to the strip again.
+const stripFacing = { branda: 1536, eldric: 512 };
+const awayFacing = { branda: 512, eldric: 1536 };
+const turnBeforeLeavingTicks = 2;
 const stompMaxHit = 26; // WIKI
 const stompLandTicks = 1; // OBS: the hit a tick after the stomp
 // WIKI: the enraged titan's stomp deals "up to 10 hitpoints of prayer-piercing damage". OBS (duo, 47 hits through
@@ -294,6 +301,8 @@ class RoyalTitansEncounter {
       if (!titan) continue;
       titan.position = [...places[key].start];
       titan.previousPosition = [...places[key].start];
+      titan.facing = stripFacing[key];
+      titan.actionFacing = stripFacing[key];
       delete titan.lockedFacing;
     }
   }
@@ -306,11 +315,11 @@ class RoyalTitansEncounter {
           id: key, kind: "npc", role: "boss", npcTypeId, archetypeId: "royal-titan-" + key, size: titanSize, alive: true,
           // A dead titan stays, kneeling, though it is no longer the boss (onNpcDefeated).
           retainAfterDeath: true,
-          // OBS: a titan walking faces its steps (the recordings give it no target to turn to); standing, it turns to
-          // the player as it casts, and faces the strip as it stomps from beside it (19 of 22 stomps).
+          // OBS: a titan walking faces its steps (the recordings give it no target to turn to); standing, the way
+          // `actionFacing` says (stripFacing), which the renderer puts before its target.
           facesStepsWhileMoving: true,
           // OBS: each faces the strip as it appears.
-          position: [...places[key].start], previousPosition: [...places[key].start], facing: key === "branda" ? 1536 : 512, history: new Map(),
+          position: [...places[key].start], previousPosition: [...places[key].start], facing: stripFacing[key], actionFacing: stripFacing[key], history: new Map(),
           vitals: { hp, maxHp: hp }, formulaStats: structuredClone(getMonsterFormulaStats(npcTypeId)),
           combat: { attackSpeed: stompSpeed, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null, animations: { ...animations } },
         },
@@ -402,9 +411,13 @@ class RoyalTitansEncounter {
     const actor = this.actor(context.world, titan.key);
     const players = this.players(context);
     const arrived = titan.walk !== null && sameTile(actor.position, titan.walk);
-    if (arrived) titan.walk = null;
+    if (arrived) {
+      titan.walk = null;
+      actor.actionFacing = actor.facing; // its last step's way, until it acts
+    }
     switch (titan.state) {
       case "waiting": // beside the strip: off to its side's far column
+        if (this.now >= titan.at - turnBeforeLeavingTicks) actor.actionFacing = awayFacing[titan.key];
         if (this.now < titan.at) return;
         titan.walk = [places[titan.key].awayX, actor.position[1]];
         titan.state = "leaving";
@@ -505,6 +518,7 @@ class RoyalTitansEncounter {
   }
   act(titan, action, context) {
     titan.lastActionAt = this.now;
+    this.faceStrip(titan, context.world);
     if (action === "wall") this.castWall(titan, context);
     else this.summon(titan, context);
   }
@@ -513,7 +527,13 @@ class RoyalTitansEncounter {
     const titan = this.titans[actor.id];
     if (!actor.alive || !titan?.walk || sameTile(actor.position, titan.walk)) return [];
     const next = [actor.position[0] + Math.sign(titan.walk[0] - actor.position[0]), actor.position[1] + Math.sign(titan.walk[1] - actor.position[1])];
+    delete actor.actionFacing; // its steps
     return [{ npcId: actor.id, path: [next] }];
+  }
+  // Cast or stomp, it turns to the strip.
+  faceStrip(titan, world) {
+    const actor = this.actor(world, titan.key);
+    if (actor) actor.actionFacing = stripFacing[titan.key];
   }
   // What resolveHazards rolled for it this tick: its stomp.
   titanTurn(actor) {
@@ -528,6 +548,7 @@ class RoyalTitansEncounter {
   stomp(titan, context, hits) {
     const actor = this.actor(context.world, titan.key);
     titan.lastActionAt = this.now;
+    this.faceStrip(titan, context.world);
     const rows = this.stompRows(titan, actor, context.world);
     // OBS: the wave leaves the titan and crosses the strip, each column 2 cycles after the one before.
     const column = (x) => (this.phase === "two" ? 0 : titan.key === "branda" ? x - platform.minX : platform.maxX - x);
@@ -781,6 +802,7 @@ class RoyalTitansEncounter {
     const actor = this.actor(context.world, titan.key);
     const fire = titan.key === "branda";
     titan.state = "air";
+    delete actor.actionFacing;
     this.say(context, titan.id, this.pick(lines.leap[titan.key]));
     this.visual(context, {
       animations: [[titan.id, "leap"]],
