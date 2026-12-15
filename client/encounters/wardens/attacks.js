@@ -77,7 +77,7 @@ export function shield(f, c) {
         cast(f, c, "shield", ["magic", "range", "melee"][Math.floor(f.random() * 3)], true);
       } else {
         say(c, "shield", "Imprisonment!");
-        cue(c, "shield", "magic", 2210, 4); // CACHE
+        cue(c, "shield", "magic", 2210, 4, player.position); // CACHE, WIKI targets launch tile
         queue(f, c, 4, "Imprisonment", [8, 18], [[...player.position]], "typeless", { bind: true });
       }
     } else cast(f, c, "shield", close ? "melee" : f.random() < 0.5 ? "magic" : "range");
@@ -95,8 +95,9 @@ export function shield(f, c) {
     }
     f.beamAt = c.tick + (f.config.acceleration ? 17 : 24);
   }
-  if (c.tick - f.lastShieldHit >= 12 && c.tick % 4 === 0)
-    npc.vitals.hp = Math.min(npc.vitals.hp + 2, npc.vitals.maxHp);
+  // WIKI idle shields regenerate. Inferred delay, period and amount.
+  const idle = c.tick - f.lastShieldHit;
+  if (idle >= 12 && idle % 4 === 0) npc.vitals.hp = Math.min(npc.vitals.hp + 2, npc.vitals.maxHp);
 }
 
 export const slams = ["east", "west", "both"];
@@ -107,8 +108,10 @@ export function slam(f, c) {
   say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
   // WIKI propagation gives distant players a later dodge.
   for (let i = 0; i < 3; i++) {
-    const tiles = floor.filter(([x, y]) => !safe(x, side) && Math.min(2, Math.floor(Math.abs(40 - y) / 6)) === i);
-    if (tiles.length) queue(f, c, 2 + i, "Floor slam", [18, 38], tiles);
+    const tiles = floor.filter(
+      ([x, y]) => y < 40 && !safe(x, side) && Math.min(2, Math.floor((40 - y) / 6)) === i,
+    );
+    if (tiles.length) queue(f, c, 2 + i, "Floor slam", [18, 38], tiles, "typeless", { side });
   }
   f.slamIndex = (f.slamIndex + 1) % 3;
   f.attackAt = c.tick + f.interval;

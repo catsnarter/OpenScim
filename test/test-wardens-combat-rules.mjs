@@ -1,8 +1,33 @@
 import assert from "node:assert/strict";
-import { coreDamage, coreIsExposed, exposeCore, nextSiphonThreshold } from "../client/encounters/wardens/combatRules.js";
+import {
+  coreDamage,
+  coreIsExposed,
+  exposeCore,
+  nextSiphonThreshold,
+  shieldRange,
+} from "../client/encounters/wardens/combatRules.js";
+
+// WIKI DPS calculator. Minimum, next interpolation step and upper cap.
+for (const [roll, low, high] of [
+  [0, 15, 35],
+  [1779, 15, 35],
+  [1780, 16, 36],
+  [42100, 40, 60],
+  [99999, 40, 60],
+]) {
+  assert.deepEqual(shieldRange(100, roll, 302), { minimumInclusive: low, maximumInclusive: high });
+}
+assert.deepEqual(shieldRange(68, 79056, 6766), { minimumInclusive: 27, maximumInclusive: 40 });
 
 // WIKI health bands. Test the exact cutoffs and a fraction below each.
-for (const [hp, ticks] of [[1000, 21], [800, 21], [799, 29], [600, 29], [599, 37], [1, 37]]) {
+for (const [hp, ticks] of [
+  [1000, 21],
+  [800, 21],
+  [799, 29],
+  [600, 29],
+  [599, 37],
+  [1, 37],
+]) {
   const window = exposeCore({ hp, maxHp: 1000 }, 40);
   assert.equal(coreIsExposed(window, 39), false);
   assert.equal(coreIsExposed(window, 40), true);

@@ -2,6 +2,32 @@
 // WIKI: https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies
 // WIKI: https://oldschool.runescape.wiki/w/Core
 
+// WIKI DPS calculator, PlayerVsNPCCalc.applyP2WardensDamageModifier.
+// The shield compresses the normal max hit into a 20 percentage point
+// band. Floor each bound independently, before rolling the hit.
+export function shieldRange(maxHit, attackRoll, defenceRoll) {
+  const delta = Math.max(0, attackRoll - Math.floor(defenceRoll / 3));
+  const low = 15 + Math.floor((25 * Math.min(42000, delta)) / 42000);
+  return {
+    minimumInclusive: Math.floor((maxHit * low) / 100),
+    maximumInclusive: Math.floor((maxHit * (low + 20)) / 100),
+  };
+}
+
+export function shieldHitRange({ target, style, profile, index, diagnostics, damage, weaponId }) {
+  if (target.id !== "shield" || (style !== "magic" && style !== "range")) return;
+  const accuracy = profile.hit?.accuracy ?? profile.accuracy;
+  const stages = accuracy?.attackRollStages ?? [];
+  // WIKI DPS calculator applies the twisted bow's accuracy stage twice
+  // on the shield. CACHE 20997. Its max-hit stage still applies once.
+  const extra = weaponId === 20997 ? stages.slice(0, 1) : [];
+  const roll = [...stages, ...extra, ...(profile.hitAttackRollStages?.[index] ?? [])].reduce(
+    (value, ratio) => Math.floor((value * ratio.numerator) / ratio.denominator),
+    diagnostics.baseAttackRoll,
+  );
+  return shieldRange(damage.maximumInclusive, roll, diagnostics.baseDefenceRoll);
+}
+
 // Evaluate the health band once when the core becomes targetable. A hit
 // crossing a boundary affects the next exposure, not the current deadline.
 export function exposeCore({ hp, maxHp }, tick) {

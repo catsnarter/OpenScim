@@ -3,6 +3,7 @@ import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import { attack, equip, offensive, special, use } from "../tools/determinism/scenarios/common.mjs";
 import { beams, center, drones, safe, trough } from "../client/encounters/wardens/floor.js";
+import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
@@ -27,9 +28,19 @@ for (const scenario of scenarios.slice(0, 2)) {
     waves = new Set(),
     forms = new Set();
   let restoration, firstFinal, edge, downs;
+  const projections = new Map();
   const result = await runScenario(scenario, {
     onTick(t, e) {
       const s = e.getEncounterSnapshot().state;
+      if (s.phase === "shield" && e.player().attackTarget === "shield" && !projections.has(s.style)) {
+        const shot = e.getAdjustedTheoreticalDps();
+        assert.ok(Math.abs(shot.accuracy - 1) < 1e-10);
+        projections.set(s.style, [shot.profileMaxHit, shot.maxHit, shot.expectedRolledDamagePerAttack]);
+      }
+      if (s.phase === "core") {
+        const core = e.worldState.getNpc("core");
+        assert.ok(e.encounter.getArenaConfig().walkableTiles.has(core.position.join(",")));
+      }
       if (phases.at(-1) !== s.phase) phases.push(s.phase);
       if (s.phase === "restoring") restoration ??= t;
       if (s.phase === "final") firstFinal ??= t;
@@ -42,6 +53,9 @@ for (const scenario of scenarios.slice(0, 2)) {
   assert.equal(result.outcome, "victory", scenario.name + " " + phases.join(" "));
   assert.equal(firstFinal - restoration, 15);
   assert.ok(downs > 0);
+  // WIKI damage bands with the fixture's Shadow and twisted bow in mage gear.
+  assert.deepEqual(projections.get("magic"), [68, 40, 33.5]);
+  assert.deepEqual(projections.get("range"), [56, 27, 21.5]);
   assert.deepEqual([...waves], [1, 2, 3, 4]);
   assert.ok(edge >= 23);
   const expected =
@@ -65,14 +79,18 @@ const geared = await runScenario({
       return;
     }
     exposures = s.downs;
-    const find = id => p.inventory.findIndex(item => item?.id === id);
+    const find = (id) => p.inventory.findIndex((item) => item?.id === id);
     // CACHE loadout IDs. WIKI dagger specials cost 25% without adrenaline.
     if (s.downs === 1 && find(12695) >= 0) use(api, find(12695));
     if (p.offensivePrayer !== "Piety") offensive(api, "Piety");
     const spec = p.specialAttack.energy >= 25;
     for (const [id, slot] of [
-      [spec ? 5698 : 22324, "weapon"], [29801, "amulet"], [21295, "cape"],
-      [22981, "hands"], [28307, "ring"], [22322, "shield"],
+      [spec ? 5698 : 22324, "weapon"],
+      [29801, "amulet"],
+      [21295, "cape"],
+      [22981, "hands"],
+      [28307, "ring"],
+      [22322, "shield"],
     ]) {
       if (find(id) >= 0) equip(api, find(id), slot);
     }
@@ -84,6 +102,52 @@ assert.equal(geared.outcome, "victory");
 assert.equal(exposures, 3);
 
 const fight = new WardensEncounter();
+fight.configureRunStart({ wardenStart: "enrage" });
+fight.edge = 39; // inferred last row
+const tiles = fight.getArenaConfig().walkableTiles;
+assert.equal(tiles.size, 21);
+assert.ok([...tiles].every((tile) => tile.endsWith(",39")));
+// Inferred platform. The last collapse removes the row from collision
+// immediately, animates it below the floor, then discards its mesh.
+const tomb = {},
+  troughMesh = {},
+  playerMesh = {};
+const scene = {
+  terrainHeights: { 32: { 36: 0 } },
+  cachedTerrainMeshes: [tomb],
+  locRenderer: { cachedLocMeshes: [], animatedLocFrameMeshes: new Map([[0, [[troughMesh]]]]) },
+  YH: () => 0,
+};
+function draw(time, edge = 39) {
+  const queue = { commands: [tomb, troughMesh, playerMesh] };
+  const s = {
+    phase: "enrage",
+    tick: Math.floor(time),
+    edge,
+    fellAt: 128,
+    warnings: [],
+    strikes: [
+      {
+        source: "Red lightning",
+        due: 128,
+        tiles: [
+          [30, 38],
+          [31, 39],
+        ],
+      },
+    ],
+  };
+  drawPlatform(scene, queue, s, time);
+  assert.ok(queue.commands.includes(playerMesh));
+  assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
+  return queue.commands;
+}
+const dropping = draw(128.5);
+assert.ok(dropping.find((c) => c.meshId === "wardens-row-38").modelMatrix[14] < 0);
+const bolts = dropping.find((c) => c.meshId === "wardens-lightning");
+assert.ok(bolts.positions.every((v, i) => i % 3 !== 1 || v >= 39));
+assert.ok(!draw(130).some((c) => c.meshId === "wardens-row-38"));
+assert.equal(draw(0, 23).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 23);
 const rules = fight.getEngineRules();
 const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {

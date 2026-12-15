@@ -2,7 +2,7 @@ import { createSeededRandom } from "../../engine/random.js";
 import { setArenaConfig } from "../../engine/arena.js";
 import { getMonsterHitpoints } from "../../engine/monsterStats.js";
 import { activeOutcome, healNpc } from "../shared/npcHelpers.js";
-import { coreDamage, coreIsExposed, exposeCore, nextSiphonThreshold } from "./combatRules.js";
+import { coreDamage, coreIsExposed, exposeCore, nextSiphonThreshold, shieldHitRange } from "./combatRules.js";
 import {
   actor,
   initial,
@@ -23,6 +23,7 @@ import { floor, layouts, trough } from "./floor.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
+const distanceSquared = ([x, y], [a, b]) => (x - a) ** 2 + (y - b) ** 2;
 export const mapSquare = { x: 59, y: 80 }; // CACHE 15184
 const defaults = {
   wardenStart: "obelisk",
@@ -102,6 +103,7 @@ export class WardensEncounter {
     this.side = this.config.wardenRoute;
     this.phase = this.config.wardenStart;
     this.pending = [];
+    this.strikes = [];
     this.boundUntil = 0;
     this.feed = { east: { power: 0, blocks: 0, shot: false }, west: { power: 0, blocks: 0, shot: false } };
     this.downs = 0;
@@ -111,13 +113,14 @@ export class WardensEncounter {
     this.core = { hp: getMonsterHitpoints(ids[this.side].down), maxHp: getMonsterHitpoints(ids[this.side].down) };
     this.window = null;
     this.edge = 23; // inferred southern edge
+    this.fellAt = null;
     this.recent = [];
     this.markers = [];
     this.skulls = [];
     this.skipped = 0;
     this.lastShieldHit = 0;
     this.deadline = 0;
-    this.attackAt = this.interval;
+    this.attackAt = this.phase === "shield" ? 5 : this.interval; // inferred, same delay as startShield
     this.beamAt = 12; // inferred
     this.spellAt = 5;
     this.bombAt = 7;
@@ -181,20 +184,19 @@ export class WardensEncounter {
   getEngineRules() {
     return {
       multiCombat: true,
+      isTombsOfAmascut: true,
+      playerHitRange: shieldHitRange,
       targetTile: true,
       playerMovementLocked: ({ tick }) => tick < this.boundUntil,
       modifyPlayerCombatParams: (params, { player }) =>
         player.attackTarget?.startsWith("skull-") ? { ...params, attackSpeed: 1 } : params, // WIKI
       isPlayerAttackProtected: (style, target) => target.id === "shield" && style !== this.style,
-      playerDamageOnNpc: (damage, { attacker, target, attack }) => {
+      playerDamageOnNpc: (damage, { target, attack }) => {
         if (target.untargetable) return 0;
         if (target.id === "shield") {
           if (attack.protectedByNpcPrayer || attack.style !== this.style) return 0;
           this.lastShieldHit = this.tick;
-          // WIKI damage depends on accuracy. Inferred linear equipment scaling.
-          const bonus =
-            attack.style === "magic" ? attacker.equipmentStats.attackMagic : attacker.equipmentStats.attackRanged;
-          return Math.max(1, Math.round(damage * Math.max(0.25, (100 + (bonus ?? 0)) / 220)));
+          return damage;
         }
         if (target.id === "core") {
           // The engine already rolls each melee splat at its maximum (actors.js).
@@ -268,9 +270,13 @@ export class WardensEncounter {
     if (this.phase === "enrage") {
       const previous = this.edge;
       enrage(this, c);
-      if (previous !== this.edge) setArenaConfig(this.getArenaConfig());
+      if (previous !== this.edge) {
+        this.fellAt = c.tick;
+        setArenaConfig(this.getArenaConfig());
+      }
     }
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
+    this.strikes = this.pending.filter((h) => h.due === c.tick && h.source === "Red lightning");
     const hits = impacts(this, c);
     // WIKI imprisonment stops new attacks without cancelling shots in flight.
     if (this.tick < this.boundUntil && c.getPlayerWeaponState().cooldown === 0) c.delayNextAttack("player", 1);
@@ -295,7 +301,17 @@ export class WardensEncounter {
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));
     // Inferred core lands on the inner edge of the downed Warden.
     const x = n.position[0] + (this.side === "west" ? 5 : -1);
-    const tile = [Math.max(22, Math.min(42, x)), n.position[1] + 2];
+    const intended = [x, n.position[1] + 2];
+    // A moving Warden may kneel next to a wall or the pillar. Eject onto
+    // the nearest open tile outside its footprint, never through the wall.
+    const walkable = this.getArenaConfig().walkableTiles;
+    const tile = floor
+      .filter(
+        ([a, b]) =>
+          walkable.has(a + "," + b) &&
+          (a < n.position[0] || b < n.position[1] || a >= n.position[0] + n.size || b >= n.position[1] + n.size),
+      )
+      .sort((a, b) => distanceSquared(a, intended) - distanceSquared(b, intended))[0];
     c.spawnNpc(
       actor("core", ids[this.side].core, tile, {
         size: 1,
@@ -419,8 +435,12 @@ export class WardensEncounter {
         waves: this.waves,
         deadline: this.phase === "core" ? this.window.closesAt : this.deadline,
         edge: this.edge,
+        fellAt: this.fellAt,
+        strikes: this.strikes,
+        collapseAt: this.phase === "enrage" && this.edge < 39 ? this.collapseAt : null,
         warnings: this.pending.filter((h) => h.due <= this.tick + 3 && h.tiles.length),
-        slam: slams[this.slamIndex],
+        slam: this.pending.find((h) => h.source === "Floor slam")?.side ?? slams[this.slamIndex],
+        incoming: this.pending.find((h) => h.attackType !== "typeless" || h.bind),
         skipped: this.skipped,
         full: this.config.wardenStart === "obelisk",
         config: this.config,

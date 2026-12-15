@@ -106,7 +106,9 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
         {
           spotAnimId,
           sourcePosition: npc.position.map((n) => n + Math.floor(npc.size / 2)),
-          target: { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
+          target: Array.isArray(target)
+            ? { kind: "tile", position: [...target] }
+            : { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
           startDelayCycles: 0,
           endDelayCycles: delay * 30,
           slope: 12,

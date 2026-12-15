@@ -55,6 +55,34 @@ try {
     };
   });
   assert.deepEqual(result, { missing: [], phase: "obelisk", actors: ["east", "obelisk", "west"], inventory: 28 });
+  // Inspect the actual draw queue from the app loop, including a rewind
+  // back to the tomb. Waiting on ticks alone can miss a broken scene.
+  await page.evaluate(() => {
+    const build = scene.build.bind(scene);
+    scene.build = (...args) => {
+      const queue = build(...args);
+      const ids = queue.commands.map((c) => c.meshId);
+      window.room = {
+        phase: args[0].simulationState.encounter.state.phase,
+        sky: ids.includes("wardens-void"),
+        rows: ids.filter((id) => id?.startsWith("wardens-row-")).length,
+        tomb: queue.commands.some((c) => scene.cachedTerrainMeshes.includes(c)),
+      };
+      return queue;
+    };
+  });
+  for (const start of ["final", "enrage", "shield"]) {
+    await page.evaluate((wardenStart) => {
+      engine.reset(undefined, undefined, { wardenStart });
+      engine.setMechanicsConfig({ ...engine.mechanicsConfig, wardenStart });
+    }, start);
+    await page.waitForFunction((start) => window.room?.phase === start, start, { timeout: 120000 });
+    const room = await page.evaluate(() => window.room);
+    assert.equal(room.sky, start !== "shield");
+    assert.equal(room.tomb, start === "shield");
+    if (start === "final") assert.equal(room.rows, 23); // inferred platform
+    if (start === "shield") assert.equal(room.rows, 0);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

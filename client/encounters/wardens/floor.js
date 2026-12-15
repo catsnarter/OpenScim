@@ -72,7 +72,7 @@ export const layouts = [
     [37, 35],
   ],
 ];
-export function markers(state) {
+export function markers(state, flat = false) {
   const result = new Map();
   function paint(tile, color, opacity = 0.65, label) {
     result.set(key(tile), { x: tile[0], y: tile[1], color, opacity, ...(label ? { label } : {}) });
@@ -87,12 +87,30 @@ export function markers(state) {
     for (const x of [31, 32, 33]) paint([x, 36], safe(x, state.slam) ? "#37F597" : "#FB6B42", 0.8);
   }
   if (state.phase === "enrage") {
-    for (const tile of floor) if (tile[1] < state.edge) paint(tile, "#1D0D2B", 0.96);
-    for (let x = 22; x <= 42; x++) paint([x, state.edge], "#FF9339", 0.5);
+    if (flat)
+      for (const tile of floor)
+        if (tile[1] < state.edge) {
+          paint(tile, "#1D0D2B", 0.96);
+          result.get(key(tile)).fillOpacity = 1;
+        }
+    if (state.collapseAt !== null && state.collapseAt - state.tick <= 3)
+      for (let x = 22; x <= 42; x++) paint([x, state.edge], "#FF9339", 0.95);
   }
-  for (const warning of state.warnings)
+  // The most imminent impact owns the tile when attacks overlap.
+  for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
     for (const tile of warning.tiles) {
-      paint(tile, warning.due - state.tick <= 1 ? "#FF3723" : "#FFB229", 0.77);
+      if (tile[1] < state.edge) continue;
+      const urgent = warning.due - state.tick <= 1;
+      const color =
+        warning.source === "Red lightning"
+          ? "#ff626b"
+          : warning.source === "Obelisk windmill"
+            ? "#57ceff"
+            : warning.source === "Imprisonment"
+              ? "#cc95ff"
+              : "#ffb229";
+      paint(tile, urgent ? "#ff3723" : color, urgent ? 1 : 0.65);
+      result.get(key(tile)).fillOpacity = urgent ? 0.44 : 0.16;
     }
   return [...result.values()];
 }

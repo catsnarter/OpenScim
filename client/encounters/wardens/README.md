@@ -30,15 +30,30 @@ and equipment. The [Wardens walkthrough](https://www.youtube.com/watch?v=83-tTv7
 and [Bowfa three-down guide](https://www.youtube.com/watch?v=sNjEZ09ZRR4)
 provided chapter and description context only. No timings came from video.
 
+The [Wiki DPS calculator](https://github.com/weirdgloop/osrs-dps-calc/blob/main/src/lib/PlayerVsNPCCalc.ts)
+provides the shield formula and the second twisted bow accuracy multiplier.
+For a uniform ranged or magic hit, subtract a third of the defence roll
+from the attack roll. The lower damage bound scales from 15% to 40% of
+the ordinary maximum over the first 42,000 points. The upper bound is
+20 percentage points higher. Both bounds round down before the roll.
+Gear and prayers are evaluated at launch. The Tombs equipment bonuses
+apply throughout the encounter. The earth weakness comes from the monster table.
+
+In the 3D view, a separate floating platform replaces the tomb during
+phase three. Red diamonds warn of lightning, bright bolts mark impact,
+and a falling row loses collision as it drops. The 2D view uses tile
+markers. Practice cues show prayer or movement alongside the current phase.
+
 ## Inferred or missing
 
 - Raw tick logs are still needed for trough interception and damage, first
-  attack delays, prayer checks, shield scaling, core windows, special order
+  attack delays, prayer checks, shield regeneration, core windows, special order
   and beam paths. The opposite route needs a complete capture.
+- Verify non-uniform special attacks and bolt procs separately. The shield
+  range applies to uniform rolls, including spells with a minimum hit.
 - Verify slam and siphon coordinates, threshold caps, skull skip timing,
   phantom targeting, lightning and row loss for each speed setting.
-  Phase three uses the tomb with floor markings and collision changes
-  in place of a separate void scene. Animation assignments are approximate.
+  The platform geometry, colours and animation assignments are approximate.
 - Solo practice omits team mechanics, full raid-level scaling and raid
   supplies. Scripted clears use infinite health to test progression.
 - The room judges Down Do Specs and Better get movin'. The remaining

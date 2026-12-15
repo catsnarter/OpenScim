@@ -2,6 +2,7 @@ import { buildScene } from "../shared/buildScene.js";
 import { mapSquare } from "./encounter.js";
 import { ids, name, other } from "./actors.js";
 import { markers } from "./floor.js";
+import { drawPlatform } from "./platform.js";
 
 // CACHE sequence and spot IDs. Inferred assignment of paired slam clips.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
@@ -39,6 +40,15 @@ const renderConfig = {
   ],
 };
 function hint(s) {
+  const phase = phaseHint(s);
+  const shot = s.incoming;
+  if (!shot) return phase;
+  const respond = shot.bind
+    ? "Move off the marked tile"
+    : "Protect from " + { range: "Missiles", magic: "Magic", melee: "Melee" }[shot.attackType];
+  return phase + "\n" + respond + "  ·  Impact in " + (shot.due - s.tick) + "t";
+}
+function phaseHint(s) {
   const remaining = Math.max(0, s.deadline - s.tick);
   switch (s.phase) {
     case "obelisk":
@@ -54,9 +64,11 @@ function hint(s) {
     case "siphons":
       return "Melee siphons  ·  " + remaining + " ticks";
     case "enrage":
-      return "Enrage  ·  Avoid lightning and move north";
+      return s.collapseAt === null
+        ? "Last row  ·  Dodge the lightning"
+        : "Enrage  ·  " + (40 - s.edge) + " rows  ·  Collapse in " + (s.collapseAt - s.tick) + "t";
     default:
-      return "Next safe lane  ·  " + { east: "West", west: "East", both: "Centre" }[s.slam];
+      return "Safe lane  ·  " + { east: "West", west: "East", both: "Centre" }[s.slam];
   }
 }
 // Keep UI state in the scene. Rewinding reconstructs both the cue and the floor.
@@ -73,17 +85,18 @@ export const presentation = (BaseScene) => ({
           const label = document.createElement("div");
           label.style.cssText =
             "position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;background:#14151bdb;border:1px solid #997548;border-radius:3px;padding:6px 12px;font:600 13px system-ui;color:#ffdf9e;max-width:65vw;text-align:center";
+          label.style.whiteSpace = "pre-line";
           this.hintElement = label;
           document.body.append(label);
         }
         const message = hint(s);
         if (this.hintElement.textContent !== message) this.hintElement.textContent = message;
-        if (this.markerTick !== s.tick || this.markerPhase !== s.phase) {
-          this.markerTick = s.tick;
-          this.markerPhase = s.phase;
-          this.tiles = markers(s);
+        if (this.markerState !== s || this.markerMode !== options.renderMode) {
+          this.markerState = s;
+          this.markerMode = options.renderMode;
+          this.tiles = markers(s, options.renderMode === "2d");
         }
-        return super.build(
+        const queue = super.build(
           {
             ...input,
             options: { ...options, showTileMarkers: true },
@@ -91,6 +104,10 @@ export const presentation = (BaseScene) => ({
           },
           ...rest,
         );
+        if (options.renderMode !== "2d" && ["final", "siphons", "enrage"].includes(s.phase)) {
+          drawPlatform(this, queue, s, input.interpolatedTick ?? s.tick);
+        }
+        return queue;
       }
       dispose(...rest) {
         this.hintElement?.remove();
