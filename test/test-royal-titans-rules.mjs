@@ -107,11 +107,11 @@ const setHp = (engine, id, hp) => {
   const [warning] = state(engine).warnings;
   assert.equal(warning.kind, "fire");
   assert.equal(warning.formsAt, 11);
-  assert.ok(warning.row >= 27 && warning.row <= 36);
+  assert.ok((warning.row >= 26 && warning.row <= 36) || warning.row === 31, "row " + warning.row); // any, or the player's
   run(engine, 2); // tick 9: his
   assert.equal(state(engine).warnings[1].kind, "ice");
   assert.equal(state(engine).warnings[1].formsAt, 13);
-  // She walks along her side from tick 16, 2 to 6 tiles, casts again 2 ticks after her last step, and walks back 9
+  // She walks along her side from tick 16, 2, 4 or 5 tiles from row 30, casts again 2 ticks after her last step, and walks back 9
   // ticks after that to the rows the player stands in: her middle row on his.
   run(engine, 6);
   assert.deepEqual(actor(engine, "branda").position, [24, 30]);
@@ -119,7 +119,7 @@ const setHp = (engine, id, hp) => {
   assert.equal(Math.abs(actor(engine, "branda").position[1] - 30), 1);
   const secondCast = until(engine, (each) => state(each).branda.state === "away", 20);
   const walked = Math.abs(actor(engine, "branda").position[1] - 30);
-  assert.ok(walked >= 2 && walked <= 6, "walked " + walked);
+  assert.ok([2, 4, 5].includes(walked), "walked " + walked);
   assert.equal(secondCast, 16 + walked + 1); // the cast was on the tick before: 2 ticks after her last step
   assert.equal(state(engine).elementals.length, 0);
   until(engine, (each) => state(each).branda.state === "stomping", 30);
@@ -159,6 +159,22 @@ const setHp = (engine, id, hp) => {
   assert.equal(stompsOf(false, (y) => (y + 4 <= 37 ? y + 4 : y - 2)).length, 0);
 }
 
+// Out of her rows after a stomp: at her next turn she makes a wall instead and goes (OBS: at any stomp of a visit).
+{
+  const engine = fight({ seed: 3 });
+  place(engine, [31, 31]);
+  prayMelee(engine);
+  until(engine, (each) => state(each).branda.state === "stomping", 80);
+  const y = actor(engine, "branda").position[1];
+  place(engine, [31, y + 1]);
+  const firstStomp = state(engine).branda.at;
+  until(engine, () => now(engine) > firstStomp, 10);
+  place(engine, [31, y + 4 <= 37 ? y + 4 : y - 2]);
+  until(engine, () => now(engine) > firstStomp + 7, 10);
+  assert.equal(state(engine).branda.state, "waiting");
+  assert.ok(state(engine).warnings.some((warning) => warning.kind === "fire" && warning.formsAt === firstStomp + 7 + 4), "a wall instead of her second stomp");
+}
+
 // --- walls ---------------------------------------------------------------------------
 {
   const engine = fight({ seed: 4, equipment: robes, supplies: runes });
@@ -175,9 +191,10 @@ const setHp = (engine, id, hp) => {
   // A wall's tile is closed, the tile beside the row open.
   assert.equal(engine.encounter.blocked([29, row]), true);
   assert.equal(engine.encounter.blocked([31, row]), false);
-  // It goes on its own 39 ticks after it stood.
+  // It goes on its own 39 ticks after it stood. (No other wall on its row meanwhile: icicles there would take it.)
+  const keepRowClear = (each) => (each.encounter.warnings = each.encounter.warnings.filter((warning) => warning.row !== row));
   assert.equal(standing[0].goneAt, formsAt + 39);
-  until(engine, (each) => !state(each).walls.some((wall) => wall.tile[1] === row && wall.goneAt === formsAt + 39), 45);
+  until(engine, (each) => !state(each).walls.some((wall) => wall.tile[1] === row && wall.goneAt === formsAt + 39), 45, keepRowClear);
   assert.equal(now(engine), formsAt + 39);
   assert.ok(state(engine).wallsFaded >= 4);
 }
