@@ -175,6 +175,21 @@ export const sandboxCatalogExclusions = {
   11294: "a blood reaver of Nex: it comes with her siphon and heals her when the next comes",
   14153: "the stand-in for a stalagmite of Nex's ice prison: it has no attack, and breaks to a stab or a crush",
   8636: "a teammate of the Nex fight, drawn as the Third Age Ranger: it fights beside the player",
+  16305: "the Mad Angel's specials are her nave's (the ball of light bounced off its floor, the cleaves, the smite): she is fought in her own nave",
+  8061: "Vorkath never leaves her place and has no walk, and her breaths, acid and spawn are her crater's: she is fought in her own crater",
+  8063: "the zombified spawn never attacks: it walks up to the player and explodes",
+  15626: "Brutus's stomps and charge are his own encounter's (the tiles beside him, the lane he dashes down): he is fought in his cow field",
+  15628: "Demonic Brutus's ghosts, phases and orbs are his own encounter's: he is fought in his cow field",
+  15629: "Demonic Brutus's ghost: part of his specials",
+  2215: "General Graardor fights with ranged and melee attacks, bodyguards, and God Wars dungeon mechanics: he is fought in his own stronghold",
+  2216: "Sergeant Strongstack is a bodyguard of General Graardor: fought in Graardor's stronghold",
+  2217: "Sergeant Steelwill is a bodyguard of General Graardor: fought in Graardor's stronghold",
+  2218: "Sergeant Grimspike is a bodyguard of General Graardor: fought in Graardor's stronghold",
+  2042: "Zulrah, serpentine: she rises from the shrine's waters and stays in place: she is fought in her own shrine",
+  2043: "Zulrah, magma: as above",
+  2044: "Zulrah, tanzanite: as above",
+  2045: "the snakeling (melee) has no walk of its own in the sandbox: it hatches from Zulrah's eggs",
+  2046: "the snakeling (magic): as above",
 };
 
 export const sandboxNpcCatalog = curatedNpcCatalog;
