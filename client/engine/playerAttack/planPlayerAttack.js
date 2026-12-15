@@ -111,12 +111,16 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
   const rangeForHit = attackInput.encounterRules?.playerHitRange;
   if (rangeForHit) {
     scaledAttackPlan = mapAttackPlanHits(scaledAttackPlan, (hit, index) => {
-      if (hit.damage.kind !== "uniform") return hit;
+      // Standard spells wrap their uniform roll with a minimum hit.
+      const damage = hit.damage.kind === "minimum" ? hit.damage.base : hit.damage;
+      if (damage.kind !== "uniform") return hit;
       const range = rangeForHit({
         target: attackInput.target, style, weaponId, index,
-        diagnostics: attackPlan.diagnostics, profile, damage: hit.damage,
+        diagnostics: attackPlan.diagnostics, profile, damage,
       });
-      return range ? { ...hit, damage: { ...hit.damage, ...range } } : hit;
+      if (!range) return hit;
+      const adjusted = { ...damage, ...range };
+      return { ...hit, damage: damage === hit.damage ? adjusted : { ...hit.damage, base: adjusted } };
     });
   }
   const spellId = attackInput.spellId;
