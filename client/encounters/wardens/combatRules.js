@@ -90,6 +90,10 @@ export function usesDivine(core) {
 // 4, 4, 4 at 60.7% (solo) and 4, 6, 4 at 61.4% (trio); 7 at 64.3%, then
 // 8 in all four shields at 67.1-71.4% but one 5. The cut between 61.4%
 // and 64.3% is inferred at 63%.
+// OBS the first divine's cast on each recorded reformed shield; the last
+// had none in its 6 casts.
+export const firstDivineSlots = [1, 2, 2, 2, 2, 2, 3, 3, 6, 7];
+
 export function divineGap(core) {
   return 100 * core.hp < 63 * core.maxHp ? 4 : 8;
 }

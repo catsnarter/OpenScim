@@ -237,6 +237,25 @@ for (const acceleration of [false, true]) {
     assert.equal(f.patternIndex, (index + 1) % 3);
   }
 }
+// OBS a reformed shield's first divine comes on a recorded slot, and a
+// bind on 1-5.
+{
+  const seen = new Set();
+  for (let i = 0; i < 40; i++) {
+    const f = new WardensEncounter();
+    f.configureRunStart({ wardenStart: "shield", acceleration: true });
+    const npc = f.shieldNpc();
+    const c = { ...ctx, tick: 100, world: { getPlayer: () => blocker, getNpc: () => npc }, spawnNpc() {}, despawnNpc() {} };
+    for (let n = 0; n < i; n++) f.random();
+    f.downs = 1;
+    f.core.hp = Math.ceil(f.core.maxHp * (i % 2 ? 0.7 : 0.3));
+    f.startShield(c);
+    if (i % 2) seen.add(f.specialAt);
+    else assert.ok(f.specialAt >= 1 && f.specialAt <= 5);
+  }
+  for (const slot of seen) assert.ok([1, 2, 3, 6, 7].includes(slot));
+  assert.ok(seen.size > 2);
+}
 // OBS xxu3uGr2SMplZGVEySOUUw. Beam at +152, then +190.
 // A sector warned at +194 lands at +197 across the +196 break.
 {

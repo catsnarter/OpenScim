@@ -538,6 +538,12 @@ spaced them like the solo clear.
 
 The simulation uses 4 below 63% and 8 from there; the cut is inferred.
 
+On a reformed shield the first divine fell on cast 1, 2 (five shields),
+3 (two) or 6, and one shield had none in its 6 casts. The count does
+not carry over from the shield before. The simulation draws from those
+ten, taking the last as 7. First binds fell on casts 1–5 in 14 shields
+and stay uniform.
+
 Each pillar special begins with three flashes per tick for four ticks.
 The floor slams, siphon flights, lightning and flying debris use cache
 graphics. Animation sounds accompany the separate recorded sound cues

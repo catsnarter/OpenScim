@@ -11,6 +11,7 @@ import {
   nextSiphonThreshold,
   shieldHitRange,
   soloHp,
+  firstDivineSlots,
   usesDivine,
 } from "./combatRules.js";
 import {
@@ -588,11 +589,13 @@ export class WardensEncounter {
     // four ticks after reformation. Next special slot is inferred.
     this.attackAt = c.tick + (this.downs ? 4 : 8);
     this.casts = 0;
-    // OBS first bind at slot 1–5 on reformation, slot 5 in both new
-    // duos. Inferred uniform weights. Their second shield opens divine on 2.
+    // OBS first bind at slot 1–5 on reformation in 14 shields (1, 1, 2,
+    // 2, 2, 2, 3, 3, 4, 5, 5, 5, 5, 5); inferred uniform weights. The
+    // first divine follows the 10 recorded shields: slots 1, 2 (five), 3
+    // (two) and 6, and none in a shield's 6 casts, taken here as 7.
     this.specialAt = this.downs
       ? usesDivine(this.core)
-        ? 2
+        ? firstDivineSlots[Math.floor(this.random() * firstDivineSlots.length)]
         : 1 + Math.floor(this.random() * 5)
       : null;
     if (this.downs) cue(c, "shield", "rise");
