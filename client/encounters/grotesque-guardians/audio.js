@@ -13,7 +13,7 @@ import { spotAnims } from "./ids.js";
 // 159 and 157), as the rocks land 6, 7, 8 and 9 ticks on.
 const rock = { id: 1021, range: 4 };
 const rockDelay = (endDelayCycles) => Math.min(255, endDelayCycles - 16); // encounter.js: a rock's flight ends 6 cycles into its tick
-// A vortex, from its tile: one for each of the sixteen (816 of 816), four each 60, 90, 120 and 150 cycles on.
+// A vortex, from its tile: one for each of the sixteen (816 of 816), 60 cycles after it appears (976 of 976).
 const vortex = { id: 1471, range: 6 };
 // The prison: the same sound once as its flames stand (range 10) and once as it bursts (range 15), 51 of 51 each.
 // Inferred: from its middle (the recordings place the first on no flame).
@@ -55,13 +55,13 @@ export const grotesqueGuardiansAudio = {
       preloadIds: [rock.id, vortex.id, essence.id, ...withGraphic.values()],
       resolve({ animations = [], projectiles = [], graphics = [] }) {
         const rocks = projectiles.filter(({ spotAnimId }) => spotAnimId === spotAnims.rock);
-        const vortices = tilesOf(graphics, spotAnims.vortexA, spotAnims.vortexB);
+        const vortices = graphics.filter(({ spotAnimId }) => spotAnimId === spotAnims.vortexA || spotAnimId === spotAnims.vortexB);
         const flames = tilesOf(graphics, spotAnims.flame);
         const taken = tilesOf(graphics, spotAnims.essenceA);
         return play([
           ...graphics.filter(({ spotAnimId }) => withGraphic.has(spotAnimId)).map(({ spotAnimId }) => ({ id: withGraphic.get(spotAnimId), channel: "sfx" })),
           ...rocks.map(({ target, endDelayCycles }) => atTile(rock, target.position, rockDelay(endDelayCycles))),
-          ...vortices.map((tile, i) => atTile(vortex, tile, 60 + 30 * (i % 4))),
+          ...vortices.map(({ target, delayCycles }) => atTile(vortex, target.position, 60 + delayCycles)),
           // Fifteen flames are the prison standing; its nine inner tiles are it bursting (encounter.js).
           ...(flames.length > 9 ? [atTile(prisonStands, middle(flames))] : flames.length > 0 ? [atTile(prisonBursts, middle(flames))] : []),
           ...(taken.length > 0 ? [atTile(essence, middle(taken))] : []),

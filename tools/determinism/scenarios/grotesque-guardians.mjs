@@ -78,6 +78,8 @@ function stand(tick, api) {
     firstSpheresGone = false;
   }
   if (s.stage === "third" && tick > s.stageAt + 60) firstSpheresGone = true;
+  // Pulled into the prison he stays: the engine keeps a walk clicked before a teleport, which would lead him out.
+  if (s.prison) return api.moveTo(...api.player().position);
   if (s.stage === "third" && firstSpheresGone && s.spheres.length) {
     if (api.player().attackTarget !== null) attack(api, null);
     api.moveTo(...s.spheres[0].tile);
@@ -106,7 +108,7 @@ export const scenarios = [
     name: "grotesque-guardians/stands",
     kind: KIND,
     seed: 5,
-    ticks: 420,
+    ticks: 480,
     mechanics: { infiniteHealth: true, infinitePrayer: true },
     ...gear,
     script: stand,

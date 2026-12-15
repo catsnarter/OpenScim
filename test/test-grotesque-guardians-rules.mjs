@@ -34,24 +34,26 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   for (let n = 0; n < leaving; n++) assert.equal(ticks[n].dusk.hp, 450, "Dusk unharmed on tick " + n);
   assert.ok(ticks[leaving].dawn.hp <= 247 && ticks[leaving - 1].dawn.hp > 0);
   assert.equal(ticks[leaving].dawn.type, 7853);
-  // Second phase 5 ticks later: Dawn is gone, Dusk is 7882, and 11 ticks in ten or eleven rocks are on their way,
+  // Second phase 5 ticks later: Dawn is gone, Dusk is 7882, and 11 ticks in up to eleven rocks are on their way, 3 of them near the player,
   // landing 6 to 9 ticks on.
   const second = first(ticks, (tick) => tick.stage === "second");
   assert.equal(second - leaving, 5);
   assert.ok(!ticks[second].dawn);
   assert.equal(ticks[second].dusk.type, 7882);
   const rocks = ticks[second + 11].incoming.filter((entry) => entry.kind === "rock");
-  assert.ok(rocks.length === 10 || rocks.length === 11, "rocks: " + rocks.length);
+  assert.ok(rocks.length >= 8 && rocks.length <= 11, "rocks: " + rocks.length);
+  const under = ticks[second + 10].player.split(",").map(Number);
+  assert.ok(rocks.filter(({ tile }) => Math.max(Math.abs(tile[0] - under[0]), Math.abs(tile[1] - under[1])) <= 3).length >= 2);
   assert.ok(rocks.every((rock) => rock.landsAt - (second + 11) >= 6 && rock.landsAt - (second + 11) <= 9));
   assert.equal(ticks[second + 10].incoming.length, 0);
   // The lightning at 55% of Dusk's: he is 6 x 6 at 26,28 and cannot be attacked, Dawn is back, and 4 ticks in there
-  // are sixteen vortices, one on the tile the player stood on the tick before.
+  // are sixteen vortices, one in each column, one on the tile the player stood on the tick before.
   const lightning = first(ticks, (tick) => tick.stage === "lightning");
   assert.ok(ticks[lightning].dusk.hp <= 247);
   assert.deepEqual([ticks[lightning].dusk.type, ticks[lightning].dusk.size, ticks[lightning].dusk.untargetable], [7855, 6, true]);
   assert.equal(ticks[lightning].dawn.type, 7853);
   assert.equal(ticks[lightning + 3].vortices.length, 0);
-  assert.equal(new Set(ticks[lightning + 4].vortices).size, 16);
+  assert.deepEqual(ticks[lightning + 4].vortices.map((tile) => Number(tile.split(",")[0])), Array.from({ length: 16 }, (_, i) => 25 + i));
   assert.ok(ticks[lightning + 4].vortices.includes(ticks[lightning + 3].player));
   // The third phase 15 ticks after: Dawn can be attacked again, Dusk is 4 x 4 and unharmed all through it, and the
   // spheres, cast 5 ticks in, stand 2 to 6 ticks after that.

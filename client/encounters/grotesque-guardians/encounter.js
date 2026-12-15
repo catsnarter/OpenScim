@@ -8,8 +8,8 @@
 //   to the player and swings every 6 ticks;
 // - second, from 55% of Dawn's hitpoints: she flies off and Dusk fights
 //   alone; 11 ticks in comes his blinding attack, which blinds, throws and
-//   hits a player still beside him 3 ticks on, as rocks fall on ten or
-//   eleven tiles;
+//   hits a player still beside him 3 ticks on, as rocks fall, three
+//   of them near the player;
 // - the lightning, from 55% of Dusk's: sixteen vortices, one under the
 //   player; then the third phase, Dawn again, with three energy spheres that
 //   heal her 90 each unless the player walks onto them;
@@ -119,6 +119,12 @@ const afterRockfall = 10; // OBS: his next attack (36 of 43; 11 or 12 in the res
 // ticks after a rockfall on, 1 tick in 21.
 const rockfallAgain = 15;
 const rockfallAgainChance = 1 / 21;
+// OBS, 68 rockfalls: 11 rocks in 48, 10 in 19, 9 in one; never fewer than 3 (2 in three of the tens) within 3 tiles of
+// the player's tile as the tick began, 4.3 on average. Inferred: 3 of them fall there and 8 anywhere, and two on one
+// tile are one (which makes 27 in 100 rockfalls short, as 20 of the 68 are).
+const rocksNear = 3;
+const rockNearReach = 3;
+const rocksAnywhere = 8;
 const rockLandTicks = [6, 7, 8, 9]; // OBS: 117, 128, 146 and 145 of 536 rocks
 const rockEdge = [10, 22]; // WIKI: "Edges up to 22"; OBS: no hit under 10
 // OBS: a tile from a rock, 10 to 20; right under one, once: 12, "You have been knocked out!", and neither a step nor an attack for 10 ticks.
@@ -128,8 +134,12 @@ const rockStunTicks = 10;
 const rockStunText = "You have been knocked out!";
 const stoneTrapText = "You have been trapped in stone!"; // OBS (4 of 4)
 const vortexTicks = 4; // OBS: the vortices appear 4 ticks after the lightning starts (45 of 51)
-const vortexCount = 16; // OBS (51 of 51), one on the tile the player stood on the tick before (51 of 51)
-const vortexHurts = [7, 13]; // OBS: every hit of it was 7 to 13 ticks after the lightning started
+// OBS (61 of 61): sixteen, one in each column of the roof, the one in the player's column on the tile he stood on the
+// tick before; eight of each colour, two of each colour in each of four waves, which appear 30 cycles apart.
+const vortexKinds = [spotAnims.vortexA, spotAnims.vortexB].flatMap((id) => [0, 1, 2, 3].flatMap((wave) => [{ id, wave }, { id, wave }]));
+// OBS: ticks after the lightning started. The first wave hurts from the 7th, each later one a tick after the one before,
+// and all to the 13th: a player within a tile of one was hit on all but one of those ticks, and on none outside them.
+const vortexHurts = [7, 13];
 const vortexDamage = [5, 10]; // WIKI: "5-10 per tick"; OBS: 5 to 10
 const lightningTicks = 15; // OBS: to the third phase (45 of 51)
 const spheresAt = 5; // OBS: ticks into the third phase (47 of 51)
@@ -226,7 +236,7 @@ class GrotesqueGuardiansEncounter {
     this.dawnHp = null; // her hitpoints while she is away
     this.blindingDone = false;
     this.incoming = []; // what will land where: { kind: "stone" | "rock", tile, landsAt }
-    this.vortices = []; // tiles, while the lightning lasts
+    this.vortices = []; // { tile, id, wave }, while the lightning lasts
     this.spheres = []; // { tile, locId, standsAt, fliesAt }
     this.spheresNextAt = null;
     this.prison = null; // { centre, flames, gap, standsAt, burstsAt }
@@ -364,7 +374,7 @@ class GrotesqueGuardiansEncounter {
     const damages = [];
     if (player.alive && this.stage === "lightning") {
       const since = this.now - this.stageAt;
-      if (since >= vortexHurts[0] && since <= vortexHurts[1] && this.vortices.some((tile) => near(tile, player.position) <= 1)) {
+      if (since <= vortexHurts[1] && this.vortices.some(({ tile, wave }) => since >= vortexHurts[0] + wave && near(tile, player.position) <= 1)) {
         damages.push({ baseDamage: vortexDamage, attackType: "typeless", source: vortexSource, playerPosition: [...player.position] });
       }
     }
@@ -597,12 +607,23 @@ class GrotesqueGuardiansEncounter {
       if (this.stage === "second" && this.stageAt === stageAt) this.rockfall(ctx);
     });
   }
-  // Ten or eleven rocks (OBS: 14 and 36 of 50), each on a tile of the roof, landing 6 to 9 ticks on.
+  // The rocks, each on a tile of the roof, landing 6 to 9 ticks on.
   rockfall(context) {
-    const tiles = this.floorTiles(this.random() < 14 / 50 ? 10 : 11);
+    const at = context.world.getPlayer().position;
+    const around = [];
+    for (let dx = -rockNearReach; dx <= rockNearReach; dx++) for (let dy = -rockNearReach; dy <= rockNearReach; dy++) if (onFloor([at[0] + dx, at[1] + dy])) around.push([at[0] + dx, at[1] + dy]);
+    const tiles = new Map();
+    for (let n = 0; n < rocksNear; n++) {
+      const tile = this.pick(around);
+      tiles.set(key(tile), tile);
+    }
+    for (let n = 0; n < rocksAnywhere; n++) {
+      const [tile] = this.floorTiles(1);
+      tiles.set(key(tile), tile);
+    }
     const graphics = [];
     const projectiles = [];
-    for (const tile of tiles) {
+    for (const tile of tiles.values()) {
       const speed = this.randomInt(0, rockLandTicks.length - 1);
       const lands = rockLandTicks[speed];
       this.incoming.push({ kind: "rock", tile, landsAt: this.now + lands });
@@ -641,10 +662,15 @@ class GrotesqueGuardiansEncounter {
     this.visual(context, { animations: [[dawnActorId, "return"]] });
     this.later(vortexTicks, (ctx) => {
       const mine = this.playerWas ?? ctx.world.getPlayer().position;
-      this.vortices = [[...mine], ...this.floorTiles(vortexCount - 1, [mine])];
+      const kinds = [...vortexKinds];
+      this.vortices = [];
+      for (let x = floor.minX; x <= floor.maxX; x++) {
+        const [kind] = kinds.splice(this.randomInt(0, kinds.length - 1), 1);
+        this.vortices.push({ tile: [x, x === mine[0] ? mine[1] : this.randomInt(floor.minY, floor.maxY)], ...kind });
+      }
       this.visual(ctx, {
         animations: [[dawnActorId, "lightning"], [duskActorId, "lightning"]],
-        graphics: this.vortices.map((tile, i) => onTile(i % 2 ? spotAnims.vortexA : spotAnims.vortexB, tile)),
+        graphics: this.vortices.map(({ tile, id, wave }) => onTile(id, tile, wave * 30)),
       });
     });
     this.later(lightningTicks, (ctx) => {
@@ -879,7 +905,7 @@ class GrotesqueGuardiansEncounter {
         dawnNextAt: this.dawnNextAt,
         duskNextAt: this.duskNextAt,
         incoming: this.incoming,
-        vortices: this.vortices,
+        vortices: this.vortices.map(({ tile }) => tile),
         spheres: this.spheres.filter((sphere) => sphere.standsAt <= this.now).map((sphere) => ({ tile: sphere.tile, size: Math.min(2, Math.floor(((this.now - sphere.standsAt) * 3) / sphereLife)), fliesAt: sphere.fliesAt })),
         prison: this.prison ? { centre: this.prison.centre, gap: this.prison.gap, flames: standing ? this.prison.flames : [], standsAt: this.prison.standsAt, burstsAt: this.prison.burstsAt } : null,
         prisons: this.prisons,
