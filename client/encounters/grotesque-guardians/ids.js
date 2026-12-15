@@ -52,7 +52,9 @@ export const spotAnims = {
   ranged: 1444, // OBS: Dawn's two projectiles, and Dusk's in the fourth phase
   stoneBall: 1445, // OBS: the stone ball's projectile
   stoneShadow: 1446, // OBS: on its tile as it is thrown (39 of 46; 1447 on the rest)
-  stoneLand: 160, // OBS: on its tile as it is thrown, delayed to its landing
+  stoneLand: 160, // OBS: on its tile as it is thrown, delayed to the end of its flight (57 of 57)
+  stoneTrap: 1312, // OBS: on the player as the stone ball traps him (4 of 4)
+  knockedOut: 245, // OBS: on the player, 124 up, as a rock lands right on him (1 of 1)
   rock: 1435, // OBS: a rock of the rockfall
   rockShadows: [1449, 1889, 1890, 1938], // OBS: under the rocks landing 6, 7, 8 and 9 ticks on
   vortexA: 1416, // OBS: eight of the sixteen vortices

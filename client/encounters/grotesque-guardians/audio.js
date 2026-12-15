@@ -28,8 +28,12 @@ const essence = { id: 429, range: 15 };
 const struck = 10015;
 
 // The player's own: the hammer's blow with its animation (119 of 119), and the pull into the prison with his (51 of
-// 51), and the blinding attack's three: blinded, thrown and getting up (12 of 12 each). None names a tile.
+// 51), and the blinding attack's three: blinded, thrown and getting up (19 of 19 each). None names a tile.
 const ofPlayer = new Map([[hammerSeq, 2567], [pulledSeq, 3201], [blindedSeq, 1472], [thrownSeq, 1629], [risingSeq, 2455]]);
+
+// On the player with a graphic: trapped in stone (4 of 4), and knocked out by a rock (1 of 1). Neither sound is heard
+// anywhere else.
+const withGraphic = new Map([[spotAnims.stoneTrap, 168], [spotAnims.knockedOut, 2727]]);
 
 const play = (sounds) => (sounds.length > 0 ? { kind: "play", sound: sounds } : { kind: "pass" });
 const atTile = ({ id, range }, position, delayCycles = 0) => ({ id, range, position: [...position], ...(delayCycles ? { delayCycles } : {}), channel: "area" });
@@ -48,13 +52,14 @@ export const grotesqueGuardiansAudio = {
       resolve: ({ sequenceId }) => play(ofPlayer.has(sequenceId) ? [{ id: ofPlayer.get(sequenceId), channel: "sfx" }] : []),
     },
     inferno_visual: {
-      preloadIds: [rock.id, vortex.id, essence.id],
+      preloadIds: [rock.id, vortex.id, essence.id, ...withGraphic.values()],
       resolve({ animations = [], projectiles = [], graphics = [] }) {
         const rocks = projectiles.filter(({ spotAnimId }) => spotAnimId === spotAnims.rock);
         const vortices = tilesOf(graphics, spotAnims.vortexA, spotAnims.vortexB);
         const flames = tilesOf(graphics, spotAnims.flame);
         const taken = tilesOf(graphics, spotAnims.essenceA);
         return play([
+          ...graphics.filter(({ spotAnimId }) => withGraphic.has(spotAnimId)).map(({ spotAnimId }) => ({ id: withGraphic.get(spotAnimId), channel: "sfx" })),
           ...rocks.map(({ target, endDelayCycles }) => atTile(rock, target.position, rockDelay(endDelayCycles))),
           ...vortices.map((tile, i) => atTile(vortex, tile, 60 + 30 * (i % 4))),
           // Fifteen flames are the prison standing; its nine inner tiles are it bursting (encounter.js).

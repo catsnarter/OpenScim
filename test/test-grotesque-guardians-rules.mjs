@@ -53,13 +53,13 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   assert.equal(ticks[lightning + 3].vortices.length, 0);
   assert.equal(new Set(ticks[lightning + 4].vortices).size, 16);
   assert.ok(ticks[lightning + 4].vortices.includes(ticks[lightning + 3].player));
-  // The third phase 15 ticks after: Dawn can be attacked again, Dusk is 4 x 4 and unharmed all through it, and three
-  // spheres stand 9 ticks in.
+  // The third phase 15 ticks after: Dawn can be attacked again, Dusk is 4 x 4 and unharmed all through it, and the
+  // spheres, cast 5 ticks in, stand 2 to 6 ticks after that.
   const third = first(ticks, (tick) => tick.stage === "third");
   assert.equal(third - lightning, 15);
   assert.deepEqual([ticks[third].dawn.type, ticks[third].dusk.type, ticks[third].dusk.size], [7884, 7883, 4]);
-  assert.equal(ticks[third + 8].spheres, 0);
-  assert.equal(ticks[third + 9].spheres, 3);
+  assert.equal(ticks[third + 6].spheres, 0);
+  assert.ok(ticks.slice(third + 7, third + 12).some((tick) => tick.spheres > 0));
   const absorbing = first(ticks, (tick) => tick.stage === "absorbing");
   for (let n = third; n < absorbing; n++) assert.equal(ticks[n].dusk.hp, ticks[third].dusk.hp);
   // The player walks onto each sphere: Dawn is never healed.
@@ -91,11 +91,12 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
 }
 {
   const { ticks } = await ticksOf("stands");
-  // A sphere left alone heals Dawn 90, 37 ticks after the cast (4 to stand, 30 standing, 3 in flight).
+  // A sphere left alone heals Dawn 90, 33 ticks after it stands (30 standing, 3 in flight).
   const third = first(ticks, (tick) => tick.stage === "third");
   const cast = third + 5;
   const heal = ticks.findIndex((tick, n) => n > cast && tick.dawn && ticks[n - 1].dawn && tick.dawn.hp > ticks[n - 1].dawn.hp);
-  assert.equal(heal - cast, 37);
+  assert.equal(ticks[cast + 6].spheres, 3);
+  assert.equal(heal - first(ticks, (tick) => tick.spheres > 0), 33);
   // The prison bursts on a player who stays: 35 to 65, and Dusk is healed by as much.
   const burst = ticks.findIndex((tick) => tick?.hits.some((hit) => hit.source === "Dusk's prison"));
   assert.ok(burst > 0);
@@ -124,7 +125,7 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
   const slashes = ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk");
   assert.ok(slashes.length > 0 && slashes.every((hit) => hit.amount <= 15) && slashes.some((hit) => hit.amount > 3), JSON.stringify(slashes));
   // The blinding attack, with the first rocks: beside him 3 ticks on, the player is blinded, thrown
-  // straight away from him to the roof's edge a tick later, gets up 2 ticks after that, takes 21 to 35 five ticks
+  // up to 6 tiles a tick later (west from his west, else north or south), gets up 2 ticks after that, takes 21 to 35 five ticks
   // after the blinding, and walks again the tick after.
   {
     const rocks = first(ticks, (tick) => tick.incoming.some((entry) => entry.kind === "rock"));
@@ -132,18 +133,72 @@ const first = (ticks, test) => ticks.findIndex((tick) => tick && test(tick));
     assert.equal(blinded, rocks + 3);
     assert.ok(ticks[blinded + 1].anims.includes(368) && ticks[blinded + 3].anims.includes(785));
     const [bx, by] = ticks[blinded].player.split(",").map(Number), [tx, ty] = ticks[blinded + 1].player.split(",").map(Number);
-    assert.ok((tx === bx && [23, 38].includes(ty)) || (ty === by && [25, 40].includes(tx)), ticks[blinded].player + " to " + ticks[blinded + 1].player);
+    const far = Math.abs(tx - bx) + Math.abs(ty - by);
+    assert.ok((tx === bx && (far === 6 || [23, 38].includes(ty))) || (ty === by && tx < bx && (far === 6 || tx === 25)), ticks[blinded].player + " to " + ticks[blinded + 1].player);
     for (let n = blinded + 1; n <= blinded + 5; n++) assert.equal(ticks[n].player, ticks[blinded + 1].player, "held on tick " + n);
     const blinding = ticks.flatMap((tick, n) => (tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack").map((hit) => ({ ...hit, n })));
     assert.equal(blinding.length, 1);
     assert.ok(blinding[0].n === blinded + 5 && blinding[0].amount >= 21 && blinding[0].amount <= 35, JSON.stringify(blinding));
   }
-  // Under him for a second tick in a row: trampled for 25 to 40, whatever the prayer.
+  // Under him for a second tick in a row: trampled for 22 to 40, whatever the prayer.
   const trampled = (await ticksOf("trampled")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's trample");
-  assert.ok(trampled.length > 0 && trampled.every((hit) => hit.amount >= 25 && hit.amount <= 40), JSON.stringify(trampled));
+  assert.ok(trampled.length > 0 && trampled.every((hit) => hit.amount >= 22 && hit.amount <= 40), JSON.stringify(trampled));
   // The kill's player steps 2 tiles off him as it comes, and is not blinded; the one who stands is, through his prayer.
   assert.ok(!(await ticksOf("kill")).ticks.some((tick) => tick?.anims.includes(7208) || tick?.hits.some((hit) => hit.source === "Dusk's blinding attack")));
   const stood = (await ticksOf("stands")).ticks.flatMap((tick) => tick?.hits ?? []).filter((hit) => hit.source === "Dusk's blinding attack");
   assert.ok(stood.length === 1 && stood[0].amount >= 21 && stood[0].amount <= 35, JSON.stringify(stood));
+}
+{
+  // A ranged attack's projectile flies 40 cycles and 5 for each tile from the guardian's south-west tile, and hits on
+  // the tick that ends in, the second a tick behind; a rock hits on the tick it lands, by the tile the player stood on.
+  const scenario = scenarios.find(({ name }) => name === "grotesque-guardians/stands");
+  const shots = [], stood = [], rocks = [];
+  let engine;
+  await runScenario(scenario, {
+    onTick(tick, api) {
+      engine = api;
+      stood[tick] = [...api.player().position];
+      for (const event of api.getLastTickEvents()) {
+        for (const projectile of event.projectiles ?? []) {
+          if (projectile.spotAnimId === 1444 && projectile.startDelayCycles === 30) {
+            const npc = api.worldState.getNpc(event.kind?.includes("dusk") ? "dusk" : event.actorId ?? "dawn") ?? api.worldState.getNpc("dusk");
+            const from = npc.position, to = stood[tick - 1] ?? stood[tick];
+            shots.push({ tick, flight: projectile.endDelayCycles, far: Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) });
+          }
+          if (projectile.spotAnimId === 1435) rocks.push({ tile: projectile.target.position, lands: tick + Math.floor(projectile.endDelayCycles / 30) });
+        }
+      }
+    },
+  });
+  assert.ok(shots.length > 5);
+  for (const shot of shots) assert.equal(shot.flight, 40 + 5 * shot.far, JSON.stringify(shot));
+  const rockHits = engine.damageHistory.filter((hit) => hit.source === "Dawn's rockfall");
+  for (const hit of rockHits) assert.ok(rocks.some(({ tile, lands }) => lands === hit.tick && Math.max(Math.abs(tile[0] - stood[lands - 1][0]), Math.abs(tile[1] - stood[lands - 1][1])) <= 1), JSON.stringify(hit));
+}
+// The blinding attack's throw from each side of Dusk: up to 6 tiles west from his west, south from his south and east.
+for (const [side, offset, step] of [["west", [-1, 1], [-1, 0]], ["south", [1, -1], [0, -1]], ["east", [4, 1], [0, -1]]]) {
+  const stood = [];
+  let blinded = null;
+  const base = scenarios.find(({ name }) => name === "grotesque-guardians/trampled");
+  await runScenario({
+    ...base,
+    script(tick, api) {
+      if (tick > 14) return;
+      const dusk = api.npcs().find((npc) => npc.id === "dusk");
+      const tile = [dusk.position[0] + offset[0], dusk.position[1] + offset[1]];
+      if (tile[0] >= 25 && api.player().position.join() !== tile.join()) api.moveTo(...tile);
+      else if (tile[0] < 25 && tick < 4) api.moveTo(34, 30); // room on his west: he follows the player east first
+    },
+  }, {
+    onTick(tick, engine) {
+      stood[tick] = [...engine.player().position];
+      if (engine.getLastTickEvents().some((event) => event.type === "player_special_animation" && event.sequenceId === 7208)) blinded = tick;
+    },
+  });
+  assert.ok(blinded !== null, side + ": not blinded");
+  const [from, to] = [stood[blinded], stood[blinded + 1]];
+  const edge = step[0] ? from[0] - 25 : from[1] - 23;
+  const far = Math.min(6, edge);
+  assert.deepEqual(to, [from[0] + step[0] * far, from[1] + step[1] * far], side + ": " + from + " to " + to);
 }
 console.log("Grotesque Guardians: the four phases in order, the rockfall, the lightning, the spheres and the prison.");
