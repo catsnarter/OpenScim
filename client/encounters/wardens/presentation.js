@@ -20,7 +20,7 @@ const renderConfig = {
   // Only the static placeholder (45747) is replaced by a live NPC.
   locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747] },
   spotAnimIds: [
-    1446, 1447, 2147, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
+    1446, 1447, 1481, 2266, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
     2250, 2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240,
     2241,
   ],
@@ -65,9 +65,9 @@ const renderConfig = {
       }),
     ]),
     preload(11774, 9618, { spit: 9626 }),
-    preload(11775, 9738, { throw: 9743 }),
-    preload(11776, 9572),
-    preload(11777, 9764, { range: 9772, magic: 9774 }),
+    preload(11775, 9741, { throw: 9743 }),
+    preload(11776, 9572, { fireball: 9577 }),
+    preload(11777, 9760, { range: 9772, magic: 9774, toRange: 9776, toMagic: 9778 }),
   ],
 };
 

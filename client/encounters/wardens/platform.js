@@ -50,17 +50,18 @@ function waves(scene, s, z, time) {
   let visible = false;
   for (const h of [...s.warnings, ...s.strikes]) {
     if (h.source !== "Siphon shockwave") continue;
-    const age = time - h.due;
-    if (age < -0.65 || age >= 0.85) continue;
-    const pulse = Math.sin((Math.PI * (age + 0.65)) / 1.5);
-    const peak = z + 0.04 + pulse * 0.42;
     for (const [x, y] of h.tiles) {
       if (!supported([x, y], s)) continue;
-      visible = true;
-      // Same centre as the inferred shockwave collision rings.
+      // Inferred sweep within each damage tick. Roll out from the centre
+      // through radius four, then from radius five to the outer edge.
       const dx = x - 32,
         dy = y - 41;
       const r = Math.max(Math.abs(dx), Math.abs(dy));
+      const age = time - h.due + (r <= 4 ? (4 - r) / 5 : (10 - r) / 6);
+      if (age < -0.35 || age >= 0.45) continue;
+      const pulse = Math.sin((Math.PI * (age + 0.35)) / 0.8);
+      const peak = z + 0.04 + pulse * 0.42;
+      visible = true;
       for (const [axis, sign] of [
         [0, 1],
         [0, -1],

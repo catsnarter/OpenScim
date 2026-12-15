@@ -42,7 +42,13 @@ export function shieldHitRange({ target, style, profile, index, diagnostics, dam
 // Evoke's guarantee. Ruby uses current HP and additive effects stay flat.
 export function adjustShieldHit(input) {
   const { target, style, hit, profile, diagnostics } = input;
-  if (target.id !== "shield" || style !== "range") return;
+  if (target.id !== "shield") return;
+  // WIKI PlayerVsNPCCalc.applyP2WardensDamageModifier discards the
+  // pre-shield spell minimum. The engine already replaced the inner
+  // uniform range with shieldHitRange. A second floor can exceed its cap.
+  if (style === "magic" && hit.damage.kind === "minimum" && hit.damage.base.kind === "uniform")
+    return { ...hit, damage: hit.damage.base };
+  if (style !== "range") return;
   const spec = profile.hit?.proc;
   if (spec?.kind === "maxHitBolt" && hit.proc?.kind === "uniformDamage" && hit.damage.kind === "uniform") {
     return {
@@ -70,6 +76,12 @@ export function adjustShieldHit(input) {
       });
     return { ...hit, damage: { kind: "weighted", outcomes } };
   }
+}
+
+// WIKI Divine Projectile above 55% core health. Inferred Imprisonment
+// on the boundary. Use the same test for cast selection and reformation.
+export function usesDivine(core) {
+  return 100 * core.hp > 55 * core.maxHp;
 }
 
 // Evaluate the health band once when the core becomes targetable. A hit

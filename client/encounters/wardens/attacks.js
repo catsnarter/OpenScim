@@ -2,7 +2,6 @@ import { isNpcInAttackRange } from "../shared/npcAttack.js";
 import {
   beams,
   circle,
-  distance,
   drones,
   finalFloor,
   key,
@@ -12,6 +11,7 @@ import {
   rowWidth,
 } from "./floor.js";
 import { cue, name, say, spit } from "./actors.js";
+import { usesDivine } from "./combatRules.js";
 import { floorSlam, effect, graphic, pillarFlashes } from "./effects.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
@@ -39,6 +39,13 @@ export function impacts(f, ctx) {
     if (hit.source === "Siphon shockwave") {
       if (f.waveHit) continue;
       f.waveHit = true;
+    }
+    // OBS 73 pre-strike tile matches across 11 clears. All three
+    // repeats within a burst had no second hit (e.g. 4094/4096 in
+    // 1aBHM8OCUbpTnu9ffYNXmA). Do not suppress another hazard.
+    if (hit.lightningBurst !== undefined) {
+      if (f.lastLightningHit === hit.lightningBurst) continue;
+      f.lastLightningHit = hit.lightningBurst;
     }
     if (hit.bind) f.boundUntil = ctx.tick + 6;
     hits.push({
@@ -192,7 +199,7 @@ export function shield(f, c) {
     // Equal weighting and the alternate route are inferred.
     f.specialAt ??= 4 + Math.floor(f.random() * 5);
     const special = ++f.casts >= f.specialAt;
-    const divine = special && f.core.hp > 0.55 * f.core.maxHp; // WIKI
+    const divine = special && usesDivine(f.core);
     const bind = special && !divine;
     if (special) f.specialAt += divine ? 8 : 4; // OBS binds every four. Eight between divines in both duos, other gaps observed.
     if (close && !special) cast(f, c, "shield", "melee");
@@ -290,8 +297,48 @@ export function slam(f, c) {
   f.attackAt = c.tick + f.interval;
 }
 
+// OBS 0BroP9WsrWeD8xn5aRj1Lg in Akkha's room. The ranged/magic
+// animation precedes the projectile by two ticks. WIKI prayer is checked
+// on release. The spear cue and timings are inferred for the phantom.
+function releaseAkkha(f, c) {
+  const style = f.akkhaStyle;
+  cue(c, "Akkha", null, style === "range" ? 2255 : 2253, 1);
+  const next = f.config.stayVigilant
+    ? f.random() < 0.5 ? "range" : "magic"
+    : Math.floor(f.phantomShots / 3) % 2 ? "magic" : "range";
+  if (style !== next) cue(c, "Akkha", next === "range" ? "toRange" : "toMagic");
+  f.akkhaStyle = next;
+}
+
+// OBS aHnN_Ac3JE7nuu4O2jBrGA, Kephri's room. All 50 paired 1481/2266
+// flights targeted the last completed tile when the second leg began.
+// WIKI the phantom uses her normal attack. Timing and damage inferred here.
+function dropFireball(f, c) {
+  const center = [...c.world.getPlayer().position];
+  const wide = f.config.aerialAssault;
+  const tiles = circle(center, wide ? 1 : 0, finalFloor).filter((p) => supported(p, f));
+  effect(c, {
+    graphics: tiles.map((p) => graphic(1446, p)),
+    projectiles: [{
+      spotAnimId: 2266,
+      sourcePosition: f.fireball.apex,
+      target: { kind: "tile", position: center },
+      startDelayCycles: 0,
+      endDelayCycles: 90,
+      startHeight: 1000,
+      endHeight: 38,
+      slope: 115,
+      startOffset: 0,
+    }],
+  });
+  queue(f, c, 3, "Kephri impact", wide ? [12, 34] : [10, 28], tiles, "magic", { center });
+  f.fireball = null;
+}
+
 export function phantoms(f, c) {
   if (f.lastRow && f.config.lastPhantoms === "off") return;
+  if (f.fireball?.due === c.tick) dropFireball(f, c);
+  if (f.pending.some((h) => h.akkha && h.due === c.tick)) releaseAkkha(f, c);
   // OBS paired casts every five ticks in enrage. Slow practice uses P3 cadence.
   const period = f.phase === "enrage" && !(f.lastRow && f.config.lastPhantoms === "slow") ? 5 : 8;
   // OBS a new phantom joins on the launch, after the channel begins.
@@ -299,25 +346,19 @@ export function phantoms(f, c) {
   if (launched >= 2 && c.tick >= f.spellAt) {
     // WIKI first phantom at second wave
     const source = f.side === "west" ? "Zebak" : "Akkha";
-    const style =
-      source === "Zebak" || (f.config.stayVigilant && f.phantomShots > 0)
-        ? f.random() < 0.5
-          ? "range"
-          : "magic"
-        : Math.floor(f.phantomShots / 3) % 2
-          ? "magic"
-          : "range";
     if (source === "Zebak") {
+      const style = f.random() < 0.5 ? "range" : "magic";
       if (f.config.wardenHints) say(c, source, style.toUpperCase());
       spit(c, style);
       // OBS four ticks to split, three to arrival. Inferred damage check on arrival.
       queue(f, c, 7, source + " " + style, [6, 26], [], style);
     } else {
-      // WIKI Akkha opens ranged, checks prayer on launch and chips
-      // through a correct prayer. Inferred fraction and flight duration.
+      // WIKI ranged opener and chip through protection. Fraction inferred.
+      const style = f.akkhaStyle;
       if (f.config.wardenHints) say(c, source, style.toUpperCase());
-      cue(c, source, style, style === "range" ? 2255 : 2253, 2);
-      queue(f, c, 0, source + " " + style, [6, 26], [], style, {
+      cue(c, source, style);
+      queue(f, c, 2, source + " " + style, [6, 26], [], style, {
+        akkha: true,
         prayerReduction: { type: "reduce", value: 0.1 },
       });
     }
@@ -331,46 +372,52 @@ export function phantoms(f, c) {
       cue(c, source, "throw");
       // OBS 2250 begins twenty cycles after the throw.
       effect(c, { graphics: [graphic(2250, c.world.getPlayer().position, 20)] });
-    }
-    const center = [...c.world.getPlayer().position];
-    if (source === "Kephri") {
-      // WIKI magic, Aerial Assault increases damage and area. Ranges
-      // inferred. OBS 2147 and 1447 in Kephri's room, 2148 four ticks later.
-      const wide = f.config.aerialAssault;
-      const tiles = circle(center, wide ? 1 : 0, finalFloor).filter((p) => supported(p, f));
-      cue(c, source, null, 2147, 4, center);
-      effect(c, { graphics: tiles.map((p) => graphic(1447, p)) });
-      queue(f, c, 4, "Kephri impact", wide ? [12, 34] : [10, 28], tiles, "magic", { center });
-    } else {
       // OBS Outside, 11 group clears. Damage clusters six ticks after
       // 2250, so two rocks can be in flight at once during enrage.
-      queue(f, c, 6, "Ba-Ba impact", [10, 28], [center]);
+      queue(f, c, 6, "Ba-Ba impact", [10, 28], [[...c.world.getPlayer().position]]);
+    } else {
+      // OBS 9577 and 1481 rise for three ticks. Inferred apex one
+      // tile toward the platform from the phantom's centre.
+      const apex = [24, 36];
+      cue(c, source, "fireball", 1481, 3, apex);
+      f.fireball = { due: c.tick + 3, apex };
     }
     f.bombAt = c.tick + period;
   }
 }
 
+// OBS 56 complete 2228 rows in 11 Outside clears. Moving out from
+// centre, 922 adjacent pairs never shared an offset. A launch at +2
+// was usually followed by +1. Repeats two tiles apart are common.
+// Inferred sampling from counts, including the 112 neighbours of centre.
+const adjacentBatches = [
+  [0, 82, 90, 72],
+  [179, 0, 42, 49],
+  [36, 164, 0, 44],
+  [24, 33, 107, 0],
+];
 function breakingRow(f, tick) {
-  // OBS 2228 launches from the centre in batch one. Each side generally
-  // contains runs of four different offsets. Inferred seeded permutations.
   const at = { 32: tick };
   for (const sign of [-1, 1]) {
-    const offsets = [];
+    let previous;
     for (let i = 1; i < rowWidth(f.edge) / 2; i++) {
-      if (!offsets.length) offsets.push(0, 1, 2, 3);
-      const choices = offsets.filter((d) => i === 1 || tick + d !== at[32 + sign * (i - 1)]);
-      const d = choices[Math.floor(f.random() * choices.length)];
-      offsets.splice(offsets.indexOf(d), 1);
-      at[32 + sign * i] = tick + d;
+      const weights = i === 1 ? [42, 24, 28, 18] : adjacentBatches[previous];
+      let roll = f.random() * weights.reduce((a, b) => a + b);
+      previous = weights.findIndex((weight) => (roll -= weight) < 0);
+      at[32 + sign * i] = tick + previous;
     }
   }
   return { y: f.edge, start: tick, at };
 }
 export function enrage(f, c) {
+  const before = { edge: f.edge, fall: f.fall, tick: c.tick - 1 };
+  const occupied = f.lastRow ? null : key(c.world.getPlayer().position);
   if (c.tick === f.lightningAt - 3) cue(c, "restored", "roar"); // OBS 9685
   if (c.tick === f.collapseAt && f.edge > 37) {
     f.fall = breakingRow(f, c.tick);
-    f.collapseAt += 18; // OBS north to south every 18 ticks
+    // OBS three six-tick cycles between rows. WIKI Insanity tears
+    // rows faster. Inferred two cycles with the same four debris batches.
+    f.collapseAt += f.fast ? 12 : 18;
   }
   const breaking = f.fall?.y === f.edge;
   if (breaking) {
@@ -390,7 +437,7 @@ export function enrage(f, c) {
   if (elapsed >= 0 && step < 3) {
     if (!step) f.recent = [];
     // OBS upper medians by six-tick burst across eleven distinct Outside
-    // clears. Inferred sampling without replacement and last-row scaling.
+    // clears. Only 1aBHM8OCUbpTnu9ffYNXmA reached the last three below.
     const counts = [
       [9, 7, 6],
       [9, 8, 7],
@@ -410,33 +457,49 @@ export function enrage(f, c) {
       [12, 8, 7],
       [11, 7, 5],
       [12, 7, 4],
+      [8, 6, 9],
+      [6, 5, 2],
+      [7, 5, 2],
     ];
     // OBS both new duos: warnings can coincide with tile removal,
     // never later. Sample before the current batch falls.
-    const before = { edge: f.edge, fall: f.fall, tick: c.tick - 1 };
     const pool = finalFloor.filter((p) => supported(p, before) && !f.recent.includes(key(p)));
     // Inferred practice counts. Leave at least one tile clear per burst.
     const practice = f.lastRow
       ? { off: 0, light: 1, heavy: step === 2 ? 2 : 3 }[f.config.lastLightning]
       : undefined;
+    // Index the density by the remaining floor. Insanity reaches the
+    // next row a burst sooner. Retain the recorded first and last bursts.
+    const burst = Math.floor(elapsed / 6);
+    const density = f.fast ? 3 * Math.floor(burst / 2) + 2 * (burst % 2) : burst;
     const count =
       practice ??
-      (f.lastRow ? undefined : counts[Math.floor(elapsed / 6)]?.[step]) ??
+      (f.lastRow ? undefined : counts[density]?.[step]) ??
       Math.ceil(pool.length * 0.22);
+    // OBS 318 of 884 eligible player positions marked vs 145.3 expected
+    // uniformly. Adjacent tiles had no such excess. Inferred weight 2.5
+    // before sampling without replacement. Keep drill presets uniform.
     const tiles = [];
-    while (pool.length && tiles.length < count)
-      tiles.push(pool.splice(Math.floor(f.random() * pool.length), 1)[0]);
-    if (tiles.length) queue(f, c, 3, "Red lightning", [12, 26], tiles);
+    let target = pool.findIndex((p) => key(p) === occupied);
+    while (pool.length && tiles.length < count) {
+      const roll = f.random() * (pool.length + (target < 0 ? 0 : 1.5));
+      const index = roll < pool.length ? Math.floor(roll) : target;
+      tiles.push(pool.splice(index, 1)[0]);
+      if (index === target) target = -1;
+      else if (index < target) target--;
+    }
+    if (tiles.length) queue(f, c, 3, "Red lightning", [12, 26], tiles, "typeless", { lightningBurst: burst });
     f.recent.push(...tiles.map(key));
   }
-  return breaking;
+  return breaking && Object.values(f.fall.at).includes(c.tick);
 }
 export function shockwave(f, c, remaining) {
-  // WIKI moving wave can be skipped by crossing after its inner edge passes.
   f.waveHit = false;
-  // Inferred square rings from the centre, one tile per tick. WIKI user
-  // guide estimates about 75 damage per missed skull at high raid levels.
-  const rings = Map.groupBy(finalFloor, (tile) => distance(tile, [32, 41]));
-  for (const [radius, tiles] of rings) queue(f, c, 1 + radius, "Siphon shockwave", remaining * 30, tiles);
-  f.waveEnd = c.tick + 1 + Math.max(...rings.keys());
+  // WIKI Energy Siphon and sNjEZ09ZRR4 (description). Click inward
+  // when the skulls burst. Inferred two-tick sweep. The first check
+  // precedes movement, the next catches a walk from x26/38 but not a run.
+  // Inferred 30 per missed skull before raid scaling.
+  const bands = Map.groupBy(finalFloor, ([x]) => Math.abs(x - 32) <= 4 ? 1 : 2);
+  for (const [delay, tiles] of bands) queue(f, c, delay, "Siphon shockwave", remaining * 30, tiles);
+  f.waveEnd = c.tick + 2;
 }

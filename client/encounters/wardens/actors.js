@@ -164,7 +164,7 @@ export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.wor
     ? [80, 250, 20, 64, 60]
     : {
         // OBS 0BroP9WsrWeD8xn5aRj1Lg, earlier rooms. Inferred for the phantoms.
-        2147: [450, 38, 115, 0, 0],
+        1481: [700, 1000, 50, 0, 39],
         2255: [404, 138, 12, 32, 0],
         2253: [404, 138, 12, 32, 0],
         2237: [350, 80, 40, 64, 30],

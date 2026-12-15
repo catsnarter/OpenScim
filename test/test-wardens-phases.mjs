@@ -11,7 +11,7 @@ const { enrageEffects, pillarEffects, siphon, wardensAudio } =
   await import("../client/encounters/wardens/effects.js");
 const { cue } = await import("../client/encounters/wardens/actors.js");
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts, queue, enrage, slam, phantoms, fallingPillar } =
+const { charge, shield, impacts, queue, enrage, slam, phantoms, fallingPillar, shockwave } =
   await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
@@ -70,6 +70,24 @@ const charging = new WardensEncounter();
 charging.configureRunStart({ ancientHaste: true, wardenLevel: "500" });
 const blocker = { position: [35, 34], size: 1 };
 const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} } };
+// WIKI and sNjEZ09ZRR4. Check both skip directions, all four
+// missed-skull counts and buying just one tick by walking or waiting.
+for (const sign of [-1, 1]) {
+  for (const wave of layouts) {
+    for (const steps of [0, 1, 2]) {
+      const f = new WardensEncounter();
+      const player = { position: [32 + sign * 6, 42] };
+      const world = { getPlayer: () => player };
+      shockwave(f, { tick: 0 }, wave.length);
+      assert.equal(new Set(f.pending.flatMap((h) => h.tiles.map(String))).size, finalFloor.length);
+      assert.equal(impacts(f, { tick: 1, world }).length, 0);
+      player.position[0] -= sign * steps;
+      const hits = impacts(f, { tick: f.waveEnd, world });
+      assert.equal(hits.length, steps === 2 ? 0 : 1);
+      if (hits.length) assert.equal(hits[0].baseDamage, wave.length * 30);
+    }
+  }
+}
 const releases = [];
 for (let tick = 1; tick <= 71; tick++) {
   if (tick === 32) blocker.position = [35, 35];
@@ -293,19 +311,27 @@ for (const enabled of [false, true]) {
   });
   f.random = () => 0.75;
   const player = { ...blocker, position: [32, 41] };
-  phantoms(f, { ...ctx, tick: 1, world: { ...ctx.world, getPlayer: () => player } });
-  assert.equal(f.pending[0].attackType, "range");
-  assert.equal(f.pending[0].due, 1);
-  assert.equal(f.pending[1].attackType, "magic");
-  assert.equal(f.pending[1].due, 5);
-  assert.equal(f.pending[1].baseDamage[1], enabled ? 34 : 28);
-  assert.equal(f.pending[1].source, "Kephri impact");
-  assert.equal(f.pending[1].tiles.length, enabled ? 9 : 1);
   const context = { ...ctx, world: { ...ctx.world, getPlayer: () => player } };
-  assert.equal(impacts(f, { ...context, tick: 1 })[0].prayerReduction.type, "reduce");
+  phantoms(f, { ...context, tick: 1 });
+  assert.equal(f.pending[0].attackType, "range");
+  assert.equal(f.pending[0].due, 3);
+  assert.equal(f.pending.length, 1);
+  phantoms(f, { ...context, tick: 3 });
+  assert.equal(impacts(f, { ...context, tick: 3 })[0].prayerReduction.type, "reduce");
+  // Move during the rise and again during descent. Only the first move
+  // changes the destination. OBS aHnN_Ac3JE7nuu4O2jBrGA in Kephri's room.
+  player.position = [34, 43];
+  phantoms(f, { ...context, tick: 4 });
+  const [impact] = f.pending;
+  assert.deepEqual(impact.center, [34, 43]);
+  assert.equal(impact.attackType, "magic");
+  assert.equal(impact.due, 7);
+  assert.equal(impact.baseDamage[1], enabled ? 34 : 28);
+  assert.equal(impact.source, "Kephri impact");
+  assert.equal(impact.tiles.length, enabled ? 9 : 1);
   player.position = [33, 42];
-  assert.equal(impacts(f, { ...context, tick: 5 }).length, Number(enabled));
   phantoms(f, { ...context, tick: 6 });
+  assert.equal(impacts(f, { ...context, tick: 7 }).length, Number(enabled));
   assert.equal(f.pending[0].attackType, enabled ? "magic" : "range");
 }
 const { getCombatAchievements } = await import("../client/combatAchievements/tracker.js");
@@ -825,11 +851,11 @@ const front = {
   source: "Siphon shockwave",
   due: 10,
   tiles: [
-    [32, 41],
-    [33, 41],
+    [28, 41],
+    [36, 41],
   ],
 };
-const snapshot = { phase: "final", tick: 10, edge: 45, fall: null, warnings: [], strikes: [front], waveEnd: 14 };
+const snapshot = { phase: "final", tick: 10, edge: 45, fall: null, warnings: [], strikes: [front], waveEnd: 11 };
 const impactQueue = { commands: [tomb] };
 drawPlatform(scene, impactQueue, snapshot, 10.1);
 const crest = impactQueue.commands.find((c) => c.meshId === "wardens-waves");

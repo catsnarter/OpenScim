@@ -145,12 +145,13 @@ export function markers(state, flat = false) {
     for (const tile of stairs) paint(tile, "#37F597", 0.8, "Stairs");
   if (guides && state.coreTile) paint(state.coreTile, "#ffed9c", 1, "Core");
   if (state.phase === "siphons" && state.tick >= state.siphonAt && state.returnAt == null) {
-    // Inferred skip lanes from the public Kr0t9emh practice markers.
-    if (guides) for (const x of [26, 38]) paint([x, 41], "#60d6ff", 0.65, "Skip");
+    // Inferred practice route from sNjEZ09ZRR4, region 15696.
+    if (guides) for (const x of [26, 38]) paint([x, 42], "#60d6ff", 0.65, "Skip");
     for (const [i, p] of state.skullTiles.entries()) {
-      if (state.tick < state.spawnAt) paint(p, "#f7ba56", 0.55, guides ? String(i + 1) : undefined);
+      const label = guides ? String(state.reverseMarkers ? state.skullTiles.length - i : i + 1) : undefined;
+      if (state.tick < state.spawnAt) paint(p, "#f7ba56", 0.55, label);
       else if (state.activeSkulls.some((tile) => key(tile) === key(p)))
-        paint(p, "#ff917a", 0.7, guides ? String(i + 1) : undefined);
+        paint(p, "#ff917a", 0.7, label);
     }
   }
   if (guides && state.phase === "final" && !state.waveEnd) {

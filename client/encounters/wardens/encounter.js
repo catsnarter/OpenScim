@@ -11,6 +11,7 @@ import {
   nextSiphonThreshold,
   shieldHitRange,
   soloHp,
+  usesDivine,
 } from "./combatRules.js";
 import {
   actor,
@@ -226,6 +227,8 @@ export class WardensEncounter {
     this.waves = this.phase === "enrage" ? 4 : Math.max(0, drill);
     this.slamIndex = 0;
     this.casts = this.phantomShots = 0;
+    this.akkhaStyle = "range";
+    this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
     if (coreDrill >= 0) {
@@ -240,6 +243,8 @@ export class WardensEncounter {
     this.spawnAt = null;
     this.returnAt = null;
     this.recent = [];
+    this.lastLightningHit = null;
+    this.reverseMarkers = false;
     this.markers = [];
     this.skulls = [];
     this.turning = [];
@@ -288,7 +293,14 @@ export class WardensEncounter {
     if (pillarStarts.includes(m.wardenStart)) return [32, 40];
     if (m.wardenStart === "block") return [32, 37];
     if (m.wardenStart === "lastRow") return [32, 37]; // CACHE middle of the last row
-    return [...(["final", "enrage", ...drills].includes(m.wardenStart) ? finalStart : playerStart)];
+    // Inferred practice start in melee reach of the first skull.
+    // Landing on an occupied marker would displace the player.
+    const wave = layouts[drills.indexOf(m.wardenStart)];
+    if (wave) {
+      const [x, y] = wave[0];
+      return [x, y > 41 ? y - 1 : y + 1];
+    }
+    return [...(["final", "enrage"].includes(m.wardenStart) ? finalStart : playerStart)];
   }
   getIntroConfig() {
     return null;
@@ -348,7 +360,7 @@ export class WardensEncounter {
         if (target.untargetable) return 0;
         if (target.id === "shield") {
           if (attack.protectedByNpcPrayer || attack.style !== this.style) return 0;
-          this.lastShieldHit = this.tick;
+          if (damage > 0) this.lastShieldHit = this.tick;
           return damage;
         }
         if (target.id === "core") {
@@ -377,6 +389,7 @@ export class WardensEncounter {
       range: this.side === "east" ? 1 : 9,
     });
     n.overheadPrayers = ["melee", this.style === "magic" ? "range" : "magic"];
+    n.combat.attackSpeed = this.config.acceleration ? 6 : 7; // OBS match the P2 cast clock
     return n;
   }
   restored() {
@@ -568,9 +581,9 @@ export class WardensEncounter {
     // OBS first bind at slot 1–5 on reformation, slot 5 in both new
     // duos. Inferred uniform weights. Their second shield opens divine on 2.
     this.specialAt = this.downs
-      ? this.core.hp <= this.core.maxHp * 0.55
-        ? 1 + Math.floor(this.random() * 5)
-        : 2
+      ? usesDivine(this.core)
+        ? 2
+        : 1 + Math.floor(this.random() * 5)
       : null;
     if (this.downs) cue(c, "shield", "rise");
     if (!this.downs) {
@@ -626,16 +639,17 @@ export class WardensEncounter {
       cy = n.position[1] + 2;
     const direction = (Math.round((Math.atan2(py - cy, px - cx) * 4) / Math.PI) * Math.PI) / 4;
     const intended = [cx + 3 * Math.round(Math.cos(direction)), cy + 3 * Math.round(Math.sin(direction))];
-    // A moving Warden may kneel next to a wall or the pillar. Eject onto
-    // the nearest open tile outside its footprint, never through the wall.
+    // Inferred for Tumeken against a wall or the pillar. Keep the drop
+    // on the perimeter even if the closest free tile is across an obstacle.
     const walkable = this.getArenaConfig().walkableTiles;
     this.coreTile = shieldFloor
       .filter(
         ([a, b]) =>
           walkable.has(a + "," + b) &&
-          (a < n.position[0] || b < n.position[1] || a >= n.position[0] + n.size || b >= n.position[1] + n.size),
+          Math.max(Math.abs(a - cx), Math.abs(b - cy)) === 3,
       )
-      .sort((a, b) => distanceSquared(a, intended) - distanceSquared(b, intended))[0];
+      .sort((a, b) => distanceSquared(a, intended) - distanceSquared(b, intended) ||
+        distanceSquared(a, [px, py]) - distanceSquared(b, [px, py]))[0];
   }
   landCore(c) {
     this.phase = "core";
@@ -691,6 +705,10 @@ export class WardensEncounter {
   }
   launchWave(c) {
     const positions = layouts[this.waves - 1];
+    // Inferred practice numbering. Choose the closer end once, before
+    // landing, so the order stays stable as the player crosses the room.
+    const player = c.world.getPlayer().position;
+    this.reverseMarkers = distanceSquared(player, positions.at(-1)) < distanceSquared(player, positions[0]);
     if (this.waves === 2) {
       c.spawnNpc(this.phantom(0));
       this.spellAt = c.tick + 5;
@@ -864,7 +882,9 @@ export class WardensEncounter {
         this.pending = this.pending.filter((h) => h.source !== "Floor slam");
         n.formulaStats.levels.defence = 180;
         healNpc(n, Math.floor(n.vitals.maxHp * 0.2), c.tickEvents);
-        this.lightningAt = c.tick + 5; // OBS 9684 to 1446
+        // OBS 9684 to 1446. WIKI faster lightning on Insanity.
+        // Inferred shorter opening, preserving the three-tick dodge.
+        this.lightningAt = c.tick + (this.fast ? 4 : 5);
         this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
         cue(c, "phantom", "enrage");
@@ -926,6 +946,8 @@ export class WardensEncounter {
         spawnAt: this.spawnAt,
         returnAt: this.returnAt,
         skullTiles: this.siphonAt === null || this.tick < this.siphonAt ? [] : layouts[this.waves - 1],
+        ...(this.config.wardenMarkers && this.phase === "siphons" && this.tick >= this.siphonAt &&
+          this.reverseMarkers ? { reverseMarkers: true } : {}),
         waveHistory: this.waveHistory.map((record) => ({ ...record })),
         strikes: this.strikes,
         collapseAt: this.phase === "enrage" && this.edge > 37 ? this.collapseAt : null,

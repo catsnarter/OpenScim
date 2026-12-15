@@ -92,10 +92,10 @@ export const scenarios = [
     ticks: 35,
     mechanics: { infiniteHealth: true, wardenStart: "wave4", wardenSpeed: "insanity", wardenLevel: "500" },
     script(tick, api) {
-      // Inferred practice line. Run inward as the front reaches x27.
+      // Inferred from the skip markers and instructions in sNjEZ09ZRR4.
       const s = api.engine.getEncounterSnapshot().state;
-      if (s.phase === "siphons") api.moveTo(26, 41);
-      if (s.waveEnd && s.waveEnd - s.tick === 6) api.moveTo(28, 41);
+      if (s.phase === "siphons") api.moveTo(26, 42);
+      if (s.waveEnd && s.waveEnd - s.tick === 2) api.moveTo(28, 42);
     },
   },
 ];

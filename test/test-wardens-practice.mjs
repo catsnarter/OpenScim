@@ -39,6 +39,42 @@ for (const position of [
   }
   assert.ok(isNpcInAttackRange(npc, player, 1), "unreachable " + position);
 }
+// Inferred Tumeken ejection beside the central pillar and the room
+// boundary. The core must remain on a walkable edge of the 5x5 Warden.
+for (const [southwest, player] of [
+  [[34, 32], [30, 34]],
+  [[26, 32], [34, 34]],
+  [[39, 42], [43, 46]],
+  [[21, 22], [21, 22]],
+]) {
+  const fight = new WardensEncounter();
+  fight.configureRunStart({ wardenStart: "shield", wardenRoute: "east" });
+  const npc = fight.shieldNpc();
+  npc.position = southwest;
+  fight.openCore({
+    tick: 1,
+    world: { getNpc: () => undefined, getPlayer: () => ({ position: player }) },
+    spawnNpc() {}, despawnNpc() {},
+  }, npc);
+  const [x, y] = fight.coreTile;
+  assert.ok(fight.getArenaConfig().walkableTiles.has(String(fight.coreTile)));
+  assert.equal(Math.max(Math.abs(x - southwest[0] - 2), Math.abs(y - southwest[1] - 2)), 3);
+}
+
+// WIKI the shield recovers while idle. Inferred delay and amount.
+// Wrong-style and zero-damage hits cannot keep an idle shield depleted.
+for (const route of ["east", "west"]) {
+  const fight = new WardensEncounter();
+  fight.configureRunStart({ wardenStart: "shield", wardenRoute: route });
+  const target = fight.shieldNpc();
+  const damage = fight.getEngineRules().playerDamageOnNpc;
+  fight.tick = 7;
+  assert.equal(damage(15, { target, attack: { style: "melee" } }), 0);
+  assert.equal(damage(0, { target, attack: { style: fight.style } }), 0);
+  assert.equal(fight.lastShieldHit, 0);
+  assert.equal(damage(10, { target, attack: { style: fight.style } }), 10);
+  assert.equal(fight.lastShieldHit, 7);
+}
 function practice(start, ticks, route = "west") {
   return {
     ...scenarios[0],

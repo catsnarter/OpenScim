@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  adjustShieldHit,
   coreDamage,
   coreIsExposed,
   exposeCore,
   nextSiphonThreshold,
   shieldRange,
   soloHp,
+  usesDivine,
 } from "../client/encounters/wardens/combatRules.js";
 
 // WIKI DPS calculator, solo raid HP before and after the rounding boundary.
@@ -26,6 +28,17 @@ for (const [roll, low, high] of [
   assert.deepEqual(shieldRange(100, roll, 302), { minimumInclusive: low, maximumInclusive: high });
 }
 assert.deepEqual(shieldRange(68, 79056, 6766), { minimumInclusive: 27, maximumInclusive: 40 });
+
+// WIKI DPS calculator replaces the whole damage band, including a
+// minimum imposed by a spell. Do not change spells against the core.
+const base = { kind: "uniform", ...shieldRange(10, 0, 100) };
+const spell = { damage: { kind: "minimum", minimum: 5, base } };
+const magic = { style: "magic", target: { id: "shield" }, hit: spell };
+assert.equal(adjustShieldHit(magic).damage, base);
+assert.equal(adjustShieldHit({ ...magic, target: { id: "core" } }), undefined);
+assert.equal(spell.damage.kind, "minimum");
+// WIKI above 55%, inferred bind exactly at the boundary.
+for (const hp of [549, 550, 551]) assert.equal(usesDivine({ hp, maxHp: 1000 }), hp > 550);
 
 // WIKI health bands. Test the exact cutoffs and a fraction below each.
 for (const [hp, ticks] of [
