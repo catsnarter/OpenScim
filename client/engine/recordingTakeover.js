@@ -146,21 +146,24 @@ export function takeOverRecording(recording, tick, { kind: askedKind } = {}) {
   if (!mapSquare) throw new RecordingError("no-map-square", { kind });
   const toLocal = localTileOf(mapSquare);
   // An encounter may begin earlier than the tick handed over (`at`: a wave from its start), the player as he was then.
-  const encounter = recordingTakeover.read(observation, { kind, toLocal, recording, observeAt: (at) => observeRecording(recording, at) });
-  const at = Number.isInteger(encounter.at) && encounter.at < tick ? encounter.at : tick;
+  const read = recordingTakeover.read(observation, { kind, toLocal, recording, observeAt: (at) => observeRecording(recording, at) });
+  const at = Number.isInteger(read.at) && read.at < tick ? read.at : tick;
   const playerObservation = at === tick ? observation : observeRecording(recording, at);
   if (playerObservation.me.hpNow <= 0) throw new RecordingError("player-dead", { tick: at });
   const player = playerFromObservation(playerObservation, toLocal);
+  // An encounter may stand the player elsewhere (`placePlayer`: Yama's second room of a duo is the first's, the run
+  // being one player's).
+  const startPosition = read.placePlayer?.(player.startPosition) ?? player.startPosition;
   return {
     kind,
     tick: at,
     observation: playerObservation,
-    notes: [...player.notes, ...(encounter.notes ?? [])],
+    notes: [...player.notes, ...(read.notes ?? [])],
     config: {
       // The player's tile goes with the encounter's state: a restart (the encounter's default start) begins there too.
-      encounterConfig: { kind, options: { takeover: { ...encounter.takeover, playerStart: player.startPosition } }, mechanics: {} },
+      encounterConfig: { kind, options: { takeover: { ...read.takeover, playerStart: startPosition } }, mechanics: {} },
       enableIntro: false,
-      startPosition: player.startPosition,
+      startPosition,
       stats: player.stats,
       carriedPlayer: player.carriedPlayer,
       inventory: player.inventory,
