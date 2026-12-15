@@ -102,11 +102,9 @@ try {
     const room = await page.evaluate(() => window.room);
     if (start === "lastRow") {
       assert.equal(room.fragments, 0);
-      const cells = await page.evaluate(() => Array.from(scene.rowTimers.children, (c) => c.textContent));
-      assert.equal(cells.length, 9);
-      assert.ok(cells.some((v) => v !== "·"));
       assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
     }
+    assert.equal(await page.evaluate(() => Boolean(scene.hintElement?.isConnected)), false);
     assert.equal(room.voidRoom, start !== "shield");
     assert.equal(room.ruins, start !== "shield");
     assert.equal(room.tomb, start === "shield");

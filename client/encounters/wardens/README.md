@@ -31,9 +31,6 @@ These are practice presets. The available recordings end before the last row.
 Each six-tick lightning burst marks three successive groups and strikes
 each group three ticks after its warning. A tile clear of lightning can
 still be targeted by a phantom.
-The nine boxes below the hint run west to east. Cyan outlines your tile.
-Numbers show ticks until the earliest marked impact, × means impact now
-and a dot means no current warning. Prayer attacks appear separately.
 
 ## Raid level and skull practice
 
