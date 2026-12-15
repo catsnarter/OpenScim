@@ -36,6 +36,9 @@ export const combatAchievementBosses = [
   // The Theatre of Blood's last room on its own: the two of its tasks that are about her room alone are judged
   // (client/encounters/verzik/combatAchievements.js).
   { monster: "Theatre of Blood", kinds: ["verzik"], shared: false },
+  // The Theatre of Blood's fifth room on its own: the two of its tasks that are about his room alone are judged
+  // (client/encounters/xarpus/combatAchievements.js).
+  { monster: "Theatre of Blood", kinds: ["xarpus"], shared: false },
 ];
 
 /** The boss of an encounter kind, or null. */

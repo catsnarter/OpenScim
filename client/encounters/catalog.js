@@ -39,6 +39,7 @@ export const encounterCatalog = {
   royal_titans: { category: "boss", aliases: ["titans", "branda", "eldric", "fire queen", "ice king", "giants", "asgarnian ice dungeon"] },
   maggot_king: { category: "boss", aliases: ["maggot"] },
   verzik: { category: "boss", aliases: ["verzik vitur", "theatre of blood", "tob", "vampyre", "dawnbringer"] },
+  xarpus: { category: "boss", aliases: ["theatre of blood", "tob", "exhumes", "xarp"] },
   mad_angel: { category: "boss", aliases: ["angel", "golem", "ardeaglais", "wyrmscraig", "fallen from grace"] },
   vorkath: { category: "boss", aliases: ["vork", "dragon", "zombified spawn", "dragon slayer ii", "ungael"] },
   zulrah: { category: "boss", aliases: ["zulrah", "snake", "profit snake", "tanzanite", "magma"] },
