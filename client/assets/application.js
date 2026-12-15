@@ -4,6 +4,7 @@ import { soundEffectResponse, soundEffectUrl } from "/audio/soundEffects.js";
 import { colosseumLobbyLabel, getLobbyFights } from "/encounters/colosseum/lobby.js";
 import { sandboxEntryKind } from "/encounters/sandbox/menuImport.js";
 import { EncounterPicker } from "/ui/encounterPicker.js";
+import { FightReport } from "/ui/fightReport.js";
 import { WelcomeWindow } from "/account/welcomeWindow.js";
 import { attackRangesOptions, attackRangesDefaults, updateAttackRanges, listenForAttackRangesHotkey, describeHotkey } from "/plugins/attackRanges.js";
 import { projectileOverrideOptions, projectileOverrideDefaults, updateProjectileOverride } from "/plugins/projectileOverride.js";
@@ -3959,6 +3960,7 @@ var PRAYER_SHORT = {
   ProtectMelee: "Melee",
 };
 var DeathModal = ({
+  report,
   failedCondition: failedCondition,
   damageHistory: damageHistory,
   onRestart: onRestart,
@@ -4153,6 +4155,7 @@ var DeathModal = ({
                 }),
               ],
             }),
+          report && (0, jsxRuntime.jsx)(FightReport, { report }),
           (0, jsxRuntime.jsx)("div", {
             className: "death-modal-actions",
             children: (0, jsxRuntime.jsx)(OutcomePracticeActions, {
@@ -35439,6 +35442,7 @@ var ACCENT_CLASS = {
   blood: "victory-modal-overlay--blood",
 };
 function VictoryModal({
+  report,
   victory: victory,
   simulationState: simulationState,
   onRestart: onRestart,
@@ -35468,7 +35472,7 @@ function VictoryModal({
           .reduce((ho, hp) => ho + hp.effectiveDamage, 0);
         return {
           killTime: hj + ":" + hk.toString().padStart(2, "0"),
-          damageDealt: hl,
+          damageDealt: report?.damageDealt ?? hl,
           damageTaken: hm,
           hpRemaining: hg.playerHP + " / " + hg.maxHP,
           prayerRemaining:
@@ -35589,6 +35593,7 @@ function VictoryModal({
                 }),
               ],
             }),
+            report && (0, jsxRuntime.jsx)(FightReport, { report }),
             (0, jsxRuntime.jsx)(CombatAchievementsResults, {}),
             (0, jsxRuntime.jsxs)("div", {
               className: "victory-modal-actions",
@@ -51349,7 +51354,8 @@ function AppShell({ devHarness: devHarness } = {}) {
       );
     }
   }, [nextFight]);
-  const r5 = cE.getDescriptorOfKindOrVariant(simulationState.encounter.kind)?.victory;
+  const outcomeDescriptor = cE.getDescriptorOfKindOrVariant(simulationState.encounter.kind);
+  const r5 = outcomeDescriptor?.victory;
   const r6 = (r7 = {
     outcomePhase: simulationState.encounterOutcome.phase,
     playerFailed: null !== simulationState.failedCondition,
@@ -53661,6 +53667,7 @@ function AppShell({ devHarness: devHarness } = {}) {
                         }),
                       }),
                       (0, jsxRuntime.jsx)(DeathModal, {
+                        report: r6 === "death" && outcomeDescriptor?.fightReport?.(simulationState),
                         replayPractice: replay.replayPractice,
                         encounterSession: encounterSession,
                         visible: "death" === r6,
@@ -53675,6 +53682,7 @@ function AppShell({ devHarness: devHarness } = {}) {
                       }),
                       r5 &&
                         (0, jsxRuntime.jsx)(VictoryModal, {
+                          report: r6 === "victory" && outcomeDescriptor?.fightReport?.(simulationState),
                           replayPractice: replay.replayPractice,
                           encounterSession: encounterSession,
                           victory: r5,
