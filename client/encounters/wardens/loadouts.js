@@ -1,0 +1,49 @@
+// WIKI Tombs of Amascut/Strategies, Wardens equipment. CACHE item ids.
+// Keep all three styles accessible even after a different P1 block.
+// Inferred supplies for a solo room. Use drinkable restores, brews and
+// anglerfish in place of raid supplies that have no client effects.
+const supplies = { equippedAmmo: { id: 11212 }, selectedSpell: null, spellbook: "standard" };
+function bag(items) {
+  return [
+    ...items,
+    12695,
+    2444,
+    ...Array(4).fill(3024),
+    ...Array(4).fill(6685),
+    ...Array(18 - items.length).fill(13441),
+  ];
+}
+export const loadouts = {
+  shadow: {
+    name: "Shadow, twisted bow and rapier",
+    equipment: {
+      weapon: 27275,
+      head: 21018,
+      body: 21021,
+      legs: 21024,
+      hands: 19544,
+      cape: 21791,
+      amulet: 12002,
+      boots: 31097,
+      ring: 28313,
+    },
+    inventory: bag([20997, 22324, 5698, 21003, 27238, 27241, 19547, 28951, 29801, 21295, 22981, 28307, 22322]),
+    supplies,
+  },
+  bow: {
+    name: "Bow of Faerdhinen, trident and tentacle",
+    equipment: {
+      weapon: 25865,
+      head: 23971,
+      body: 23975,
+      legs: 23979,
+      hands: 7462,
+      cape: 22109,
+      amulet: 19547,
+      boots: 13235,
+      ring: 11773,
+    },
+    inventory: bag([12899, 12006, 5698, 11804, 4712, 4714, 12002, 21791, 6585, 6570, 12954]),
+    supplies,
+  },
+};

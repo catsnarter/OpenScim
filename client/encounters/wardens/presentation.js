@@ -1,0 +1,111 @@
+import { buildScene } from "../shared/buildScene.js";
+import { mapSquare } from "./encounter.js";
+import { ids, name, other } from "./actors.js";
+import { markers } from "./floor.js";
+
+// CACHE sequence and spot IDs. Inferred assignment of paired slam clips.
+const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
+  npcTypeId,
+  idleSeqId,
+  attackClips,
+  ...extra,
+});
+const renderConfig = {
+  terrainMapSquare: mapSquare,
+  locRender: { bounds: null, levels: [0], excludedLocIds: [45627, 45747] }, // CACHE static obelisk
+  spotAnimIds: [2197, 2198, 2204, 2206, 2208, 2210, 2227, 2235, 2237, 2238, 2241],
+  preloadNpcTypes: [
+    preload(ids.obelisk, 9720, { charge: 9721 }),
+    preload(ids.broken, 9723),
+    preload(ids.skull, 9736),
+    ...[ids.west, ids.east].flatMap((side) => [
+      preload(side.statue, 9665),
+      preload(side.core, 9704),
+      preload(side.down, 9671),
+      ...side.shield.map((id) =>
+        preload(id, 9653, { melee: 9659, range: 9660, magic: 9661 }, { walkSeqId: 9649 }),
+      ),
+      preload(
+        side.final,
+        9657,
+        { east: 9676, west: 9674, both: 9678, enrage: 9684 },
+        { deathSeqId: 9663, bossDeathAnimationEnabled: true },
+      ),
+    ]),
+    preload(11774, 9618),
+    preload(11775, 9738),
+    preload(11776, 9572),
+    preload(11777, 9764),
+  ],
+};
+function hint(s) {
+  const remaining = Math.max(0, s.deadline - s.tick);
+  switch (s.phase) {
+    case "obelisk":
+      return "Block a trough to choose the other Warden";
+    case "waking":
+      return name(s.side) + " awakens";
+    case "shield":
+      return name(s.side) + "  ·  Use " + (s.style === "range" ? "Ranged" : "Magic") + "  ·  Core " + s.coreHp;
+    case "core":
+      return "Melee the core  ·  " + remaining + " ticks  ·  " + s.coreHp + " HP";
+    case "restoring":
+      return name(other(s.side)) + " returns in " + remaining + " ticks";
+    case "siphons":
+      return "Melee siphons  ·  " + remaining + " ticks";
+    case "enrage":
+      return "Enrage  ·  Avoid lightning and move north";
+    default:
+      return "Next safe lane  ·  " + { east: "West", west: "East", both: "Centre" }[s.slam];
+  }
+}
+// Keep UI state in the scene. Rewinding reconstructs both the cue and the floor.
+export const presentation = (BaseScene) => ({
+  kind: "wardens",
+  renderConfig,
+  sceneBuilder(context) {
+    class WardensScene extends BaseScene {
+      build(input, ...rest) {
+        const s = input.simulationState?.encounter?.state;
+        if (!s?.phase) return super.build(input, ...rest);
+        const options = input.options ?? {};
+        if (!this.hintElement) {
+          const label = document.createElement("div");
+          label.style.cssText =
+            "position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;background:#14151bdb;border:1px solid #997548;border-radius:3px;padding:6px 12px;font:600 13px system-ui;color:#ffdf9e;max-width:65vw;text-align:center";
+          this.hintElement = label;
+          document.body.append(label);
+        }
+        const message = hint(s);
+        if (this.hintElement.textContent !== message) this.hintElement.textContent = message;
+        if (this.markerTick !== s.tick || this.markerPhase !== s.phase) {
+          this.markerTick = s.tick;
+          this.markerPhase = s.phase;
+          this.tiles = markers(s);
+        }
+        return super.build(
+          {
+            ...input,
+            options: { ...options, showTileMarkers: true },
+            tileMarkers: [...(options.showTileMarkers ? (input.tileMarkers ?? []) : []), ...this.tiles],
+          },
+          ...rest,
+        );
+      }
+      dispose(...rest) {
+        this.hintElement?.remove();
+        return super.dispose?.(...rest);
+      }
+    }
+    return buildScene(WardensScene, renderConfig, context);
+  },
+  defaultCamera: { yaw: 0, pitch: -58, zoom: 285 }, // inferred
+  presentation: {
+    title: "The Wardens",
+    tagline: "Tombs of Amascut • Solo",
+    blurb: "Choose your opponent at the obelisk, expose its core and survive the final stand.",
+    setupContext:
+      "Block the orange east trough for Elidinis or the blue west trough for Tumeken. Switch styles at each shield and use melee on cores and siphons. Follow the green lane and step off marked hazards.",
+    wikiUrl: "https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens",
+  },
+});

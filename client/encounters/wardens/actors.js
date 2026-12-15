@@ -1,0 +1,128 @@
+import { getMonsterFormulaStats, getMonsterHitpoints } from "../../engine/monsterStats.js";
+import { defineNpc, NpcDefinitionRegistry } from "../shared/npcDefinitions.js";
+import { getNpcPursuitMoves } from "../shared/npcMovement.js";
+import { emitInfernoVisual } from "../inferno/events.js";
+
+// CACHE, TABLE: IDs, footprints and idle sequences. OBS: 11751, 11753 and
+// 11762 also appear in all three Outside clears in the local replay index.
+export const ids = {
+  obelisk: 11751,
+  broken: 11752,
+  skull: 11772,
+  west: {
+    statue: 11746,
+    shield: [11753, 11754],
+    down: 11755,
+    core: 11770,
+    final: 11761,
+    phantoms: [11777, 11776],
+  },
+  east: {
+    statue: 11747,
+    shield: [11756, 11757],
+    down: 11758,
+    core: 11771,
+    final: 11762,
+    phantoms: [11774, 11775],
+  },
+};
+export const other = (side) => (side === "east" ? "west" : "east");
+export const name = (side) => (side === "east" ? "Tumeken" : "Elidinis");
+// Inferred placements in region 15184's level-one floor.
+export const obeliskTile = [31, 33],
+  finalTile = [30, 40],
+  starts = { west: [22, 32], east: [38, 32] };
+export const playerStart = [34, 31],
+  finalStart = [31, 36];
+
+const definition = defineNpc({
+  id: "wardens",
+  move: ({ actor, context, config }) =>
+    actor.id === "shield" && config.phase === "shield" ? getNpcPursuitMoves(actor, context) : [],
+  tick: () => ({ environmentalDamages: [] }),
+});
+export function registry(fight) {
+  return new NpcDefinitionRegistry([definition.register(fight)]);
+}
+export function actor(
+  id,
+  npcTypeId,
+  position,
+  { hp, maximum = hp, role = "minion", size = 5, range = 0, decor = false } = {},
+) {
+  const stats = getMonsterFormulaStats(npcTypeId) ?? getMonsterFormulaStats(ids.obelisk);
+  if (id === "core" || id.startsWith("skull-")) {
+    // WIKI melee always deals its maximum to the core and reverses solo siphons.
+    stats.alwaysMaximumPlayerHitStyles = ["melee"];
+    stats.alwaysAccuratePlayerHit = true;
+  }
+  if (id === "shield") stats.alwaysAccuratePlayerHit = true; // WIKI
+  const base = getMonsterHitpoints(npcTypeId) ?? 1; // inferred for decorative NPCs
+  return definition.createActor(
+    {
+      id,
+      kind: "npc",
+      role,
+      npcTypeId,
+      archetypeId: id,
+      size,
+      alive: true,
+      position: [...position],
+      previousPosition: [...position],
+      facing: position[0] < 29 ? 1536 : position[0] > 35 ? 512 : 0, // CACHE orientations, inferred initial directions
+      history: new Map(),
+      passThruNpcs: true,
+      blocksNpcMovement: false,
+      untargetable: decor,
+      formulaStats: stats,
+      vitals: { hp: hp ?? base, maxHp: maximum ?? base },
+      combat: {
+        attackSpeed: 7,
+        attackRange: range,
+        attackStyle: "magic",
+        targetId: range ? "player" : null,
+        nextActionTick: 0,
+        lastAttackTick: null,
+        animations: { attack: null, defend: null, death: null, idle: null, walk: null },
+      },
+    },
+    {},
+  );
+}
+export function initial() {
+  return [
+    actor("obelisk", ids.obelisk, obeliskTile, { role: "boss", size: 3 }),
+    ...["east", "west"].map((s) => actor(s, ids[s].statue, starts[s], { decor: true })),
+  ];
+}
+
+export function cue(ctx, source, clipId, spotAnimId, delay = 0, target = ctx.world.getPlayer()) {
+  const npc = ctx.world.getNpc(source);
+  if (!npc) return;
+  // Inferred heights and arc. CACHE thirty client cycles per tick.
+  const animations = clipId ? [{ actorId: source, clipId, delayCycles: 0 }] : [];
+  const projectiles = spotAnimId
+    ? [
+        {
+          spotAnimId,
+          sourcePosition: npc.position.map((n) => n + Math.floor(npc.size / 2)),
+          target: { kind: "actor", actorId: target.id, size: target.size, position: [...target.position] },
+          startDelayCycles: 0,
+          endDelayCycles: delay * 30,
+          slope: 12,
+          startOffset: 48,
+          startHeight: 85,
+          endHeight: 30,
+        },
+      ]
+    : [];
+  emitInfernoVisual(ctx.tickEvents, { animations, projectiles, graphics: [] });
+}
+export function say(ctx, actorId, overheadText) {
+  ctx.tickEvents.emit({
+    type: "overhead_text",
+    anchor: { kind: "actor", actorId },
+    overheadText,
+    overheadCycle: 4,
+  }); // inferred duration
+}

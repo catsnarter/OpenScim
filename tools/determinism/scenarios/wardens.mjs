@@ -1,0 +1,63 @@
+import { attack, equip } from "./common.mjs";
+import { loadouts } from "../../../client/encounters/wardens/loadouts.js";
+
+function useWeapon(api, id) {
+  if (api.player().equipment.weapon === id) return;
+  const i = api.player().inventory.findIndex((item) => item?.id === id);
+  if (i !== -1) equip(api, i, "weapon");
+}
+// CACHE loadout IDs. Keep autoattack on except to move to the next skull.
+function fight(tick, api) {
+  const s = api.engine.getEncounterSnapshot().state;
+  const player = api.player();
+  let target, weapon;
+  if (s.phase === "obelisk") {
+    target = "obelisk";
+    weapon = 27275;
+  }
+  if (s.phase === "shield") {
+    target = "shield";
+    weapon = s.style === "magic" ? 27275 : 20997;
+  }
+  if (s.phase === "core") {
+    target = "core";
+    weapon = 22324;
+  }
+  if (s.phase === "siphons") {
+    target = api.npcs().find((n) => n.alive && n.id.startsWith("skull-"))?.id;
+    weapon = 22324;
+  }
+  if (s.phase === "final" || s.phase === "enrage") {
+    target = "restored";
+    weapon = 27275;
+  }
+  if (!target) return;
+  useWeapon(api, weapon);
+  if (player.attackTarget !== target) attack(api, target);
+}
+const { equipment, inventory, supplies } = loadouts.shadow;
+const full = { kind: "wardens", ticks: 1600, equipment, inventory, supplies, script: fight };
+export const scenarios = [
+  { ...full, name: "wardens/solo", seed: 21, mechanics: { infiniteHealth: true } },
+  {
+    ...full,
+    name: "wardens/reverse",
+    seed: 34,
+    mechanics: {
+      infiniteHealth: true,
+      wardenRoute: "east",
+      wardenSpeed: "insanity",
+      penetration: true,
+      acceleration: true,
+      ancientHaste: true,
+    },
+  },
+  {
+    ...full,
+    name: "wardens/enrage",
+    seed: 8,
+    ticks: 140,
+    mechanics: { infiniteHealth: true, wardenStart: "enrage" },
+    script() {},
+  },
+];
