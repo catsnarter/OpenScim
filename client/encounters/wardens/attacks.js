@@ -11,7 +11,7 @@ import {
   rowWidth,
 } from "./floor.js";
 import { cue, name, say, spit } from "./actors.js";
-import { usesDivine } from "./combatRules.js";
+import { divineGap, usesDivine } from "./combatRules.js";
 import { floorSlam, effect, graphic, pillarFlashes } from "./effects.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
@@ -214,7 +214,7 @@ export function shield(f, c) {
     const special = ++f.casts >= f.specialAt;
     const divine = special && usesDivine(f.core);
     const bind = special && !divine;
-    if (special) f.specialAt += divine ? 8 : 4; // OBS binds every four. Eight between divines in both duos, other gaps observed.
+    if (special) f.specialAt += divine ? divineGap(f.core) : 4; // OBS binds every four
     if (close && !special) cast(f, c, "shield", "melee");
     else {
       let style;

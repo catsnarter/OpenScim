@@ -521,7 +521,22 @@ three ticks of flight for ordinary attacks (188 of 204) and four for
 divine attacks (19 of 20). The first divine attack appeared on casts
 four through seven when the shield lasted long enough. The later duos
 extend the observed range to cast eight. The simulator samples four
-through eight uniformly. The weights, repeats and alternate route are inferred.
+through eight uniformly. The weights and alternate route are inferred.
+
+Later divines follow the core's health when the shield reforms, not the
+group's size: every cast hits all players at once, and a trio at 61.4%
+spaced them like the solo clear.
+
+| Core health | Raid | Casts from one divine to the next |
+| --- | --- | --- |
+| 60.7% | HZBO (solo) | 4, 4, 4 |
+| 61.4% | 1aBH (trio) | 4, 6, 4 |
+| 61.4% | cd96 (trio) | more than 4; the shield broke first |
+| 64.3% | f80o (trio) | 7 |
+| 67.1% | nC5K, xxu3 (duos) | 8; 8, 5 |
+| 70.0%, 71.4% | YHu, cWzt (duos) | 8; 8 |
+
+The simulation uses 4 below 63% and 8 from there; the cut is inferred.
 
 Each pillar special begins with three flashes per tick for four ticks.
 The floor slams, siphon flights, lightning and flying debris use cache
