@@ -36,6 +36,21 @@ const sounds = {
   ],
 };
 
+// Inferred mix, measured against the cached PCM. The renderer applies
+// one gain per event, then the user's bus volume and distance falloff.
+// Leave headroom for overlapping strikes, collapse and animation sounds.
+const gain = {
+  core: 0.42,
+  landing: 0.34,
+  pulse: 0.86,
+  clear: 0.17,
+  strike: 0.19,
+  crack: 1,
+  collapse: 0.17,
+  awaken: 0.29,
+  defeat: 0.5,
+};
+
 export const wardensAudio = {
   layerName: "wardens",
   rules: {
@@ -47,6 +62,7 @@ export const wardensAudio = {
         if (!Object.hasOwn(sounds, wardenSound)) return { kind: "pass" };
         return {
           kind: "play",
+          volume: gain[wardenSound],
           sound: sounds[wardenSound].flatMap(([id, delayCycles, range]) =>
             range
               ? soundTiles.map((position) => ({ channel: "area", id, delayCycles, range, position }))
@@ -59,6 +75,14 @@ export const wardensAudio = {
 };
 
 export function effect(ctx, { graphics = [], projectiles = [], animations = [], wardenSound, soundTiles }) {
+  // All skulls start the same waveform in phase. Keep the loudest
+  // source, using the audio renderer's Manhattan distance to the player.
+  // The listener at emission also makes the sound stable on replay.
+  if (soundTiles?.length > 1) {
+    const [x, y] = ctx.world.getPlayer().position;
+    const distance = ([a, b]) => Math.abs(x - a) + Math.abs(y - b);
+    soundTiles = [soundTiles.reduce((a, b) => (distance(b) < distance(a) ? b : a))];
+  }
   emitInfernoVisual(ctx.tickEvents, {
     graphics,
     projectiles,

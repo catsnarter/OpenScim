@@ -567,10 +567,21 @@ assert.deepEqual(audio.resolve({ wardenSound: "unknown" }), { kind: "pass" });
 for (const name of ["core", "landing", "pulse", "clear", "strike", "crack", "collapse", "awaken", "defeat"]) {
   const cue = audio.resolve({ wardenSound: name, soundTiles: [[32, 41]] });
   assert.equal(cue.kind, "play");
+  assert.ok(cue.volume > 0 && cue.volume <= 1);
   assert.ok(cue.sound.length);
   assert.ok(cue.sound.every((s) => audio.preloadIds.includes(s.id) && s.delayCycles >= 0));
 }
 assert.equal(audio.resolve({}).kind, "pass");
+// A six-skull wave should not play six copies at full volume.
+const nearest = layouts[3].at(-1);
+const audioCtx = { tickEvents, world: { getPlayer: () => ({ position: nearest }) } };
+siphon(audioCtx, layouts[3], "pulse");
+const pulseMix = audio.resolve(visuals.at(-1));
+assert.equal(pulseMix.sound.length, 1);
+assert.deepEqual(pulseMix.sound[0].position, nearest);
+assert.equal(pulseMix.sound[0].channel, "area");
+assert.equal(pulseMix.sound[0].id, 6230);
+assert.equal(visuals.at(-1).projectiles.length, layouts[3].length);
 const collapse = audio.resolve(visuals.find((e) => e.wardenSound === "collapse"));
 assert.deepEqual(
   collapse.sound.map((s) => s.delayCycles),
