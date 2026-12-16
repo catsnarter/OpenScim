@@ -97,7 +97,7 @@ function review(state, errors, misses, cores) {
 function practiceChecks({ config, full, downs, side, won }, errors) {
   const facts = { options: config, full, downs, side };
   const missing = [
-    !full && "Full fight",
+    !full && "Phase 1 start",
     !(Number(config.wardenLevel) >= 150) && "Level 150+",
     !config.ancientHaste && "Ancient Haste",
     !config.acceleration && "Acceleration",

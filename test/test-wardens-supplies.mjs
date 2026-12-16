@@ -40,7 +40,7 @@ await runScenario(
     ...scenarios[0],
     inventory: [27343, 27339, 27315, 27347],
     mechanics: {
-      wardenStart: "block",
+      wardenStart: "obelisk",
       autoPrepot: false,
       infiniteHealth: true,
     },

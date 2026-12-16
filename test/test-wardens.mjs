@@ -114,30 +114,51 @@ try {
       return queue;
     };
   });
-  for (const start of ["wave4", "final", "enrage", "lastRow", "shield"]) {
-    const skullCounts = await page.evaluate((wardenStart) => {
+  // "siphons" is phase three fought to its first siphon wave.
+  for (const start of ["siphons", "final", "lastRow", "shield"]) {
+    const skullCounts = await page.evaluate((start) => {
       const config = {
-        wardenStart,
-        wardenLevel: wardenStart === "wave4" ? "500" : "0",
-        infiniteHealth: wardenStart === "wave4",
+        wardenStart: start === "siphons" ? "final" : start,
+        wardenLevel: "0",
+        infiniteHealth: start === "siphons",
       };
       engine.reset(undefined, undefined, config);
       engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...config });
       // Capture the warning and landing before the app loop can advance
       // while Playwright waits for the next rendered frame.
-      if (wardenStart === "wave4") {
+      if (start === "siphons") {
+        const player = engine.player();
+        // CACHE the setup's Tumeken's shadow or twisted bow reaches the Warden from the platform.
+        const slot = player.inventory.findIndex((item) => [27275, 20997].includes(item?.id));
+        if (slot !== -1) engine.queueEquipFromInventory(slot, player.inventory[slot].id, "weapon");
+        for (let i = 0; i < 200 && engine.getEncounterSnapshot().state.phase !== "siphons"; i++) {
+          if (player.attackTarget !== "restored") engine.queueAttackTarget("restored");
+          engine.advanceTick(player.position);
+        }
+        // The skulls land on the wave's spawn tick and not before.
+        const { spawnAt, tick, phase } = engine.getEncounterSnapshot().state;
+        if (phase !== "siphons")
+          return {
+            phase,
+            tick,
+            weapon: player.equipment.weapon,
+            target: player.attackTarget,
+            hp: engine.worldState.getNpc("restored")?.vitals,
+            at: player.position,
+          };
         const counts = [];
-        for (let i = 0; i < 7; i++) {
+        while (phase === "siphons" && engine.getEncounterSnapshot().state.tick < spawnAt) {
           engine.advanceTick(engine.getState().playerPosition);
           counts.push(engine.getEncounterSnapshot().state.activeSkulls.length);
         }
-        return counts;
+        return { phase, wait: spawnAt - tick, counts };
       }
-      if (wardenStart === "lastRow") engine.advanceTick(engine.getState().playerPosition);
+      if (start === "lastRow") engine.advanceTick(engine.getState().playerPosition);
     }, start);
+    if (start === "siphons") assert.equal(skullCounts.phase, "siphons", JSON.stringify(skullCounts));
     await page.waitForFunction(
       (phase) => window.room?.phase === phase,
-      start === "wave4" ? "siphons" : start === "lastRow" ? "enrage" : start,
+      start === "lastRow" ? "enrage" : start,
       {
         timeout: 120000,
       },
@@ -170,19 +191,11 @@ try {
       );
     }
     if (start === "shield") assert.equal(room.rows, 0);
-    if (start === "enrage") {
-      await page.evaluate(() => {
-        for (let i = 0; i < 2; i++) engine.advanceTick(engine.getState().playerPosition);
-      });
-      await page.waitForFunction(() => window.room?.fragments > 0 || window.room?.edge < 45, null, {
-        timeout: 120000,
-      });
-      assert.ok(await page.evaluate(() => window.room.rows < 9));
-      assert.ok(await page.evaluate(() => window.room.ruins));
-    }
-    if (start === "wave4") {
+    if (start === "siphons") {
       assert.equal(room.rows, 9);
-      assert.deepEqual(skullCounts, [0, 0, 0, 0, 0, 0, 7]);
+      // CACHE the first wave's four skulls.
+      assert.equal(skullCounts.phase, "siphons", JSON.stringify(skullCounts));
+      assert.deepEqual(skullCounts.counts, [...Array(skullCounts.wait - 1).fill(0), 4], JSON.stringify(skullCounts));
       assert.equal(
         await page.evaluate(
           () =>
@@ -190,10 +203,8 @@ try {
         ),
         11764,
       );
-      assert.deepEqual(await page.evaluate(() => engine.worldState.getNpc("restored").vitals), {
-        hp: 528,
-        maxHp: 2640,
-      });
+      const vitals = await page.evaluate(() => engine.worldState.getNpc("restored").vitals);
+      assert.ok(vitals.hp <= vitals.maxHp * 0.8, JSON.stringify(vitals)); // WIKI the first wave at 80%
       // Use the equipped setup's melee switch. The same boss actor
       // must return to its attackable model without resetting the scene.
       const outcome = await page.evaluate(() => {
@@ -222,10 +233,9 @@ try {
   // Restart through the same reset path used for practice. A previous
   // pattern, a missing floor row or a core must not survive a new start.
   for (const [start, phase] of [
-    ["windmill", "shield"],
-    ["core2", "core"],
-    ["block", "obelisk"],
-    ["windmill", "shield"],
+    ["shield", "shield"],
+    ["obelisk", "obelisk"],
+    ["shield", "shield"],
   ]) {
     const initial = await page.evaluate((wardenStart) => {
       const cfg = { wardenStart, wardenRoute: "east", infiniteHealth: true };
@@ -233,15 +243,14 @@ try {
       engine.setMechanicsConfig({ ...engine.mechanicsConfig, ...cfg });
       const start = engine.getEncounterSnapshot().state;
       const before = [start.full, start.warnings.length, start.edge, engine.getState().playerPosition];
-      for (let i = 0; i < (wardenStart === "core2" ? 9 : 1); i++)
-        engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.getState().playerPosition);
       return before;
     }, start);
     assert.deepEqual(initial, [
-      false,
+      start === "obelisk", // only phase one is the full fight
       0,
       45,
-      start === "block" ? [32, 37] : start === "core2" ? [37, 34] : [32, 40],
+      [34, 31], // CACHE playerStart
     ]);
     await page.waitForFunction((phase) => window.room?.phase === phase && !window.room.pit, phase, {
       timeout: 120000,

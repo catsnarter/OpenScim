@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { loadEnvironment } from "../tools/determinism/harness.mjs";
+import { startAt } from "./wardens-starts.mjs";
 
 await loadEnvironment();
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
@@ -42,7 +43,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       assert.deepEqual(hit.baseDamage, flags.penetration ? [18, 34] : [8, 20]);
 
       // WIKI only Insanity retains the interrupted slam direction.
-      f.configureRunStart({ ...options, wardenStart: "wave3" });
+      startAt(f, "wave3", options);
       const boss = f.restored();
       f.slamIndex = 2;
       f.beginWave(ctx(1), boss);
@@ -52,7 +53,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       f.endWave(ctx(20));
       assert.equal(f.slamIndex, period === 3 ? 2 : 0);
 
-      f.configureRunStart({ ...options, wardenStart: "enrage" });
+      startAt(f, "enrage", options);
       player.position = [32, 41];
       enrage(f, ctx(2));
       assert.equal(f.collapseAt, 2 + (period === 3 ? 12 : 18)); // Inferred Insanity row speed
@@ -78,7 +79,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
 // second lightning strike in the same burst cannot cause a second hit.
 {
   const f = new WardensEncounter();
-  f.configureRunStart({ wardenStart: "enrage" });
+  startAt(f, "enrage");
   const player = { position: [32, 37] };
   const world = { getPlayer: () => player, getNpc: () => undefined };
   const seen = [];
@@ -95,14 +96,10 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
   assert.deepEqual(seen, [[4, "Red lightning"], [5, "Ba-Ba impact"], [10, "Red lightning"]]);
 }
 
-// Inferred practice positioning. Start clear of all landing tiles, one
-// cardinal step from the first. A player on the opposite side can work back.
+// Practice markers number each wave's landing tiles in order.
 for (const [i, positions] of layouts.entries()) {
   const f = new WardensEncounter();
-  f.configureRunStart({ wardenStart: "wave" + (i + 1), wardenMarkers: true });
-  const [x, y] = f.getDefaultPlayerStart(f.config);
-  assert.equal(Math.abs(x - positions[0][0]) + Math.abs(y - positions[0][1]), 1);
-  assert.ok(!positions.some(([a, b]) => a === x && b === y));
+  startAt(f, "wave" + (i + 1), { wardenMarkers: true });
   const ctx = {
     tick: 1, world: { getPlayer: () => ({ position: [38, 42] }), getNpc: () => undefined },
     spawnNpc() {}, tickEvents: { emit() {} },
@@ -119,7 +116,7 @@ for (const [i, positions] of layouts.entries()) {
 // in 0BroP9WsrWeD8xn5aRj1Lg and aHnN_Ac3JE7nuu4O2jBrGA.
 {
   const f = new WardensEncounter();
-  f.configureRunStart({ wardenStart: "enrage", wardenRoute: "east" });
+  startAt(f, "enrage", { wardenRoute: "east" });
   const npcs = f.createNpcs();
   const player = { id: "player", size: 1, position: [32, 41] };
   const world = { getNpc: (id) => npcs.find((n) => n.id === id), getPlayer: () => player };
@@ -151,7 +148,7 @@ for (const [i, positions] of layouts.entries()) {
 for (const seed of [1, 7, 18, 62]) {
   const f = new WardensEncounter();
   f.reset({ encounterSeed: seed });
-  f.configureRunStart({ wardenStart: "enrage" });
+  startAt(f, "enrage");
   const world = { getPlayer: () => ({ position: [32, 37] }), getNpc: () => undefined };
   for (let tick = 1; tick <= 135; tick++) {
     f.tick = tick;

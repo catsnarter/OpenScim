@@ -90,7 +90,7 @@ assert.deepEqual(failure.rows.slice(-2), [
 ]);
 assert.match(
   report([], { full: false, config: presets.choices[0].settings })[1].rows[1][1],
-  /Full fight.*Insanity/,
+  /Phase 1 start.*Insanity/,
 );
 
 // An interrupted core with two damage splats from one tick. Count the

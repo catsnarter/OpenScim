@@ -1,4 +1,4 @@
-// Wardens-only drills use ordinary combat and the normal restart lifecycle.
+// Wardens practice starts use ordinary combat and the normal restart lifecycle.
 import assert from "node:assert/strict";
 import { runScenario, loadEnvironment } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
@@ -102,60 +102,6 @@ function practice(start, ticks, route = "west") {
     script() {},
   };
 }
-for (const route of ["west", "east"]) {
-  for (const [i, ticks] of [21, 29, 37].entries()) {
-    // WIKI core windows. Drill start simulates the shield break on tick one.
-    let open = 0,
-      returned = false;
-    await runScenario(practice("core" + (i + 1), ticks + 15, route), {
-      onTick(t, e) {
-        const s = e.getEncounterSnapshot().state;
-        assert.equal(s.full, false);
-        if (s.phase === "core") {
-          const core = e.worldState.getNpc("core");
-          assert.ok(core);
-          if (s.tick >= e.encounter.window.opensAt) open++;
-          assert.equal(s.downs, i + 1);
-          assert.equal(core.npcTypeId, route === "west" ? 11771 : 11770);
-        }
-        if (s.phase === "shield" && s.tick > 1) returned = !e.worldState.getNpc("shield").untargetable;
-      },
-    });
-    assert.equal(open, ticks);
-    assert.ok(returned);
-  }
-}
-for (const [start, id] of [
-  ["converge", 2199],
-  ["windmill", 2200],
-  ["skull", 2198],
-]) {
-  const warnings = [];
-  await runScenario(practice(start, 90), {
-    onTick(t, e) {
-      const s = e.getEncounterSnapshot().state;
-      assert.ok(!s.full && s.phase === "shield");
-      assert.equal(s.incoming, undefined);
-      assert.ok(e.worldState.getNpc("shield").untargetable);
-      for (const event of e.getLastTickEvents()) {
-        if (event.graphics?.length === 12 && [2198, 2199, 2200].includes(event.graphics[0].spotAnimId))
-          warnings.push(event.graphics[0].spotAnimId);
-      }
-    },
-  });
-  assert.ok(warnings.length >= 2 && warnings.every((n) => n === id), start + " " + warnings);
-}
-let packets = false;
-await runScenario(practice("block", 46), {
-  onTick(t, e) {
-    const s = e.getEncounterSnapshot().state;
-    assert.ok(!s.full && s.phase === "obelisk");
-    assert.ok(e.worldState.getNpc("obelisk").untargetable);
-    if (s.energy.length) packets = true;
-  },
-});
-assert.ok(packets);
-
 // CACHE budget rune crossbow + diamond bolts. Exercise the actual plan
 // and projection, including the proc branch which can exceed the band.
 let checked = false;

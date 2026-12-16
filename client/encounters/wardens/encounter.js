@@ -50,11 +50,6 @@ import { loadouts } from "./loadouts.js";
 const kind = "wardens";
 // WIKI raid levels 0-600. Presets scale stats independently of practice toggles.
 const levels = [0, 150, 300, 350, 400, 450, 500, 540, 600];
-const drills = ["wave1", "wave2", "wave3", "wave4"]; // WIKI four siphon sets
-// Inferred practice presets. Use the same shield and exposure rules as
-// the full run. Only the opening state and isolated attacks differ.
-const pillarStarts = ["converge", "windmill", "skull"];
-const coreStarts = ["core1", "core2", "core3"];
 const distanceSquared = ([x, y], [a, b]) => (x - a) ** 2 + (y - b) ** 2;
 export const mapSquare = { x: 59, y: 80 }; // CACHE 15184
 const defaults = {
@@ -72,24 +67,16 @@ const defaults = {
   stayVigilant: false,
   aerialAssault: false,
 };
+const startChoices = ["obelisk", "shield", "final", "lastRow"];
 const toggles = [
   {
     key: "wardenStart",
     label: "Start at",
     wrap: true, // long labels take rows of their own width
     choices: [
-      ["obelisk", "Full fight"],
-      ["block", "P1 · Energy blocking"],
+      ["obelisk", "Phase 1"],
       ["shield", "Phase 2"],
-      ["converge", "P2 · Converging beams"],
-      ["windmill", "P2 · Windmill"],
-      ["skull", "P2 · Lightning skulls"],
-      ["core1", "P2 · First core"],
-      ["core2", "P2 · Second core"],
-      ["core3", "P2 · Third core"],
       ["final", "Phase 3"],
-      ...drills.map((value, i) => [value, "Skulls " + (i + 1)]),
-      ["enrage", "Enrage"],
       ["lastRow", "Last row"],
     ],
   },
@@ -188,6 +175,8 @@ export class WardensEncounter {
   configureRunStart(mechanics, ctx) {
     const previous = this.config;
     this.config = Object.fromEntries(Object.keys(defaults).map((k) => [k, mechanics[k] ?? defaults[k]]));
+    // A start saved before the list was cut back begins the full fight.
+    if (!startChoices.includes(this.config.wardenStart)) this.config.wardenStart = defaults.wardenStart;
     this.raid = levels.includes(Number(this.config.wardenLevel)) ? Number(this.config.wardenLevel) : 0;
     this.config.wardenLevel = String(this.raid);
     const changed =
@@ -208,20 +197,14 @@ export class WardensEncounter {
     this.attackTime = {};
     this.coreWindows = [];
     this.side = this.config.wardenRoute;
-    const drill = drills.indexOf(this.config.wardenStart);
     this.lastRow = this.config.wardenStart === "lastRow";
-    this.phase = this.lastRow ? "enrage" : drill >= 0 ? "final" : this.config.wardenStart;
-    this.blockDrill = this.config.wardenStart === "block";
-    this.pillarDrill = pillarStarts.indexOf(this.config.wardenStart);
-    const coreDrill = coreStarts.indexOf(this.config.wardenStart);
-    if (this.blockDrill) this.phase = "obelisk";
-    if (this.pillarDrill >= 0 || coreDrill >= 0) this.phase = "shield";
+    this.phase = this.lastRow ? "enrage" : this.config.wardenStart;
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
     const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0, dronesAt: null });
     this.feed = { east: feed(), west: feed() };
-    this.patternIndex = this.pillarDrill >= 0 ? this.pillarDrill : null;
+    this.patternIndex = null;
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
@@ -231,7 +214,7 @@ export class WardensEncounter {
     this.shieldPosition = [...starts[this.side]];
     this.coreTile = null;
     this.downs = 0;
-    this.waves = this.phase === "enrage" ? 4 : Math.max(0, drill);
+    this.waves = this.phase === "enrage" ? 4 : 0;
     this.slamIndex = 0;
     this.casts = this.phantomShots = 0;
     this.akkhaStyle = "range";
@@ -243,11 +226,6 @@ export class WardensEncounter {
     this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
-    if (coreDrill >= 0) {
-      this.downs = coreDrill;
-      // Inferred starting health inside each WIKI exposure band.
-      this.core.hp = Math.floor(hp * [1, 0.7, 0.5][coreDrill]);
-    }
     this.window = null;
     this.edge = this.lastRow ? 37 : 45; // CACHE southern and northern rows
     this.fall = null;
@@ -274,8 +252,6 @@ export class WardensEncounter {
     this.pillarClips = [];
     this.chargeOnRise = false;
     this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
-    // Inferred practice lead-in. Leave time for the first peak animation.
-    if (this.pillarDrill >= 0) this.beamAt = this.config.acceleration ? 9 : 11;
     this.spellAt = this.phase === "enrage" ? 1 : 5;
     this.bombAt = this.phase === "enrage" ? 1 : 7;
     this.lightningAt = 1;
@@ -301,19 +277,8 @@ export class WardensEncounter {
     return { ...defaults };
   }
   getDefaultPlayerStart(m = {}) {
-    // Inferred practice positions. Start adjacent to the ejected core.
-    if (coreStarts.includes(m.wardenStart)) return [m.wardenRoute === "east" ? 37 : 27, 34];
-    if (pillarStarts.includes(m.wardenStart)) return [32, 40];
-    if (m.wardenStart === "block") return [32, 37];
     if (m.wardenStart === "lastRow") return [32, 37]; // CACHE middle of the last row
-    // Inferred practice start in melee reach of the first skull.
-    // Landing on an occupied marker would displace the player.
-    const wave = layouts[drills.indexOf(m.wardenStart)];
-    if (wave) {
-      const [x, y] = wave[0];
-      return [x, y > 41 ? y - 1 : y + 1];
-    }
-    return [...(["final", "enrage"].includes(m.wardenStart) ? finalStart : playerStart)];
+    return [...(m.wardenStart === "final" ? finalStart : playerStart)];
   }
   getIntroConfig() {
     return null;
@@ -412,10 +377,6 @@ export class WardensEncounter {
   }
   restored() {
     const n = actor("restored", ids[other(this.side)].final, finalTile, { role: "boss", raid: this.raid });
-    // Start the drill at the selected WIKI threshold. Normal post-tick
-    // processing spawns the wave, including the relevant phantoms.
-    if (drills.includes(this.config.wardenStart))
-      n.vitals.hp = Math.floor((n.vitals.maxHp * (80 - 20 * this.waves)) / 100);
     if (this.phase === "enrage") {
       n.vitals.hp = Math.floor(n.vitals.maxHp * 0.25); // WIKI 5% plus 20%
       n.formulaStats.levels.defence = 180; // WIKI
@@ -447,17 +408,10 @@ export class WardensEncounter {
   }
   createNpcs() {
     if (this.phase === "obelisk") {
-      const npcs = initial(this.raid);
-      if (this.blockDrill) npcs.find((n) => n.id === "obelisk").untargetable = true;
-      return npcs;
+      return initial(this.raid);
     }
     if (this.phase === "shield") {
-      const shield = this.shieldNpc();
-      if (this.pillarDrill >= 0 || coreStarts.includes(this.config.wardenStart)) {
-        shield.untargetable = true;
-        shield.combat.targetId = null;
-      }
-      return [shield, this.pillar(), this.dormant()];
+      return [this.shieldNpc(), this.pillar(), this.dormant()];
     }
     const show = !this.lastRow || this.config.lastPhantoms !== "off";
     return [
@@ -531,14 +485,8 @@ export class WardensEncounter {
     }
     if (this.phase === "obelisk" && this.brokenAt === null) {
       charge(this, c);
-      if (this.blockDrill && Object.values(this.feed).some((line) => line.releaseAt === c.tick)) {
-        this.mark("Blocked · West " + this.feed.west.blocks + " · East " + this.feed.east.blocks);
-      }
     }
-    if (this.phase === "shield" && c.tick === 1 && coreStarts.includes(this.config.wardenStart)) {
-      this.mark("Core practice");
-      this.openCore(c, c.world.getNpc("shield"));
-    } else if (this.phase === "shield") shield(this, c);
+    if (this.phase === "shield") shield(this, c);
     if (["shield", "falling", "core"].includes(this.phase)) pillarEffects(this, c);
     if (this.phase === "siphons" && c.tick === this.siphonAt) this.launchWave(c);
     if (this.returnAt !== null && c.tick <= this.returnAt + 2) {

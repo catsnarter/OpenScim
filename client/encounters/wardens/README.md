@@ -1,7 +1,7 @@
 # The Wardens
 
-Open `/wardens/` for solo practice. Choose Full fight, Phase 2, Phase 3,
-Skulls 1–4, Enrage or Last row in setup. The route setting breaks a tie at the obelisk and picks
+Open `/wardens/` for solo practice. Choose Phase 1 (the full fight),
+Phase 2, Phase 3 or Last row in setup. The route setting breaks a tie at the obelisk and picks
 the phase two opponent when jumping ahead. **Invocation presets** sets
 the level and the room mechanics together. You can also edit them separately.
 
@@ -80,21 +80,15 @@ Several splats on the same tick contribute all their HP and one hit tick.
 
 ## Focused practice
 
-Use **Start at** to pick a drill. Ctrl+R retries with the selected setup.
-Clear a saved practice restart point first if you want the original
-starting position. Only **Full fight** counts for room achievements.
+Use **Start at** to begin at Phase 1, 2 or 3, or at the last row. A start
+saved from an earlier version that is no longer offered begins Phase 1.
+Ctrl+R retries with the selected setup. Clear a saved practice restart
+point first if you want the original starting position. Only **Phase 1**
+counts for room achievements.
 
-| Start | What to practise |
-| --- | --- |
-| P1 · Energy blocking | Intercept either feed. The obelisk stays up, and the replay marks cumulative west and east blocks on each release. |
-| P2 · Converging beams, Windmill or Lightning skulls | The chosen pattern repeats with the normal recharge interval. The shield is inactive. Acceleration and Penetration still apply. |
-| P2 · First, Second or Third core | Begin at a shield break beside the drop. Switch to melee, use your specials, then continue normally when the shield reforms. |
-
-The core drills start at 100%, 70% and 50% health. These practice
-values select the 21, 29 and 37 tick exposure windows. During a full
-fight, remaining health at ejection determines the window. Individual
-hits of a dagger special transfer damage separately, capped at the
-remaining HP. The two landing ticks precede each window.
+Remaining core health at ejection selects the 21, 29 or 37 tick exposure
+window. Individual hits of a dagger special transfer damage separately,
+capped at the remaining HP. The two landing ticks precede each window.
 
 Tumeken uses the arena's melee route search to reach a cardinal edge
 of the player's tile without moving its five-by-five footprint through
@@ -142,10 +136,9 @@ gives the HP rounding rules and the slower core scaling. The standard
 Tombs damage multiplier stops growing at raid level 375. Energy absorption
 stays fixed and solo charged shots retain their individual caps.
 
-Skulls 1–4 start just before the selected [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
-threshold. The Warden channels for two ticks before launching the skulls.
-New phantoms join at launch. The drill starts one step from the first
-skull. With practice markers enabled, numbering starts from the closer
+Each [Energy Siphon](https://oldschool.runescape.wiki/w/Energy_Siphon)
+threshold starts a skull wave. The Warden channels for two ticks before
+launching the skulls. New phantoms join at launch. With practice markers enabled, numbering starts from the closer
 end at launch. It stays fixed while you move. The tiles appear four
 ticks before you can melee the skulls. Step off them
 before they land to avoid displacement.

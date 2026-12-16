@@ -6,6 +6,7 @@ import { attack, equip, offensive, protect, special, use } from "../tools/determ
 import { beams, center, drones, droneCenters, safe, supported, trough, markers } from "../client/encounters/wardens/floor.js";
 import { dodge } from "./wardens-movement.mjs";
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
+import { startAt } from "./wardens-starts.mjs";
 
 await loadEnvironment();
 const { enrageEffects, pillarEffects, siphon, wardensAudio } =
@@ -43,30 +44,38 @@ for (const group of layouts) {
 // tile instead must register a hit and never give reflected damage.
 const skip = scenarios.find((s) => s.name === "wardens/skip");
 for (const cross of [true, false]) {
-  let end;
+  let end, begin, hp;
+  const hold = (t, api) => {
+    if (api.engine.getEncounterSnapshot().state.waves < 4) return skip.script(t, api);
+    api.moveTo(26, 41);
+  };
   await runScenario(
-    { ...skip, script: cross ? skip.script : (t, api) => api.moveTo(26, 41) },
+    { ...skip, script: cross ? skip.script : hold },
     {
       onTick(t, e) {
         end = e.getEncounterSnapshot().state;
-        assert.equal(e.worldState.getNpc("restored").vitals.hp, 528);
-        if (t === 1) {
-          assert.equal(end.waves, 4);
+        if (end.waves < 4) return;
+        begin ??= t;
+        hp ??= e.worldState.getNpc("restored").vitals.hp;
+        // The boss cannot be hurt while the skulls are out.
+        assert.equal(e.worldState.getNpc("restored").vitals.hp, hp);
+        if (t === begin) {
           assert.equal(end.activeSkulls.length, 0);
-          assert.equal(end.spawnAt, 7);
+          assert.equal(end.spawnAt, begin + 6);
           assert.deepEqual(end.skullTiles, []);
           assert.ok(e.worldState.getNpc("Zebak") && e.worldState.getNpc("Ba-Ba"));
           assert.deepEqual(e.worldState.getNpc("restored").overheadPrayers, ["melee", "range", "magic"]);
         }
-        if (t === 3) assert.deepEqual(end.skullTiles, layouts[3]);
-        if (t < 7) assert.ok(!e.worldState.getNpc("skull-4-0"));
-        if (t === 7) assert.equal(end.activeSkulls.length, layouts[3].length);
+        if (t === begin + 2) assert.deepEqual(end.skullTiles, layouts[3]);
+        if (t < begin + 6) assert.ok(!e.worldState.getNpc("skull-4-0"));
+        if (t === begin + 6) assert.equal(end.activeSkulls.length, layouts[3].length);
       },
     },
   );
+  assert.ok(begin, "the fight reached the fourth wave");
   assert.equal(end.skipped, 1);
   assert.equal(end.dodged, Number(cross));
-  assert.equal(end.waveHistory[0].result, cross ? "Skipped" : "Hit");
+  assert.equal(end.waveHistory.at(-1).result, cross ? "Skipped" : "Hit");
 }
 // OBS cWzt-Ete93nYAkePYl1PvA. A blocker stands on the east feed
 // through tick 31, then steps off. Check launch and impact separately.
@@ -343,7 +352,7 @@ for (const acceleration of [false, true]) {
 // Ba-Ba locks a tile at launch. The next enrage throw precedes impact.
 for (const returnToTile of [false, true]) {
   const f = new WardensEncounter();
-  f.configureRunStart({ wardenStart: "enrage", wardenRoute: "west" });
+  startAt(f, "enrage", { wardenRoute: "west" });
   f.spellAt = Infinity; // Isolate the falling rocks from Zebak.
   const player = { ...blocker, position: [32, 41] };
   const context = { ...ctx, world: { ...ctx.world, getPlayer: () => player } };
@@ -366,12 +375,7 @@ for (const returnToTile of [false, true]) {
 // against the same roll and the same target, away from the edges.
 for (const enabled of [false, true]) {
   const f = new WardensEncounter();
-  f.configureRunStart({
-    wardenStart: "enrage",
-    wardenRoute: "east",
-    stayVigilant: enabled,
-    aerialAssault: enabled,
-  });
+  startAt(f, "enrage", { wardenRoute: "east", stayVigilant: enabled, aerialAssault: enabled });
   f.random = () => 0.75;
   const player = { ...blocker, position: [32, 41] };
   const context = { ...ctx, world: { ...ctx.world, getPlayer: () => player } };
@@ -649,7 +653,7 @@ for (const [lastLightning, count] of [
   assert.equal(row.getSnapshot().state.collapseAt, null);
 }
 const fight = new WardensEncounter();
-fight.configureRunStart({ wardenStart: "enrage" });
+startAt(fight, "enrage");
 // OBS Outside Y3k7Kc7xmn5NN4hLyC94WQ. The cache decorations and
 // collision agree at both edges of each row, right up to the boss.
 const arena = fight.getArenaConfig().walkableTiles;
@@ -689,7 +693,7 @@ for (const [wave, spit, bomb] of [
   [4, 5, 5],
 ]) {
   const drill = new WardensEncounter();
-  drill.configureRunStart({ wardenStart: "wave" + wave, wardenRoute: "west" });
+  startAt(drill, "wave" + wave, { wardenRoute: "west" });
   drill.beginWave({ ...ctx, tick: 1, spawnNpc() {}, teleportPlayer() {} }, drill.restored());
   assert.equal(drill.siphonAt, 3);
   drill.launchWave({ ...ctx, tick: 3, spawnNpc() {} });
@@ -753,7 +757,7 @@ assert.ok([...tiles].every((tile) => tile.endsWith(",37")));
 // OBS 2228 replaces a tile as soon as it leaves collision. A single
 // crackle plays on each impact tick, regardless of how many tiles strike.
 const storm = new WardensEncounter();
-storm.configureRunStart({ wardenStart: "enrage" });
+startAt(storm, "enrage");
 for (let tick = 1; tick <= 6; tick++) {
   storm.tick = tick;
   const context = { ...ctx, tick, tickEvents };

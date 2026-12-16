@@ -228,7 +228,7 @@ function startPillar(f, c) {
   if (f.patternIndex === null) f.patternIndex = Math.floor(f.random() * cycle.length);
   const type = cycle[f.patternIndex];
   // Inferred practice mode repeats one pattern at its normal interval.
-  f.patternIndex = f.pillarDrill >= 0 ? f.pillarDrill : (f.patternIndex + 1) % cycle.length;
+  f.patternIndex = (f.patternIndex + 1) % cycle.length;
   cue(c, "pillar", "beam");
   pillarFlashes(f, c, type);
   return type;
@@ -277,7 +277,7 @@ export function shield(f, c) {
       cast(f, c, "shield", style, divine, false);
     }
   }
-  if (f.pillarDrill < 0 && c.tick >= f.attackAt) {
+  if (c.tick >= f.attackAt) {
     const close = isNpcInAttackRange(npc, player, 1);
     // OBS casts 4–8. nC5KYKvTjgglNMFMhjRfQQ first divine at +176
     // after the eighth wind-up at +174.
@@ -311,7 +311,6 @@ export function shield(f, c) {
   for (const [tick, clip] of f.pillarClips) if (c.tick === tick) cue(c, "pillar", clip);
   if (c.tick >= f.beamAt) {
     const type = startPillar(f, c);
-    if (f.pillarDrill >= 0) f.mark("Pillar · " + type);
     // OBS 9727/9732/9733, then 9729 and 9724. Skull duration varies.
     const coolAt = c.tick + { skull: 21, converge: 13, windmill: 37 }[type];
     f.pillarClips = [

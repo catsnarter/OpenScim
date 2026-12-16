@@ -60,10 +60,10 @@ export const scenarios = [
   },
   {
     ...full,
-    name: "wardens/enrage",
+    name: "wardens/final",
     seed: 8,
     ticks: 140,
-    mechanics: { infiniteHealth: true, wardenStart: "enrage" },
+    mechanics: { infiniteHealth: true, wardenStart: "final" },
     script() {},
   },
   {
@@ -89,11 +89,13 @@ export const scenarios = [
     ...full,
     name: "wardens/skip",
     seed: 24,
-    ticks: 35,
-    mechanics: { infiniteHealth: true, wardenStart: "wave4", wardenSpeed: "insanity", wardenLevel: "500" },
+    ticks: 460,
+    mechanics: { infiniteHealth: true, wardenStart: "final", wardenSpeed: "insanity", wardenLevel: "500" },
     script(tick, api) {
+      // Fight phase three to the fourth siphon wave (tick 432), then skip it.
       // Inferred from the skip markers and instructions in sNjEZ09ZRR4.
       const s = api.engine.getEncounterSnapshot().state;
+      if (s.waves < 4) return fight(tick, api);
       if (s.phase === "siphons") api.moveTo(26, 42);
       if (s.waveEnd && s.waveEnd - s.tick === 2) api.moveTo(28, 42);
     },
