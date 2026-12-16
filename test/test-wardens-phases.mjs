@@ -1064,3 +1064,20 @@ for (const seed of [1, 2, 3, 4, 5]) {
   assert.equal(scaleToaDamage(12, 300), 26);
   assert.equal(f.boundUntil, 12);
 }
+// OBS a charged shot drains a fifth of its damage in prayer; at zero prayers switch off.
+{
+  const { queue, impacts } = await import("../client/encounters/wardens/attacks.js");
+  const player = { position: [30, 30], prayerState: { points: 60 } };
+  let off = 0;
+  const ctx = { tick: 14, world: { getPlayer: () => player }, deactivateAllPrayers: () => off++ };
+  const f = { raid: 300, pending: [], config: {} };
+  queue(f, { tick: 0 }, 14, "Elidinis charged shot", [26, 26]);
+  impacts(f, ctx);
+  assert.equal(player.prayerState.points, 55);
+  assert.equal(off, 0);
+  player.prayerState.points = 4;
+  queue(f, { tick: 0 }, 14, "Tumeken charged shot", [42, 42]);
+  impacts(f, ctx);
+  assert.equal(player.prayerState.points, 0);
+  assert.equal(off, 1);
+}

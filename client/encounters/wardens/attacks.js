@@ -57,6 +57,10 @@ export function impacts(f, ctx) {
       f.boundUntil = ctx.tick + 8;
       continue;
     }
+    // OBS each charged shot took a fifth of its damage in prayer on the
+    // hit tick: 5 for 26-29 (7 of 9, the others 6), 9 for the solo 42.
+    // The shot never rolls and ignores prayer, so its damage is known here.
+    if (hit.source.endsWith(" charged shot")) drainPrayer(ctx, Math.floor(hit.baseDamage[1] / 5));
     hits.push({
       source: hit.source,
       baseDamage: hit.baseDamage,
@@ -68,6 +72,16 @@ export function impacts(f, ctx) {
   }
   f.pending = f.pending.filter((h) => h.due > ctx.tick);
   return hits;
+}
+
+// Empties prayer points as the game does: prayers switch off at zero.
+function drainPrayer(ctx, amount) {
+  const player = ctx.world.getPlayer();
+  const points = player.prayerState?.points;
+  if (!points || !amount) return;
+  const left = Math.max(0, points - amount);
+  player.prayerState = { ...player.prayerState, points: left };
+  if (left === 0) ctx.deactivateAllPrayers?.();
 }
 
 // OBS Outside cWzt-Ete93nYAkePYl1PvA and Y3k7Kc7xmn5NN4hLyC94WQ.
