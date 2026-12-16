@@ -1081,3 +1081,12 @@ for (const seed of [1, 2, 3, 4, 5]) {
   assert.equal(player.prayerState.points, 0);
   assert.equal(off, 1);
 }
+// OBS Elidinis keeps her target within four tiles of her edge.
+{
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "shield", wardenRoute: "west" });
+  assert.equal(f.shieldNpc().combat.attackRange, 4);
+  const g = new WardensEncounter();
+  g.configureRunStart({ wardenStart: "shield", wardenRoute: "east" });
+  assert.equal(g.shieldNpc().combat.attackRange, 1);
+}

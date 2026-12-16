@@ -398,8 +398,10 @@ export class WardensEncounter {
     const n = actor("shield", ids[this.side].shield[this.downs % 2], this.shieldPosition, {
       role: "boss",
       raid: this.raid,
-      // WIKI Tumeken pursues to melee. Elidinis' stopping distance is inferred.
-      range: this.side === "east" ? 1 : 9,
+      // WIKI Tumeken pursues to melee. OBS Elidinis keeps her target within
+      // four tiles of her edge: 18 steps in 8 raids each ended at 4, and she
+      // never stood farther for more than two ticks (2,400 ticks, 13 raids).
+      range: this.side === "east" ? 1 : 4,
     });
     n.overheadPrayers = ["melee", this.style === "magic" ? "range" : "magic"];
     n.combat.attackSpeed = this.config.acceleration ? 6 : 7; // OBS match the P2 cast clock
