@@ -310,8 +310,10 @@ group raids, missing from the solo raid. Group hits from the west shot
 where the formula gives 25. No raid shows a second value, so the shot does
 not roll; the simulation deals the solo maximum (base 18 for Elidinis, 12
 for Tumeken, capped at 45 and 30), which matches the solo raid's 42. Each
-hit also drained about a fifth of its damage in prayer (5 or 6 for 26, 9
-for 42); this is not modelled. In the group raids none of the 22 east
+hit also drained a fifth of its damage in prayer on the same tick: 5 for
+26 to 29 (7 of 9 hits, the others 6, where the normal drain likely fell
+on that tick) and 9 for the solo 42. The simulation drains floor(damage /
+5). In the group raids none of the 22 east
 shots (2237) hurt anyone, although each shot that landed put 1605 on its
 target. The solo raid's east shot came too late to land, so the simulation
 keeps the wiki's Tumeken cap. Drone hits were floor(3 x scale), 6 at 280
@@ -334,6 +336,34 @@ misses were passes through the tile on one tick, while two ticks on it hit
 protection prayer, base 12.5-17.5, so the rock now rolls base 12-18 in
 place of 10-28.
 
+The shield's bar (hp out of 140, counting damage taken) never fell while
+the shield stood, and no raid left it unhit for more than 10 ticks, so
+regeneration (12 idle ticks, then 2 every 4) is still unconfirmed.
+
+Elidinis keeps her target within four tiles of her edge. After walking
+out she stood still while her target stayed within four, and stepped
+toward it a tick or two after it moved farther: 18 steps in 8 raids, each
+ending with the target four tiles away. In 13 raids she never stood
+farther than four from her target for more than two ticks. The simulation
+gives her an attack range of 4 and the engine's pursuit.
+
+Her casts check prayer on the tick they land, three after launch. Among
+casts where the right prayer went up or down within two ticks of landing,
+112 of 114 with it up on that tick dealt 0-9 or nothing (the other two
+dealt 10 or more, perhaps with another attack that tick), and both that
+got it only a tick later hit in full.
+
+The restored Warden's bar at the start of each wave was 108-113, 81-86,
+54-58 and 26-28 of 140 in 12 raids: the 80, 60, 40 and 20% thresholds
+within a tick or two of rounding, lower when the wave waited for a slam.
+
+Starting facings match the recordings: the statues face 1536 and 512,
+the obelisk 0, the restored Warden 1024 and the background figure 1030.
+The phantoms show 736 and 1312 on their first tick, then 703 and 1345
+for the rest of the fight, which the simulation uses throughout. Energy
+packets face outward along their lane, 512 on the west and 1536 on the
+east, from the tick they appear, and keep it on diagonal steps.
+
 [Tumeken's Warden](https://oldschool.runescape.wiki/w/Tumeken%27s_Warden)
 starts with melee and magic protection. Open with ranged. Tumeken pursues
 into melee distance, so protect against melee before contact. Switch prayer
@@ -346,14 +376,31 @@ based on HP at ejection. The fivefold damage transfer applies to both routes.
 
 ### Additional trio replay
 
-[Nepp's later clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg)
-brings the public sample to 15 Tombs recordings, 11 reaching Wardens.
-All 11 are group perspectives on Elidinis P2. The three players' positions
-match all three Imprisonment destinations at +313. One player moves from
-(26, 41) at +312 to (28, 41) at +313 and (30, 41) at +314. The projectile
-appears at +314 targeting (28, 41). Another player reaches (25, 46).
-The phase two floor includes the outer beam tiles. Exact corner collision
-remains inferred.
+[Nepp's later
+clear](https://outside.wiki/nepp/fight/0BroP9WsrWeD8xn5aRj1Lg) brings the
+public sample to 15 Tombs recordings, 11 reaching Wardens. All 11 are
+group perspectives on Elidinis P2. The three players' positions match all
+three Imprisonment destinations at +313. One player moves from (26, 41) at
++312 to (28, 41) at +313 and (30, 41) at +314. The projectile appears at
++314 targeting (28, 41). Another player reaches (25, 46). The phase two
+floor includes the outer beam tiles. Beam graphics (2234-2236) fill the
+whole 23 by 25 rectangle, each corner 54 times, so the corners are part of
+it. The recorded collision maps agree in all 11 raids that reached phase
+two: every tile of the rectangle is open except the obelisk's 3 by 3, and
+every tile just outside it is blocked, exactly the simulation's walkable
+floor. Phase one has the same collision in all 12 raids, and players stood
+at x 21 and at (32, 46) during it, so the simulation now uses that
+rectangle there too instead of a smaller inferred one.
+
+Zebak's phantom spits that got past prayer dealt 6-37 at raid levels 150
+to 370 (29 hits besides some 0s); the 24 with a known raid level are base
+3.3-17.5. The 37 came at level 280, where the previous base maximum of 17
+allows 36, so the maximum is now 18.
+
+The core drops three tiles from the Warden's centre in the octant she
+faces, in 36 of 36 downs. She faces her target, so in a group the drop
+can point away from the recording player (5 of 36); solo, the simulation
+aims it at the player.
 
 The first shield breaks at +143. A skull launched at +141 still bursts
 at +145. Returning cores appear as projectile 2240 at +172 and +270,
@@ -671,11 +718,11 @@ measure time between successive scene builds.
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
-  the charged shot's prayer drain, solo drone hits, skull damage away
+  solo drone hits, skull damage away
   from level 300, divine damage (one hit),
   drone damage frames and charge meter under other blocking patterns.
-  Prayer checks, shield regeneration, special selection, the standard
-  recharge before a windmill,
+  Shield regeneration, special selection, the standard recharge before a
+  windmill,
   beam damage boundaries and timing on later downs remain approximate.
 - Verify bolt effects and the Dark bow special in recordings. Other
   non-uniform specials need individual checks.

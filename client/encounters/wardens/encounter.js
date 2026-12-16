@@ -668,8 +668,9 @@ export class WardensEncounter {
     c.despawnNpc("shield");
     c.spawnNpc(actor("kneeling", ids[this.side].down, n.position, { decor: true }));
     cue(c, "kneeling", "kneel");
-    // OBS ejection follows the octant faced by the Warden. Centre
-    // plus three tiles gives the recorded diagonal and cardinal drops.
+    // OBS ejection follows the octant faced by the Warden (36 of 36 downs
+    // in 12 raids). She faces her target, here the player. Centre plus
+    // three tiles gives the recorded diagonal and cardinal drops.
     const [px, py] = c.world.getPlayer().position;
     const cx = n.position[0] + 2,
       cy = n.position[1] + 2;
@@ -993,8 +994,9 @@ export class WardensEncounter {
     this.pending = [];
     this.strikes = [];
     effect(c, { wardenSound: "defeat" });
-    // OBS 0BroP9WsrWeD8xn5aRj1Lg, five successive sections of Tumeken's
-    // destruction are animated together for 22 ticks. Alternate route inferred.
+    // OBS five successive sections of Tumeken's destruction are animated
+    // together to +21 or +22 and the figure behind is last seen at +24, in
+    // all 12 recorded kills. Alternate route inferred.
     const sections = [];
     c.despawnNpc("restored");
     for (let i = 0; i < 5; i++) {
