@@ -40411,13 +40411,20 @@ var LocRenderer = class {
 // play-test of 2026-11-27). A face lying flat within a larger face of the same model, at its height, is drawn one
 // height unit above it for each such face (a tile is 128): a lift no one sees, and the pattern stays on top.
 var FLOOR_DECORATION_FACE_LIFT = 1 / 128;
+// Models past this many faces are skipped: the search compares every face with every other. Objects that opt in
+// through layeredFloorLocIds are larger (the Wardens' statue plinths have 338 faces), and take the higher limit.
+var FLOOR_DECORATION_MAX_FACES = 256;
+var LAYERED_FLOOR_MAX_FACES = 1024;
 var floorDecorationFaceLiftsByModel = new WeakMap();
-function floorDecorationFaceLifts(model) {
+function floorDecorationFaceLifts(model, maxFaces = FLOOR_DECORATION_MAX_FACES) {
+  if (model.faceCount > maxFaces) {
+    return {};
+  }
   let lifts = floorDecorationFaceLiftsByModel.get(model);
   if (lifts === undefined) {
     lifts = null;
     const faces = model.faceCount;
-    if (faces > 1 && faces <= 256) {
+    if (faces > 1) {
       const x = model.verticesX;
       const y = model.verticesY;
       const z = model.verticesZ;
@@ -40593,7 +40600,11 @@ function i_(e, a) {
         modelMatrix: f,
         ambient: locType.ambient + 64,
         contrast: locType.contrast + 768,
-        ...(b === "floor" || layeredFloorLocIds.has(location.id) ? floorDecorationFaceLifts(w) : {}),
+        ...(layeredFloorLocIds.has(location.id)
+          ? floorDecorationFaceLifts(w, LAYERED_FLOOR_MAX_FACES)
+          : b === "floor"
+            ? floorDecorationFaceLifts(w)
+            : {}),
       };
       if (k && b) {
         r.push({
