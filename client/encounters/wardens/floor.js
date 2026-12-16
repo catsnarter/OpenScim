@@ -19,9 +19,9 @@ export const stairs = [
   [31, 46],
   [33, 46],
 ];
-export const tombFloor = [...floor, ...stairs];
 // OBS 0BroP9WsrWeD8xn5aRj1Lg +313 at (25,46), other captures at x21.
-// The 2235 and 2236 footprints reach all four edges. Corners inferred.
+// The 2235 and 2236 footprints reach all four edges. OBS the corners
+// too: 2234-2236 fill a 23 x 25 rectangle, each corner 54 times.
 export const shieldFloor = [];
 for (let y = 22; y <= 46; y++) for (let x = 21; x <= 43; x++) shieldFloor.push([x, y]);
 export const key = ([x, y]) => x + 64 * y; // CACHE local stride

@@ -1090,3 +1090,13 @@ for (const seed of [1, 2, 3, 4, 5]) {
   g.configureRunStart({ wardenStart: "shield", wardenRoute: "east" });
   assert.equal(g.shieldNpc().combat.attackRange, 1);
 }
+// OBS phase one walks the same open rectangle as phase two, less the obelisk.
+{
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "obelisk", wardenRoute: "west" });
+  f.phase = "obelisk";
+  const w = f.getArenaConfig().walkableTiles;
+  for (const k of ["21,40", "32,46", "21,22", "43,46"]) assert.ok(w.has(k), k);
+  for (const k of ["32,34", "20,40", "32,47"]) assert.ok(!w.has(k), k);
+  assert.equal(w.size, 23 * 25 - 9);
+}

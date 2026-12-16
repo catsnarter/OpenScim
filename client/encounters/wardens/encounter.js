@@ -43,7 +43,7 @@ import {
   queue,
   shockwave,
 } from "./attacks.js";
-import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
+import { shieldFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
 import { aura, auras, debris, effect, graphic, enrageEffects, pillarEffects, recoilDebris, siphon } from "./effects.js";
 import { loadouts } from "./loadouts.js";
 
@@ -316,19 +316,19 @@ export class WardensEncounter {
     return null;
   }
   getArenaConfig() {
-    // Inferred bounds on the dynamic temple floor. CACHE 45747 is the
+    // OBS phases one and two share the room's open rectangle (x 21-43,
+    // y 22-46) less the obelisk, in all 12 recorded collision maps;
+    // players stood at x21 and (32, 46) in phase one. CACHE 45747 is the
     // placeholder for the live obelisk and is removed with it.
     const final = ["final", "enrage", "siphons"].includes(this.phase);
     const tiles = final
       ? finalFloor.filter((p) => supported(p, this))
-      : (this.phase === "obelisk" ? tombFloor : shieldFloor).filter(
+      : shieldFloor.filter(
           ([x, y]) => Math.abs(x - 32) > 1 || Math.abs(y - 34) > 1,
         );
     return {
       bounds:
-        final || this.phase === "obelisk"
-          ? { minX: 22, maxX: 42, minY: 23, maxY: final ? 45 : 46 }
-          : { minX: 21, maxX: 43, minY: 22, maxY: 46 },
+        final ? { minX: 22, maxX: 42, minY: 23, maxY: 45 } : { minX: 21, maxX: 43, minY: 22, maxY: 46 },
       collisionMap: null,
       walkableTiles: new Set(tiles.map((p) => p.join(","))),
     };
