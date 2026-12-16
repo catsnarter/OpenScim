@@ -52,7 +52,11 @@ export function impacts(f, ctx) {
     }
     // OBS stone 9713-9715 holds the player 8 ticks (3 of 3 raids); the
     // first step came at +8 after clicks at +1, +6 and +7 (f80owdSvb7).
-    if (hit.bind) f.boundUntil = ctx.tick + 8;
+    // OBS no hit at all when 2210 landed on the player (3 of 3).
+    if (hit.bind) {
+      f.boundUntil = ctx.tick + 8;
+      continue;
+    }
     hits.push({
       source: hit.source,
       baseDamage: hit.baseDamage,
@@ -146,15 +150,20 @@ export function charge(f, c) {
       if (line.charged) {
         // OBS 2238 is the west shot, 2237 east. Both fly 420 cycles.
         cue(c, side, null, side === "west" ? 2238 : 2237, 14);
-        // WIKI solo caps are 45 for Elidinis and 30 for Tumeken.
-        // Inferred lower bounds retain the previous half-cap range.
+        // WIKI solo caps are 45 for Elidinis and 30 for Tumeken, bases 18
+        // and 12 at the level cap. OBS the shot never rolls: group hits were
+        // floor(12 x level scale) in 7 of 8 raids (raid level, varbit 14380,
+        // 280-370; one a point high), the solo HZBO hit 42.
         const cap = side === "west" ? 45 : 30;
-        const max = Math.min(cap, scaleToaDamage(side === "west" ? 18 : 12, f.raid)); // inferred base at 0
-        queue(f, c, 14, name(side) + " charged shot", [Math.floor(max / 2), max]);
+        const max = Math.min(cap, scaleToaDamage(side === "west" ? 18 : 12, f.raid));
+        queue(f, c, 14, name(side) + " charged shot", [max, max]);
       } else {
         // OBS objects appear three ticks after 9667 and animate four
         // ticks later. Damage frame inferred from the first animation.
-        queue(f, c, 4, name(side) + " drones", [12, 25], drones(side));
+        // OBS group hits of floor(3 x level scale), 6 at 280-300 and 7 at
+        // 355, one to three per strike (four strikes). Solo inferred the same,
+        // as one or two hits.
+        queue(f, c, 4, name(side) + " drones", [3, 6], drones(side)); // scaled in queue
         line.dronesAt = c.tick + 4;
       }
     }
@@ -188,8 +197,10 @@ function cast(f, c, source, style, divine = false, animate = true) {
   // OBS the shield's ordinary casts still dealt 0-9 through the correct
   // prayer (257 hits, 12 distinct clears) against 15-44 through the
   // wrong one; divines were always blocked (66). The fifth is inferred.
+  // OBS the one divine that got through dealt 34 at raid level 200, base
+  // 18.9: inside the cast's 6-22, far below the old 26-48.
   const leak = !divine && source === "shield" && style !== "melee" ? { prayerReduction: { type: "reduce", value: 0.2 } } : {};
-  queue(f, c, delay, label + " " + style, divine ? [26, 48] : source === "shield" ? [6, 22] : [6, 26], [], style, leak);
+  queue(f, c, delay, label + " " + style, divine || source === "shield" ? [6, 22] : [6, 26], [], style, leak);
 }
 // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
 function startPillar(f, c) {
@@ -240,7 +251,7 @@ export function shield(f, c) {
       const flight = f.config.acceleration ? 3 : 4;
       cue(c, "shield", null, 2210, flight, tile);
       effect(c, { graphics: [graphic(1447, tile)] });
-      queue(f, c, flight, "Imprisonment", [8, 18], [tile], "typeless", { bind: true });
+      queue(f, c, flight, "Imprisonment", 0, [tile], "typeless", { bind: true });
     } else {
       if (divine) c.setProtectionPrayer(null);
       cast(f, c, "shield", style, divine, false);
@@ -334,7 +345,10 @@ export function shield(f, c) {
       c,
       4,
       "Obelisk skull",
-      f.config.penetration ? [18, 34] : [8, 20],
+      // OBS skulls do not roll: 26 on all three hits at raid level 300
+      // (two raids), floor(12 x scale). One hit at 200 was 18, where this
+      // gives 21. Penetration is unrecorded and keeps its inferred roll.
+      f.config.penetration ? [18, 34] : [12, 12],
       beams("skull", 0, tile),
       "typeless",
       { penetrate: f.config.penetration },
@@ -456,8 +470,10 @@ export function phantoms(f, c) {
       // OBS 2250 begins twenty cycles after the throw.
       effect(c, { graphics: [graphic(2250, c.world.getPlayer().position, 20)] });
       // OBS Outside, 11 group clears. Damage clusters six ticks after
-      // 2250, so two rocks can be in flight at once during enrage.
-      queue(f, c, 6, "Ba-Ba impact", [10, 28], [[...c.world.getPlayer().position]]);
+      // 2250, so two rocks can be in flight at once during enrage. OBS
+      // 11 hits of 20-37 at levels 150-305 under every protection prayer,
+      // base 12.5-17.5 after scaling; the 12-18 bounds are inferred.
+      queue(f, c, 6, "Ba-Ba impact", [12, 18], [[...c.world.getPlayer().position]]);
     } else {
       // OBS 9577 and 1481 rise for three ticks. Inferred apex one
       // tile toward the platform from the phantom's centre.

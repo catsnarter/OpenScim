@@ -303,6 +303,37 @@ the region 15184 markers in [sidb's YouTube guide description](https://www.youtu
 They remain vulnerable to phase two beams. The markers do not establish
 the full collision boundary or the exact drone footprint.
 
+The recordings carry the raid level in varbit 14380: 150 to 370 in the
+group raids, missing from the solo raid. Group hits from the west shot
+(2238) were floor(12 x (250 + level) / 250) in 7 of 8 raids: 26 at 300 and
+305 (four raids), 27 at 330 and 29 at 355 and 370. At 280 the hit was 26,
+where the formula gives 25. No raid shows a second value, so the shot does
+not roll; the simulation deals the solo maximum (base 18 for Elidinis, 12
+for Tumeken, capped at 45 and 30), which matches the solo raid's 42. Each
+hit also drained about a fifth of its damage in prayer (5 or 6 for 26, 9
+for 42); this is not modelled. In the group raids none of the 22 east
+shots (2237) hurt anyone, although each shot that landed put 1605 on its
+target. The solo raid's east shot came too late to land, so the simulation
+keeps the wiki's Tumeken cap. Drone hits were floor(3 x scale), 6 at 280
+to 300 and 7 at 355, one to three per strike in the four strikes recorded.
+The simulation deals one or two such hits.
+
+Three more values follow the same raid levels. Every skull (2225) hit at
+level 300 was 26 (three hits, two raids), so skulls deal floor(12 x scale)
+without a roll. One hit on a teammate at level 200 was 18 where this gives
+21; Penetration skulls are unrecorded and keep their inferred roll. Of 81
+Imprisonment projectiles (2210), three landed on the recording player, and
+none of them produced a hit: the stone binds without damage. The only
+divine projectile that got through dealt 34 at level 200, base 18.9, so
+divines use the cast's 6-22 rather than 26-48.
+
+Ba-Ba's rock (2250) hit on the sixth tick: of 20 rocks with the recording
+player on the tile that tick, 11 hit then and none hit earlier. Most
+misses were passes through the tile on one tick, while two ticks on it hit
+8 times in 9. The 11 hits were 20-37 at levels 150-305 whatever the
+protection prayer, base 12.5-17.5, so the rock now rolls base 12-18 in
+place of 10-28.
+
 [Tumeken's Warden](https://oldschool.runescape.wiki/w/Tumeken%27s_Warden)
 starts with melee and magic protection. Open with ranged. Tumeken pursues
 into melee distance, so protect against melee before contact. Switch prayer
@@ -640,7 +671,8 @@ measure time between successive scene builds.
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
-  minimum charged-shot damage,
+  the charged shot's prayer drain, solo drone hits, skull damage away
+  from level 300, divine damage (one hit),
   drone damage frames and charge meter under other blocking patterns.
   Prayer checks, shield regeneration, special selection, the standard
   recharge before a windmill,

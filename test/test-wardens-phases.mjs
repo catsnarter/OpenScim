@@ -1,3 +1,4 @@
+import { scaleToaDamage } from "../client/toa/zebak/rules.js";
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
@@ -229,7 +230,7 @@ for (const acceleration of [false, true]) {
   assert.equal(f.pending[0].due, impact);
   assert.deepEqual(f.pending[0].tiles, [[28, 41]]);
   if (!acceleration) blocker.position[0] = 28;
-  assert.equal(impacts(f, { ...context, tick: impact }).length, acceleration ? 0 : 1);
+  assert.equal(impacts(f, { ...context, tick: impact }).length, 0); // OBS binds without a hit
   assert.equal(f.boundUntil > impact, !acceleration);
   if (!acceleration) assert.equal(f.boundUntil, impact + 8); // OBS
   f.attackAt = Infinity;
@@ -354,7 +355,11 @@ for (const returnToTile of [false, true]) {
     phantoms(f, c);
     if (tick === 6) assert.deepEqual(f.pending.map((h) => h.due), [7, 12]);
     const hit = (tick === 7 && returnToTile) || tick === 12;
-    assert.deepEqual(impacts(f, c).map((h) => h.source), hit ? ["Ba-Ba impact"] : []);
+    const landed = impacts(f, c);
+    assert.deepEqual(landed.map((h) => h.source), hit ? ["Ba-Ba impact"] : []);
+    // OBS base 12.5-17.5 under every prayer; typeless, so protection is ignored.
+    for (const h of landed) assert.equal(h.attackType, "typeless");
+    for (const h of landed) assert.deepEqual(h.baseDamage, [12, 18].map((v) => scaleToaDamage(v, f.raid)));
   }
 }
 // WIKI Tumeken P2 leads to Akkha and Kephri. Test both invocations
@@ -1029,4 +1034,33 @@ for (const seed of [1, 2, 3, 4, 5]) {
     assert.ok(far(t, [32, 34]) >= 4 && far(t, [32, 34]) <= 10);
     if (i) assert.ok(far(t, targets[i - 1]) >= 6);
   }
+}
+// OBS the charged shot hits its scaled maximum; drones one or two hits of floor(3 x scale).
+{
+  const { queue } = await import("../client/encounters/wardens/attacks.js");
+  const { scaleToaDamage } = await import("../client/toa/zebak/rules.js");
+  for (const raid of [0, 300, 500]) {
+    const f = { raid, pending: [] };
+    const max = Math.min(45, scaleToaDamage(18, raid));
+    queue(f, { tick: 0 }, 14, "Elidinis charged shot", [max, max]);
+    queue(f, { tick: 0 }, 4, "Elidinis drones", [3, 6]);
+    assert.deepEqual(f.pending[0].baseDamage, [max, max]);
+    assert.deepEqual(f.pending[1].baseDamage, [scaleToaDamage(3, raid), scaleToaDamage(6, raid)]);
+  }
+  assert.equal(scaleToaDamage(3, 300), 6);
+  assert.equal(scaleToaDamage(3, 355), 7);
+}
+// OBS skulls hit a fixed floor(12 x scale); Imprisonment binds without a hit.
+{
+  const { queue, impacts } = await import("../client/encounters/wardens/attacks.js");
+  const { scaleToaDamage } = await import("../client/toa/zebak/rules.js");
+  const f = { raid: 300, pending: [], config: {} };
+  const player = { position: [30, 30] };
+  const ctx = { tick: 4, world: { getPlayer: () => player } };
+  queue(f, { tick: 0 }, 4, "Obelisk skull", [12, 12], [[30, 30]], "typeless");
+  queue(f, { tick: 0 }, 4, "Imprisonment", 0, [[30, 30]], "typeless", { bind: true });
+  const hits = impacts(f, ctx);
+  assert.deepEqual(hits.map((h) => [h.source, h.baseDamage]), [["Obelisk skull", [26, 26]]]);
+  assert.equal(scaleToaDamage(12, 300), 26);
+  assert.equal(f.boundUntil, 12);
 }
