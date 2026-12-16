@@ -76,6 +76,7 @@ const toggles = [
   {
     key: "wardenStart",
     label: "Start at",
+    wrap: true, // long labels take rows of their own width
     choices: [
       ["obelisk", "Full fight"],
       ["block", "P1 · Energy blocking"],
@@ -105,6 +106,7 @@ const toggles = [
   {
     key: "lastPhantoms",
     label: "Last row drill · Phantoms",
+    wrap: true, // long labels take rows of their own width
     choices: [
       ["slow", "Slow (8 ticks)"],
       ["normal", "Normal (5 ticks)"],
@@ -146,6 +148,7 @@ const toggles = [
   {
     key: "wardenSpeed",
     label: "Floor slams",
+    wrap: true, // long labels take rows of their own width
     choices: [
       ["standard", "Standard"],
       ["overclocked", "Overclocked"],
