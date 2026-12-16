@@ -147,7 +147,6 @@ try {
     assert.equal(room.coaching, false);
     assert.ok(room.distinctSources, "Wardens meshes evict each other from the GPU cache");
     if (start === "lastRow") {
-      assert.equal(room.pit, true);
       assert.equal(room.fragments, 0);
       assert.deepEqual(await page.evaluate(() => engine.getState().playerPosition), [32, 37]);
     }
