@@ -205,8 +205,12 @@ tick zero is the appearance of 11751. Blocking the east feed at (35, 34)
 through tick 31 gives 15 three-damage hits on odd ticks from 3 through 31.
 The west and east drones appear at ticks 31 and 46. West launches 2238
 at 55 and east launches 2237 at 71. Each shot travels for 14 ticks.
-The simulator fits a charge meter to these events. The logs show the
-interceptions and releases but do not expose the meter itself.
+The simulator fits a charge meter to these events. Each statue's bar,
+recorded as hp out of 100 in all 23 recordings, is that meter. It climbs
+about 2.4 a tick in the solo raid and jumps about 7 when a packet
+arrives, which is the fit's one unit a tick and two per packet at its
+threshold of 42. It shows full from the release tick until the meter
+restarts four ticks later. The statue draws it as the yellow charge bar.
 
 All 12 distinct raids add three rules for the obelisk:
 
@@ -510,11 +514,22 @@ Akkha and Ba-Ba, and Helpful spirit who? checks the whole raid.
 
 ## Effects and timing
 
-The 3D energy packets follow the recorded lanes and the drones appear at
-the observed anchors. The shapes, colours, shield arcs and particle motion
-are inferred. Combat ticks drive the core burst, restoration pulse, floor
-impacts, skull fragments, lightning forks and final destruction. Flat mode
-keeps its tile markers. The decorative effects use no combat random draws.
+The energy packets are NPC 11769, as recorded: first seen on their first
+tile, looping 7571, and playing 9735 on their last tile in all 23
+recordings. A statue shows 2215 as it releases a charged shot (30 of 33)
+and 2214 as it releases drones (46 of 46). The drones appear at the
+observed anchors, as the game's objects (objects.js): 45748 on 9525 four
+ticks before the strike, then 45750 on 9527, 9524 from the strike and 9526
+four ticks after it, gone the tick after (Tumeken's 45749 and 45751 the
+same), in all 23 recordings. The recorded object tile is the middle of the
+drone's 3x3, as the plinths show. Each statue's plinth 45605 steps through
+45606 to 45625, one per twentieth of the meter, drops to 45606 when the
+statue releases drones and shows 45626 from a charged shot's release until
+the meter restarts. The other shapes, colours, shield arcs and particle
+motion are inferred. Combat ticks drive the core burst, restoration pulse,
+floor impacts, skull fragments, lightning forks and final destruction.
+Flat mode keeps its tile markers. The decorative effects use no combat
+random draws.
 
 In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for
@@ -544,16 +559,40 @@ not carry over from the shield before. The simulation draws from those
 ten, taking the last as 7. First binds fell on casts 1–5 in 14 shields
 and stay uniform.
 
-Each pillar special begins with three flashes per tick for four ticks.
-The floor slams, siphon flights, lightning and flying debris use cache
-graphics. Animation sounds accompany the separate recorded sound cues
-for core exposure, skulls, collapse, lightning and transitions. The
-background form changes four ticks after the first lightning warning.
-In the two duos, the attacking phantoms disappear three ticks after
-defeat. The five sections disappear at +22, then the background figure
-finishes at +25. Elidinis mirrors that timing by inference. The exposed
-edges of a breaking row and the brief sparks under lightning impacts
-are visual approximations. They never mark a safe tile or add a warning.
+Each pillar special begins with three flashes per tick for four ticks. The
+floor slams, siphon flights, lightning and flying debris use cache
+graphics. Animation sounds accompany the separate recorded sound cues for
+core exposure, skulls, collapse, lightning and transitions. The background
+form changes four ticks after the first lightning warning. In the two
+duos, the attacking phantoms disappear three ticks after defeat. The five
+sections disappear at +22, then the background figure finishes at +25.
+Elidinis mirrors that timing by inference. The brief sparks under
+lightning impacts are a visual approximation. They never mark a safe tile
+or add a warning.
+
+A fallen tile shows the game's void objects (45720 to 45738). Plane 2 of
+map 15696 holds them as a template: two rows for each floor row, north
+first, one used as the tile falls and one once the tile south of it has
+fallen too. In 14 recorded enrages they appear tile for tile on each fall
+tick.
+
+The Wardens carry the recorded spot animations (14 raids). The dormant
+statue shows 2216 as it sleeps, then 2217 every tick from ten ticks later
+until the final core falls, when 2218 starts 120 cycles late. The restored
+Warden shows 2219 every three ticks from the tick after it arrives until
+it dies. At enrage the background figure plays 2231. Its enraged form
+shows 2229 every two ticks from its arrival until 22 ticks after the kill,
+2230 two ticks before each later row breaks, and 2232 30 cycles into its
+end animation.
+
+Rocks 2156 to 2159 fall at three moments, at the recorded places and
+delays (14 raids). As 11752 appears, seven fall in a column 11 to 13 tiles
+east of the obelisk's centre. When the final core falls, one falls at once
+on the west side. Six ticks later 21 fall around the core, three a tick
+over seven ticks: half on the ring three tiles out and the rest farther
+out. Five more fall on the ring two tiles out over ticks 9 to 12. Four fall
+two tiles in front of the restored Warden as it recoils. The variant and
+the scattered places are chosen without combat random draws.
 
 ## Sound and rendering checks
 
@@ -566,9 +605,9 @@ for the fourth wave, core, awakening, collapse, lightning and victory.
 This check excludes player sounds, music and sounds from animation frames.
 
 The 3D scene omits the transparent part of Ba-Ba's falling rock (2250)
-because it projects a vertical streak over the pit. The opaque rock and
-the separate target warning remain. The ruins, pillars, rows and tile
-templates each have a distinct mesh source ID so they can stay in the
+because it projects a vertical streak over the void. The opaque rock and
+the separate target warning remain. The ruins, pillars, rows, tile and
+void templates each have a distinct mesh source ID so they can stay in the
 GPU cache together. Animated scenery is culled only when the full
 animation bounds are outside the camera view.
 

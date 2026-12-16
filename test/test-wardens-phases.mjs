@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import { attack, equip, offensive, protect, special, use } from "../tools/determinism/scenarios/common.mjs";
-import { beams, center, drones, droneCenters, safe, trough, markers } from "../client/encounters/wardens/floor.js";
+import { beams, center, drones, droneCenters, safe, supported, trough, markers } from "../client/encounters/wardens/floor.js";
 import { dodge } from "./wardens-movement.mjs";
 import { drawPlatform } from "../client/encounters/wardens/platform.js";
 
@@ -11,7 +11,7 @@ const { enrageEffects, pillarEffects, siphon, wardensAudio } =
   await import("../client/encounters/wardens/effects.js");
 const { cue } = await import("../client/encounters/wardens/actors.js");
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, shield, impacts, queue, enrage, slam, phantoms, fallingPillar, shockwave } =
+const { charge, plinth, shield, impacts, queue, enrage, slam, phantoms, fallingPillar, shockwave } =
   await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
@@ -72,7 +72,7 @@ for (const cross of [true, false]) {
 const charging = new WardensEncounter();
 charging.configureRunStart({ ancientHaste: true, wardenLevel: "500" });
 const blocker = { position: [35, 34], size: 1 };
-const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} } };
+const ctx = { world: { getPlayer: () => blocker, getNpc: () => undefined }, tickEvents: { emit() {} }, spawnNpc() {}, despawnNpc() {} };
 // WIKI and sNjEZ09ZRR4. Check both skip directions, all four
 // missed-skull counts and buying just one tick by walking or waiting.
 for (const sign of [-1, 1]) {
@@ -92,11 +92,24 @@ for (const sign of [-1, 1]) {
   }
 }
 const releases = [];
+const plinths = [];
 for (let tick = 1; tick <= 71; tick++) {
   if (tick === 32) blocker.position = [35, 35];
+  charging.tick = tick;
   charge(charging, { ...ctx, tick });
   for (const side of ["west", "east"]) if (charging.feed[side].releaseAt === tick) releases.push([side, tick]);
+  plinths.push(plinth(charging, "west"));
 }
+// OBS the plinth climbs a stage per twentieth of the meter, drops to
+// 45606 for drones and shows 45626 until the meter restarts after a
+// charged shot. Drones strike four ticks after they appear.
+assert.equal(plinths[0], 45606);
+assert.equal(Math.max(...plinths.slice(0, 27)), 45625);
+assert.equal(plinths[27], 45606); // west fills at 28 and releases drones at 31
+assert.ok(plinths.slice(27, 31).every((id) => id === 45606));
+assert.deepEqual(plinths.slice(51, 55), [45626, 45626, 45626, 45626]);
+assert.notEqual(plinths[55], 45626);
+assert.equal(charging.feed.west.dronesAt, 35);
 assert.deepEqual(releases, [
   ["west", 31],
   ["east", 46],
@@ -796,7 +809,14 @@ const tomb = {},
   playerMesh = {};
 const scene = {
   platform: {
-    pits: Array.from({ length: 8 }, (_, i) => ({ meshId: "wardens-pit-" + (37 + i) })),
+    // Every floor tile north of the last row has a void in each form.
+    voids: new Map(
+      [37, 38, 39, 40, 41, 42, 43, 44, 45].flatMap((y) =>
+        Array.from({ length: 21 }, (_, i) =>
+          [0, 1].map((form) => [[22 + i, y, form].join(), [{ meshId: ["void", 22 + i, y, form].join("-") }]]),
+        ).flat(),
+      ),
+    ),
     ruins: {
       renderLocs(q) {
         q.commands.push({ meshId: "wardens-ruins" });
@@ -849,10 +869,14 @@ function draw(time, edge = 37, camera) {
   assert.ok(queue.commands.includes(rock) && queue.commands.includes(warning));
   assert.ok(!queue.commands.includes(streak));
   assert.equal(queue.commands.filter((c) => c.meshId === "wardens-ruins").length, 1);
-  assert.deepEqual(
-    queue.commands.filter((c) => c.meshId?.startsWith("wardens-pit-")).map((c) => c.meshId),
-    edge < 45 ? ["wardens-pit-" + edge] : [],
-  );
+  // A void for each lost tile, never one under a standing tile.
+  const voids = queue.commands.filter((c) => c.meshId?.startsWith("void-"));
+  const lost = finalFloor.filter((p) => p[1] > 37 && !supported(p, s));
+  assert.equal(voids.length, lost.length);
+  for (const c of voids) {
+    const [x, y] = c.meshId.split("-").slice(1).map(Number);
+    assert.ok(!supported([x, y], s));
+  }
   assert.ok(queue.commands.includes(playerMesh));
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
   return queue.commands;
@@ -884,8 +908,11 @@ function draw(time, edge = 37, camera) {
 }
 const dropping = draw(128.5, 38);
 assert.ok(!dropping.some((c) => c.meshId === "tile30"));
-const rim = dropping.find((c) => c.meshId === "wardens-fracture");
-assert.ok(rim.positions.length && rim.positions.every(Number.isFinite));
+// OBS a fallen tile shows its first form until the tile south of it falls.
+assert.ok(dropping.some((c) => c.meshId === "void-30-38-0"));
+assert.ok(dropping.some((c) => c.meshId === "void-30-39-1"));
+assert.ok(dropping.some((c) => c.meshId === "void-31-39-0"));
+assert.ok(!dropping.some((c) => c.meshId?.startsWith("void-31-38-")));
 const sparks = dropping.find((c) => c.meshId === "wardens-impact");
 assert.ok(sparks.positions.length && sparks.positions.every(Number.isFinite));
 // OBS 2197 may remain over the void. No ground flash on a vanished slab.
@@ -926,4 +953,45 @@ for (const wardenLevel of ["0", "150", "500"]) {
   assert.equal(moving.check({ facts: { ...facts, options: { ...options, stayVigilant: false } } }), false);
   assert.equal(two.check({ facts: { ...facts, full: false } }), false);
   assert.equal(two.check({ facts: { ...facts, downs: 3 } }), false);
+}
+// OBS Warden auras and falling rocks keep the recorded cadence.
+{
+  const { auras, debris, recoilDebris } = await import("../client/encounters/wardens/effects.js");
+  const actors = {
+    dormant: { size: 3, position: [40, 30] },
+    restored: { size: 5, position: [30, 32] },
+    "phantom-enraged": { size: 8, position: [28, 7] },
+  };
+  const run = (f, ticks, present = Object.keys(actors), call = auras) => {
+    const out = {};
+    for (const tick of ticks) {
+      const ids = [];
+      const context = {
+        tick,
+        world: { getNpc: (id) => (present.includes(id) ? actors[id] : undefined) },
+        tickEvents: { emit: (e) => ids.push(...(e.graphics ?? []).map((g) => g.spotAnimId)) },
+      };
+      call(f, context);
+      out[tick] = ids;
+    }
+    return out;
+  };
+  const base = { dormantAt: 10, defeatedAt: null, arrivalAt: null, backdropAt: null, phase: "final", edge: 45 };
+  const dormant = run(base, [10, 11, 19, 20, 21], ["dormant"]);
+  assert.deepEqual(dormant, { 10: [2216], 11: [], 19: [], 20: [2217], 21: [2217] });
+  assert.deepEqual(run({ ...base, defeatedAt: 30 }, [31], ["dormant"])[31], []);
+  const restored = run({ ...base, arrivalAt: 100 }, [100, 101, 102, 103, 104], ["restored"]);
+  assert.deepEqual(Object.values(restored), [[], [2219], [], [], [2219]]);
+  const enraged = { ...base, phase: "enrage", backdropAt: 200, collapseAt: 216, edge: 44 };
+  const backdrop = run(enraged, [200, 201, 214, 215], ["phantom-enraged"]);
+  assert.deepEqual(backdrop, { 200: [2229], 201: [], 214: [2229, 2230], 215: [] });
+  assert.deepEqual(run({ ...enraged, edge: 37 }, [214], ["phantom-enraged"])[214], [2229]);
+  // Rocks: seven on the obelisk's fall, then the core's collapse.
+  const rocks = (f, tick) => run(f, [tick], [], debris)[tick];
+  assert.equal(rocks({ brokenAt: 50, defeatedAt: null }, 51).length, 7);
+  assert.equal(rocks({ brokenAt: 50, defeatedAt: null }, 50).length, 0);
+  const counts = [0, 6, 9, 10, 11, 12, 13].map((age) => rocks({ brokenAt: null, defeatedAt: 300 }, 300 + age).length);
+  assert.deepEqual(counts, [1, 21, 1, 1, 2, 1, 0]);
+  for (const id of rocks({ brokenAt: null, defeatedAt: 300 }, 306)) assert.ok(id >= 2156 && id <= 2159);
+  assert.equal(run({}, [5], ["restored"], (_, c) => recoilDebris(c))[5].length, 4);
 }

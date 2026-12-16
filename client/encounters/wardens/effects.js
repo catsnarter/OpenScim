@@ -227,3 +227,88 @@ export function pillarEffects(f, ctx) {
     }
   }
 }
+
+// OBS spot animations held on a Warden, restarted at a fixed cadence (all
+// recordings): the frame numbers reset at every restart.
+export function aura(ctx, actorId, spotAnimId, delayCycles = 0) {
+  const npc = ctx.world.getNpc(actorId);
+  if (!npc) return;
+  const target = { kind: "actor", actorId, size: npc.size, position: [...npc.position] };
+  effect(ctx, { graphics: [{ spotAnimId, target, height: 0, delayCycles }] });
+}
+
+// OBS 14 raids. Dormant: 2216 as it sleeps, 2217 every tick from ten ticks
+// later until its restoration. Restored form: 2219 every three ticks from
+// the tick after it arrives until it dies. Enraged backdrop: 2229 every two
+// ticks from its arrival, 2230 two ticks before every later row breaks.
+export function auras(f, ctx) {
+  const t = ctx.tick;
+  if (t === f.dormantAt) aura(ctx, "dormant", 2216);
+  else if (f.defeatedAt === null && t >= (f.dormantAt ?? -Infinity) + 10) aura(ctx, "dormant", 2217);
+  if ((t - (f.arrivalAt ?? 0) - 1) % 3 === 0) aura(ctx, "restored", 2219);
+  if ((t - (f.backdropAt ?? 0)) % 2 === 0) aura(ctx, "phantom-enraged", 2229);
+  if (f.phase === "enrage" && f.edge > 37 && t === f.collapseAt - 2) aura(ctx, "phantom-enraged", 2230);
+}
+
+// Cosmetic choice without consuming the seeded rolls used by the fight.
+const pick = (seed, n) => (((seed * 2654435761) >>> 0) % 1000003) % n;
+const ring = (seed, r) => {
+  const i = pick(seed, 8 * r);
+  const side = Math.floor(i / (2 * r)),
+    step = (i % (2 * r)) - r;
+  return [
+    [step, -r],
+    [r, step],
+    [-step, r],
+    [-r, -step],
+  ][side];
+};
+const rock = (seed) => 2156 + pick(seed, 4);
+const shieldCentre = [32, 34]; // obelisk and core centre
+
+// OBS rocks 2156..2159 (all 14 raids that record them). On the obelisk's
+// death (as 11752 appears) a column 11 to 13 tiles east of its centre; on the final core
+// defeat a piece at once, three a tick for seven ticks from six ticks
+// later, three tiles out or more (half on the nearest ring), then five
+// two tiles out; and four under the restored Warden on each recoil.
+export function debris(f, ctx) {
+  const t = ctx.tick;
+  const graphics = [];
+  const [cx, cy] = shieldCentre;
+  if (f.brokenAt !== null && t === f.brokenAt + 1) {
+    for (const [dx, dy, delay, low] of [
+      [11, -2, 54, 25],
+      [11, 0, 54, 25],
+      [11, 2, 54, 25],
+      [12, -1, 60],
+      [12, 0, 60],
+      [12, 1, 60],
+      [13, 0, 66],
+    ]) {
+      const seed = t * 31 + dx * 7 + dy;
+      graphics.push(graphic(rock(seed), [cx + dx, cy + dy], delay, low ?? 80 + pick(seed + 1, 130)));
+    }
+  }
+  if (f.defeatedAt !== null) {
+    const age = t - f.defeatedAt;
+    if (age === 0) graphics.push(graphic(rock(t), [cx - 6, cy + 3 + pick(t, 5)], 30, 50));
+    if (age === 6)
+      for (let i = 0; i < 21; i++) {
+        const seed = t * 53 + i;
+        const [dx, dy] = ring(seed, i % 2 ? 3 : 4 + pick(seed + 7, 4));
+        graphics.push(graphic(rock(seed + 3), [cx + dx, cy + dy], 30 * (1 + Math.floor(i / 3))));
+      }
+    for (let i = 0; i < ({ 9: 1, 10: 1, 11: 2, 12: 1 }[age] ?? 0); i++) {
+      const [dx, dy] = ring(t * 17 + i, 2);
+      graphics.push(graphic(rock(t + i), [cx + dx, cy + dy]));
+    }
+  }
+  if (graphics.length) effect(ctx, { graphics });
+}
+export function recoilDebris(ctx) {
+  const npc = ctx.world.getNpc("restored");
+  if (!npc) return;
+  const half = Math.floor(npc.size / 2);
+  const p = [npc.position[0] + half, npc.position[1] + half + 2];
+  effect(ctx, { graphics: [0, 1, 2, 3].map((i) => graphic(rock(ctx.tick + i), p, 21, 10)) });
+}

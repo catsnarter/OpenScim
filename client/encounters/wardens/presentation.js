@@ -5,6 +5,7 @@ import { wardensAudio } from "./effects.js";
 import { markers } from "./floor.js";
 import { clipTemple, drawPlatform, loadPlatform } from "./platform.js";
 import { drawParticles } from "./particles.js";
+import { drawObjects, loadObjects } from "./objects.js";
 
 // CACHE sequence and spot IDs. OBS 11762 east, west, both. Paired 11761 clips inferred.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
@@ -17,12 +18,13 @@ const renderConfig = {
   terrainMapSquare: mapSquare,
   // CACHE 15184: the lower floor includes the obelisk base (45627).
   // The upper plane fills the perimeter and adds the statue plinths.
-  // Only the static placeholder (45747) is replaced by a live NPC.
-  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747] },
+  // Only the static placeholder (45747) is replaced by a live NPC. The
+  // plinths (45605) change with the charge and are drawn in objects.js.
+  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747, 45605] },
   spotAnimIds: [
     1446, 1447, 1481, 2266, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
     2250, 2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240,
-    2241,
+    2241, 2214, 2215, 2156, 2157, 2158, 2159, 2216, 2217, 2218, 2219, 2229, 2230, 2231, 2232,
   ],
   preloadNpcTypes: [
     // CACHE paired dormant, background and destruction models.
@@ -44,6 +46,7 @@ const renderConfig = {
       windmill: 9733,
       collapse: 9734,
     }),
+    preload(ids.packet, 7571, { arrive: 9735 }, { walkSeqId: 7571 }), // OBS 7571 throughout, 9735 on the last tile
     preload(ids.skull, 9736),
     preload(ids.spent, 9736),
     ...[ids.west, ids.east].flatMap((side) => [
@@ -101,11 +104,15 @@ export const presentation = (BaseScene) => ({
         await super.loadLocs(loader, entries);
         if (this._disposed) return;
         this.voidLoad ??= loadPlatform(this, loader);
-        this.platform = await this.voidLoad;
-        if (this._disposed) this.platform.dispose();
+        this.objectLoad ??= loadObjects(this, loader, entries);
+        [this.platform, this.objects] = await Promise.all([this.voidLoad, this.objectLoad]);
+        if (this._disposed) {
+          this.platform.dispose();
+          this.objects.dispose();
+        }
       }
       isLocsLoaded() {
-        return !!this.platform && super.isLocsLoaded();
+        return !!this.platform && !!this.objects && super.isLocsLoaded();
       }
       // The channeling forms have the same models but a different idle.
       // Refresh just this render instance, including when seeking backwards.
@@ -139,7 +146,10 @@ export const presentation = (BaseScene) => ({
         if (this.platform && options.renderMode !== "2d") {
           const time = input.interpolatedTick ?? s.tick;
           if (["final", "siphons", "enrage"].includes(s.phase)) drawPlatform(this, queue, s, time, rest[0]);
-          else clipTemple(this, queue, rest[0]);
+          else {
+            clipTemple(this, queue, rest[0]);
+            drawObjects(this, queue, s, time);
+          }
           if (queue.commands.some((c) => c === this.cachedTerrainMeshes[0] || c.meshId === "wardens-15696"))
             drawParticles(this, queue, s, time, input.simulationState.npcs);
         }
@@ -147,6 +157,7 @@ export const presentation = (BaseScene) => ({
       }
       dispose(...rest) {
         this.platform?.dispose();
+        this.objects?.dispose();
         return super.dispose?.(...rest);
       }
     }

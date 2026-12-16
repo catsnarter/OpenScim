@@ -19,7 +19,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       f.configureRunStart(options);
       const player = { position: [32, 41], size: 1 };
       const world = { getPlayer: () => player, getNpc: () => undefined };
-      const ctx = (tick) => ({ tick, world, tickEvents: { emit() {} } });
+      const ctx = (tick) => ({ tick, world, tickEvents: { emit() {} }, spawnNpc() {}, despawnNpc() {} });
 
       // OBS unobstructed west release. A faster pillar does not accelerate P1.
       for (let t = 1; t <= 38; t++) charge(f, ctx(t));

@@ -6,6 +6,7 @@ import { canNpcActAtTick, isNpcHeldInPlace } from "../../engine/npcState.js";
 import { isNpcInAttackRange } from "../shared/npcAttack.js";
 import { emitInfernoVisual } from "../inferno/events.js";
 import { soloHp } from "./combatRules.js";
+import { key } from "./floor.js";
 
 // CACHE, TABLE: IDs, footprints and idle sequences. OBS: 11751, 11753 and
 // 11762 also appear in all three Outside clears in the local replay index.
@@ -14,6 +15,7 @@ export const ids = {
   broken: 11752,
   skull: 11772,
   spent: 11773,
+  packet: 11769, // OBS the energy that runs down the troughs
   west: {
     statue: 11748,
     shield: [11753, 11754],
@@ -78,6 +80,11 @@ export function pursueTumeken(actor, context) {
 const definition = defineNpc({
   id: "wardens",
   move: ({ actor, context, config }) => {
+    // The packet's tile was set in the hazards (attacks.js, charge).
+    if (actor.id.startsWith("packet-")) {
+      const packet = config.feed[actor.id.split("-")[1]].packets.find((p) => p.id === actor.id);
+      return packet && key(packet.tile) !== key(actor.position) ? [{ npcId: actor.id, path: [packet.tile] }] : [];
+    }
     // OBS Outside 0BroP9WsrWeD8xn5aRj1Lg ticks 2297–2301. The
     // Warden walks straight out of the alcove before any pursuit.
     // The opposite route is mirrored by inference.

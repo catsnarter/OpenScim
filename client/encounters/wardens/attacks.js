@@ -10,7 +10,7 @@ import {
   supported,
   rowWidth,
 } from "./floor.js";
-import { cue, name, say, spit } from "./actors.js";
+import { actor, cue, ids, name, say, spit } from "./actors.js";
 import { divineGap, usesDivine } from "./combatRules.js";
 import { floorSlam, effect, graphic, pillarFlashes } from "./effects.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
@@ -68,12 +68,26 @@ export function impacts(f, ctx) {
 // OBS Outside cWzt-Ete93nYAkePYl1PvA and Y3k7Kc7xmn5NN4hLyC94WQ.
 // Energy starts three tiles from centre and runs a tile per tick. The
 // paths branch at the fourth tile.
+// The inferred meter's full value. OBS each statue's bar climbs 100 over
+// it, a unit a tick (see charge).
+export const meterThreshold = (f) => (f.config.ancientHaste ? 42 : 63);
+// OBS the plinth under each statue steps through 45606 to 45625 as its bar
+// fills, one object per twentieth of the meter, and drops to 45606 when the
+// statue releases; before a charged shot it shows 45626 instead until the
+// meter restarts (all 23 recordings).
+export function plinth(f, side) {
+  const line = f.feed[side];
+  if (f.phase !== "obelisk" || f.brokenAt !== null) return 45605;
+  if (line.charged && f.tick < line.resume) return 45626;
+  return 45606 + Math.min(19, Math.floor((20 * line.power) / meterThreshold(f)));
+}
+
 export function charge(f, c) {
   const pos = c.world.getPlayer().position;
   // OBS cd96OVMmCrNFZgFdwVULBQ and IkFDNM835zIRvN5Ctdqq1Q. Both
   // speeds emit every two ticks. The inferred meter fills at different rates.
   const period = 2;
-  const threshold = f.config.ancientHaste ? 42 : 63;
+  const threshold = meterThreshold(f);
   for (const side of ["west", "east"]) {
     const sign = side === "west" ? -1 : 1;
     const line = f.feed[side];
@@ -85,7 +99,7 @@ export function charge(f, c) {
       line.cycle ??= { first: Math.floor(f.random() * 3), turn: f.random() < 0.5 ? 1 : 2 };
       const lane = ((line.cycle.first + line.cycle.turn * ((c.tick - 2) / period)) % 3) - 1;
       line.launched++;
-      line.packets.push({ start: c.tick, lane });
+      line.packets.push({ start: c.tick, lane, id: "packet-" + side + "-" + line.launched });
     }
     // Inferred meter fit: one unit per tick and two per arriving packet.
     // Unblocked fast side fires at +28 then every 24 ticks. Blocking
@@ -101,14 +115,32 @@ export function charge(f, c) {
       if (key(from) === key(pos)) {
         line.blocks++;
         queue(f, c, 0, "Energy absorption", 3);
+        c.despawnNpc(packet.id);
         return false;
       }
       packet.from = from;
       packet.tile = [32 + sign * Math.min(11, 3 + age), 34 + packet.lane * Math.min(2, age)];
+      // OBS each packet is NPC 11769 on 7571, first seen on its first
+      // tile, and plays 9735 on its last: all 23 recordings. It steps in
+      // its own turn (actors.js), after this check, as the game's does.
+      if (!age) c.spawnNpc(actor(packet.id, ids.packet, packet.tile, { size: 1, decor: true }));
+      if (age === 9) cue(c, packet.id, "arrive");
       if (age < 10) return true;
+      c.despawnNpc(packet.id);
       if (c.tick >= line.resume) line.power += 2;
       return false;
     });
+    // OBS each statue's bar (hp [n, 100] in all 23 recordings) is this
+    // meter: a unit a tick, two more per arriving packet, full on the tick
+    // it releases and held full until the meter restarts.
+    const statue = c.world.getNpc(side);
+    if (statue)
+      statue.chargeBar =
+        c.tick < 4
+          ? undefined
+          : c.tick < line.resume
+            ? { fromTick: 0, toTick: 0 }
+            : { fromTick: c.tick - line.power, toTick: c.tick - line.power + threshold };
     if (line.releaseAt === c.tick) {
       if (line.charged) {
         // OBS 2238 is the west shot, 2237 east. Both fly 420 cycles.
@@ -122,6 +154,7 @@ export function charge(f, c) {
         // OBS objects appear three ticks after 9667 and animate four
         // ticks later. Damage frame inferred from the first animation.
         queue(f, c, 4, name(side) + " drones", [12, 25], drones(side));
+        line.dronesAt = c.tick + 4;
       }
     }
     if (line.power < threshold || c.tick < line.next) continue;
@@ -132,6 +165,12 @@ export function charge(f, c) {
     line.shot = !line.shot;
     line.releaseAt = c.tick + 3;
     cue(c, side, "release");
+    // OBS 2215 on the statue before a charged shot (30 of 33), 2214
+    // before drones (46 of 46).
+    if (statue) {
+      const target = { kind: "actor", actorId: side, size: statue.size, position: [...statue.position] };
+      effect(c, { graphics: [{ spotAnimId: line.charged ? 2215 : 2214, target, height: 0, delayCycles: 0 }] });
+    }
     if (f.config.wardenHints) say(c, side, line.charged ? "Charged shot!" : "Drones!");
   }
 }

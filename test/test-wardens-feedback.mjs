@@ -3,6 +3,7 @@ import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import { drawParticles } from "../client/encounters/wardens/particles.js";
 import { markers } from "../client/encounters/wardens/floor.js";
+import { droneClip, frameAt } from "../client/encounters/wardens/objects.js";
 import { fightReport } from "../client/encounters/wardens/report.js";
 
 const { controlsOf } = await loadEnvironment();
@@ -128,20 +129,21 @@ assert.match(
 // Replay a complete fight. Rendering the same instant twice must leave
 // the simulation untouched and produce identical positions after a seek.
 const scene = { terrainHeights: { 32: { 34: 0, 37: 0 } }, YH: () => 1 };
-// Build a peak overlapping volley, then reuse the scene for a different
-// frame. Previously queued positions and shades must survive both draws.
+// The drones are the game's objects: 9525 from four ticks before the
+// strike, 9527 looping, 9524 from the strike, 9526, then nothing.
 {
-  const s = { phase: "obelisk", energy: [], tick: 30,
-    warnings: ["Tumeken drones", "Elidinis drones"].map((source) => ({ source, due: 32 })) };
-  const queue = { commands: [] };
-  drawParticles(scene, queue, s, 30.4, []);
-  const first = queue.commands[0];
-  const copy = structuredClone(first);
-  assert.ok(first.positions.length / 3 < 10416); // previous peak without energy
-  assert.equal(first.positions.length, first.perVertexHslColors.length * 3);
-  drawParticles(scene, queue, s, 30.8, []);
-  assert.notDeepEqual(queue.commands[1].positions, first.positions);
-  assert.deepEqual(first, copy);
+  const clips = [-4, -3, 0, 4].map((offset) => ({ offset }));
+  const at = (time) => droneClip(clips, 40, time);
+  assert.equal(at(35.9), null);
+  assert.equal(at(36).clip.offset, -4);
+  assert.equal(at(37.5).clip.offset, -3);
+  assert.equal(at(40).clip.offset, 0);
+  assert.equal(at(44.5).clip.offset, 4);
+  assert.equal(at(45), null);
+  assert.equal(droneClip(clips, undefined, 40), null);
+  assert.equal(frameAt([4, 3, 4, 4, 4, 4, 4, 3], 31, true), 0); // 9527 loops each tick
+  assert.equal(frameAt([6, 6, 6, 6, 6], 31, false), 4); // 9525 holds its last frame
+  assert.equal(frameAt([6, 6, 6, 6, 6], 13, false), 2);
 }
 const seen = new Set();
 const cleared = [];
@@ -231,6 +233,12 @@ const result = await runScenario(scenarios[0], {
       assert.equal(markers(s).length, 0);
       assert.ok(markers(s, true).length);
       assert.equal(s.energyFrom.length, s.energy.length);
+      // The packets are NPC 11769, one per tile, with statue charge bars.
+      const packets = npcs.filter((n) => n.npcTypeId === 11769);
+      assert.deepEqual(packets.map((n) => String(n.position)).sort(), s.energy.map(String).sort());
+      if (s.tick >= 4) assert.ok(npcs.some((n) => n.id === "west" && n.chargeBar));
+      for (const id of Object.values(s.plinths)) assert.ok(id >= 45606 && id <= 45626);
+      seen.add("obelisk");
     }
     if (!mesh) return;
     assert.equal(mesh.animated, true);

@@ -142,61 +142,6 @@ function waves(scene, s, z, time) {
   return visible ? mesh(true) : null;
 }
 
-// Inferred mask for the lower-plane scenery visible through the pit.
-// Draw only the missing rows so it cannot cover any surviving tile.
-function pit(scene, edge) {
-  const z = -scene.terrainHeights[32][37] / 128 + 0.038; // CACHE units, inferred clearance
-  const { quad, mesh } = geometry(scene, "pit-" + edge);
-  const colors = ["#06050b", "#05050a", "#050409", "#040409", "#040408", "#040308", "#030307", "#030306"];
-  for (let y = edge + 1; y <= 45; y++) {
-    const lo = 32 - Math.floor(rowWidth(y) / 2),
-      hi = lo + rowWidth(y);
-    quad([lo, y, z], [hi, y, z], [hi, y + 1, z], [lo, y + 1, z], colors[y - 38]);
-  }
-  return mesh();
-}
-
-// Inferred exposed edge. Draw in the empty portion of the floor only.
-// A half-collapsed row needs its own mask until the intact edge moves.
-function fracture(scene, s, z) {
-  const { quad, mesh } = geometry(scene, "fracture");
-  const lost = (x, y) => y >= 38 && y <= 45 && Math.abs(x - 32) < rowWidth(y) / 2 && !supported([x, y], s);
-  const surface = z + 0.04;
-  let visible = false;
-  for (let y = s.edge; y <= Math.min(45, s.edge + 1); y++) {
-    const half = Math.floor(rowWidth(y) / 2);
-    for (let x = 32 - half; x <= 32 + half; x++) {
-      if (!lost(x, y)) continue;
-      if (y === s.edge)
-        quad([x, y, surface], [x + 1, y, surface], [x + 1, y + 1, surface], [x, y + 1, surface], "#050409");
-      // Short facets darken away from each intact neighbour.
-      for (const [dx, dy] of [
-        [0, -1],
-        [-1, 0],
-        [1, 0],
-        [0, 1],
-      ]) {
-        const nx = x + dx,
-          ny = y + dy;
-        if (ny > 45 || Math.abs(nx - 32) >= rowWidth(ny) / 2 || !supported([nx, ny], s)) continue;
-        visible = true;
-        const point = (u, v, h) => [
-          x + 0.5 + dx * (0.5 - v) + dy * u,
-          y + 0.5 + dy * (0.5 - v) - dx * u,
-          surface + h,
-        ];
-        for (const [a, b, h1, h2, c] of [
-          [0, 0.035, 0.028, 0.02, "#553840"],
-          [0.035, 0.12, 0.02, 0.012, "#301e2a"],
-          [0.12, 0.22, 0.012, 0.004, "#160e1b"],
-        ])
-          quad(point(-0.5, a, h1), point(0.5, a, h1), point(0.5, b, h2), point(-0.5, b, h2), c);
-      }
-    }
-  }
-  return visible ? mesh(true) : null;
-}
-
 // Inferred contact flash beneath the CACHE bolt. It starts only on
 // impact and decays inside one tick. No extra warning or tile outline.
 function lightning(scene, s, z, time) {
@@ -332,8 +277,8 @@ function clipScenery(commands, start, bounds, planes) {
   commands.length = write;
 }
 
-// CACHE 15696 has scenery on two planes. Only the 147 decorations on
-// plane 1 form the playable platform. Plane 2 is a separate room.
+// CACHE 15696 has scenery on three planes. Only the 147 decorations on
+// plane 1 form the playable platform. Plane 2 is the collapsed floor.
 export const finalSquare = { x: 61, y: 80 };
 
 export async function loadPlatform(scene, loader) {
@@ -412,15 +357,47 @@ export async function loadPlatform(scene, loader) {
       }
     rows.push(intact);
   }
+  // CACHE plane 2 holds the collapsed floor ("Void", 45720..45738): two
+  // template rows for each floor row from the north, one for a tile as it
+  // falls and one once the tile south of it has gone too. OBS 14 raids
+  // place them tile for tile on the fall tick.
+  const voidLocs = map.locations.filter((l) => l.level === 2 && l.id >= 45720 && l.id <= 45745);
+  const minX = Math.min(...voidLocs.map((l) => l.localX));
+  const templateRows = [...new Set(voidLocs.map((l) => l.localY))].sort((a, b) => b - a);
+  const voids = new Map(),
+    voidTemplates = new Map();
+  for (const location of voidLocs) {
+    const index = templateRows.indexOf(location.localY);
+    const x = location.localX - minX + 32 - Math.floor(rowWidth(45) / 2),
+      y = 45 - Math.floor(index / 2);
+    const key = [location.id, location.type, location.rotation].join("-");
+    if (!voidTemplates.has(key)) {
+      const entry = {
+        location: { ...location, level: 1, localX: x, localY: y },
+        locType: loader.loadLocType(location.id),
+        terrainHeightPlanes,
+        mapSquareOffset: { x: 0, y: 0 },
+        terrainContextOrigin: { x: 0, y: 0 },
+      };
+      if (entry.locType) voidTemplates.set(key, { x, y, renderer: await make([entry], "wardens-void-" + key) });
+    }
+    const template = voidTemplates.get(key);
+    if (!template) continue;
+    const modelMatrix = identity();
+    modelMatrix[12] = x - template.x;
+    modelMatrix[13] = y - template.y;
+    voids.set([x, y, index % 2].join(), template.renderer.cachedLocMeshes.map((cmd) => ({ ...cmd, modelMatrix })));
+  }
   return {
     room,
     ruins,
-    pits: rows.slice(0, -1).map((_, i) => pit(scene, 37 + i)),
     rows,
+    voids,
     dispose() {
       room.dispose();
       ruins.dispose();
       for (const { renderer } of templates.values()) renderer.dispose();
+      for (const { renderer } of voidTemplates.values()) renderer.dispose();
       for (const row of rows) row.dispose();
     },
   };
@@ -446,10 +423,9 @@ export function drawPlatform(scene, queue, s, time, camera) {
     queue.commands[kept++] = c;
   }
   queue.commands.length = kept;
-  const { room, ruins, rows, pits } = scene.platform;
+  const { room, ruins, rows, voids } = scene.platform;
   const planes = viewPlanes(camera);
   drawRoom(ruins, queue, planes);
-  if (s.edge < 45) queue.commands.push(pits[s.edge - 37]);
   drawRoom(room, queue, planes);
   for (let y = 37; y <= s.edge; y++) if (y !== s.fall?.y) rows[y - 37].renderLocs(queue);
   const z = -scene.terrainHeights[32][37] / 128; // CACHE height units
@@ -459,16 +435,13 @@ export function drawPlatform(scene, queue, s, time, camera) {
       if (s.fall.at[x] > s.tick) queue.commands.push(...commands);
     }
   }
-  if (s.edge < 45 || s.fall?.y === s.edge) {
-    // Reuse the strip between row changes, including across camera moves.
-    const state = scene.platform;
-    if (state.edge !== s.edge || state.fall !== s.fall || (state.step !== s.tick && s.fall?.y === s.edge)) {
-      state.edge = s.edge;
-      state.fall = s.fall;
-      state.step = s.tick;
-      state.rim = fracture(scene, s, z);
-    }
-    if (state.rim) queue.commands.push(state.rim);
+  // CACHE void tiles where the floor has gone. A tile uses its second form
+  // once the tile south of it has fallen as well.
+  const lost = (x, y) => y >= 38 && y <= 45 && Math.abs(x - 32) < rowWidth(y) / 2 && !supported([x, y], s);
+  for (let y = Math.max(38, s.edge); y <= 45; y++) {
+    const half = Math.floor(rowWidth(y) / 2);
+    for (let x = 32 - half; x <= 32 + half; x++)
+      if (lost(x, y)) queue.commands.push(...(voids.get([x, y, lost(x, y - 1) ? 1 : 0].join()) ?? []));
   }
   if (s.phase === "enrage" && s.strikes.length) {
     const flash = lightning(scene, s, z, time);

@@ -32,6 +32,7 @@ import {
 } from "./actors.js";
 import {
   charge,
+  plinth,
   fallingPillar,
   shield,
   slam,
@@ -43,7 +44,7 @@ import {
   shockwave,
 } from "./attacks.js";
 import { shieldFloor, tombFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
-import { effect, graphic, enrageEffects, pillarEffects, siphon } from "./effects.js";
+import { aura, auras, debris, effect, graphic, enrageEffects, pillarEffects, recoilDebris, siphon } from "./effects.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -215,7 +216,7 @@ export class WardensEncounter {
     this.pending = [];
     this.strikes = [];
     this.boundUntil = 0;
-    const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0 });
+    const feed = () => ({ power: 0, blocks: 0, shot: false, packets: [], launched: 0, resume: 0, next: 0, dronesAt: null });
     this.feed = { east: feed(), west: feed() };
     this.patternIndex = this.pillarDrill >= 0 ? this.pillarDrill : null;
     this.shot = null;
@@ -232,6 +233,7 @@ export class WardensEncounter {
     this.akkhaStyle = "range";
     this.zebakStyle = null;
     this.brokenAt = null;
+    this.dormantAt = this.defeatedAt = this.backdropAt = null;
     this.castStyle = null;
     this.lastSlamAt = null;
     this.fireball = null;
@@ -480,6 +482,7 @@ export class WardensEncounter {
       cue(c, this.side, "awaken");
       c.despawnNpc(other(this.side));
       c.spawnNpc(this.dormant());
+      this.dormantAt = c.tick;
       cue(c, "dormant", "sleep");
       cue(c, "pillar", "charge");
       effect(c, { wardenSound: "awaken" });
@@ -536,6 +539,7 @@ export class WardensEncounter {
       if (c.tick === this.returnAt + 1) {
         this.resumeFinal(boss);
         cue(c, "restored", "recoil"); // OBS 9680
+        recoilDebris(c);
       }
       // OBS 47 of 48 returns hit two ticks after launch, matching the
       // 58-cycle flight. OBS reflection 100 at 2,080 health (solo) up to
@@ -554,11 +558,14 @@ export class WardensEncounter {
       if (c.tick === this.lightningAt + 4 && c.world.getNpc("phantom")) {
         c.despawnNpc("phantom");
         c.spawnNpc(this.backdrop(true));
+        this.backdropAt = c.tick;
       }
       if (enrage(this, c)) setArenaConfig(this.getArenaConfig());
       enrageEffects(this, c);
     }
     if (["final", "siphons", "enrage"].includes(this.phase)) phantoms(this, c);
+    auras(this, c);
+    debris(this, c);
     for (const h of this.pending) {
       if (h.source === "Kephri impact" && h.due === c.tick) effect(c, { graphics: [graphic(2148, h.center)] }); // OBS Kephri, inferred phantom
       if (h.source === "Trough discharge" && h.due === c.tick)
@@ -697,6 +704,8 @@ export class WardensEncounter {
     this.phase = "defeated";
     cue(c, "kneeling", "collapse");
     cue(c, "dormant", "restore"); // OBS 9664 at final core defeat
+    aura(c, "dormant", 2218, 120); // OBS 2218 with it, 120 cycles late
+    this.defeatedAt = c.tick;
     this.pending = [];
     this.boundUntil = 0;
     // OBS the restoration message follows the killing hit on the Warden
@@ -855,10 +864,13 @@ export class WardensEncounter {
       const remove = (id) => {
         if (c.world.getNpc(id)) c.despawnNpc(id);
       };
+      // OBS 2229 runs on until the end, 21 or 22 ticks after the kill.
+      if (elapsed < 22 && (c.tick - (this.backdropAt ?? 0)) % 2 === 0) aura(c, "phantom-enraged", 2229);
       if (elapsed === 3) for (const id of ["Zebak", "Ba-Ba", "Akkha", "Kephri"]) remove(id);
       if (elapsed === 22) {
         for (const id of this.outcome.completionActorIds) remove(id);
         cue(c, "phantom-enraged", "end");
+        aura(c, "phantom-enraged", 2232, 30); // OBS with 9719
       }
       if (elapsed === 25) remove("phantom-enraged");
     }
@@ -908,7 +920,13 @@ export class WardensEncounter {
       const diff = this.feed.east.blocks - this.feed.west.blocks;
       if (diff) this.side = diff > 0 ? "west" : "east";
       this.pending = this.pending.filter((h) => h.source.includes("charged shot") && h.due - c.tick <= 5); // WIKI ~3s
-      for (const line of Object.values(this.feed)) line.packets = [];
+      for (const [side, line] of Object.entries(this.feed)) {
+        for (const packet of line.packets) c.despawnNpc(packet.id);
+        line.packets = [];
+        line.dronesAt = null;
+        const statue = c.world.getNpc(side);
+        if (statue) statue.chargeBar = undefined;
+      }
       // OBS 2196 shows on 22 tiles of the east trough, not its mouth, as
       // 11752 appears: 12 of 12 raids, every one with east blocked more,
       // so the blocked side is inferred. Damage unrecorded.
@@ -951,6 +969,7 @@ export class WardensEncounter {
         this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
         cue(c, "phantom", "enrage");
+        aura(c, "phantom", 2231); // OBS with 9718
       }
     }
     return [];
@@ -996,6 +1015,18 @@ export class WardensEncounter {
         attackTime: { ...this.attackTime },
         coreWindows: this.coreWindows.slice(),
         energy: packets.map((p) => p.tile),
+        ...(this.phase === "obelisk"
+          ? {
+              plinths: { west: plinth(this, "west"), east: plinth(this, "east") },
+              // OBS the drone objects show from four ticks before their strike
+              // to four after it (all 23 recordings).
+              droneStrikes: Object.fromEntries(
+                Object.entries(this.feed)
+                  .filter(([, line]) => line.dronesAt != null && this.tick <= line.dronesAt + 4)
+                  .map(([side, line]) => [side, line.dronesAt]),
+              ),
+            }
+          : {}),
         ...(packets.length ? { energyFrom: packets.map((p) => p.from) } : {}),
         ...(this.bursts.length ? { bursts: this.bursts } : {}),
         ...(this.arrivalAt !== null && this.tick <= this.arrivalAt + 2 ? { arrivalAt: this.arrivalAt } : {}),

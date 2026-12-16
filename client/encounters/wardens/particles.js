@@ -1,4 +1,4 @@
-import { droneCenters, slamDelay, supported } from "./floor.js";
+import { slamDelay, supported } from "./floor.js";
 import { geometry } from "./platform.js";
 
 // Inferred artistic geometry, colours, arc lengths and fade times. All
@@ -9,8 +9,6 @@ const blue = ["#58caff", "#285cb8", "#dcffff"];
 const red = ["#fe6650", "#922644", "#ffe3b3"];
 const stone = ["#ac7563", "#644340", "#e3b284"];
 const jade = ["#74dfa8", "#178778", "#deffe6"];
-const west = droneCenters("west"),
-  east = droneCenters("east");
 const tau = 2 * Math.PI;
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -59,52 +57,6 @@ export function drawParticles(scene, queue, s, time, npcs) {
     }
   }
   const route = s.side === "west" ? blue : amber;
-  if (phase === "obelisk") {
-    for (const [i, [x, y]] of s.energy.entries()) {
-      const [a, b] = s.energyFrom?.[i] ?? [x, y];
-      const palette = x < 32 ? blue : amber;
-      const z = base + 0.36 + 0.05 * Math.sin(time * 3 + i);
-      for (let k = 0; k < 3; k++) {
-        const t = Math.max(0, step - 0.19 * k);
-        if (k && (t === 0 || (x === a && y === b))) break;
-        const r = 0.27 / (1 + k);
-        gem(0.5 + mix(a, x, t), 0.5 + mix(b, y, t), z, r, r * 1.18, palette);
-      }
-    }
-    for (const hit of s.warnings) {
-      if (!hit.source.endsWith(" drones")) continue;
-      const left = hit.due - time,
-        elidinis = hit.source.startsWith("Elidinis");
-      const palette = elidinis ? blue : amber;
-      // Build one faceted housing per volley. Its contact shadow shrinks
-      // as the crystal lifts, then the rim flares just before impact.
-      const centers = elidinis ? west : east;
-      const start = batch.size;
-      const x = centers[0][0] + 0.5,
-        y = centers[0][1] + 0.5,
-        lift = Math.min(1, Math.max(0, left)),
-        z = base + 0.32 + lift * (0.94 + 0.08 * Math.sin(time * 3));
-      const point = (angle, r, h) => [x + r * Math.cos(angle), y + r * Math.sin(angle), h];
-      const hot = left < 1;
-      const radius = 0.42 + (1 - lift) * 0.16;
-      for (let i = 0; i < 6; i++) {
-        const a = (i * tau) / 6 + (elidinis ? time : -time) * 0.58,
-          b = a + tau / 6;
-        const u = point(a, 0.56, z),
-          v = point(b, 0.56, z);
-        batch.triangle([x, y, base + 0.05], point(a, radius, base + 0.05), point(b, radius, base + 0.05), "#39272d");
-        batch.triangle(u, v, [x, y, z - 0.29], i % 2 ? "#593839" : "#282533");
-        quad(u, v, point(b, 0.31, z + 0.1), point(a, 0.31, z + 0.1), i % 2 ? palette[1] : "#b88a48");
-        batch.triangle(point(a, 0.31, z + 0.1), point(b, 0.31, z + 0.1), [x, y, z + 0.5],
-          hot || i === 2 ? palette[2] : palette[i % 2]);
-        if (i % 2) {
-          const r = 0.8 + 0.66 * (1 - lift);
-          arc(x, y, base + 0.07, r, 0.095, a, 0.93, 2, hot ? palette[2] : palette[0]);
-        }
-      }
-      batch.repeat(start, centers);
-    }
-  }
   // CACHE five-tile actors. Follow the actual moving footprint rather
   // than anchoring the effect to the initial position of either statue.
   const id = {
