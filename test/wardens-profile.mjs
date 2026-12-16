@@ -21,7 +21,6 @@ export async function profileWardens(page) {
         before,
         build,
         commands: q.commands.length,
-        vertices: q.commands.reduce((n, c) => n + (c.meshId === "wardens-particles" ? c.positions.length / 3 : 0), 0),
         phase: state.phase,
         tick: state.tick,
       });
@@ -84,7 +83,6 @@ export async function profileWardens(page) {
           fps: Number(((1000 * intervals.length) / elapsed).toFixed(2)),
           buildMsP95: percentile(frames.map((f) => f.build), 0.95),
           peakLaunches,
-          verticesMax: Math.max(...frames.map((f) => f.vertices)),
           frameMsP95: percentile(intervals, 0.95),
           buildMsP50: percentile(
             frames.map((f) => f.build),

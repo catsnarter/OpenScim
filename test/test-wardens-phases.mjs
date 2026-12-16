@@ -925,11 +925,8 @@ assert.ok(dropping.some((c) => c.meshId === "void-30-38-0"));
 assert.ok(dropping.some((c) => c.meshId === "void-30-39-1"));
 assert.ok(dropping.some((c) => c.meshId === "void-31-39-0"));
 assert.ok(!dropping.some((c) => c.meshId?.startsWith("void-31-38-")));
-const sparks = dropping.find((c) => c.meshId === "wardens-impact");
-assert.ok(sparks.positions.length && sparks.positions.every(Number.isFinite));
-// OBS 2197 may remain over the void. No ground flash on a vanished slab.
-for (let i = 0; i < sparks.positions.length; i += 3) assert.equal(Math.floor(sparks.positions[i + 1]), 37);
-assert.ok(!draw(128.95, 38).some((c) => c.meshId === "wardens-impact"));
+// Lightning shows only the game's 2197; nothing is drawn beneath it.
+assert.ok(!dropping.some((c) => c.meshId === "wardens-impact"));
 assert.ok(dropping.some((c) => c.meshId === "tile31"));
 assert.ok(!draw(132).some((c) => c.meshId === "tile31"));
 assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
@@ -938,7 +935,7 @@ const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {
   assert.equal(rules.playerDamageOnNpc(12, { target: skull, attack: { style } }), style === "melee" ? 1 : 0);
 }
-// A visible shockwave travels across supported tiles without enabling hints.
+// The shockwave has no recorded graphic, so none is drawn.
 const front = {
   source: "Siphon shockwave",
   due: 10,
@@ -950,9 +947,7 @@ const front = {
 const snapshot = { phase: "final", tick: 10, edge: 45, fall: null, warnings: [], strikes: [front], waveEnd: 11 };
 const impactQueue = { commands: [tomb] };
 drawPlatform(scene, impactQueue, snapshot, 10.1);
-const crest = impactQueue.commands.find((c) => c.meshId === "wardens-waves");
-assert.ok(crest.positions.length && crest.positions.every(Number.isFinite));
-assert.equal(crest.normals.length, crest.positions.length);
+assert.ok(!impactQueue.commands.some((c) => c.meshId?.startsWith("wardens-waves")));
 const tasks = getCombatAchievements("wardens").tasks;
 const two = tasks.find((task) => task.name === "Down Do Specs");
 const moving = tasks.find((task) => task.name === "Better get movin'");

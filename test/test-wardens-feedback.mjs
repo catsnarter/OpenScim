@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
-import { drawParticles } from "../client/encounters/wardens/particles.js";
 import { markers } from "../client/encounters/wardens/floor.js";
 import { droneClip, frameAt } from "../client/encounters/wardens/objects.js";
 import { fightReport } from "../client/encounters/wardens/report.js";
@@ -222,13 +221,6 @@ const result = await runScenario(scenarios[0], {
       }
       assert.ok(section.rows.every(([, outcome]) => outcome.includes("HP reflected")));
     }
-    const draw = () => {
-      const queue = { commands: [] };
-      drawParticles(scene, queue, s, tick + 0.4, npcs);
-      assert.ok(queue.commands.length <= 1);
-      return queue.commands[0];
-    };
-    const mesh = draw();
     if (s.energy.length) {
       assert.equal(markers(s).length, 0);
       assert.ok(markers(s, true).length);
@@ -241,11 +233,6 @@ const result = await runScenario(scenarios[0], {
       for (const id of Object.values(s.plinths)) assert.ok(id >= 45606 && id <= 45626);
       seen.add("obelisk");
     }
-    if (!mesh) return;
-    assert.equal(mesh.animated, true);
-    assert.ok(mesh.positions.length && mesh.positions.every(Number.isFinite));
-    assert.equal(mesh.positions.length, mesh.normals.length);
-    if (!seen.has(s.phase)) assert.deepEqual(draw().positions, mesh.positions);
     seen.add(s.phase);
     if (s.bursts?.length) seen.add("skulls");
     if (s.arrivalAt != null) seen.add("arrival");

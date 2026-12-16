@@ -173,21 +173,25 @@ export function markers(state, flat = false) {
     )
       for (const p of finalFloor) if (p[1] === state.edge && supported(p, state)) paint(p, "#FF9339", 0.95);
   }
+  // The game marks attacks only with its own graphics. Tile highlights
+  // are a practice aid, and stand in for the models in the 2D view.
   // The most imminent impact owns the tile when attacks overlap.
-  for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
-    for (const tile of warning.tiles) {
-      if (state.phase === "enrage" && !supported(tile, state)) continue;
-      const urgent = warning.due - state.tick <= 1;
-      const color =
-        warning.source === "Red lightning"
-          ? "#ff626b"
-          : warning.source === "Obelisk windmill"
-            ? "#57ceff"
-            : warning.source === "Imprisonment"
-              ? "#cc95ff"
-              : "#ffb229";
-      paint(tile, urgent ? "#ff3723" : color, urgent ? 1 : 0.65);
-      result.get(key(tile)).fillOpacity = urgent ? 0.44 : 0.16;
-    }
+  if (guides || flat) {
+    for (const warning of [...state.warnings].sort((a, b) => b.due - a.due))
+      for (const tile of warning.tiles) {
+        if (state.phase === "enrage" && !supported(tile, state)) continue;
+        const urgent = warning.due - state.tick <= 1;
+        const color =
+          warning.source === "Red lightning"
+            ? "#ff626b"
+            : warning.source === "Obelisk windmill"
+              ? "#57ceff"
+              : warning.source === "Imprisonment"
+                ? "#cc95ff"
+                : "#ffb229";
+        paint(tile, urgent ? "#ff3723" : color, urgent ? 1 : 0.65);
+        result.get(key(tile)).fillOpacity = urgent ? 0.44 : 0.16;
+      }
+  }
   return [...result.values()];
 }

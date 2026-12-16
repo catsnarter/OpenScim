@@ -4,7 +4,6 @@ import { ids } from "./actors.js";
 import { wardensAudio } from "./effects.js";
 import { markers } from "./floor.js";
 import { clipTemple, drawPlatform, loadPlatform } from "./platform.js";
-import { drawParticles } from "./particles.js";
 import { drawObjects, loadObjects } from "./objects.js";
 
 // CACHE sequence and spot IDs. OBS 11762 east, west, both. Paired 11761 clips inferred.
@@ -150,8 +149,6 @@ export const presentation = (BaseScene) => ({
             clipTemple(this, queue, rest[0]);
             drawObjects(this, queue, s, time);
           }
-          if (queue.commands.some((c) => c === this.cachedTerrainMeshes[0] || c.meshId === "wardens-15696"))
-            drawParticles(this, queue, s, time, input.simulationState.npcs);
         }
         return queue;
       }

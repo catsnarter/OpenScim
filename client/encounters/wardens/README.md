@@ -620,11 +620,10 @@ same), in all 23 recordings. The recorded object tile is the middle of the
 drone's 3x3, as the plinths show. Each statue's plinth 45605 steps through
 45606 to 45625, one per twentieth of the meter, drops to 45606 when the
 statue releases drones and shows 45626 from a charged shot's release until
-the meter restarts. The other shapes, colours, shield arcs and particle
-motion are inferred. Combat ticks drive the core burst, restoration pulse,
-floor impacts, skull fragments, lightning forks and final destruction.
-Flat mode keeps its tile markers. The decorative effects use no combat
-random draws.
+the meter restarts. Every effect in the 3D view is a cache model or
+graphic seen in the recordings; nothing is drawn by hand. Attack tiles are
+highlighted only with Practice markers on, and always in flat mode, which
+has no models.
 
 In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for
@@ -661,9 +660,7 @@ core exposure, skulls, collapse, lightning and transitions. The background
 form changes four ticks after the first lightning warning. In the two
 duos, the attacking phantoms disappear three ticks after defeat. The five
 sections disappear at +22, then the background figure finishes at +25.
-Elidinis mirrors that timing by inference. The brief sparks under
-lightning impacts are a visual approximation. They never mark a safe tile
-or add a warning.
+Elidinis mirrors that timing by inference.
 
 A fallen tile shows the game's void objects (45720 to 45738). Plane 2 of
 map 15696 holds them as a template: two rows for each floor row, north
@@ -707,13 +704,13 @@ GPU cache together. Animated scenery is culled only when the full
 animation bounds are outside the camera view.
 
 To profile with a local test server running, set `TEST_ORIGIN` to its
-origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`.
-The test reports the WebGL renderer, viewport, average FPS, 95th percentile
+origin and `WARDENS_PROFILE=1`, then run `node test/test-wardens.mjs`. The
+test reports the WebGL renderer, viewport, average FPS, 95th percentile
 frame interval, median and 95th percentile build times, median command
-count, peak particle vertices, projectile launches per tick and reset time
-for P1 drones, P2 windmill, fourth skull wave, enrage and last row. Compare runs
-on the same hardware and viewport with similar system load. Frame intervals
-measure time between successive scene builds.
+count, projectile launches per tick and reset time for P1 drones, P2
+windmill, fourth skull wave, enrage and last row. Compare runs on the same
+hardware and viewport with similar system load. Frame intervals measure
+time between successive scene builds.
 
 ## Inferred or missing
 
