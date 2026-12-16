@@ -466,9 +466,10 @@ export function phantoms(f, c) {
       if (f.config.wardenHints) say(c, source, style.toUpperCase());
       spit(c, style);
       // OBS four ticks to split, three to arrival. The prayer is checked
-      // at +7 (all 282 protected hits blocked). OBS 7-37 unprotected near
-      // raid level 300 (about 19 hits); the base range is inferred.
-      queue(f, c, 7, source + " " + style, [3, 17], [], style);
+      // at +7 (all 282 protected hits blocked). OBS 29 unprotected hits of
+      // 6-37; the 24 with a raid level (150-370) are base 3.3-17.5: 37 at 280
+      // needs a base of 18. The lower bound is inferred.
+      queue(f, c, 7, source + " " + style, [3, 18], [], style);
     } else {
       // WIKI ranged opener and chip through protection. Fraction inferred.
       const style = f.akkhaStyle;
