@@ -1,7 +1,13 @@
 import { rowWidth, supported } from "./floor.js";
-// CACHE 15184 and 15696 objects with a pattern on their own base: the floor
-// tiles 45643-45645 and the final room's floor pieces 45699 and 45702-45709.
-export const layeredFloorLocIds = [45643, 45644, 45645, 45699, 45702, 45703, 45704, 45705, 45706, 45707, 45708, 45709];
+// CACHE 15184 and 15696 objects whose flat faces lie on one another at one
+// height, which tie in the depth test unless ordered: the floor tiles
+// 45643-45645, the obelisk ring 45627 (in objects.js), the centre pieces
+// 45594 and 45595, the gate floors 45039, 45043 and 45584 (level 1 and 3),
+// and the final room's floor pieces 45658, 45664 and 45681-45720.
+export const layeredFloorLocIds = [
+  45039, 45043, 45584, 45594, 45595, 45643, 45644, 45645, 45658, 45664,
+  ...Array.from({ length: 40 }, (_, i) => 45681 + i),
+];
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 // CACHE animated scenery extends across the entire map square. Bound each

@@ -66,7 +66,10 @@ export async function loadObjects(scene, loader, entries) {
   const centre = entries.find((e) => e.location?.id === obeliskBase);
   if (!centre) throw new Error("Missing Wardens obelisk base 45627");
   const [[ring, bones]] = centre.locType.models;
-  objects.ring = await make(centre, [[centre.location, only(centre.locType, [[ring]])]], "wardens-obelisk-ring");
+  // CACHE the ring has 312 flat faces at ground height, up to four deep.
+  objects.ring = await make(centre, [[centre.location, only(centre.locType, [[ring]])]], "wardens-obelisk-ring", [
+    obeliskBase,
+  ]);
   objects.bones = await make(centre, [[centre.location, only(centre.locType, [[bones]])]], "wardens-obelisk-bones");
   for (const side of ["west", "east"]) {
     const base = bases.find((e) => e.location.localX < 32 === (side === "west"));
