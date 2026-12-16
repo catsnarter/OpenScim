@@ -592,8 +592,12 @@ export class WardensEncounter {
     // (a skull next). Standard before a windmill inferred.
     const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : this.patternIndex === 2 ? 31 : 28;
     // OBS HZBO722IUL1TfbDWUIzAYA's first down left five ticks and the
-    // beam fired one tick after reformation: floor at one.
-    this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(1, remaining - 4));
+    // beam fired one tick after reformation: floor at one. OBS the charge
+    // runs on in steps of two: of 15 downs that left a charge running
+    // (12 raids), the 12 with an odd count lost four ticks and the three
+    // with an even count six (nC5K +288, uim YHu +278, vaerric +252).
+    const ran = remaining % 2 === 0 ? 6 : 4;
+    this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(1, remaining - ran));
     // OBS the next charge animation can still play in the first four
     // ticks of a down, e.g. +290 and +324 in the duos; so do a cooldown
     // and recharge already due (0BroP +64, Y3k7 +182).

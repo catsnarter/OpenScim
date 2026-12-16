@@ -245,7 +245,14 @@ still dealt 0–9 through the correct prayer (257 hits) against 15–44
 through the wrong one. Practice lets a fifth through. Divines were always
 blocked (66 hits). After [the 15 December duo](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA)'s
 first down left five ticks of charge, the beam fired one tick after
-reformation. A resumed beam can now wait as little as one tick.
+reformation. A resumed beam can now wait as little as one tick. The charge
+runs on through the down in steps of two: of 15 downs that left a charge
+running, the 12 with an odd number of ticks left lost four of them and the
+three with an even number lost six. The third of these came from
+[vaerric's five-player raid](https://outside.wiki/vaerric/fight/uPPI1QZxPR73oSvGR9_CAQ)
+of 16 December (level 440, Elidinis in phase two), whose shields also
+switched from divines (72.8% health) to Imprisonment (36.9%) as the 60%
+rule expects.
 
 ### Standard-speed checks
 

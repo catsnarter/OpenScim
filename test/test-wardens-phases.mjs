@@ -1099,3 +1099,28 @@ for (const seed of [1, 2, 3, 4, 5]) {
   for (const k of ["32,34", "20,40", "32,47"]) assert.ok(!w.has(k), k);
   assert.equal(w.size, 23 * 25 - 9);
 }
+// OBS a charge running at a down continues in two-tick steps: odd counts
+// lose four ticks, even counts six (HZBO +139, vaerric +169 and +252, nC5K +288).
+for (const [left, after] of [
+  [5, 1],
+  [9, 5],
+  [16, 10],
+  [18, 12],
+]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "shield", acceleration: true });
+  const npc = f.shieldNpc();
+  f.tick = 100;
+  f.beamAt = 100 + left;
+  f.openCore(
+    {
+      tick: 100,
+      world: { getNpc: () => undefined, getPlayer: () => ({ position: [30, 40] }) },
+      spawnNpc() {},
+      despawnNpc() {},
+      tickEvents: { emit() {} },
+    },
+    npc,
+  );
+  assert.equal(f.beamRemaining, after, "left " + left);
+}
