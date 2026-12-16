@@ -1002,3 +1002,31 @@ for (const wardenLevel of ["0", "150", "500"]) {
   for (const id of rocks({ brokenAt: null, defeatedAt: 300 }, 306)) assert.ok(id >= 2156 && id <= 2159);
   assert.equal(run({}, [5], ["restored"], (_, c) => recoilDebris(c))[5].length, 4);
 }
+// OBS lightning skulls land 4-10 tiles from the pillar's centre and never
+// within five tiles of the previous skull in the volley.
+for (const seed of [1, 2, 3, 4, 5]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "shield", acceleration: true, seed });
+  const npc = f.shieldNpc();
+  const targets = [];
+  const c = {
+    ...ctx,
+    world: { getPlayer: () => blocker, getNpc: () => npc },
+    spawnNpc() {},
+    despawnNpc() {},
+    tickEvents: {
+      emit: (e) => targets.push(...(e.projectiles ?? []).filter((p) => p.spotAnimId === 2225).map((p) => p.target.position)),
+    },
+  };
+  f.phase = "shield";
+  f.patternIndex = 2;
+  f.attackAt = Infinity;
+  f.beamAt = 10;
+  for (let tick = 10; tick <= 40; tick++) shield(f, { ...c, tick });
+  assert.equal(targets.length, 10);
+  const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  for (const [i, t] of targets.entries()) {
+    assert.ok(far(t, [32, 34]) >= 4 && far(t, [32, 34]) <= 10);
+    if (i) assert.ok(far(t, targets[i - 1]) >= 6);
+  }
+}

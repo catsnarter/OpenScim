@@ -283,6 +283,14 @@ In the 8 recorded interruptions the special cools 0–2 ticks into the
 down, the simulation uses one, and recharges at the rise or a tick later
 (6 of 8).
 Cooldowns and recharges already due within four ticks still play.
+
+The pillar's lightning skulls (2225) are not aimed at players. In 12 raids
+all 131 landed 4 to 10 tiles from the pillar's centre, and none of 117
+consecutive pairs in a volley landed within five tiles of each other (a
+uniform draw would put 17 there). The simulation draws uniformly within
+those limits; 8.6% of its pairs then share a quadrant, against 8.5%
+recorded.
+
 The speed settings are inferred from timing. The recordings do not
 establish the party's full invocation list.
 
@@ -632,7 +640,7 @@ measure time between successive scene builds.
 ## Inferred or missing
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
-  solo skull targeting, minimum charged-shot damage,
+  minimum charged-shot damage,
   drone damage frames and charge meter under other blocking patterns.
   Prayer checks, shield regeneration, special selection, the standard
   recharge before a windmill,

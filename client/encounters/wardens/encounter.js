@@ -222,6 +222,7 @@ export class WardensEncounter {
     this.shot = null;
     this.skullAt = null;
     this.skullCount = 0;
+    this.lastSkull = null;
     this.specialAt = null;
     this.approaching = false;
     this.shieldPosition = [...starts[this.side]];

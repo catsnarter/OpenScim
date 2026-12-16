@@ -2,6 +2,7 @@ import { isNpcInAttackRange } from "../shared/npcAttack.js";
 import {
   beams,
   circle,
+  distance,
   drones,
   finalFloor,
   key,
@@ -294,7 +295,10 @@ export function shield(f, c) {
         type === "skull" ? "Lightning skull" : type === "converge" ? "Converging beam" : "Windmill",
       );
     // OBS ten 2225 launches at two-tick intervals, each with four ticks of flight.
-    if (type === "skull") f.skullAt = c.tick + 3;
+    if (type === "skull") {
+      f.skullAt = c.tick + 3;
+      f.lastSkull = null;
+    }
     const count = type === "converge" ? 24 : type === "windmill" ? 12 : 0;
     for (let i = 0; i < count; i++) {
       const tiles = beams(type, i, player.position);
@@ -315,8 +319,14 @@ export function shield(f, c) {
     f.beamAt = c.tick + interval + (f.config.acceleration ? 0 : 8);
   }
   if (c.tick === f.skullAt) {
-    // Inferred solo target selection within the arena.
-    const tile = [22 + Math.floor(f.random() * 21), 23 + Math.floor(f.random() * 23)];
+    // OBS 131 skulls in 12 raids, not aimed at players: 4 to 10 tiles from
+    // the pillar's centre, and never within five of the volley's previous
+    // skull (0 of 117 pairs; a uniform draw puts 17 there). Uniform within
+    // those limits is inferred and matches the 8.5% that share a quadrant.
+    let tile;
+    do tile = [22 + Math.floor(f.random() * 21), 24 + Math.floor(f.random() * 21)];
+    while (distance(tile, [32, 34]) < 4 || (f.lastSkull && distance(tile, f.lastSkull) < 6));
+    f.lastSkull = tile;
     cue(c, "pillar", null, 2225, 4, tile);
     effect(c, { graphics: [graphic(1447, tile)] });
     queue(
