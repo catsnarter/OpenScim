@@ -268,6 +268,7 @@ export class WardensEncounter {
     this.deadline = 0;
     this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
     this.pillarClips = [];
+    this.chargeOnRise = false;
     this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
     // Inferred practice lead-in. Leave time for the first peak animation.
     if (this.pillarDrill >= 0) this.beamAt = this.config.acceleration ? 9 : 11;
@@ -606,6 +607,8 @@ export class WardensEncounter {
         : 1 + Math.floor(this.random() * 5)
       : null;
     if (this.downs) cue(c, "shield", "rise");
+    if (this.downs && this.chargeOnRise) cue(c, "pillar", "charge");
+    this.chargeOnRise = false;
     if (!this.downs) {
       this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
       if (this.config.wardenStart === "shield") cue(c, "pillar", "charge");
@@ -631,17 +634,25 @@ export class WardensEncounter {
     const fast = this.config.acceleration;
     const remaining = this.beamAt - c.tick;
     const interrupted = this.pillarClips.some(([at, clip]) => clip === "cool" && at >= c.tick);
-    const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : 28;
+    // OBS standard: 28 after cd96's skull, 31 after IkFD's windmill
+    // (a skull next). Standard before a windmill inferred.
+    const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : this.patternIndex === 2 ? 31 : 28;
     // OBS HZBO722IUL1TfbDWUIzAYA's first down left five ticks and the
     // beam fired one tick after reformation: floor at one.
     this.beamRemaining = interrupted ? recharge : Math.min(fast ? 25 : 31, Math.max(1, remaining - 4));
     // OBS the next charge animation can still play in the first four
-    // ticks of a down, e.g. +290 and +324 in the duos.
-    this.pillarClips = [];
-    const build = this.beamAt - (fast ? 16 : 24);
+    // ticks of a down, e.g. +290 and +324 in the duos; so do a cooldown
+    // and recharge already due (0BroP +64, Y3k7 +182).
+    const soon = (at) => at > c.tick && at <= c.tick + 4;
+    this.pillarClips = this.pillarClips.filter(([at, clip]) => ["cool", "charge"].includes(clip) && soon(at));
+    const build = this.beamAt - (fast ? 16 : 22);
     const peak = this.beamAt - (fast ? 8 : 10);
-    if (build > c.tick && build <= c.tick + 4) this.pillarClips.push([build, "build"]);
-    if (peak > c.tick && peak <= c.tick + 4) this.pillarClips.push([peak, "peak"]);
+    if (soon(build)) this.pillarClips.push([build, "build"]);
+    if (soon(peak)) this.pillarClips.push([peak, "peak"]);
+    // OBS an interrupted special cools 0-2 ticks into the down (median 1)
+    // and recharges as the shield rises or a tick later (6 of 8 raids).
+    if (interrupted && !this.pillarClips.some(([, clip]) => clip === "cool")) this.pillarClips.push([c.tick + 1, "cool"]);
+    this.chargeOnRise = interrupted && !this.pillarClips.some(([, clip]) => clip === "charge");
     // OBS airborne skulls still burst. In xxu3uGr2SMplZGVEySOUUw
     // the +194 windmill warning lands at +197 despite the +196 down.
     // Retain committed sectors only. Damage on impact is inferred.

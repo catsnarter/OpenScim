@@ -309,16 +309,23 @@ for (const acceleration of [false, true]) {
       assert.ok(fan.every((g) => g.delayCycles >= 0 && g.delayCycles <= 330 && g.delayCycles % 30 === 0));
     }
     if (tick === 194) assert.equal(clips.filter((g) => g.spotAnimId === 2236).length, 108);
-    if (tick === 196) f.openCore({ ...c, tick }, npc);
+    if (tick === 196) {
+      f.openCore({ ...c, tick }, npc);
+      // OBS the interrupted windmill cools a tick later and recharges at the rise.
+      assert.ok(f.pillarClips.some(([at, clip]) => at === 197 && clip === "cool"));
+      assert.equal(f.chargeOnRise, true);
+    }
     if (tick === 197) assert.deepEqual([axis.length, clips.length], [108, 108]);
     if (tick > 197) assert.equal(clips.length, 0);
   }
   f.startShield({ ...c, tick: 228 });
+  assert.equal(f.chargeOnRise, false);
   assert.equal(f.beamAt, 248);
   assert.equal(f.patternIndex, 2);
   f.pillarClips = [];
   f.beamAt = 332;
   f.openCore({ ...c, tick: 323 }, npc);
+  assert.equal(f.chargeOnRise, false);
   f.startShield({ ...c, tick: 363 });
   assert.equal(f.beamAt, 368);
   // OBS the primed skull flashes on +430 without launching 2225.

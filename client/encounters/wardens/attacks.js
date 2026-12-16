@@ -216,6 +216,7 @@ export function fallingPillar(f, c) {
     // OBS 24 ticks from rise to next cast for both interrupted windmills.
     // Standard speed and the other patterns inferred.
     f.beamRemaining = f.config.acceleration ? 24 : 28;
+    f.chargeOnRise = true; // OBS 9724 at the rise in both (D_NX, uim)
   }
   for (const [tick, clip] of f.pillarClips) if (tick === c.tick) cue(c, "pillar", clip);
 }
@@ -271,9 +272,9 @@ export function shield(f, c) {
     }
     f.attackAt = c.tick + (f.config.acceleration ? 6 : 7); // OBS six ticks fast, seven standard
   }
-  // OBS repeated fast cycles have build and peak at -16 and -8.
-  // Standard -24 and -10 inferred from interrupted cycles.
-  if (f.beamAt - c.tick === (f.config.acceleration ? 16 : 24)) cue(c, "pillar", "build");
+  // OBS repeated fast cycles have build and peak at -16 and -8. Standard
+  // -22 and -10 in all four standard cycles (0BroP, cd96, IkFD twice).
+  if (f.beamAt - c.tick === (f.config.acceleration ? 16 : 22)) cue(c, "pillar", "build");
   if (f.beamAt - c.tick === (f.config.acceleration ? 8 : 10)) cue(c, "pillar", "peak");
   for (const [tick, clip] of f.pillarClips) if (c.tick === tick) cue(c, "pillar", clip);
   if (c.tick >= f.beamAt) {
@@ -307,8 +308,9 @@ export function shield(f, c) {
         penetrate: f.config.penetration,
       });
     }
-    // OBS accelerated gaps between uninterrupted 9728 animations.
-    // Inferred extra eight ticks from the slower opening charge.
+    // OBS accelerated gaps between uninterrupted 9728 animations. The
+    // standard eight extra ticks match the three standard downs that
+    // left a charge running (0BroP twice, cd96).
     const interval = { converge: 38, skull: 46, windmill: 62 }[type];
     f.beamAt = c.tick + interval + (f.config.acceleration ? 0 : 8);
   }

@@ -274,6 +274,15 @@ Imprisonment projectiles (2210) last 120 cycles, compared with 90
 in the faster recordings. The first pillar attack starts 37 or 38
 ticks after activation. Across the recordings the pillar cycles from
 converging beams to windmill to skulls, starting at different points.
+Repeated standard cycles build 22 ticks and peak 10 ticks before the beam
+(four cycles). Three downs that left a charge running put the next beam
+where the fast gaps plus eight ticks predict. After an interrupted special
+the next beam came 28 ticks after the rise (a skull, cd96) and 31 (a
+windmill, IkFD); standard recharges before a windmill are inferred as 28.
+In the 8 recorded interruptions the special cools 0–2 ticks into the
+down, the simulation uses one, and recharges at the rise or a tick later
+(6 of 8).
+Cooldowns and recharges already due within four ticks still play.
 The speed settings are inferred from timing. The recordings do not
 establish the party's full invocation list.
 
@@ -625,8 +634,8 @@ measure time between successive scene builds.
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
   solo skull targeting, minimum charged-shot damage,
   drone damage frames and charge meter under other blocking patterns.
-  Prayer checks, shield regeneration, special selection, pillar recharge
-  after interruptions, uninterrupted standard-speed beam intervals,
+  Prayer checks, shield regeneration, special selection, the standard
+  recharge before a windmill,
   beam damage boundaries and timing on later downs remain approximate.
 - Verify bolt effects and the Dark bow special in recordings. Other
   non-uniform specials need individual checks.
