@@ -142,7 +142,13 @@ export function charge(f, c) {
       // OBS each packet is NPC 11769 on 7571, first seen on its first
       // tile, and plays 9735 on its last: all 23 recordings. It steps in
       // its own turn (actors.js), after this check, as the game's does.
-      if (!age) c.spawnNpc(actor(packet.id, ids.packet, packet.tile, { size: 1, decor: true }));
+      // OBS they face their lane outward from the first tick (512 west,
+      // 1536 east, every packet in 12 raids).
+      if (!age) {
+        const n = actor(packet.id, ids.packet, packet.tile, { size: 1, decor: true });
+        n.facing = n.lockedFacing = sign < 0 ? 512 : 1536; // kept on diagonal steps too
+        c.spawnNpc(n);
+      }
       if (age === 9) cue(c, packet.id, "arrive");
       if (age < 10) return true;
       c.despawnNpc(packet.id);

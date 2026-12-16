@@ -236,6 +236,7 @@ const result = await runScenario(scenarios[0], {
       // The packets are NPC 11769, one per tile, with statue charge bars.
       const packets = npcs.filter((n) => n.npcTypeId === 11769);
       assert.deepEqual(packets.map((n) => String(n.position)).sort(), s.energy.map(String).sort());
+      for (const n of packets) assert.equal(engine.worldState.getNpc(n.id).facing, n.position[0] < 32 ? 512 : 1536); // OBS outward
       if (s.tick >= 4) assert.ok(npcs.some((n) => n.id === "west" && n.chargeBar));
       for (const id of Object.values(s.plinths)) assert.ok(id >= 45606 && id <= 45626);
       seen.add("obelisk");
