@@ -40466,6 +40466,9 @@ function floorDecorationFaceLifts(model) {
 }
 function i_(e, a) {
   const { loader: loader, locs: locs } = e;
+  // Optional: objects other than floor decorations that are laid out the same way, a base with a pattern at its
+  // own height (the Wardens' floor tiles are game objects). Their patterns get the same lift.
+  const layeredFloorLocIds = new Set(e.options?.layeredFloorLocIds);
   const s = [];
   const r = [];
   const i = new Map();
@@ -40590,7 +40593,7 @@ function i_(e, a) {
         modelMatrix: f,
         ambient: locType.ambient + 64,
         contrast: locType.contrast + 768,
-        ...(b === "floor" ? floorDecorationFaceLifts(w) : {}),
+        ...(b === "floor" || layeredFloorLocIds.has(location.id) ? floorDecorationFaceLifts(w) : {}),
       };
       if (k && b) {
         r.push({
