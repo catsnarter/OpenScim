@@ -3,8 +3,8 @@ import { mapSquare } from "./encounter.js";
 import { ids } from "./actors.js";
 import { wardensAudio } from "./effects.js";
 import { markers } from "./floor.js";
-import { clipTemple, drawPlatform, loadPlatform } from "./platform.js";
-import { drawObjects, loadObjects } from "./objects.js";
+import { clipTemple, drawPlatform, layeredFloorLocIds, loadPlatform } from "./platform.js";
+import { drawObjects, loadObjects, obeliskBase } from "./objects.js";
 
 // CACHE sequence and spot IDs. OBS 11762 east, west, both. Paired 11761 clips inferred.
 const preload = (npcTypeId, idleSeqId, attackClips = {}, extra = {}) => ({
@@ -18,8 +18,11 @@ const renderConfig = {
   // CACHE 15184: the lower floor includes the obelisk base (45627).
   // The upper plane fills the perimeter and adds the statue plinths.
   // Only the static placeholder (45747) is replaced by a live NPC. The
-  // plinths (45605) change with the charge and are drawn in objects.js.
-  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747, 45605] },
+  // plinths (45605) change with the charge, and the obelisk's base (45627)
+  // loses its bone pile under the live obelisk: objects.js draws both.
+  // CACHE the floor tiles are objects whose patterns lie on their own base
+  // (model 45432: 32 of 34 faces at the base's height), so they get the lift.
+  locRender: { bounds: null, levels: [0, 1], excludedLocIds: [45747, 45605, obeliskBase], layeredFloorLocIds },
   spotAnimIds: [
     1446, 1447, 1481, 2266, 2148, 2196, 2253, 2255, 2199, 2200, 2212, 2220, 2221, 2222, 2223, 2226, 2228, 2234, 2236,
     2250, 2177, 2179, 2181, 2187, 2197, 2198, 2204, 2206, 2208, 2210, 2224, 2225, 2227, 2235, 2237, 2238, 2240,
@@ -147,7 +150,8 @@ export const presentation = (BaseScene) => ({
           if (["final", "siphons", "enrage"].includes(s.phase)) drawPlatform(this, queue, s, time, rest[0]);
           else {
             clipTemple(this, queue, rest[0]);
-            drawObjects(this, queue, s, time);
+            const live = input.simulationState.npcs?.some((n) => n.npcTypeId === ids.obelisk);
+            drawObjects(this, queue, s, time, live);
           }
         }
         return queue;

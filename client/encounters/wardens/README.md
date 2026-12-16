@@ -623,7 +623,15 @@ statue releases drones and shows 45626 from a charged shot's release until
 the meter restarts. Every effect in the 3D view is a cache model or
 graphic seen in the recordings; nothing is drawn by hand. Attack tiles are
 highlighted only with Practice markers on, and always in flat mode, which
-has no models.
+has no models. The floor tiles (45643-45645, and 45699 and 45702-45709 in
+the final room) are objects with a pattern on their own base at the same
+height; they are named in locRender.layeredFloorLocIds so the pattern is
+drawn just above the base instead of flickering through it. The statues'
+plinths (45605-45626) carry their meter the same way and get the same
+lift, and are nudged toward the camera over the squares 45589 beneath
+them, which the game draws first. The obelisk's base 45627 holds the bone
+pile that the live obelisk also carries, so objects.js draws the base's
+ring always and its bones only while that obelisk is absent.
 
 In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for

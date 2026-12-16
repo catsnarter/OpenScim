@@ -1,4 +1,7 @@
 import { rowWidth, supported } from "./floor.js";
+// CACHE 15184 and 15696 objects with a pattern on their own base: the floor
+// tiles 45643-45645 and the final room's floor pieces 45699 and 45702-45709.
+export const layeredFloorLocIds = [45643, 45644, 45645, 45699, 45702, 45703, 45704, 45705, 45706, 45707, 45708, 45709];
 const identity = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 // CACHE animated scenery extends across the entire map square. Bound each
@@ -119,7 +122,7 @@ export async function loadPlatform(scene, loader) {
   const make = async (locations, id) => {
     const renderer = new scene.locRenderer.constructor();
     renderer.setTerrainHeights(terrainHeightPlanes[0]);
-    await renderer.load(loader, locations, { bounds: null, levels: [0, 1] });
+    await renderer.load(loader, locations, { bounds: null, levels: [0, 1], layeredFloorLocIds });
     for (const [i, command] of renderer.cachedLocMeshes.entries()) {
       // Each renderer starts with the same source ID. The GPU cache keys
       // on the source, so otherwise every row evicts the previous one

@@ -11,7 +11,14 @@ const sides = {
   west: { first: 45748, drone: 45750 },
   east: { first: 45749, drone: 45751 },
 };
+// CACHE every stage's meter (46 faces) lies on the plinth's top at its
+// height, so the stages get the floor lift (locRender.layeredFloorLocIds).
 const stages = Array.from({ length: 22 }, (_, i) => 45605 + i);
+// CACHE the plinth's 22 lowest faces lie at the height of the squares
+// 45589 beneath it on plane 0. The game draws plane 1 after plane 0, so the
+// plinth wins; here the two tie in the depth test unless it is nudged
+// toward the camera (reversed depth: larger is nearer). Too small to see.
+const plinthBias = 0.000002;
 // OBS for a strike on tick D (all 23 recordings): 45748 on 9525 from D-4,
 // 45750 on 9527 from D-3, 9524 from D and 9526 from D+4, gone at D+5.
 const clips = [
@@ -24,18 +31,27 @@ const gone = 5;
 
 // A copy of the cache's loc type that plays another sequence.
 const playing = (locType, seqId) => Object.assign(Object.create(Object.getPrototypeOf(locType)), locType, { seqId });
+// A copy of the cache's loc type with only some of its models.
+const only = (locType, models) => Object.assign(Object.create(Object.getPrototypeOf(locType)), locType, { models });
+
+// CACHE the obelisk's 5x5 base 45627 is the ring 45540 with the bone pile
+// 46308. The live obelisk 11751 carries the same bone pile in the same
+// place, and two copies tie in the depth test (the game draws back to
+// front, so it shows one). The base is drawn here: the ring always, the
+// bones only while that obelisk is absent (11752, the broken one, has none).
+export const obeliskBase = 45627;
 
 export async function loadObjects(scene, loader, entries) {
   const bases = entries.filter((e) => e.location?.id === 45605);
   if (bases.length !== 2) throw new Error("Missing Wardens plinths 45605");
   const renderers = [];
-  const make = async (base, list, id) => {
+  const make = async (base, list, id, layeredFloorLocIds = []) => {
     const renderer = new scene.locRenderer.constructor();
     renderer.setTerrainHeights(scene.terrainHeights);
     await renderer.load(
       loader,
       list.map(([location, locType]) => ({ ...base, location, locType })),
-      { bounds: null, levels: [0, 1] },
+      { bounds: null, levels: [0, 1], layeredFloorLocIds },
     );
     // A renderer's meshes start with a shared source ID. Give each its own
     // so the GPU cache keeps every stage (see platform.js, make).
@@ -47,12 +63,19 @@ export async function loadObjects(scene, loader, entries) {
     return renderer;
   };
   const objects = { plinths: {}, drones: {} };
+  const centre = entries.find((e) => e.location?.id === obeliskBase);
+  if (!centre) throw new Error("Missing Wardens obelisk base 45627");
+  const [[ring, bones]] = centre.locType.models;
+  objects.ring = await make(centre, [[centre.location, only(centre.locType, [[ring]])]], "wardens-obelisk-ring");
+  objects.bones = await make(centre, [[centre.location, only(centre.locType, [[bones]])]], "wardens-obelisk-bones");
   for (const side of ["west", "east"]) {
     const base = bases.find((e) => e.location.localX < 32 === (side === "west"));
     objects.plinths[side] = new Map();
     for (const id of stages) {
       const location = { ...base.location, id };
-      objects.plinths[side].set(id, await make(base, [[location, loader.loadLocType(id)]], `wardens-plinth-${side}-${id}`));
+      const plinth = await make(base, [[location, loader.loadLocType(id)]], `wardens-plinth-${side}-${id}`, stages);
+      for (const command of plinth.cachedLocMeshes) command.depthBias = plinthBias;
+      objects.plinths[side].set(id, plinth);
     }
     objects.drones[side] = [];
     for (const [offset, kind, seqId] of clips) {
@@ -91,9 +114,11 @@ export function droneClip(list, strike, time) {
   return { clip, cycles: (time - strike - clip.offset) * 30 };
 }
 
-export function drawObjects(scene, queue, s, time) {
+export function drawObjects(scene, queue, s, time, obeliskShown = false) {
   const objects = scene.objects;
   if (!objects) return;
+  queue.commands.push(...objects.ring.cachedLocMeshes);
+  if (!obeliskShown) queue.commands.push(...objects.bones.cachedLocMeshes);
   for (const side of ["west", "east"]) {
     const plinth = objects.plinths[side].get(s.plinths?.[side] ?? 45605);
     if (plinth) queue.commands.push(...plinth.cachedLocMeshes);
