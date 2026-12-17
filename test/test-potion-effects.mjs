@@ -132,3 +132,42 @@ test("the ancient brew: +6 Magic, 11 Prayer up to 103, -11 Attack, Strength and 
   assert.deepEqual([after.magic, after.points, after.attack, after.strength, after.defence, after.slot0], [105, 103, 88, 88, 88, 26342]);
   assert.equal((await drink([26340], [0], { points: 50 })).points, 61);
 });
+// The antipoisons, the energy potions, the restore potion and the Zamorak brew (WIKI: each potion's page).
+async function drinkWith(itemId, before) {
+  let after;
+  await runScenario({ name: "potion-more", kind: "yama_p3", seed: 3, ticks: 4, startHp: 99, mechanics: quiet, inventory: [itemId],
+    script(tick, api) { if (tick === 1) before(api.player()); if (tick === 3) api.act({ type: "itemAction", inventoryIndex: 0, option: "default" }); } },
+    { onTick(tick, engine) { if (tick === 3) after = engine.player(); } });
+  return after;
+}
+test("an antipoison cures poison and keeps it off 90 seconds, a superantipoison 6 minutes, an antidote+ 9; venom becomes poison", { skip }, async () => {
+  const VENOM = 1000000;
+  const poisoned = (poisonVarp) => (player) => { player.poisonState = { ...player.poisonState, poisonVarp }; };
+  // The poison value below 0 counts the immunity in 18-second cycles (30 ticks).
+  for (const [id, next, cycles] of [[2446, 175, 5], [2448, 181, 20], [5943, 5945, 30]]) {
+    const cured = await drinkWith(id, poisoned(6));
+    assert.deepEqual([cured.poisonState.poisonVarp, cured.inventory[0].id], [-cycles, next], String(id));
+    const venom = (await drinkWith(id, poisoned(VENOM + 2))).poisonState.poisonVarp;
+    assert.ok(venom > 0 && venom < VENOM, id + " on venom: " + venom);
+  }
+});
+test("an energy potion restores 15% run energy and a super energy 20%", { skip }, async () => {
+  const tired = (player) => { player.runEnergy = { ...player.runEnergy, energy: 1000 }; };
+  const rested = (await drinkWith(2434, tired)).runEnergy.energy;
+  assert.equal((await drinkWith(3008, tired)).runEnergy.energy - rested, 1500);
+  assert.equal((await drinkWith(3016, tired)).runEnergy.energy - rested, 2000);
+});
+test("a restore potion gives back 10 + 30% of the level to the five combat stats, to the level at most, and no Prayer", { skip }, async () => {
+  const low = await drink([2430], [0], { drained: 50, points: 50 });
+  assert.deepEqual([low.attack, low.strength, low.defence, low.ranged, low.magic, low.points, low.slot0], [89, 89, 89, 89, 89, 50, 127]);
+  const near = await drink([2430], [0], { drained: 95 });
+  assert.deepEqual([near.attack, near.magic], [99, 99]);
+  assert.equal((await drink([12695, 2430], [0, 1])).attack, 118, "a boost is left alone");
+});
+test("the Zamorak brew at 99: +21 Attack, +13 Strength, -11 Defence, 12% of the Hitpoints left, 9 Prayer", { skip }, async () => {
+  const after = await drink([2450], [0], { points: 50 });
+  assert.deepEqual([after.attack, after.strength, after.defence, after.hp, after.points, after.slot0], [120, 112, 88, 88, 59, 189]);
+  assert.equal((await drink([2450], [0], { startHp: 9 })).hp, 8);
+  assert.equal((await drink([2450], [0], { startHp: 1 })).hp, 1);
+  assert.equal((await drink([2450], [0], { points: 95 })).points, 99);
+});

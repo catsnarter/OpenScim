@@ -4280,6 +4280,9 @@ var SimulationEngine = class {
           if (effect.data.curesPoison) {
             player.poisonState = cureOrReduceVenom(player.poisonState);
           }
+          if (effect.data.restoresRun) {
+            player.runEnergy = { ...player.runEnergy, energy: Math.min(10000, player.runEnergy.energy + effect.data.restoresRun) };
+          }
         }
       } else {
         if (
