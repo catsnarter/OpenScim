@@ -66,7 +66,7 @@ function canEffectsRestorePrayer(effects, projectionInput) {
     const restoreAmount =
       "restore_prayer_formula" === effect.op
         ? computePrayerRestoreAmount(effect.formula, projectionInput.prayerLevel, enhancedPrayerRestoration)
-        : 0;
+        : effect.op === "restore_prayer" && effect.fill ? projectionInput.prayerLevel : 0;
     if (restoreAmount > 0 && Math.floor(restoreAmount * restoreMultiplier) > 0) {
       return true;
     }
