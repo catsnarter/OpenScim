@@ -13,7 +13,7 @@ import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { getBloodragerAttackSpeed } from "../bloodMoonSet.js";
-import { getDharokDamageMultiplier, getGuthanOverheal } from "../barrowsSets.js";
+import { getDharokDamageMultiplier, getGuthanOverheal, wearsVeracSet } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -489,7 +489,8 @@ function awardAttackXp(attack, hitGroups) {
   }
 }
 function launchPlayerAttack(attack) {
-  const [primaryHit, ...followUpHits] = attack.hits;
+  // A follow-up whose own chance did not come up is left out: no hit is made for it (roll.js, `omitted`).
+  const [primaryHit, ...followUpHits] = attack.hits.filter((hit, index) => index === 0 || hit.omitted !== true);
   const random = attack.deps.random ?? Math.random;
   const specialPostHitEffects = attack.isSpecialAttack
     ? attack.specialAttackDef?.postHitEffects
@@ -792,7 +793,9 @@ function healPlayerFromDamageDealt(attack, launchHeal, damage) {
 function isAttackRejectedByEncounter(attack, target, hit) {
   const rules = attack.deps.encounterRules;
   // A special that hits through an NPC's protection prayer (the Ancient mace's) is never protected.
-  if (rules?.isPlayerAttackProtected && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
+  // Nor is a hit made by Verac's set's effect (barrowsSets.js), the only effect a melee attack in the set has.
+  const veracHit = hit.procActivated === true && hit.style === "melee" && wearsVeracSet(attack.player.equipment);
+  if (rules?.isPlayerAttackProtected && !veracHit && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
     hit.protectedByNpcPrayer = rules.isPlayerAttackProtected(hit.style, target, {
       tick: attack.deps.world.tick,
       player: attack.player,

@@ -1,7 +1,16 @@
 import { getCanonicalEquipmentId, getEquipmentDefinition } from "../../data/equipment.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { variantArrowsByItemId } from "../ammunition.js";
-import { wearsVeracSet, VERAC_EFFECT_CHANCE_PERCENT, VERAC_EXTRA_DAMAGE } from "../barrowsSets.js";
+import {
+  wearsVeracSet,
+  VERAC_EFFECT_CHANCE_PERCENT,
+  VERAC_EXTRA_DAMAGE,
+  wearsDamnedKarilSet,
+  wearsDamnedAhrimSet,
+  DAMNED_EFFECT_CHANCE_PERCENT,
+  KARIL_SECOND_HIT_FRACTION,
+  AHRIM_DAMAGE_RATIO,
+} from "../barrowsSets.js";
 import { hasSpecialAttack, getSpecialAttackDefinition } from "../../data/specialAttackDefinitions.js";
 import {
   ECLIPSE_SPECIAL_FORMULA_GAP,
@@ -1124,7 +1133,7 @@ function selectPlayerAttackProfile(profileInput) {
     applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput),
     canonicalInput,
   );
-  return applyVeracSet(sizedProfile, profileInput);
+  return applyDamnedSets(applyVeracSet(sizedProfile, profileInput), profileInput);
 }
 // WIKI (Colossal blade): its passive effect "increases the wielder's maximum hit against larger enemies", by twice the
 // monster's size, "at most by 10 (at a monster size of 5)"; it "does stack with the bonus granted by Black mask". A
@@ -1137,6 +1146,33 @@ function applyColossalBladeBonus(profile, canonicalInput) {
   }
   const sizeBonus = 2 * Math.min(Math.max(canonicalInput.targetSize ?? 1, 1), 5);
   return { ...profile, maxHitFlatBonus: (profile.maxHitFlatBonus ?? 0) + sizeBonus };
+}
+// Karil's and Ahrim's sets with the amulet of the damned (barrowsSets.js). `profileInput` as given: a degraded
+// crossbow or staff is an item of its own.
+function applyDamnedSets(profile, profileInput) {
+  if (profile === null || profile.kind !== "singleHit" || profileInput.isSpecialAttack) {
+    return profile;
+  }
+  const worn = {
+    head: profileInput.headId,
+    weapon: profileInput.weaponId,
+    body: profileInput.bodyId,
+    legs: profileInput.legsId,
+    amulet: profileInput.amuletId,
+  };
+  if (profileInput.formulaStyle === "ranged" && wearsDamnedKarilSet(worn)) {
+    const { hit, ...rest } = profile;
+    return {
+      ...rest,
+      kind: "priorDamageHits",
+      first: hit,
+      followUps: [{ referenceHitIndex: 0, fraction: KARIL_SECOND_HIT_FRACTION, chancePercent: DAMNED_EFFECT_CHANCE_PERCENT }],
+    };
+  }
+  if (profileInput.formulaStyle === "magic" && profile.hit.proc === undefined && wearsDamnedAhrimSet(worn)) {
+    return { ...profile, hit: { ...profile.hit, proc: { kind: "damageRatio", chance: DAMNED_EFFECT_CHANCE_PERCENT / 100, ...AHRIM_DAMAGE_RATIO } } };
+  }
+  return profile;
 }
 // Verac's set (barrowsSets.js): a quarter of its melee attacks are a hit that makes no accuracy roll. `profileInput`
 // as given: a degraded flail is an item of its own.
