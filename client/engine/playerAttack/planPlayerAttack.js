@@ -67,6 +67,7 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
           meleeStrengthBonusPercent: meleeStrengthBonusPercent,
         }),
     target: attackInput.target,
+    isPrimaryTarget: attackInput.isPrimaryTarget ?? true,
     formulaStyle: attackInput.formulaStyle,
     resources: attackInput.resources,
     attackSpeedTicks: attackInput.attackSpeedTicks,

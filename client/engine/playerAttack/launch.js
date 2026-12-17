@@ -1348,6 +1348,7 @@ function performPlayerAutoAttack(player, deps) {
       {
         player: player,
         target: targetNpc,
+        isPrimaryTarget: targetNpc.id === target.id,
         formulaStyle: formulaStyle,
         resources: resources,
         attackSpeedTicks: finalSpeed,
