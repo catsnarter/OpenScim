@@ -785,7 +785,9 @@ export class WardensEncounter {
       return;
     }
     // OBS 11772 turns into untargetable 11773 one tick after a hit.
-    // Keep reversed skulls visible until the entire set flies back.
+    // Keep reversed skulls visible until the entire set flies back. OBS
+    // the last skull of a clear leaves as 11772 without turning (laie
+    // 1aBHM8OC wave 1: dies at +124, gone at +125 unreversed).
     if (record.clearTicks != null) {
       this.returnAt = c.tick;
       siphon(c, positions, "clear");
