@@ -741,7 +741,10 @@ time between successive scene builds.
   are inferred from group clears near raid level 300. The order of tiles
   within a row, displacement, exact Insanity acceleration, lightning
   placement and density after the first 21 bursts are inferred.
-  The custom shockwave follows the simulated damage bands.
+  The shockwave draws the floor slam's own graphics (2220-2223) on every
+  standing tile, from the centre columns out to the edges over the two
+  damage ticks. The wiki says only that it comes from the centre of the
+  arena. No recording shows it, so the graphics and timing are inferred.
 - Solo practice omits team mechanics, path levels and supply selection.
   The level-zero regression keeps the original non-raid potions. Run
   `node test/test-wardens-levels.mjs` for seeded finite-health clears

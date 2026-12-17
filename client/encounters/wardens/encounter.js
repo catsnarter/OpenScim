@@ -44,7 +44,18 @@ import {
   shockwave,
 } from "./attacks.js";
 import { shieldFloor, finalFloor, layouts, trough, displaceFromSkulls, supported } from "./floor.js";
-import { aura, auras, debris, effect, graphic, enrageEffects, pillarEffects, recoilDebris, siphon } from "./effects.js";
+import {
+  aura,
+  auras,
+  debris,
+  effect,
+  graphic,
+  enrageEffects,
+  pillarEffects,
+  recoilDebris,
+  siphon,
+  siphonShockwave,
+} from "./effects.js";
 import { loadouts } from "./loadouts.js";
 
 const kind = "wardens";
@@ -801,6 +812,7 @@ export class WardensEncounter {
       this.bursts = previous;
       this.skipped++;
       shockwave(this, c, remaining);
+      siphonShockwave(c, finalFloor.filter((p) => supported(p, this)));
       record.result = "Shockwave";
       this.endWave(c);
       this.resumeFinal(n);

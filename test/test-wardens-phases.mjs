@@ -44,7 +44,7 @@ for (const group of layouts) {
 // tile instead must register a hit and never give reflected damage.
 const skip = scenarios.find((s) => s.name === "wardens/skip");
 for (const cross of [true, false]) {
-  let end, begin, hp;
+  let end, begin, hp, wave;
   const hold = (t, api) => {
     if (api.engine.getEncounterSnapshot().state.waves < 4) return skip.script(t, api);
     api.moveTo(26, 41);
@@ -69,10 +69,24 @@ for (const cross of [true, false]) {
         if (t === begin + 2) assert.deepEqual(end.skullTiles, layouts[3]);
         if (t < begin + 6) assert.ok(!e.worldState.getNpc("skull-4-0"));
         if (t === begin + 6) assert.equal(end.activeSkulls.length, layouts[3].length);
+        // WIKI the shockwave crosses the whole platform from the centre:
+        // the slam graphics on every standing tile over its two ticks.
+        if (end.waveHistory.at(-1).result === "Shockwave" && !wave) {
+          wave = e
+            .getLastTickEvents()
+            .flatMap((event) => event.graphics ?? [])
+            .filter((g) => g.spotAnimId >= 2220 && g.spotAnimId <= 2223);
+          assert.equal(wave.length, 147);
+          assert.ok(wave.every((g) => g.delayCycles >= 30 && g.delayCycles < 90));
+          const centre = wave.find((g) => g.target.position[0] === 32);
+          const edge = wave.find((g) => g.target.position[0] === 42);
+          assert.ok(centre.delayCycles < edge.delayCycles);
+        }
       },
     },
   );
   assert.ok(begin, "the fight reached the fourth wave");
+  assert.ok(wave, "the shockwave drew its graphics");
   assert.equal(end.skipped, 1);
   assert.equal(end.dodged, Number(cross));
   assert.equal(end.waveHistory.at(-1).result, cross ? "Skipped" : "Hit");

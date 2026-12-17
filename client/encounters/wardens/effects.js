@@ -118,6 +118,22 @@ export function floorSlam(ctx, side) {
   effect(ctx, { graphics });
 }
 
+// WIKI Energy Siphon: skulls left standing detonate in a shockwave from the
+// centre of the arena; the player describes it as the floor slam's wave
+// clearing the floor. Inferred: the slam's own graphics 2220..2223 on every
+// standing tile, timed to the two-band damage in attacks.js (shockwave):
+// the inner nine columns within the first tick, spreading out from the
+// centre column, the rest within the second. No recording missed a wave.
+export function siphonShockwave(ctx, tiles) {
+  const graphics = tiles.map((p) => {
+    const [x, y] = p;
+    const out = Math.abs(x - 32);
+    const variant = (x * 37 + y * 19 + x * y * 7 + ctx.tick * 13) % 4;
+    return graphic(2220 + variant, p, out <= 4 ? 30 + 6 * out : 60 + 5 * (out - 5));
+  });
+  effect(ctx, { graphics });
+}
+
 // OBS 2226 from the Warden to the floor and back, 2227 to surviving skulls.
 export function siphon(ctx, positions, stage) {
   const out = stage === "launch",
