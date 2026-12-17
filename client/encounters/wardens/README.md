@@ -367,7 +367,9 @@ east, from the tick they appear, and keep it on diagonal steps.
 [Tumeken's Warden](https://oldschool.runescape.wiki/w/Tumeken%27s_Warden)
 starts with melee and magic protection. Open with ranged. Tumeken pursues
 into melee distance, so protect against melee before contact. Switch prayer
-for a divine projectile. For Imprisonment, moving during the wind-up leaves
+for a divine projectile. Its launch switches your protection prayer off
+(33 of 33 recorded divines; offensive prayers stay on), so turn it back on
+before it lands four ticks later. For Imprisonment, moving during the wind-up leaves
 the targeted tile behind if you move after the lock. The simulator samples
 the position one tick before launch, as measured below.
 The [Core page](https://oldschool.runescape.wiki/w/Core) identifies Tumeken's

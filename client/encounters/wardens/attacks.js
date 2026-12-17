@@ -273,6 +273,9 @@ export function shield(f, c) {
       effect(c, { graphics: [graphic(1447, tile)] });
       queue(f, c, flight, "Imprisonment", 0, [tile], "typeless", { bind: true });
     } else {
+      // OBS a divine switches off the protection prayer on its launch
+      // tick in all 33 cases across 13 raids; other prayers stay on.
+      // Players turned it back on 1-4 ticks later (2 in 22 of 33).
       if (divine) c.setProtectionPrayer(null);
       cast(f, c, "shield", style, divine, false);
     }
