@@ -236,3 +236,27 @@ for (const [wardenLevel, fast] of [
     );
   }
 }
+
+// The Phase 3 and Last row starts stand on the Phase 3 platform: a walk
+// toward the Phase 1/2 corner stops at its rows (y 37 and on).
+for (const [wardenStart, lowest] of [["final", 37], ["lastRow", 37]]) {
+  let position;
+  await runScenario(
+    {
+      ...scenarios[0],
+      name: "wardens/floor-" + wardenStart,
+      ticks: 12,
+      mechanics: { infiniteHealth: true, wardenStart },
+      script(tick, api) {
+        if (tick === 1) api.moveTo(22, 23);
+      },
+    },
+    {
+      onTick(t, e) {
+        position = e.player().position;
+      },
+    },
+  );
+  assert.ok(position[1] >= lowest, wardenStart + " start walked off the platform to " + position);
+  if (wardenStart === "lastRow") assert.equal(position[1], 37);
+}

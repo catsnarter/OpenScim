@@ -267,8 +267,10 @@ export class WardensEncounter {
     this.bombAt = this.phase === "enrage" ? 1 : 7;
     this.lightningAt = 1;
     this.collapseAt = this.lightningAt + 1; // OBS first row begins one tick after the warning
+    // The engine applies the arena before the run start is known, so a
+    // Phase 3 or Last row start must replace the Phase 1/2 floor here.
+    if (ctx) setArenaConfig(this.getArenaConfig());
     if (changed && ctx?.world.getNpcs().length) {
-      setArenaConfig(this.getArenaConfig());
       for (const n of [...ctx.world.getNpcs()]) ctx.despawnNpc(n.id);
       ctx.placePlayer(this.getDefaultPlayerStart(this.config));
       for (const n of this.createNpcs()) ctx.spawnNpc(n);
