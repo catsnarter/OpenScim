@@ -4262,6 +4262,7 @@ var SimulationEngine = class {
     player.vitals.hp = newState.playerHP;
     player.stats = newState.stats;
     player.prayerState = newState.prayerState;
+    player.runEnergy = newState.runEnergy;
     // What the player is seen to do: an animation and a spot animation on him (an overload's hit).
     for (const effect of filteredEffects) {
       if (effect.op !== "player_animation") continue;
