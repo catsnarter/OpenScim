@@ -29,7 +29,7 @@ function projectPendingPrayerOps(projectionInput) {
     if (!itemRef) {
       continue;
     }
-    const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
+    const consumable = getConsumableDefinition(itemRef.id, inputOp.option, projectionInput.restoreRules.consumables);
     if (!consumable) {
       continue;
     }

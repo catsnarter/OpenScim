@@ -87,7 +87,6 @@ import { resolveBaseEncounterKind } from "./encounterKinds.js";
 import {
   ATTACK_DELAY_TICKS_BY_CONSUMABLE_TRACK,
   cureOrReduceVenom,
-  consumableDefinitionByItemId,
   getConsumableDefinition,
   filterPrepotEffects,
   hasPrepotEffect,
@@ -3263,7 +3262,7 @@ var SimulationEngine = class {
             if (!itemRef) {
               break;
             }
-            const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
+            const consumable = getConsumableDefinition(itemRef.id, inputOp.option, this.getEncounterRules()?.consumables);
             if (!consumable) {
               break;
             }
@@ -4073,7 +4072,7 @@ var SimulationEngine = class {
     if (!itemRef) {
       return untrackedItemUsed;
     }
-    const consumable = getConsumableDefinition(itemRef.id, inputOp.option);
+    const consumable = getConsumableDefinition(itemRef.id, inputOp.option, this.getEncounterRules()?.consumables);
     if (!consumable) {
       // Not the engine's to use: the encounter's, if it wants it.
       itemUses.push({ inventoryIndex: inputOp.inventoryIndex, itemId: itemRef.id, option: inputOp.option });
@@ -4467,8 +4466,9 @@ var SimulationEngine = class {
     );
   }
   getPrayerRestoreProjectionRules() {
-    const itemRestrictions = this.getEncounterRules()?.itemRestrictions;
+    const { itemRestrictions, consumables } = this.getEncounterRules() ?? {};
     return {
+      ...(consumables === undefined ? {} : { consumables }),
       allowed: true !== itemRestrictions?.blockPrayerRestore,
       ...(itemRestrictions?.prayerRestoreMultiplier === undefined
         ? {}
@@ -4749,7 +4749,7 @@ var SimulationEngine = class {
       if (prepottedItemIds.has(itemRef.id)) {
         continue;
       }
-      const consumableDefinition = consumableDefinitionByItemId[itemRef.id];
+      const consumableDefinition = getConsumableDefinition(itemRef.id, "default", this.getEncounterRules()?.consumables);
       if (!consumableDefinition || !hasPrepotEffect(consumableDefinition) || isRefusedByActiveEffect(consumableDefinition, player.activeEffects)) {
         continue;
       }

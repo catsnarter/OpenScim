@@ -8394,6 +8394,13 @@ function buildCatalog() {
         });
       }
     }
+    for (const kind of cE.getRegisteredKinds()) {
+      const items = cE.getDescriptor(kind)?.consumables;
+      for (const [key, item] of Object.entries(items ?? {})) {
+        const id = Number(key);
+        h3.set(id, { id, name: item.name, category: "potions", verified: true, encounterItem: true });
+      }
+    }
     for (const h9 of hde) {
       if (!h3.has(h9.id)) {
         h3.set(h9.id, h9);
@@ -16835,7 +16842,8 @@ var EncounterLoadoutSection = ({
                 searchLabel: "Search supported inventory items",
                 listLabel: "Inventory items",
                 catalogNoun: "inventory item",
-                catalog: buildCatalog().items,
+                catalog: buildCatalog().items.filter((item) =>
+                  !item.encounterItem || cE.getDescriptorOfKindOrVariant(presetsKey)?.consumables?.[item.id]),
                 currentItemId: hm[target.index]?.id,
                 onChoose: (j0) => setInventorySlot(target.index, j0),
                 onDismiss: hZ,

@@ -721,7 +721,9 @@ var rockCakeGuzzleConsumable = {
     },
   ],
 };
-function getConsumableDefinition(itemId, option = "default") {
+function getConsumableDefinition(itemId, option = "default", encounterItems) {
+  const local = encounterItems?.[itemId];
+  if (local && (option === "default" || option === local.action)) return local;
   switch (option) {
     case "default":
       return consumableDefinitionByItemId[itemId];
