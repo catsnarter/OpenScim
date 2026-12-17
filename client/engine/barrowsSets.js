@@ -13,8 +13,7 @@
 // Guthan the Infested's equipment, Infestation (WIKI: Guthan the Infested's equipment): "Successful attacks have a
 // 25% chance of healing the wielder an amount of Hitpoints equal to the damage dealt", and "Players wearing Guthan's
 // set with the amulet of the damned will be able to heal 10 above their base Hitpoints level."
-// - Rolled as the attack is made, on the damage the hit was rolled for, as the Amulet of blood fury's heal is
-//   (launch.js, applyBloodFuryHeal). inferred: on melee attacks only, as the set's weapon makes no other.
+// - Inferred: check the melee equipment at launch and roll at impact after the target's damage limits.
 // - Not shown: the effect's graphic on the target.
 //
 // Verac the Defiled's equipment, Defiler (WIKI: Verac the Defiled's equipment): "Attacks have a 25% chance of having
@@ -118,13 +117,18 @@ export function rollDharokRecoil(player, damage, roll) {
 export const wearsDamnedKarilSet = (equipment) => wearsDamnedAmulet(equipment) && wearsSet(equipment, karilSet);
 export const wearsDamnedAhrimSet = (equipment) => wearsDamnedAmulet(equipment) && wearsSet(equipment, ahrimSet);
 
+export function getGuthanOverheal(equipment) {
+  if (!wearsGuthanSet(equipment)) return undefined;
+  return amuletOfTheDamnedIds.has(equipment.amulet) ? GUTHAN_DAMNED_OVERHEAL : 0;
+}
+
 /**
  * Infestation, for one landed melee hit of `damage`: the player's Hitpoints after it, or null when the set is not
  * worn, the hit dealt nothing or the quarter chance did not come up. `roll` is drawn only for a hit that could heal.
  */
-export function rollGuthanHeal(player, attackStyle, damage, roll) {
-  if (attackStyle !== "melee" || damage <= 0 || !wearsGuthanSet(player.equipment) || roll() >= GUTHAN_HEAL_CHANCE) return null;
-  const ceiling = player.vitals.maxHp + (amuletOfTheDamnedIds.has(player.equipment.amulet) ? GUTHAN_DAMNED_OVERHEAL : 0);
+export function rollGuthanHeal(player, attackStyle, damage, roll, overheal = getGuthanOverheal(player.equipment)) {
+  if (attackStyle !== "melee" || damage <= 0 || overheal === undefined || roll() >= GUTHAN_HEAL_CHANCE) return null;
+  const ceiling = player.vitals.maxHp + overheal;
   // A player already over the ceiling (a brew) keeps what they have.
   return Math.max(player.vitals.hp, Math.min(ceiling, player.vitals.hp + damage));
 }

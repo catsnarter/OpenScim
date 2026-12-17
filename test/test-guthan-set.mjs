@@ -6,11 +6,28 @@ import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
 import { attack, boss, meleeGear } from "../tools/determinism/scenarios/common.mjs";
 
 await loadEnvironment();
-const { rollGuthanHeal, wearsGuthanSet } = await import("../client/engine/barrowsSets.js");
+const { rollGuthanHeal, wearsGuthanSet, getGuthanOverheal } = await import("../client/engine/barrowsSets.js");
 
 const set = { head: 4724, weapon: 4726, body: 4728, legs: 4730 };
 const wearer = (hp, equipment = set) => ({ equipment, vitals: { hp, maxHp: 99 } });
 const never = () => assert.fail("no roll is drawn for a hit that cannot heal");
+
+// Switch gear after launch. Infestation uses the launch setup and only the damage that reached the target.
+const { CombatSystem } = await import("../client/engine/CombatSystem.js");
+function impact(hp, flatArmour, roll) {
+  const player = { ...wearer(50, {}), kind: "player", id: "player", alive: true, stats: { hitpoints: { current: 50 } } };
+  const npc = { kind: "npc", id: "npc", position: [1, 1], alive: true, vitals: { hp, maxHp: hp }, formulaStats: { defensive: { flatArmour } } };
+  const combat = new CombatSystem();
+  combat.random = roll;
+  combat.applyHit({ tick: 1, actors: new Map([[player.id, player], [npc.id, npc]]), pendingHits: [] }, player, npc, {
+    rolledDamage: 20, accuracySucceeded: true, style: "melee", equipmentHitEffects: { guthanOverheal: getGuthanOverheal(set) },
+  }, { events: { emit() {}, setCurrentTick() {} } });
+  assert.equal(player.stats.hitpoints.current, player.vitals.hp);
+  return player.vitals.hp - 50;
+}
+assert.equal(impact(1, 0, () => 0), 1, "overkill heals only the last hitpoint");
+assert.equal(impact(50, 20, never), 0, "fully absorbed hits cannot heal");
+assert.equal(impact(50, 8, () => 0), 12, "armour reduces healing");
 
 assert.ok(wearsGuthanSet(set));
 assert.ok(wearsGuthanSet({ head: 4907, weapon: 4910, body: 4918, legs: 4923 }), "degraded pieces count");
