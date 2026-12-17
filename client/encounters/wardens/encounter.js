@@ -232,6 +232,9 @@ export class WardensEncounter {
     this.zebakStyle = null;
     this.brokenAt = null;
     this.dormantAt = this.defeatedAt = this.backdropAt = null;
+    // A full fight puts the statue to sleep 15 ticks before the shield
+    // forms (waking deadline - 15), so its 2217 glow is already running.
+    if (this.phase === "shield") this.dormantAt = -15;
     this.castStyle = null;
     this.lastSlamAt = null;
     this.fireball = null;
@@ -449,6 +452,12 @@ export class WardensEncounter {
     this.bursts = [];
     if (this.outcome.phase !== "active") return [];
     if (this.phase === "core" && c.tick >= this.window.closesAt) this.closeCore(c);
+    // Starts past Phase 1 open with what the full fight cues on arrival.
+    if (!this.markers.length && this.phase === "shield") {
+      cue(c, "pillar", "charge");
+      this.mark("Phase 2");
+    }
+    if (!this.markers.length && this.phase === "final") this.mark("Phase 3");
     if (this.phase === "waking" && c.tick === this.deadline - 15) {
       // OBS broken obelisk to powered Warden is two ticks. Leave the
       // statue in view through the wake animation before it moves.
@@ -578,7 +587,6 @@ export class WardensEncounter {
     this.chargeOnRise = false;
     if (!this.downs) {
       this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
-      if (this.config.wardenStart === "shield") cue(c, "pillar", "charge");
     } else this.beamAt = c.tick + this.beamRemaining;
     this.lastShieldHit = c.tick;
     if (this.config.wardenHints) say(c, "shield", "Use " + this.style);
