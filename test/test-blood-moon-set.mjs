@@ -36,13 +36,16 @@ assert.equal(getBloodragerAttackSpeed(wearer({ ...set, head: 10828 }), "melee_sl
 
 // In a fight: the ticks between one attack and the next. Yama stands as a training dummy.
 const dummy = { yamaMageRange: false, yamaMelee: false, waves: false, fireballs: false, voidFlares: false };
-async function delays(equipment) {
+async function delays(equipment, protectedTarget = false) {
   const found = [];
   let last;
   await runScenario(
     { name: "blood-moon", kind: "yama_p3", seed: 23, ticks: 400, mechanics: dummy, inventory: [], equipment, script: (tick, api) => tick % 40 === 1 && boss(api) && attack(api, boss(api).id) },
     {
       onTick(tick, engine) {
+        if (tick === 1 && protectedTarget) {
+          engine.encounterRules = { ...engine.encounterRules, isPlayerAttackProtected: () => true };
+        }
         const next = engine.combatSystem.getNextAttackTick(engine.player().id);
         if (next !== undefined && next !== last) {
           if (last !== undefined) found.push(next - last);
@@ -61,4 +64,7 @@ const sooner = inSet.filter((delay) => delay === 3).length / inSet.length;
 assert.ok(sooner > 0.02 && sooner < 0.5, `${(100 * sooner).toFixed(1)}% of attacks came a tick sooner`);
 const partSet = await delays({ ...worn, head: meleeGear.equipment.head });
 assert.deepEqual([...new Set(partSet)], [4], "without the helm every attack is 4 ticks after the last");
+const protectedDelays = await delays(worn, true);
+assert.ok(protectedDelays.length >= 60);
+assert.deepEqual([...new Set(protectedDelays)], [4], "a protected target gives no Bloodrager speedup");
 console.log("ok");

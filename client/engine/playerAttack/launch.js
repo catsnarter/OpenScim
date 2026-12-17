@@ -15,7 +15,7 @@ import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../.
 import { getBloodragerAttackSpeed } from "../bloodMoonSet.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
-import { getActiveSpell, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
+import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
 import { scheduleNpcRetaliation } from "../npcRetaliation.js";
 import { isTileInsideFootprint, getDistanceToFootprint, hasLineOfSight, isTileInAttackRange } from "../attackRange.js";
 import { isActorAlive, isNpcAttackableAtTick, isActorAliveOrDeathPending } from "../npcState.js";
@@ -29,26 +29,64 @@ import {
 } from "../specialAttacks.js";
 import { NO_ATTACK_RESOURCES, resolveAttackResources } from "../attackResources.js";
 import { getAmmoRefusalMessage } from "../ammunition.js";
+import { getRequiredMagicLevel } from "../spells.js";
 import { ZORYAS_FLOW_ATTACK_SPEED, isZoryasTome, getZoryasFlowAttacks, getZoryasFlowAfterAttack } from "../zoryasFlow.js";
 import { isConflictionGauntletsAttack, isSameConflictionAttack } from "./projection.js";
 import { getChinchompaAreaConfig } from "./formula.js";
 import { planPlayerAttack, summarizePrimaryHitAccuracy, rollAttackPlanOutcome } from "./planPlayerAttack.js";
-import { isRatBoneWeapon } from "./profiles.js";
+import { isRatBoneWeapon, isKerisWeapon } from "./profiles.js";
 // WIKI (Crumble Undead), its chatbox line on a target that is not undead.
 const CRUMBLE_UNDEAD_REFUSAL = "This spell only affects skeletons, zombies, ghosts and shades.";
+// What the game says when an attack has nothing to fire or cast with (resolveAttackResources' reason). The wrong
+// ammunition line is OBS (TFA recordings: "with your bow", "with your crossbow"; "weapon" for anything else is
+// inferred). The no ammunition line is WIKI (Ammunition, trivia: "certain weapons" give it; the ammo slot is the
+// "quiver", which is where atlatl darts are worn too). The spell lines are the game's as remembered, not recorded
+// (inferred), and the level is the spell's (spells.js). A reason not listed here (a spell of another book) stays as
+// silent as it was.
+function getResourceRefusalMessage(resources, weaponId) {
+  switch (resources.reason) {
+    case "no-ammo":
+      return "There is no ammo left in your quiver.";
+    case "wrong-ammo": {
+      const category = getWeaponCategory(weaponId);
+      const weaponName = category === "bow" || category === "crossbow" ? category : "weapon";
+      return "You can't use that ammo with your " + weaponName + ".";
+    }
+    case "missing-runes":
+      return "You do not have enough runes to cast this spell.";
+    case "missing-level": {
+      const level = getRequiredMagicLevel(resources.spellId);
+      return level ? "You need a Magic level of " + level + " to cast this spell." : null;
+    }
+    default:
+      return null;
+  }
+}
 // The hand an Ascension crossbows shot takes on `tick` (OBS: see performPlayerAutoAttack's use).
 const ASCENSION_CROSSBOWS_RESET_TICKS = 9;
 function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
 }
-// The special switched on is an instant attack the player has the energy for (inferred: the energy checked before
-// any encounter's cost multiplier).
-function isInstantAttackSpecialReady(player) {
+// The energy a special costs, after the encounter's cost multiplier (`specialAttacks.energyCostMultiplier`).
+function resolveSpecialAttackEnergyCost(definition, player, deps) {
+  const energyCost = definition.energyCost ?? 50;
+  const energyCostMultiplier = resolveValueOrCallback(deps.encounterRules?.specialAttacks?.energyCostMultiplier, {
+    tick: deps.world.tick,
+    player: player,
+    world: deps.world,
+  });
+  return undefined === energyCostMultiplier ? energyCost : Math.max(0, Math.floor(energyCost * energyCostMultiplier));
+}
+// The special switched on is an instant attack the player has the energy for, at the cost the attack spends.
+function isInstantAttackSpecialReady(player, deps) {
   if (!player.isSpecialAttackActive) return false;
   const itemId = getEquippedSpecialAttackItemId(player.equipment);
   const definition = itemId === undefined ? undefined : getSpecialAttackDefinition(itemId);
-  return definition?.instantAttack === true && (player.specialAttack?.energy ?? 0) >= (definition.energyCost ?? 50);
+  return (
+    definition?.instantAttack === true &&
+    (player.specialAttack?.energy ?? 0) >= resolveSpecialAttackEnergyCost(definition, player, deps)
+  );
 }
 // The Arceuus spells that only demons can be targeted with, and what is said on another target (see their use).
 const demonbaneSpellNames = new Set(["Inferior Demonbane", "Superior Demonbane", "Dark Demonbane"]);
@@ -466,6 +504,8 @@ function launchPlayerAttack(attack) {
     forcedMisses: supplementalTarget.hits.map((hit) => isAttackRejectedByEncounter(attack, supplementalTarget.target, hit)),
   }));
   const sunKerisMelee = attack.player.equipment.weapon === 27291 && attack.formulaStyle.startsWith("melee_") && !attack.isSpecialAttack; // Keris partisan of the sun
+  // Any keris or keris partisan (profiles.js, kerisWeaponIdSet): the line of its critical hit.
+  const kerisMelee = isKerisWeapon(attack.player.equipment.weapon) && attack.formulaStyle.startsWith("melee_") && !attack.isSpecialAttack;
   const onKillEffect = attack.isSpecialAttack ? attack.specialAttackDef?.onKillEffect :
     sunKerisMelee && attack.deps.encounterRules?.isTombsOfAmascut ? {sunKerisHeal:true} : undefined;
   const hpAtLaunch = attack.target.vitals.hp;
@@ -479,6 +519,10 @@ function launchPlayerAttack(attack) {
       29007 === normalizeOptionalItemId(equipment.legs), // Eclipse Moon tassets
   };
   const primaryLanded = !forcedMiss && primaryHit.accurate;
+  // A protected or rejected attack misses with both hits. It consumes no Bloodrager rolls.
+  const attackSpeed = forcedMiss || attack.isSpecialAttack
+    ? attack.finalSpeed
+    : getBloodragerAttackSpeed(attack.player, attack.formulaStyle, attack.finalSpeed, attack.hits.filter((hit) => hit.accurate).length, random);
   // Sanguinesti staff (the holy one is its variant): 1 in 5 that a successful hit deals 8 more damage and heals half
   // of what it dealt, the 8 included (WIKI: Sanguinesti staff, as changed on 22 July 2026; its healing formula has
   // the 8 in the heal). The heal comes at launch, as the blood spells' does here (inferred). The impact is spot
@@ -502,7 +546,7 @@ function launchPlayerAttack(attack) {
     playerDamageOnNpc: attack.deps.encounterRules?.playerDamageOnNpc,
     outgoingDamageMultiplier: attack.outgoingDamageMultiplier,
     specDamageMultiplier: attack.specialAttackDamageMultiplier,
-    getAttackSpeed: () => attack.finalSpeed,
+    getAttackSpeed: () => attackSpeed,
     ...(attack.attackOnCooldown ? { attackOnCooldown: attack.attackOnCooldown } : {}),
     ...(attack.keepsReady ? { keepsReady: true } : {}),
     resolveAttack: () => ({
@@ -537,7 +581,7 @@ function launchPlayerAttack(attack) {
     }),
     onDamageApplied: (damageApplication) => attack.deps.onDamageApplied(damageApplication),
     onAttackStarted: () => {
-      if (sunKerisMelee && primaryLanded && primaryHit.procActivated) {
+      if (kerisMelee && primaryLanded && primaryHit.procActivated) {
         attack.deps.tickEvents.emit({
           type: "game_message",
           kind: "game",
@@ -1069,7 +1113,7 @@ function performPlayerAutoAttack(player, deps) {
   // of Mokhaiotl's larvae and volatile earth). Without the rule, none is.
   // A special that is an instant attack (the Granite maul's Quick Smash) is made at once, cooling down or not, and
   // costs the weapon no time: the timer is kept, and a ready weapon starts none (specialAttackDefinitions.js).
-  const instantAttackSpecial = isInstantAttackSpecialReady(player);
+  const instantAttackSpecial = isInstantAttackSpecialReady(player, deps);
   const attackOnCooldown = onCooldown
     ? (instantAttackSpecial ? { keepCooldown: true } : deps.encounterRules?.playerAttackOnCooldown?.(target, deps.world.tick))
     : undefined;
@@ -1120,15 +1164,7 @@ function performPlayerAutoAttack(player, deps) {
     }
   }
   if (isSpecialAttackActive && undefined !== specialAttackDef) {
-    let energyCost = specialAttackDef.energyCost ?? 50;
-    const energyCostMultiplier = resolveValueOrCallback(deps.encounterRules?.specialAttacks?.energyCostMultiplier, {
-      tick: deps.world.tick,
-      player: player,
-      world: deps.world,
-    });
-    if (undefined !== energyCostMultiplier) {
-      energyCost = Math.max(0, Math.floor(energyCost * energyCostMultiplier));
-    }
+    const energyCost = resolveSpecialAttackEnergyCost(specialAttackDef, player, deps);
     specialAttackAfterSpend = spendSpecialAttackEnergy(player.specialAttack, energyCost);
   }
   const isSpecialAttack = specialAttackAfterSpend !== null;
@@ -1161,12 +1197,14 @@ function performPlayerAutoAttack(player, deps) {
         activeSpell: activeSpell?.name ?? null,
       });
   if (resources.kind === "unavailable") {
-    // Ammunition the weapon cannot fire: the game says so and the attack is given up, as there.
+    // Ammunition the weapon cannot fire, none at all, or a spell without its runes or level: the game says so and
+    // the attack is given up, as there. Before this the player stood still and was told nothing.
     const ammoRefusal = manualCastSpell ? null : getAmmoRefusalMessage(player.equipment.weapon, (deps.combatSupplies.equippedAmmo ?? deps.combatSupplies.quiverAmmo)?.id);
-    if (ammoRefusal) {
-      deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: ammoRefusal }] });
+    const refusal = ammoRefusal ?? getResourceRefusalMessage(resources, player.equipment.weapon);
+    if (refusal) {
+      deps.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text: refusal }] });
     }
-    if (manualCastSpell || ammoRefusal) {
+    if (manualCastSpell || refusal) {
       clearPlayerAttackTarget(player);
     }
     return;
@@ -1501,10 +1539,7 @@ function performPlayerAutoAttack(player, deps) {
     formulaStyle: formulaStyle,
     styleIndex: selectedAttackStyleIndex,
     finalStyle: finalStyle,
-    // The Blood Moon set's Bloodrager: a tick sooner after an attack that landed, a third of the time (bloodMoonSet.js).
-    finalSpeed: isSpecialAttack
-      ? finalSpeed
-      : getBloodragerAttackSpeed(player, formulaStyle, finalSpeed, primaryOutcome.hits.filter((hit) => hit.accurate).length, random),
+    finalSpeed: finalSpeed,
     resources: resources,
     conflictionAttack: conflictionAttack,
     spellId: spellId,
