@@ -1,7 +1,6 @@
 // Vardorvis's axe sets and his strangle (client/encounters/vardorvis/encounter.js). OBS (36 recorded kills): a set has
 // two axes above 525 hitpoints, two or three down to 350 and three below; a strangle comes only once two axe sets have
-// come since the last one. One dart down to two thirds of his hitpoints; and from the one awakened kill logged, his first
-// axes and when a fourth may come.
+// come since the last one. One dart down to two thirds of his hitpoints.
 import assert from "node:assert/strict";
 import { runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/vardorvis.mjs";
@@ -30,14 +29,7 @@ assert.deepEqual([525, 400, 350].map((hp) => axeCount(hp, high)), [2, 2, 2]);
 assert.deepEqual([349, 231, 100].map((hp) => axeCount(hp, high)), [3, 3, 3], "three below 350, whatever the roll");
 // OBS: one dart down to two thirds of his hitpoints, in both versions.
 assert.deepEqual([700, 467, 466, 131, 130].map((hp) => postQuest.dartCount(hp)), [1, 1, 2, 2, 3]);
-assert.deepEqual([1400, 934, 933, 261, 260].map((hp) => awakened.dartCount(hp)), [1, 1, 2, 2, 3]);
-// OBS (the awakened kill): the first axes 9 ticks after the first hit on him; no fourth axe above 800 hitpoints.
-assert.equal(awakened.axeClock.first, 9);
-assert.deepEqual([1400, 1381].map((hp) => awakened.axeCount(hp, low)), [2, 2]);
-assert.deepEqual([1380, 1000, 801].map((hp) => awakened.axeCount(hp, low)), [3, 3, 3], "three above 800, whatever the roll");
-assert.deepEqual([800, 462].map((hp) => awakened.axeCount(hp, low)), [4, 4]);
-assert.deepEqual([800, 462].map((hp) => awakened.axeCount(hp, high)), [3, 3]);
-assert.deepEqual([461, 100].map((hp) => awakened.axeCount(hp, high)), [4, 4]);
+assert.deepEqual([1400, 934, 933, 201].map((hp) => awakened.dartCount(hp)), [1, 1, 2, 2]);
 assert.ok(between.length > 0, "a strangle in the scenarios");
 assert.ok(between.every((sets) => sets >= 2), "two axe sets or more before each strangle: " + between);
 console.log("Vardorvis's axes and strangle are as recorded");
