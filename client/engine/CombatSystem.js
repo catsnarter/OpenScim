@@ -1,3 +1,4 @@
+import { rollGuthanHeal } from "./barrowsSets.js";
 import { applyBulwarkBlock } from "./bulwark.js";
 import { logger } from "../util/logger.js";
 import { resolveRolledDamage, applyPrayerReduction, isCorrectProtectionPrayer, applyFlatArmour } from "./damage.js";
@@ -953,6 +954,14 @@ var CombatSystem = class {
       }
     }
     if (attack.equipmentHitEffects && this.isPlayer(attacker) && this.isNpc(target)) {
+      const { guthanOverheal } = attack.equipmentHitEffects;
+      if (guthanOverheal !== undefined && attack.accuracySucceeded) {
+        const healed = rollGuthanHeal(attacker, attack.style, appliedDamage.effectiveDamage, this.random, guthanOverheal);
+        if (healed !== null) {
+          attacker.vitals.hp = healed;
+          attacker.stats.hitpoints.current = healed;
+        }
+      }
       const equipmentHitParams = {
         snapshot: attack.equipmentHitEffects,
         accurate: attack.accuracySucceeded,

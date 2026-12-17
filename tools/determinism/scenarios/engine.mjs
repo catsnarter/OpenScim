@@ -115,7 +115,7 @@ const gearStages = [
 ];
 
 const consumables = [
-  7510 /* Dwarven rock cake */, 385 /* Shark: the engine has no entry for it, nothing happens */, 3144 /* Cooked karambwan */, 13441 /* Anglerfish */, 29143 /* Cooked moonlight antelope */,
+  7510 /* Dwarven rock cake */, 385 /* Shark */, 3144 /* Cooked karambwan */, 13441 /* Anglerfish */, 29143 /* Cooked moonlight antelope */,
   6685 /* Saradomin brew(4) */, 3024 /* Super restore(4) */, 2434 /* Prayer potion(4) */, 2444 /* Ranging potion(4) */,
   12695 /* Super combat potion(4) */, 23685 /* Divine super combat potion(4) */, 23733 /* Divine ranging potion(4) */,
   22461 /* Bastion potion(4) */, 27629 /* Forgotten brew(4) */, 27641 /* Saturated heart */, 12625 /* Stamina potion(4) */,
@@ -284,7 +284,7 @@ function movementWithoutArena(engineModule, objTypeLoader, registry, controlsOf,
  */
 function prayerProjection(engineModule, objTypeLoader) {
   const level = (max) => ({ current: max, max });
-  const held = [item.prayerPotion, item.saradominBrew, item.superRestore, item.shark, item.prayerPotion];
+  const held = [item.prayerPotion, item.saradominBrew, item.superRestore, item.dragonArrow /* not a consumable */, item.prayerPotion];
   const inventory = engineModule.createEmptyInventory();
   held.forEach((id, slot) => (inventory[slot] = { id }));
   const engine = engineModule.createSimulationEngine({
@@ -889,6 +889,27 @@ export const scenarios = [
     },
   },
   {
+    // Tonalztics of Ralos (WIKI: Tonalztics of Ralos): the charged glaive hits twice, each up to three quarters of the
+    // maximum ranged hit; Division, at 50%, is the same throw with half as much accuracy again, and each of its hits
+    // that lands takes an eighth of the target's Magic level off its Defence. Ordinary throws to tick 60, then
+    // Divisions, then the uncharged glaive's single hit from tick 180.
+    name: "engine/tonalztics-of-ralos",
+    kind: "yama_p3",
+    seed: 61,
+    ticks: 240,
+    mechanics: { ...dummy, infiniteSpecialAttack: true },
+    ...rangedGear,
+    equipment: { ...rangedGear.equipment, weapon: 28922 /* Tonalztics of Ralos */ },
+    supplies: {},
+    inventory: [28919 /* Tonalztics of Ralos (uncharged) */],
+    script(tick, api) {
+      if (tick === 1) (offensive(api, "Rigour"), attack(api, boss(api).id));
+      if (tick === 180) (equip(api, 0, "weapon"), attack(api, boss(api).id));
+      const wantSpecial = tick >= 60 && tick < 180;
+      if (api.player().isSpecialAttackActive !== wantSpecial) special(api);
+    },
+  },
+  {
     // Four melee specials (WIKI: each weapon's page): the dragon mace's Shatter (+25% accuracy, +50% damage, 25%), the
     // dragon sword's Wild Stab (+25% and +25%, 40%), the Saradomin sword's Saradomin's Lightning (+10% damage and
     // 1-16 more when the hit lands, 100%) and the dragon longsword's Cleave (+25% max hit, 25%). Sixty ticks each:
@@ -1216,6 +1237,27 @@ export const scenarios = [
       if (tick === 1) (special(api), attack(api, boss(api).id));
       if (tick === 5) special(api);
       if (tick === 20) special(api);
+    },
+  },
+  {
+    // The twin weapons: two hits an attack, each up to half the max hit (WIKI: Multi-hit weapons). Sulphur blades,
+    // then 24 ticks each of the Glacial temotli, the Earthbound tecpatl, the Infernal tecpatl and Torag's hammers.
+    name: "engine/twin-weapons",
+    kind: "yama_p3",
+    seed: 77,
+    ticks: 120,
+    mechanics: dummy,
+    equipment: { ...meleeGear.equipment, weapon: 29084 /* Sulphur blades */, shield: undefined },
+    inventory: [29889 /* Glacial temotli */, 30957 /* Earthbound tecpatl */, 33243 /* Infernal tecpatl */, 4747 /* Torag's hammers */],
+    script(tick, api) {
+      if (tick === 1) {
+        offensive(api, "Piety");
+        attack(api, boss(api).id);
+      }
+      eachPeriod(tick, 24, 24, 4, (index) => {
+        equip(api, index, "weapon");
+        attack(api, boss(api).id);
+      });
     },
   },
   {
