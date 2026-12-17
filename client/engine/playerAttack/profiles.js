@@ -1,6 +1,7 @@
 import { getCanonicalEquipmentId, getEquipmentDefinition } from "../../data/equipment.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { variantArrowsByItemId } from "../ammunition.js";
+import { wearsVeracSet, VERAC_EFFECT_CHANCE_PERCENT, VERAC_EXTRA_DAMAGE } from "../barrowsSets.js";
 import { hasSpecialAttack, getSpecialAttackDefinition } from "../../data/specialAttackDefinitions.js";
 import {
   ECLIPSE_SPECIAL_FORMULA_GAP,
@@ -1119,10 +1120,11 @@ function selectPlayerAttackProfile(profileInput) {
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
   const inquisitorAdjustedProfile = inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio);
-  return applyColossalBladeBonus(
+  const sizedProfile = applyColossalBladeBonus(
     applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput),
     canonicalInput,
   );
+  return applyVeracSet(sizedProfile, profileInput);
 }
 // WIKI (Colossal blade): its passive effect "increases the wielder's maximum hit against larger enemies", by twice the
 // monster's size, "at most by 10 (at a monster size of 5)"; it "does stack with the bonus granted by Black mask". A
@@ -1135,6 +1137,20 @@ function applyColossalBladeBonus(profile, canonicalInput) {
   }
   const sizeBonus = 2 * Math.min(Math.max(canonicalInput.targetSize ?? 1, 1), 5);
   return { ...profile, maxHitFlatBonus: (profile.maxHitFlatBonus ?? 0) + sizeBonus };
+}
+// Verac's set (barrowsSets.js): a quarter of its melee attacks are a hit that makes no accuracy roll. `profileInput`
+// as given: a degraded flail is an item of its own.
+function applyVeracSet(profile, profileInput) {
+  if (
+    profile === null ||
+    profile.kind !== "singleHit" ||
+    profile.hit.proc !== undefined ||
+    !profileInput.formulaStyle?.startsWith("melee_") ||
+    !wearsVeracSet({ head: profileInput.headId, weapon: profileInput.weaponId, body: profileInput.bodyId, legs: profileInput.legsId })
+  ) {
+    return profile;
+  }
+  return { ...profile, hit: { ...profile.hit, proc: { kind: "veracHit", chancePercent: VERAC_EFFECT_CHANCE_PERCENT, extraDamage: VERAC_EXTRA_DAMAGE } } };
 }
 // WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
 // "effective against all types of rats by adding 10 damage to the player's

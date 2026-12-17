@@ -13,6 +13,7 @@ import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
 import { getBloodragerAttackSpeed } from "../bloodMoonSet.js";
+import { getDharokDamageMultiplier, getGuthanOverheal } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -510,7 +511,10 @@ function launchPlayerAttack(attack) {
     sunKerisMelee && attack.deps.encounterRules?.isTombsOfAmascut ? {sunKerisHeal:true} : undefined;
   const hpAtLaunch = attack.target.vitals.hp;
   const equipment = attack.player.equipment;
+  // Snapshot the set and amulet at launch. Damage is known only at impact.
+  const guthanOverheal = attack.finalStyle === "melee" ? getGuthanOverheal(equipment) : undefined;
   const equipmentHitEffects = {
+    ...(guthanOverheal === undefined ? {} : { guthanOverheal }),
     eclipseBurn:
       "ranged" === attack.formulaStyle &&
       29000 === normalizeOptionalItemId(equipment.weapon) && // Eclipse atlatl
@@ -606,7 +610,7 @@ function launchPlayerAttack(attack) {
       if (sanguinestiHeals) {
         healPlayerFromDamageDealt(attack, { percentOfDamage: 50, minimumHeal: 0 }, primaryHit.damage);
       }
-      applyBloodFuryHeal(attack, [
+      const launchedHits = [
         {
           hit: primaryHit,
           landed: primaryLanded,
@@ -615,7 +619,8 @@ function launchPlayerAttack(attack) {
           hit: followUpHit,
           landed: !forcedMiss && followUpHit.accurate,
         })),
-      ]);
+      ];
+      applyBloodFuryHeal(attack, launchedHits);
       if (attack.onLaunchEffects && attack.onLaunchEffects.length > 0) {
         const player = attack.player;
         const target = attack.target;
@@ -1270,7 +1275,9 @@ function performPlayerAutoAttack(player, deps) {
     player: player,
     world: deps.world,
   };
-  const outgoingDamageMultiplier = resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1;
+  // With the encounter's own multiplier goes Dharok's set's, taken as the attack is made (barrowsSets.js).
+  const outgoingDamageMultiplier =
+    (resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1) * getDharokDamageMultiplier(player, formulaStyle);
   const specialAttackDamageMultiplier = isSpecialAttack
     ? (resolveValueOrCallback(deps.encounterRules?.specialAttacks?.damageMultiplier, encounterContext) ?? 1)
     : 1;
