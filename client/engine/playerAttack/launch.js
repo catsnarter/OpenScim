@@ -12,6 +12,7 @@ import { getCanonicalEquipmentId } from "../../data/equipment.js";
 import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
+import { getBloodragerAttackSpeed } from "../bloodMoonSet.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -518,6 +519,10 @@ function launchPlayerAttack(attack) {
       29007 === normalizeOptionalItemId(equipment.legs), // Eclipse Moon tassets
   };
   const primaryLanded = !forcedMiss && primaryHit.accurate;
+  // A protected or rejected attack misses with both hits. It consumes no Bloodrager rolls.
+  const attackSpeed = forcedMiss || attack.isSpecialAttack
+    ? attack.finalSpeed
+    : getBloodragerAttackSpeed(attack.player, attack.formulaStyle, attack.finalSpeed, attack.hits.filter((hit) => hit.accurate).length, random);
   // Sanguinesti staff (the holy one is its variant): 1 in 5 that a successful hit deals 8 more damage and heals half
   // of what it dealt, the 8 included (WIKI: Sanguinesti staff, as changed on 22 July 2026; its healing formula has
   // the 8 in the heal). The heal comes at launch, as the blood spells' does here (inferred). The impact is spot
@@ -541,7 +546,7 @@ function launchPlayerAttack(attack) {
     playerDamageOnNpc: attack.deps.encounterRules?.playerDamageOnNpc,
     outgoingDamageMultiplier: attack.outgoingDamageMultiplier,
     specDamageMultiplier: attack.specialAttackDamageMultiplier,
-    getAttackSpeed: () => attack.finalSpeed,
+    getAttackSpeed: () => attackSpeed,
     ...(attack.attackOnCooldown ? { attackOnCooldown: attack.attackOnCooldown } : {}),
     ...(attack.keepsReady ? { keepsReady: true } : {}),
     resolveAttack: () => ({
