@@ -8,15 +8,17 @@ import { attack, boss, item, magicGear, meleeGear, rangedGear } from "../tools/d
 await loadEnvironment();
 const { selectPlayerAttackProfile } = await import("../client/engine/playerAttack/profiles.js");
 
+const { planPlayerAttack, summarizePrimaryHitAccuracy } = await import("../client/engine/playerAttack/planPlayerAttack.js");
 const dummy = { yamaMageRange: false, yamaMelee: false, waves: false, fireballs: false, voidFlares: false };
 // The damage preview of a setup, attacking Yama as a training dummy, and the engine's own stats of the worn items.
-async function preview(setup) {
+async function preview(setup, inspect) {
   let result;
   await runScenario(
     { name: "passives", kind: "yama_p3", seed: 5, ticks: 4, mechanics: dummy, inventory: [], ...setup, script: (tick, api) => tick === 1 && attack(api, boss(api).id) },
     {
       onTick(tick, engine) {
         if (tick !== 3) return;
+        inspect?.(engine);
         const worn = Object.values(engine.player().equipment).filter((id) => id !== undefined);
         result = { ...engine.getAdjustedTheoreticalDps(), meleeStrength: worn.reduce((total, id) => total + (engine.lookupItemStats(id)?.meleeStrength ?? 0), 0) };
       },
@@ -45,7 +47,25 @@ const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected
 // The Brimstone ring: a quarter of magic attacks roll against nine tenths of the defence roll.
 {
   const plain = await preview({ equipment: { ...magicGear.equipment, ring: item.lightbearer } });
-  const ringed = await preview({ equipment: { ...magicGear.equipment, ring: 22975 } });
+  // Compare identical targets so only the intended target's ring bonus can change the odds.
+  const chances = [];
+  const ringed = await preview({ equipment: { ...magicGear.equipment, ring: 22975 } }, (engine) => {
+    const player = engine.player();
+    const target = engine.worldState.getNpc(engine.getAttackTarget());
+    for (const isPrimaryTarget of [true, false]) {
+      const plan = planPlayerAttack({
+        player, target, isPrimaryTarget, formulaStyle: "magic",
+        resources: { kind: "none" },
+        attackSpeedTicks: 5, // WIKI: Tumeken's shadow
+        delivery: { style: "magic", attackKind: "magic", impactDelayTicks: 0 },
+        application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+        manualCast: false, isSpecialAttack: false,
+      }, false, false);
+      chances.push(summarizePrimaryHitAccuracy(plan, { hits: [] }).chance);
+    }
+  });
+  near(chances[0], ringed.accuracy, "primary target gets the passive");
+  near(chances[1], chance(ringed.baseAttackRoll, ringed.baseDefenceRoll), "secondary keeps full defence");
   near(plain.accuracy, chance(plain.baseAttackRoll, plain.baseDefenceRoll), "without the ring");
   // The ring's own +6 Magic attack is in the roll it reports.
   assert.ok(ringed.baseAttackRoll > plain.baseAttackRoll);
