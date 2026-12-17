@@ -67,13 +67,25 @@ function getAscensionCrossbowsHand(lastShot, tick) {
   if (lastShot === undefined || tick - lastShot.tick >= ASCENSION_CROSSBOWS_RESET_TICKS) return "right";
   return lastShot.hand === "right" ? "left" : "right";
 }
-// The special switched on is an instant attack the player has the energy for (inferred: the energy checked before
-// any encounter's cost multiplier).
-function isInstantAttackSpecialReady(player) {
+// The energy a special costs, after the encounter's cost multiplier (`specialAttacks.energyCostMultiplier`).
+function resolveSpecialAttackEnergyCost(definition, player, deps) {
+  const energyCost = definition.energyCost ?? 50;
+  const energyCostMultiplier = resolveValueOrCallback(deps.encounterRules?.specialAttacks?.energyCostMultiplier, {
+    tick: deps.world.tick,
+    player: player,
+    world: deps.world,
+  });
+  return undefined === energyCostMultiplier ? energyCost : Math.max(0, Math.floor(energyCost * energyCostMultiplier));
+}
+// The special switched on is an instant attack the player has the energy for, at the cost the attack spends.
+function isInstantAttackSpecialReady(player, deps) {
   if (!player.isSpecialAttackActive) return false;
   const itemId = getEquippedSpecialAttackItemId(player.equipment);
   const definition = itemId === undefined ? undefined : getSpecialAttackDefinition(itemId);
-  return definition?.instantAttack === true && (player.specialAttack?.energy ?? 0) >= (definition.energyCost ?? 50);
+  return (
+    definition?.instantAttack === true &&
+    (player.specialAttack?.energy ?? 0) >= resolveSpecialAttackEnergyCost(definition, player, deps)
+  );
 }
 // The Arceuus spells that only demons can be targeted with, and what is said on another target (see their use).
 const demonbaneSpellNames = new Set(["Inferior Demonbane", "Superior Demonbane", "Dark Demonbane"]);
@@ -1096,7 +1108,7 @@ function performPlayerAutoAttack(player, deps) {
   // of Mokhaiotl's larvae and volatile earth). Without the rule, none is.
   // A special that is an instant attack (the Granite maul's Quick Smash) is made at once, cooling down or not, and
   // costs the weapon no time: the timer is kept, and a ready weapon starts none (specialAttackDefinitions.js).
-  const instantAttackSpecial = isInstantAttackSpecialReady(player);
+  const instantAttackSpecial = isInstantAttackSpecialReady(player, deps);
   const attackOnCooldown = onCooldown
     ? (instantAttackSpecial ? { keepCooldown: true } : deps.encounterRules?.playerAttackOnCooldown?.(target, deps.world.tick))
     : undefined;
@@ -1147,15 +1159,7 @@ function performPlayerAutoAttack(player, deps) {
     }
   }
   if (isSpecialAttackActive && undefined !== specialAttackDef) {
-    let energyCost = specialAttackDef.energyCost ?? 50;
-    const energyCostMultiplier = resolveValueOrCallback(deps.encounterRules?.specialAttacks?.energyCostMultiplier, {
-      tick: deps.world.tick,
-      player: player,
-      world: deps.world,
-    });
-    if (undefined !== energyCostMultiplier) {
-      energyCost = Math.max(0, Math.floor(energyCost * energyCostMultiplier));
-    }
+    const energyCost = resolveSpecialAttackEnergyCost(specialAttackDef, player, deps);
     specialAttackAfterSpend = spendSpecialAttackEnergy(player.specialAttack, energyCost);
   }
   const isSpecialAttack = specialAttackAfterSpend !== null;
