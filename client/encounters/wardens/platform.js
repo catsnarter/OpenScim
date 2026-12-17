@@ -185,21 +185,23 @@ export async function loadPlatform(scene, loader) {
   const minX = Math.min(...voidLocs.map((l) => l.localX));
   const templateRows = [...new Set(voidLocs.map((l) => l.localY))].sort((a, b) => b - a);
   const voids = new Map(),
-    voidTemplates = new Map();
+    voidTemplates = new Map(),
+    voidEntries = new Map();
   for (const location of voidLocs) {
     const index = templateRows.indexOf(location.localY);
     const x = location.localX - minX + 32 - Math.floor(rowWidth(45) / 2),
       y = 45 - Math.floor(index / 2);
     const key = [location.id, location.type, location.rotation].join("-");
-    if (!voidTemplates.has(key)) {
-      const entry = {
-        location: { ...location, level: 1, localX: x, localY: y },
-        locType: loader.loadLocType(location.id),
-        terrainHeightPlanes,
-        mapSquareOffset: { x: 0, y: 0 },
-        terrainContextOrigin: { x: 0, y: 0 },
-      };
-      if (entry.locType) voidTemplates.set(key, { x, y, renderer: await make([entry], "wardens-void-" + key) });
+    const entry = {
+      location: { ...location, level: 1, localX: x, localY: y },
+      locType: loader.loadLocType(location.id),
+      terrainHeightPlanes,
+      mapSquareOffset: { x: 0, y: 0 },
+      terrainContextOrigin: { x: 0, y: 0 },
+    };
+    if (entry.locType) voidEntries.set([x, y, index % 2].join(), entry);
+    if (!voidTemplates.has(key) && entry.locType) {
+      voidTemplates.set(key, { x, y, renderer: await make([entry], "wardens-void-" + key) });
     }
     const template = voidTemplates.get(key);
     if (!template) continue;
@@ -208,17 +210,35 @@ export async function loadPlatform(scene, loader) {
     modelMatrix[13] = y - template.y;
     voids.set([x, y, index % 2].join(), template.renderer.cachedLocMeshes.map((cmd) => ({ ...cmd, modelMatrix })));
   }
+  // A row gone whole is drawn as one model, as an intact row is, in its
+  // two arrangements: north of a standing row, each tile in its first form;
+  // north of a row gone too, in its second where that row reaches.
+  const voidRows = new Map();
+  for (let y = 38; y <= 45; y++) {
+    const half = Math.floor(rowWidth(y) / 2);
+    for (const southGone of [false, true]) {
+      const row = [];
+      for (let x = 32 - half; x <= 32 + half; x++) {
+        const form = southGone && y > 38 && Math.abs(x - 32) < rowWidth(y - 1) / 2 ? 1 : 0;
+        const entry = voidEntries.get([x, y, form].join());
+        if (entry) row.push(entry);
+      }
+      if (row.length) voidRows.set([y, southGone].join(), await make(row, "wardens-void-row-" + y + (southGone ? "-south" : "")));
+    }
+  }
   return {
     room,
     ruins,
     rows,
     voids,
+    voidRows,
     dispose() {
       room.dispose();
       ruins.dispose();
       for (const { renderer } of templates.values()) renderer.dispose();
       for (const { renderer } of voidTemplates.values()) renderer.dispose();
       for (const row of rows) row.dispose();
+      for (const row of voidRows.values()) row.dispose();
     },
   };
 }
@@ -243,7 +263,7 @@ export function drawPlatform(scene, queue, s, time, camera) {
     queue.commands[kept++] = c;
   }
   queue.commands.length = kept;
-  const { room, ruins, rows, voids } = scene.platform;
+  const { room, ruins, rows, voids, voidRows } = scene.platform;
   const planes = viewPlanes(camera);
   drawRoom(ruins, queue, planes);
   drawRoom(room, queue, planes);
@@ -257,7 +277,15 @@ export function drawPlatform(scene, queue, s, time, camera) {
   // CACHE void tiles where the floor has gone. A tile uses its second form
   // once the tile south of it has fallen as well.
   const lost = (x, y) => y >= 38 && y <= 45 && Math.abs(x - 32) < rowWidth(y) / 2 && !supported([x, y], s);
+  // Whether a row is whole, or gone whole, so that it can be drawn at once.
+  const intact = (y) => y < 38 || (y <= s.edge && s.fall?.y !== y);
+  const gone = (y) => y >= 38 && y > s.edge;
   for (let y = Math.max(38, s.edge); y <= 45; y++) {
+    const whole = gone(y) && (intact(y - 1) || gone(y - 1)) && voidRows.get([y, gone(y - 1)].join());
+    if (whole) {
+      whole.renderLocs(queue);
+      continue;
+    }
     const half = Math.floor(rowWidth(y) / 2);
     for (let x = 32 - half; x <= 32 + half; x++)
       if (lost(x, y)) queue.commands.push(...(voids.get([x, y, lost(x, y - 1) ? 1 : 0].join()) ?? []));

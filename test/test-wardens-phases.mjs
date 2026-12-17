@@ -847,6 +847,23 @@ const scene = {
         ).flat(),
       ),
     ),
+    // A row gone whole is one model, here drawn as the same voids: each tile
+    // in its first form, or in its second where the row south of it is gone too.
+    voidRows: new Map(
+      [38, 39, 40, 41, 42, 43, 44, 45].flatMap((y) =>
+        [false, true].map((southGone) => [
+          [y, southGone].join(),
+          {
+            renderLocs(q) {
+              for (const [x] of finalFloor.filter((p) => p[1] === y)) {
+                const form = southGone && finalFloor.some((p) => p[0] === x && p[1] === y - 1 && y - 1 > 37) ? 1 : 0;
+                q.commands.push({ meshId: ["void", x, y, form].join("-") });
+              }
+            },
+          },
+        ]),
+      ),
+    ),
     ruins: {
       renderLocs(q) {
         q.commands.push({ meshId: "wardens-ruins" });
@@ -904,8 +921,10 @@ function draw(time, edge = 37, camera) {
   const lost = finalFloor.filter((p) => p[1] > 37 && !supported(p, s));
   assert.equal(voids.length, lost.length);
   for (const c of voids) {
-    const [x, y] = c.meshId.split("-").slice(1).map(Number);
+    const [x, y, form] = c.meshId.split("-").slice(1).map(Number);
     assert.ok(!supported([x, y], s));
+    const southLost = y - 1 > 37 && finalFloor.some((p) => p[0] === x && p[1] === y - 1) && !supported([x, y - 1], s);
+    assert.equal(form, southLost ? 1 : 0, "void form at " + [x, y]);
   }
   assert.ok(queue.commands.includes(playerMesh));
   assert.ok(!queue.commands.includes(tomb) && !queue.commands.includes(troughMesh));
@@ -948,6 +967,8 @@ assert.ok(!dropping.some((c) => c.meshId === "wardens-impact"));
 assert.ok(dropping.some((c) => c.meshId === "tile31"));
 assert.ok(!draw(132).some((c) => c.meshId === "tile31"));
 assert.equal(draw(0, 45).filter((c) => c.meshId?.startsWith("wardens-row-")).length, 9);
+// The last row, and rows gone by the fall: each void in its form, whole rows or not.
+for (const edge of [37, 39, 41, 44]) draw(140, edge);
 const rules = fight.getEngineRules();
 const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {
