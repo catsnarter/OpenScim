@@ -2,7 +2,7 @@ import { getRangedDefenceType, getPoweredStaffBaseMaxHit, getSalamanderBlazeMaxH
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
 import { getPummelStrengthBonus } from "../bulwark.js";
-import { combatSpells } from "../../data/combatSpells.js";
+import { combatSpells, getSpellDefinition } from "../../data/combatSpells.js";
 import { getMonsterElementalWeakness } from "../monsterStats.js";
 import { getRequiredMagicLevel } from "../spells.js";
 import {
@@ -15,6 +15,7 @@ import {
   getPrayerMultipliers,
 } from "../combatFormulas.js";
 import { applyGuaranteedHitOverrides } from "./roll.js";
+import { getSalveMagicDamageBonus } from "./profiles.js";
 function buildReadyAttackPlan(attackSetup, profile) {
   const weaknessPercent = attackSetup.elementalWeaknessPercent ?? 0;
   const accuracyRolls = applyElementalWeaknessToAccuracy(
@@ -366,7 +367,11 @@ function resolveBoltProcSpec(procSpec, maxHit) {
 }
 function buildMaxHitFractionHit(maximumFraction, accuracySpec, attackContext, floor) {
   const accuracy = resolveAccuracySpec(accuracySpec, attackContext.accuracyRolls, attackContext.standardAccuracyMode);
-  const maximumInclusive = floorMultiplyByRatio(attackContext.maxHit, maximumFraction);
+  // WIKI: round up for Webweaver Swarm and the second hit of a twin weapon.
+  const maximumInclusive =
+    maximumFraction.rounding === "ceiling"
+      ? Math.ceil((attackContext.maxHit * maximumFraction.numerator) / maximumFraction.denominator)
+      : floorMultiplyByRatio(attackContext.maxHit, maximumFraction);
   if (floor !== undefined) {
     return {
       ...attackContext.delivery,
@@ -530,8 +535,13 @@ function resolveProfileMaxHit(baseMaxHit, maxHitSpec) {
       return maxHitSpec;
   }
 }
+// A stage multiplies what the stages before it gave, rounded down. One marked `ofBase` adds its fraction of the base
+// amount instead, rounded down (profiles.js: the obsidian set's 10% of the base roll and of the base max hit).
 function applyRatioStages(baseAmount, ratioStages) {
-  return ratioStages.reduce((amount, ratio) => floorMultiplyByRatio(amount, ratio), baseAmount);
+  return ratioStages.reduce(
+    (amount, ratio) => (ratio.ofBase === true ? amount + floorMultiplyByRatio(baseAmount, ratio) : floorMultiplyByRatio(amount, ratio)),
+    baseAmount,
+  );
 }
 function floorMultiplyByRatio(amount, ratio) {
   return Math.floor((amount * ratio.numerator) / ratio.denominator);
@@ -728,6 +738,9 @@ function buildPlayerAttackPlan(planInput) {
       },
       stance: planInput.manualCast ? "Manual Cast" : getPlayerStance(planInput.player),
       voidSet: detectVoidSetKind(planInput.player.equipment),
+      ...(planInput.formulaStyle === "magic"
+        ? { salveMagicDamageBonus: getSalveMagicDamageBonus(planInput.player.equipment.amulet, planInput.target.formulaStats?.attributes) }
+        : {}),
       ...(isStrengthScaledRangedWeapon(planInput.player.equipment.weapon)
         ? {
             rangedStrengthLevel: planInput.player.stats.strength.current,
@@ -787,10 +800,25 @@ function buildPlayerAttackPlan(planInput) {
     return attackPlan;
   }
 }
+// Virtus robes (WIKI: Virtus robes): "When using combat spells from Ancient Magicks, an additional 3% magic damage is
+// given per piece, taking the bonus to 5% per piece for a total of 15% for the full set." The 2% a piece is the
+// item's own bonus; this is the 3% more, a piece at a time. CACHE (item ids): mask, robe top and bottom, and the
+// second copies of the top and the bottom.
+var virtusPieceIdsBySlot = { head: new Set([26241]), body: new Set([26243, 33196]), legs: new Set([26245, 33198]) };
+var VIRTUS_ANCIENT_MAGIC_DAMAGE = 3;
+function getVirtusAncientMagicDamage(planInput) {
+  if (planInput.resources.kind !== "spell" || getSpellDefinition(planInput.resources.spellId)?.spellbook !== "ancient") {
+    return 0;
+  }
+  const equipment = planInput.player.equipment;
+  return VIRTUS_ANCIENT_MAGIC_DAMAGE * Object.entries(virtusPieceIdsBySlot).filter(([slot, ids]) => equipment[slot] !== undefined && ids.has(equipment[slot])).length;
+}
 function adjustEquipmentStatsForAttack(planInput, unadjustedStats) {
   const weapon = planInput.player.equipment.weapon;
+  const virtusMagicDamage = getVirtusAncientMagicDamage(planInput);
+  const virtusAdjustedStats = virtusMagicDamage === 0 ? unadjustedStats : { ...unadjustedStats, magicDamage: unadjustedStats.magicDamage + virtusMagicDamage };
   const crushAdjustedStats =
-    planInput.addedAttackCrush === undefined ? unadjustedStats : { ...unadjustedStats, attackCrush: unadjustedStats.attackCrush + planInput.addedAttackCrush };
+    planInput.addedAttackCrush === undefined ? virtusAdjustedStats : { ...virtusAdjustedStats, attackCrush: virtusAdjustedStats.attackCrush + planInput.addedAttackCrush };
   // Dinh's bulwark in Pummel: a strength bonus from the player's defences (bulwark.js).
   const pummelStrength = getPummelStrengthBonus(weapon, planInput.player.selectedAttackStyleIndex, crushAdjustedStats);
   const equipmentStats = pummelStrength === 0 ? crushAdjustedStats : { ...crushAdjustedStats, meleeStrength: crushAdjustedStats.meleeStrength + pummelStrength };
