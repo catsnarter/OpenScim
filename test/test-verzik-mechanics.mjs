@@ -27,17 +27,28 @@ function room(phase, encounterSeed = 7) {
   return { fight, boss, context, players, npcs, events };
 }
 
-// OBS: Outside vaerric 9pIGseLMNF5v2N5Ki0dikQ, Normal trio. Inferred same HP in duo.
+// OBS: Molgoatkirby and Horselord, https://www.youtube.com/watch?v=-93cSJgLZn0&t=1163s
+// through 20:13. The same pillar survives 373 damage. The bars are estimates from video.
 {
-  const { fight, context, npcs } = room("p1");
-  const [id, pillar] = fight.pillars.entries().next().value;
-  const actor = fight.pillarActor(id, pillar);
-  context.spawnNpc(actor);
-  assert.deepEqual(actor.vitals, { hp: 317, maxHp: 317 });
-  for (const hit of [43, 46, 40, 50, 59, 55]) fight.damagePillar(context, id, hit);
-  assert.equal(actor.vitals.hp, 24);
-  assert.ok(pillar.standing);
-  fight.damagePillar(context, id, 42);
+  const { fight, context, players, npcs } = room("p1");
+  for (const [id, pillar] of fight.pillars) context.spawnNpc(fight.pillarActor(id, pillar));
+  fight.resolveHazards({ ...context, tick: 1 });
+  const id = "verzik-pillar-2";
+  const pillar = fight.pillars.get(id);
+  const actor = npcs.get(id);
+  const bars = [];
+  for (const hit of [50, 51, 49, 51, 54, 58, 60]) {
+    fight.damagePillar(context, id, hit);
+    assert.ok(pillar.standing);
+    const { hp, maxHp } = actor.vitals;
+    // RuneLite OpponentInfoOverlay: server ratio on a 30-unit health bar.
+    bars.push(1 + Math.floor(29 * hp / maxHp));
+  }
+  assert.deepEqual(bars, [26, 22, 18, 14, 10, 6, 1]);
+  players[1].alive = false;
+  fight.resolveHazards({ ...context, tick: 2 });
+  assert.deepEqual(actor.vitals, { hp: 10, maxHp: 383 }); // inferred duo HP stays fixed
+  fight.damagePillar(context, id, 40); // synthetic follow-up, after the recorded sequence
   assert.equal(pillar.standing, false);
   assert.ok(!npcs.has(id) && npcs.has(id + "-falling"));
 }
@@ -399,6 +410,20 @@ for (const [from, to, tile, delay] of [
   fight.now++;
   fight.runTasks(context);
   assert.ok(boss.vitals.hp >= 80 && boss.vitals.hp <= 85);
+}
+
+// OBS: https://www.youtube.com/watch?v=-93cSJgLZn0&t=1493s, Verzik dies during flight.
+// The end of P3 cancels the impact, even with both players together.
+{
+  const { fight, boss, context, players: [a], events } = room("p3");
+  fight.throwGreenBall(context, [37, 25], a, [a.id]);
+  fight.onNpcDefeated({ npcId: boss.id, tick: 6 }, context, "encounter-owned");
+  fight.now = 8;
+  fight.runTasks(context);
+  assert.equal(events.flatMap((e) => e.projectiles ?? []).length, 1);
+  assert.deepEqual(events.flatMap((e) => e.graphics ?? []), []);
+  assert.deepEqual(fight.flush(), []);
+  assert.equal(fight.tasks.length, 0);
 }
 
 // OBS: Outside vaerric o5v2UdneiSgAXW_7x4J0_g 2410, 2418 and 2425.

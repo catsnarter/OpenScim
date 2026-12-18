@@ -102,6 +102,32 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
 }
 
 // --- Phase 1 behind a pillar ----------------------------------------------------------------------------------
+// Both players use one pillar. The engine adds the second player after the pillars spawn.
+// Inferred duo HP from the Normal bars. Each volley hits the shared pillar just once.
+{
+  const scenario = scenarios.find((s) => s.name === "verzik/p1-pillar");
+  let remaining = 383;
+  let hits = 0;
+  const result = await runScenario({ ...scenario, ticks: 40, players: [{ id: "player:1", start: [26, 29] }] }, {
+    onTick(tick, engine) {
+      if (!tick) return;
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type !== "hitsplat_spawned" || event.targetId !== "verzik-pillar-2") continue;
+        remaining -= event.amount;
+        hits++;
+      }
+      const pillars = engine.worldState.getNpcs().filter((npc) => npc.id.startsWith("verzik-pillar-"));
+      assert.equal(pillars.length, 6);
+      for (const npc of pillars) {
+        assert.equal(npc.vitals.maxHp, 383);
+        assert.equal(npc.vitals.hp, npc.id === "verzik-pillar-2" ? remaining : 383);
+      }
+    },
+  });
+  assert.equal(hits, 2); // OBS: first two P1 launches at 20 and 34, impacts four ticks later.
+  assert.equal(result.replayMatches, true);
+}
+
 {
   const ticks = await ticksOf("p1-pillar");
   assert.deepEqual(ticks[10].player, [26, 29], "OBS: the tile a player hid on");
@@ -115,10 +141,11 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.ok(ticks.flatMap((tick) => (tick ? hitsOn(tick, "verzik-pillar-2") : [])).every((amount) => amount >= 40 && amount <= 60), "what a pillar takes");
   const fallen = ticksWith(ticks, (tick) => tick.state.pillars.length === 5)[0];
   assert.ok(fallen > blasts[0], "it falls");
-  // Inferred solo scaling from Normal trio health bars. Check the actual lethal hit.
+  // OBS: Blert 28351297-6c72-49f2-b53d-5bac49536fd6 survives nine hits in solo.
+  // Inferred 449 HP. Check the actual lethal hit in this seeded run.
   const damage = ticks.slice(0, fallen).flatMap((tick) => tick ? hitsOn(tick, "verzik-pillar-2") : [])
     .reduce((total, hit) => total + hit, 0);
-  assert.ok(damage < 317 && damage + hitsOn(ticks[fallen], "verzik-pillar-2")[0] >= 317);
+  assert.ok(damage < 449 && damage + hitsOn(ticks[fallen], "verzik-pillar-2")[0] >= 449);
   assert.ok(ticks[fallen].npcs.includes("verzik-pillar-2-falling") && !ticks[fallen].npcs.includes("verzik-pillar-2"));
   // WIKI: up to 70 to whoever stands by it, as it comes down (OBS: 4 ticks on); gone 2 ticks after.
   const crush = hitsOn(ticks[fallen + 4], "player");

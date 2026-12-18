@@ -62,9 +62,11 @@ const p1 = {
   pulsate: [75, 150], // WIKI, OBS
   meleeCap: 10, // WIKI (Mod Ash): the shield caps a melee hitsplat at 10
   otherCap: 3, // WIKI: a ranged or magic one at 3
-  // OBS: 317 fits all 60 Normal trio pillar bar readings (Outside, including vaerric 9pIGseLMNF5v2N5Ki0dikQ).
-  // Inferred: solo and duo pillars use the same minimum team size as Normal bosses.
-  pillarHitpoints: 317,
+  // CACHE: supporting pillar 8379 has 185 base HP. OBS: Outside quartet 251, trio 317.
+  // Inferred: add 66 per missing player. OBS: Molgoatkirby -93cSJgLZn0 (19:23–20:13)
+  // gives 379–386 for duo. Blert solo 28351297-6c72-49f2-b53d-5bac49536fd6 falls on hit ten.
+  soloPillarHitpoints: 449,
+  duoPillarHitpoints: 383,
   pillarHit: [40, 60], // OBS: all 29 hits on a pillar (Normal Mode), and Entry Mode's two (44, 54)
   pillarCollapseTicks: 4, // OBS: the collapsing pillar (8377) becomes its rubble (8378) 4 ticks on
   pillarGoneTicks: 6, // OBS: and is gone 2 ticks after
@@ -398,7 +400,7 @@ export class VerzikEncounter {
     return npcs;
   }
   pillarActor(id, pillar) {
-    return this.prop(id, npcTypeIds.pillar, sizes.pillar, pillar.position, { vitals: { hp: p1.pillarHitpoints, maxHp: p1.pillarHitpoints }, blocksNpcMovement: true });
+    return this.prop(id, npcTypeIds.pillar, sizes.pillar, pillar.position, { vitals: { hp: p1.soloPillarHitpoints, maxHp: p1.soloPillarHitpoints }, blocksNpcMovement: true });
   }
   verzik(context = this.context) {
     const id = { p1: actorIds.phase1, p2: actorIds.phase2, p3: actorIds.phase3 }[this.phase];
@@ -488,6 +490,14 @@ export class VerzikEncounter {
     this.now = context.tick;
     this.context = context;
     this.arenaSet = true;
+    // The engine adds the second player after creating NPCs. Size the pillars once,
+    // before the first attack, using the starting party even if a player later dies.
+    if (this.now === 1 && this.phase === "p1" && context.players?.length === 2) {
+      for (const id of this.pillars.keys()) {
+        const actor = context.world.getNpc(id);
+        if (actor) actor.vitals = { hp: p1.duoPillarHitpoints, maxHp: p1.duoPillarHitpoints };
+      }
+    }
     this.runTasks(context);
     if (this.phase === "p2") this.tickPhase2(context);
     if (this.phase === "p3") this.tickPhase3(context);

@@ -52,7 +52,7 @@ export const scenarios = [
     name: "verzik/p1-pillar",
     kind: KIND,
     seed: 5,
-    ticks: 155, // Allow for eight pillar hits and the next blast at the exposed player.
+    ticks: 200, // Inferred 449 HP at 40+ per hit allows up to twelve hits, then a blast at the player.
     mechanics: { infiniteHealth: true },
     ...scythe,
     script(tick, api) {
