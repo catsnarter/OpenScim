@@ -258,4 +258,53 @@ for (const [side, offset, step] of [["west", [-1, 1], [-1, 0]], ["south", [1, -1
   const far = Math.min(6, edge);
   assert.deepEqual(to, [from[0] + step[0] * far, from[1] + step[1] * far], side + ": " + from + " to " + to);
 }
+// What the guardians play besides their attacks (OBS, 86 recordings): a flinch on the tick the player's attack
+// begins, Dawn's at any time and Dusk's in the second phase 3 ticks or more after his slash and 7 after his blinding
+// attack; two animations of Dusk's through the lightning; and the stone ball's longer shadow for a long flight.
+{
+  const clips = [], attacks = [], shadows = [];
+  let stageAt = [];
+  await runScenario(scenarios.find(({ name }) => name === "grotesque-guardians/kill"), {
+    onTick(tick, engine) {
+      stageAt[tick] = engine.getEncounterSnapshot().state.stage;
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === "attack_started" && event.sourceId === "player") attacks.push([tick, event.targetId]);
+        if (event.type !== "inferno_visual") continue;
+        for (const { actorId, clipId } of event.animations ?? []) clips.push([tick, actorId, clipId, engine.worldState.getNpc(actorId)?.npcTypeId]);
+        for (const graphic of event.graphics ?? []) if (graphic.spotAnimId === 1446 || graphic.spotAnimId === 1447) shadows.push([graphic.spotAnimId, event.projectiles[0].endDelayCycles]);
+      }
+    },
+  });
+  const of = (actorId, clipId) => clips.filter((clip) => clip[1] === actorId && clip[2] === clipId);
+  const lastBefore = (actorId, tick) => clips.filter((clip) => clip[1] === actorId && clip[2] !== "flinch" && clip[0] <= tick).at(-1);
+  // Every flinch is on a tick the player's attack on that guardian begins, in a form that has one.
+  for (const [tick, actorId, , type] of [...of("dawn", "flinch"), ...of("dusk", "flinch")]) {
+    assert.ok(attacks.some(([at, targetId]) => at === tick && targetId === actorId), actorId + " flinched with no attack on tick " + tick);
+    assert.ok(actorId === "dawn" ? type === 7852 || type === 7884 : type === 7882, actorId + " flinched as " + type);
+  }
+  assert.ok(of("dawn", "flinch").length > 0 && of("dusk", "flinch").length > 0);
+  // Dawn: at every attack on her unless she began an animation of her own that tick.
+  for (const [tick, targetId] of attacks) {
+    if (targetId !== "dawn") continue;
+    const own = clips.some((clip) => clip[0] === tick && clip[1] === "dawn" && clip[2] !== "flinch");
+    assert.equal(of("dawn", "flinch").some((clip) => clip[0] === tick), !own, "Dawn on tick " + tick);
+  }
+  // Dusk: in the second phase, and only clear of his own attack.
+  for (const [tick, targetId] of attacks) {
+    if (targetId !== "dusk") continue;
+    const last = lastBefore("dusk", tick);
+    const clear = stageAt[tick] === "second" && (!last || tick - last[0] >= (last[2] === "blinding" ? 7 : 3));
+    assert.equal(of("dusk", "flinch").some((clip) => clip[0] === tick), clear, "Dusk on tick " + tick);
+  }
+  // The lightning: 2851 as he takes its form, 7792 with the vortices 4 ticks on, 8758 9 ticks after that.
+  const [struck] = of("dusk", "struck"), [bolt] = of("dusk", "lightning"), [settle] = of("dusk", "settle");
+  assert.equal(struck[3], 7855);
+  assert.equal(stageAt[struck[0] - 1], "second");
+  assert.equal(bolt[0] - struck[0], 4);
+  assert.equal(settle[0] - bolt[0], 9);
+  assert.equal(settle[3], 7855);
+  // The stone ball's shadow: 1447 once the ball is 65 cycles or more in the air (it leaves 30 cycles in).
+  assert.ok(shadows.length > 0);
+  for (const [spotAnimId, lands] of shadows) assert.equal(spotAnimId, lands - 30 >= 65 ? 1447 : 1446, "a flight of " + (lands - 30));
+}
 console.log("Grotesque Guardians: the four phases in order, the rockfall, the lightning, the spheres and the prison.");
