@@ -55,3 +55,27 @@ const landings = (ticks) => [...new Set(ticks.flatMap((tick) => (tick?.phase ===
   assert.ok(gaps.every(([gap, steps]) => (gap === 5 && steps === 1) || (gap === 4 && steps === 0)), JSON.stringify(gaps));
   assert.deepEqual(gaps.at(-1), [4, 0]);
 }
+
+// Inferred first slam rule: two columns away at the start of the due tick,
+// he spends that tick stepping even though the move puts him within reach.
+await runScenario({ ...scenarios.find(({ name }) => name === "maggot-king/near-afk"), ticks: 1 }, {
+  onTick(tick, engine) {
+    const fight = engine.encounter;
+    const boss = engine.worldState.getNpc("maggot-king");
+    const player = engine.player();
+    boss.position = [28, 37]; // near row (ids.js)
+    player.position = [32, 36];
+    Object.assign(fight, { phase: "melee", movement: "near", nextAt: tick, attacksLeft: 4,
+      playerWas: [...player.position], stepChecked: null, slam: null });
+    const context = { tick, world: engine.worldState, tickEvents: { emit() {} } };
+    const [move] = fight.moveBoss(boss, context);
+    assert.deepEqual(move.path, [[29, 37]]);
+    boss.position = move.path[0];
+    fight.bossTurn(boss, context);
+    assert.equal(fight.slam, null, "the first step delays the first slam");
+    assert.equal(fight.attacksLeft, 4);
+    fight.bossTurn(boss, { ...context, tick: tick + 1 });
+    assert.ok(fight.slam);
+    assert.equal(fight.attacksLeft, 3);
+  },
+});

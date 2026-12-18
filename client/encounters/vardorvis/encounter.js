@@ -124,15 +124,21 @@ const eruptTicks = 3; // OBS
 const catchUpStuckTicks = 2; // inferred
 const crackLift = 4; // model units above the floor: inferred, against flicker (the game draws it at the floor)
 const deathTicks = 4; // OBS
-// The strangle. Below 570 an axe set that falls due may be replaced by it
-// (OBS: 10 of 57 in four fights; RSPSApp: never twice running); it comes on his next
+// The strangle. Below 570 an axe set that falls due may be replaced by it,
+// once two axe sets have come since the last one. OBS (36 kills of December
+// 2026, Encounter Recorder recordings of frog_ntoad's and salutecflagg's): 2
+// to 9 axe sets between two strangles (44 of 44; 2 sets 11 times), and 79
+// strangles in the 323 sets that fell due with two behind them: the chance is
+// that share. (Four earlier fights had 10 in 57 sets, with RSPSApp's "never
+// twice running".) None came above 516 hitpoints. It comes on his next
 // slot, whose slash still lands (OBS). Two ticks later he holds the player
 // (OBS), who cannot move or attack and must destroy every spore of the
 // overlay within the version's window. The first strangle has 4 spores, each later
 // one more, up to 6 (WIKI, OBS). The next axes come 3 ticks after the player
 // is let go (OBS: three escapes).
 export const strangle = {
-  chance: 10 / 57,
+  chance: 79 / 323,
+  axeSetsBetween: 2,
   holdTicks: 2,
   spores: [4, 6],
   axesAfterTicks: 3,
@@ -198,8 +204,13 @@ export const versions = {
     // The chance is RSPSApp's, fitted to its recordings: inferred. Only below
     // specialsHp.
     darts: { firstTicks: 30, cooldownTicks: 30, chance: 0.6, belowHp: 570 },
-    // WIKI: one axe above 690 hitpoints, two from 231 (OBS: a third 60% of the time), three below.
-    axeCount: (hp, random) => (hp > 690 ? 1 : hp >= 231 ? (random() < 0.6 ? 3 : 2) : 3),
+    // WIKI: one axe above 690 hitpoints, two from 231, three below. OBS (36
+    // kills of December 2026, 432 sets, by his hitpoints as the tendrils rise):
+    // two above 522 (67 of 67), two or three from 522 to 350 (three in 51 of
+    // 93), three below 350 (272 of 272, 70 of them above 231). 525, three
+    // quarters of his hitpoints, as the upper line is inferred: the highest
+    // set of three was at 522, and 12 of 12 from 525 to 549 were of two.
+    axeCount: (hp, random) => (hp > 690 ? 1 : hp > 525 ? 2 : hp >= 350 ? (random() < 51 / 93 ? 3 : 2) : 3),
     // OBS: a cut never rolls low. Under Protect from Melee (which halves it, WIKI)
     // eleven cuts in four logs did 12 to 16; unprayed, one did 24. The top is the
     // WIKI's 35.
@@ -213,8 +224,12 @@ export const versions = {
     spikeDamage: [20, 26],
     strangleWindowTicks: 5, // WIKI
     strangleDamage: [15, 25], // WIKI "~25"; RSPSApp rolls 60% of it to all of it: inferred
-    // WIKI: one dart above 500 hitpoints, two above 130, three below.
-    dartCount: (hp) => (hp > 500 ? 1 : hp > 130 ? 2 : 3),
+    // WIKI: one dart above 500 hitpoints, two above 130, three below. OBS (36
+    // kills of December 2026): one down to two thirds of his hitpoints, not
+    // 500: from 500 to 467 a single dart 7 times of 7, and no pair above 466
+    // (74 pairs from 466 to 131). 16 single darts are logged below that too,
+    // which may be pairs whose second animation the recorder did not see.
+    dartCount: (hp) => (hp > 466 ? 1 : hp > 130 ? 2 : 3),
     magicHeadChance: 0, // WIKI, OBS: the head's gaze is ranged
     headPairsBelowHp: 0,
   },
@@ -305,7 +320,7 @@ class VardorvisEncounter {
     this.strangleDue = false; // the next slot is a strangle
     this.held = null; // { start, holdTick, failTick, spores, endTick }
     this.strangles = 0;
-    this.lastSetWasStrangle = false;
+    this.axeSetsSinceStrangle = strangle.axeSetsBetween;
     this.setBarrier(false);
   }
   getSeeds() {
@@ -412,12 +427,12 @@ class VardorvisEncounter {
     }
     this.heads = this.heads.filter((h) => h.impactTick > context.tick);
     if (boss?.alive && this.nextAxesTick !== null && context.tick >= this.nextAxesTick) {
-      if (boss.vitals.hp < this.version.specialsHp && !this.lastSetWasStrangle && this.random() < strangle.chance) {
+      if (boss.vitals.hp < this.version.specialsHp && this.axeSetsSinceStrangle >= strangle.axeSetsBetween && this.random() < strangle.chance) {
         this.strangleDue = true;
         this.nextAxesTick = null;
-        this.lastSetWasStrangle = true;
+        this.axeSetsSinceStrangle = 0;
       } else {
-        this.lastSetWasStrangle = false;
+        this.axeSetsSinceStrangle += 1;
         this.raiseTendrils(boss, context, hits, at, player);
       }
     }
