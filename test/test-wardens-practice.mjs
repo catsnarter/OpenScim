@@ -185,6 +185,41 @@ for (const index of [0, 1]) {
   assert.equal(damage.outcomes.filter((o) => o.damage === 48).length, 13);
   assert.ok(Math.abs(damage.outcomes.reduce((s, o) => s + o.weight, 0) - 1) < 1e-10);
 }
+// OBS UIM Evelyn's two raids (levels 370 and 355): an Armadyl crossbow with ruby bolts (e), Rigour and salted
+// Ranged 125 hit the shield for 19 to 29 on 22 shots, 29 shown as a maximum hit three times and 19 twice. The
+// nearest level on offer is 350; the range is the same there (a third of the defence roll leaves 38%).
+{
+  const { shieldRange } = await import("../client/encounters/wardens/combatRules.js");
+  let shot;
+  await runScenario(
+    {
+      ...practice("shield", 10, "east"),
+      mechanics: { wardenStart: "shield", wardenRoute: "east", infiniteHealth: true, wardenLevel: "350" },
+      // CACHE item ids, as worn in the recording; the smelling salts are drunk before the fight.
+      equipment: {
+        head: 13199, cape: 28951, amulet: 19547, weapon: 11785, body: 27238, shield: 21000,
+        legs: 27241, hands: 26235, boots: 31097, ring: 28307,
+      },
+      inventory: [27343],
+      supplies: { equippedAmmo: { id: 9242 }, selectedSpell: null, spellbook: "standard" },
+      script(t, api) {
+        if (t === 2) api.act({ type: "offensivePrayer", prayer: "Rigour" });
+        if (t >= 3) attack(api, "shield");
+      },
+    },
+    {
+      onTick(t, e) {
+        const dps = e.getAdjustedTheoreticalDps();
+        if (dps?.maxHit) shot = dps;
+      },
+    },
+  );
+  assert.equal(shot.baseMaxHit, 50);
+  assert.deepEqual(shieldRange(shot.baseMaxHit, shot.baseAttackRoll, shot.baseDefenceRoll), {
+    minimumInclusive: 19,
+    maximumInclusive: 29,
+  });
+}
 // WIKI core transfer. The second splat can only transfer remaining HP.
 const window = exposeCore({ hp: 201, maxHp: 201 }, 10);
 let hp = 201;
