@@ -599,7 +599,9 @@ export class VerzikEncounter {
       healNpc(target, damage, this.context.tickEvents);
       return 0;
     }
-    if (target.id === this.athanatos?.id && !this.athanatos.burst && poisons(attack.weaponId ?? attacker.equipment?.weapon)) {
+    // The weapon the hit was launched with, never the one held as it lands: a thrall's hit carries none (its source
+    // is the player), so a poisoned weapon equipped before it lands must not poison the Athanatos.
+    if (target.id === this.athanatos?.id && !this.athanatos.burst && poisons(attack.weaponId)) {
       // OBS: a graphic on it as the poisoned hit lands; it bursts with its next projectile (tickPhase2).
       if (!this.athanatos.poisoned) this.show(this.context, { graphics: [this.onActor(spotAnims.athanatosPoisoned, target, 0, 64)] });
       this.athanatos.poisoned = true;

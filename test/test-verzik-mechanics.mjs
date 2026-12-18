@@ -6,6 +6,7 @@ const { registry } = await loadEnvironment();
 const { isArenaTileWalkable } = await import("../client/engine/arena.js");
 const { computePlayerStepToTile } = await import("../client/engine/playerMovement.js");
 const { runThrallTurn } = await import("../client/engine/thralls.js");
+const { CombatSystem } = await import("../client/engine/CombatSystem.js");
 
 function room(phase, encounterSeed = 7) {
   const fight = registry.factories.get("verzik")();
@@ -636,4 +637,43 @@ for (const style of ["magic", "ranged"]) {
   fight.reset({ encounterSeed: 7 });
   const { unprayedAutos, nylocasDamage, verzikDamage } = fight.getSnapshot().state;
   assert.deepEqual([unprayedAutos, nylocasDamage, verzikDamage], [0, false, false]);
+}
+
+// WIKI: a poisoned weapon's hit bursts the Athanatos. The weapon is the one the hit was launched with: a thrall's
+// hit (queued with the player as its source, and no weapon) does not poison it when a poisoned dagger is equipped
+// before it lands, and the player's own hit from that dagger still does when it is swapped away before landing.
+for (const launcher of ["thrall", "player"]) {
+  const { fight } = room("p2");
+  const crab = {
+    id: "verzik-athanatos-1", kind: "npc", npcTypeId: 8384, alive: true, position: [30, 30], size: 3,
+    vitals: { hp: 50, maxHp: 50 }, formulaStats: { levels: { defence: 1, magic: 1 }, defensive: {} },
+  };
+  const whip = 4151, poisonedDagger = 5698; // Abyssal whip, Dragon dagger(p++)
+  const player = {
+    id: "player", kind: "player", alive: true, position: [30, 26], vitals: { hp: 99, maxHp: 99 },
+    equipment: { weapon: launcher === "thrall" ? whip : poisonedDagger }, attackTarget: crab.id,
+  };
+  const world = { tick: 10, actors: new Map([[player.id, player], [crab.id, crab]]), pendingHits: [], nextHitSequence: 0, getNpc: (id) => (id === crab.id ? crab : undefined) };
+  fight.athanatos = { id: crab.id, nextHealAt: Infinity };
+  fight.context = { world, tickEvents: { emit() {} } };
+  const combat = new CombatSystem();
+  if (launcher === "thrall") {
+    player.thrall = { id: "ghost", spellName: "Resurrect Greater Ghost", position: [30, 28], nextAttackTick: 10, expiresTick: 100 };
+    runThrallTurn(player, { world, tick: 10, random: () => 0.5, combatSystem: combat, tickEvents: { emit() {} } });
+  } else {
+    combat.queuePendingHit(world, {
+      sourceId: player.id, targetId: crab.id, style: "melee", attackKind: "melee_stab", launchTick: 10, impactTick: 11,
+      rolledDamage: 2, accuracySucceeded: true, weaponId: poisonedDagger,
+    }, { source: player, target: crab });
+  }
+  assert.equal(world.pendingHits.length, 1, launcher);
+  player.equipment.weapon = launcher === "thrall" ? poisonedDagger : whip; // swapped before the hit lands
+  world.tick = world.pendingHits[0].impactTick;
+  const landed = [];
+  combat.resolvePendingHits(world, {
+    events: { setCurrentTick() {}, emit: (event) => event.type === "hit_applied" && landed.push(event.damage) },
+    playerDamageOnNpc: (damage, { attacker, target, attack }) => fight.playerHit(damage, attacker, target, attack),
+  }, "npc");
+  assert.equal(fight.athanatos.poisoned === true, launcher === "player", launcher);
+  assert.deepEqual(landed, launcher === "thrall" ? [2] : [0], launcher);
 }
