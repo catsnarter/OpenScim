@@ -34,7 +34,9 @@ const duskClips = {
   swing: seqIds.duskSwing, slash: seqIds.duskSlash, otherSlash: seqIds.duskOtherSlash, blinding: seqIds.duskBlinding, lightning: seqIds.duskLightning,
   absorb: seqIds.duskAbsorb, grow: seqIds.duskGrow, finalMelee: seqIds.duskFinalMelee, finalRanged: seqIds.duskFinalRanged, death: seqIds.duskDeath, crumble: seqIds.duskCrumble,
 };
-const dawnForm = (npcTypeId) => ({ npcTypeId, idleSeqId: seqIds.dawnIdle, walkSeqId: seqIds.dawnIdle, attackClips: dawnClips, deathSeqId: seqIds.dawnDeath });
+const dawnForm = (npcTypeId, idleSeqId = seqIds.dawnIdle) => ({ npcTypeId, idleSeqId, walkSeqId: idleSeqId, attackClips: dawnClips, deathSeqId: seqIds.dawnDeath });
+// OBS: the two dead forms have no stand of their own (pose -1 on every tick, 58 of 58 each): only the crumbling plays.
+const noStand = -1;
 const duskForm = (npcTypeId, idleSeqId, walkSeqId) => ({ npcTypeId, idleSeqId, walkSeqId, attackClips: duskClips, deathSeqId: seqIds.duskDeath, bossDeathAnimationEnabled: true });
 
 const renderConfig = {
@@ -43,7 +45,7 @@ const renderConfig = {
   createSceneObjectController: roofObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims).flat())],
   preloadNpcTypes: [
-    dawnForm(npcTypeIds.dawn), dawnForm(npcTypeIds.dawnAway), dawnForm(npcTypeIds.dawnBack), dawnForm(npcTypeIds.dawnDead),
+    dawnForm(npcTypeIds.dawn), dawnForm(npcTypeIds.dawnAway), dawnForm(npcTypeIds.dawnBack), dawnForm(npcTypeIds.dawnDead, noStand),
     duskForm(npcTypeIds.dusk, seqIds.duskIdle, seqIds.duskWalk),
     duskForm(npcTypeIds.duskAlone, seqIds.duskAloneIdle, seqIds.duskAloneWalk),
     duskForm(npcTypeIds.duskLightning, seqIds.duskLightningIdle, seqIds.duskLightningIdle),
@@ -51,7 +53,7 @@ const renderConfig = {
     duskForm(npcTypeIds.duskTurning, seqIds.duskIdle, seqIds.duskWalk),
     duskForm(npcTypeIds.duskAbsorbing, seqIds.duskFinalIdle, seqIds.duskFinalWalk),
     duskForm(npcTypeIds.duskFinal, seqIds.duskFinalIdle, seqIds.duskFinalWalk),
-    duskForm(npcTypeIds.duskDead, seqIds.duskFinalIdle, seqIds.duskFinalWalk),
+    duskForm(npcTypeIds.duskDead, noStand, noStand),
   ],
 };
 
