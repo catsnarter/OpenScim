@@ -1,6 +1,16 @@
 import { getCanonicalEquipmentId, getEquipmentDefinition } from "../../data/equipment.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { variantArrowsByItemId } from "../ammunition.js";
+import {
+  wearsVeracSet,
+  VERAC_EFFECT_CHANCE_PERCENT,
+  VERAC_EXTRA_DAMAGE,
+  wearsDamnedKarilSet,
+  wearsDamnedAhrimSet,
+  DAMNED_EFFECT_CHANCE_PERCENT,
+  KARIL_SECOND_HIT_FRACTION,
+  AHRIM_DAMAGE_RATIO,
+} from "../barrowsSets.js";
 import { hasSpecialAttack, getSpecialAttackDefinition } from "../../data/specialAttackDefinitions.js";
 import {
   ECLIPSE_SPECIAL_FORMULA_GAP,
@@ -170,24 +180,28 @@ var dragonWarhammerSpecialProfile = {
     },
   },
 };
-var bandosGodswordSpecialProfile = buildBoostedSingleHitProfile(RATIO_DOUBLE, {
-  numerator: 121,
-  denominator: 100,
-});
-var armadylGodswordSpecialProfile = buildBoostedSingleHitProfile(RATIO_5_OVER_4, {
+// The godswords (WIKI: Godsword): every one's special doubles the accuracy and raises the max hit by a tenth, rounded
+// down. The Bandos godsword's Warstrike and the Armadyl godsword's The Judgement raise it again after that, by a tenth
+// and by a quarter: "first by the hidden 1.1x multiplier every godsword special possesses (rounded down to an integer),
+// then by a further" 1.1x or 1.25x (WIKI: Bandos godsword, Armadyl godsword). A max hit of 45 gives 53 and 61, where
+// one multiplication by 1.21 or 1.375 gives 54 and 61, and one of 49 gives 58 and 66 against 59 and 67.
+var GODSWORD_MAX_HIT_RATIO = {
   numerator: 11,
-  denominator: 8,
-});
+  denominator: 10,
+};
+function buildGodswordSpecialProfile(secondMaxHitRatio) {
+  const profile = buildBoostedSingleHitProfile(RATIO_DOUBLE, GODSWORD_MAX_HIT_RATIO);
+  return { ...profile, maxHit: { kind: "staged", stages: [GODSWORD_MAX_HIT_RATIO, secondMaxHitRatio] } };
+}
+var bandosGodswordSpecialProfile = buildGodswordSpecialProfile(GODSWORD_MAX_HIT_RATIO);
+var armadylGodswordSpecialProfile = buildGodswordSpecialProfile(RATIO_5_OVER_4);
 var toxicBlowpipeSpecialProfile = buildBoostedSingleHitProfile(RATIO_DOUBLE, RATIO_3_OVER_2);
 var elderMaulSpecialProfile = buildBoostedSingleHitProfile(RATIO_5_OVER_4);
 var weapon31113SpecialProfile = buildBoostedSingleHitProfile(RATIO_DOUBLE, {
   numerator: 13,
   denominator: 10,
 });
-var zamorakSaradominGodswordSpecialProfile = buildBoostedSingleHitProfile(RATIO_DOUBLE, {
-  numerator: 11,
-  denominator: 10,
-});
+var zamorakSaradominGodswordSpecialProfile = buildBoostedSingleHitProfile(RATIO_DOUBLE, GODSWORD_MAX_HIT_RATIO);
 var OSMUMTENS_FANG_ID = 26219;
 var FANG_DAMAGE_TRIM_RATIO = {
   numerator: 15,
@@ -578,8 +592,9 @@ var specialAttackProfileByWeaponId = new Map([
   [26482, accuracyBoostedSpecialProfile], // Abyssal whip (or)
   [4587, accuracyBoostedSpecialProfile], // Dragon scimitar
   [30955, arkanBladeSpecialProfile], // Arkan blade
-  [12006, defaultSingleHitProfile], // Abyssal tentacle
-  [26484, defaultSingleHitProfile], // Abyssal tentacle (or)
+  // Abyssal tentacle, Binding Tentacle: the whip's 25% more accuracy (WIKI: Special attacks, "Attack roll modifier 25%").
+  [12006, accuracyBoostedSpecialProfile],
+  [26484, accuracyBoostedSpecialProfile], // Abyssal tentacle (or)
   [1215, dragonDaggerSpecialProfile], // Dragon dagger
   [1231, dragonDaggerSpecialProfile], // Dragon dagger(p)
   [5680, dragonDaggerSpecialProfile], // Dragon dagger(p+)
@@ -673,6 +688,50 @@ function buildOsmumtensFangProfile(canonicalInput) {
     },
   };
 }
+// Three specials that keep what the weapon has against its target (the formula's own stages) and add theirs.
+// - Dragon knife, Duality (WIKI: Dragon knife): "two dragon knives at once, with each knife having its own accuracy
+//   and damage rolls", "without an extra increase in accuracy and damage".
+// - Granite hammer, Hammer Blow (WIKI: Granite hammer): "50% increased accuracy, while guaranteeing 5 additional
+//   damage", and "even if the special attack misses, the target will still take a minimum of 5 damage" (its DPS
+//   calculator adds the 5 to the hit and to the miss). As an effect that always comes and adds to the hit as rolled
+//   (roll.js, `bonusDamage`), so the hit is never a miss.
+// - Barrelchest anchor, Sunder (WIKI: Barrelchest anchor): "Anchor: 200% accuracy, 110% max hit."
+var dragonKnifeIdSet = new Set([22804, 22806, 22808, 22810]); // unpoisoned, (p), (p+), (p++)
+var GRANITE_HAMMER_ID = 21742;
+var BARRELCHEST_ANCHOR_ID = 10887;
+var HAMMER_BLOW_DAMAGE = 5;
+function buildDualityProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  return {
+    kind: "independentMultiHit",
+    maxHit: maxHitSpecFromStages(formulaStages.maxHitStages),
+    accuracy: standardAccuracyFromStages(formulaStages.attackRollStages),
+    maximumFractions: [RATIO_ONE, RATIO_ONE],
+  };
+}
+function buildHammerBlowProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  return {
+    kind: "singleHit",
+    maxHit: maxHitSpecFromStages(formulaStages.maxHitStages),
+    hit: {
+      accuracy: standardAccuracyFromStages([...formulaStages.attackRollStages, RATIO_3_OVER_2]),
+      damage: { kind: "uniformToMaxHit" },
+      proc: { kind: "bonusBolt", chancePercent: 100, bonus: HAMMER_BLOW_DAMAGE },
+    },
+  };
+}
+function buildSunderProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  return {
+    kind: "singleHit",
+    maxHit: maxHitSpecFromStages([...formulaStages.maxHitStages, { numerator: 11, denominator: 10 }]),
+    hit: {
+      accuracy: standardAccuracyFromStages([...formulaStages.attackRollStages, RATIO_DOUBLE]),
+      damage: { kind: "uniformToMaxHit" },
+    },
+  };
+}
 function selectBaseProfile(canonicalInput) {
   if (canonicalInput.isSpecialAttack) {
     if (canonicalInput.shieldSlamCharges !== undefined) {
@@ -693,8 +752,20 @@ function selectBaseProfile(canonicalInput) {
     if (canonicalInput.weaponId === ZORYAS_TOME_PROFILE_ID) {
       return buildZoryasFlowProfile(canonicalInput, true);
     }
-    if (canonicalInput.weaponId === 29589) { // Emberlight
+    if (canonicalInput.weaponId === 29589 || canonicalInput.weaponId === 19675 || canonicalInput.weaponId === 6746) { // Emberlight, Arclight, Darklight
       return buildStandardSingleHitProfile(canonicalInput);
+    }
+    if (canonicalInput.weaponId === 859 || canonicalInput.weaponId === 10284) { // Magic longbow, Magic comp bow: Powershot
+      return buildSeercullSoulshotProfile(canonicalInput);
+    }
+    if (dragonKnifeIdSet.has(canonicalInput.weaponId)) {
+      return buildDualityProfile(canonicalInput);
+    }
+    if (canonicalInput.weaponId === GRANITE_HAMMER_ID) {
+      return buildHammerBlowProfile(canonicalInput);
+    }
+    if (canonicalInput.weaponId === BARRELCHEST_ANCHOR_ID) {
+      return buildSunderProfile(canonicalInput);
     }
     if (purgingStaffSpecialIdSet.has(canonicalInput.weaponId)) {
       return buildStandardSingleHitProfile(canonicalInput);
@@ -746,6 +817,9 @@ function selectBaseProfile(canonicalInput) {
     if (magicShortbowIdSet.has(canonicalInput.weaponId)) {
       return buildSnapshotProfile(canonicalInput);
     }
+    if (webweaverBowIdSet.has(canonicalInput.weaponId)) {
+      return buildSwarmProfile(canonicalInput);
+    }
     if (halberdSweepIdSet.has(canonicalInput.weaponId)) {
       return buildHalberdSweepProfile(canonicalInput);
     }
@@ -757,6 +831,9 @@ function selectBaseProfile(canonicalInput) {
     }
     if (ballistaIdSet.has(canonicalInput.weaponId)) {
       return buildConcentratedShotProfile(canonicalInput);
+    }
+    if (tonalzticsIdSet.has(canonicalInput.weaponId)) {
+      return buildTonalzticsProfile(canonicalInput);
     }
     const specialAttackProfile = specialAttackProfileByWeaponId.get(canonicalInput.weaponId);
     if (undefined !== specialAttackProfile) {
@@ -795,6 +872,10 @@ function selectBaseProfile(canonicalInput) {
     }
   } else if (darkBowIdSet.has(canonicalInput.weaponId)) {
     return buildDarkBowProfile(canonicalInput);
+  } else if (twinWeaponIdSet.has(canonicalInput.weaponId)) {
+    return buildTwinWeaponProfile(canonicalInput);
+  } else if (tonalzticsIdSet.has(canonicalInput.weaponId)) {
+    return buildTonalzticsProfile(canonicalInput);
   } else if (canonicalInput.weaponId === ZORYAS_TOME_PROFILE_ID && (canonicalInput.zoryasFlowAttacks ?? 0) > 0) {
     return buildZoryasFlowProfile(canonicalInput, false);
   } else if (canonicalInput.weaponId === CHARGED_OBLIGATOR_ID && OBLIGATOR_THRUST_STYLE_INDICES.has(canonicalInput.attackStyleIndex ?? 0)) {
@@ -808,7 +889,8 @@ function getSlayerHelmRatio(headId, formulaStyle, weaponId) {
     return null;
   }
   const canonicalHeadId = getBaseItemId(headId);
-  if (formulaStyle.startsWith("melee_") || (undefined !== weaponId && eclipseAtlatlIdSet.has(weaponId))) {
+  // The Hunter's spear (29305) as the atlatl: its damage is melee's, and so is its Slayer helmet (plan.js).
+  if (formulaStyle.startsWith("melee_") || (undefined !== weaponId && (eclipseAtlatlIdSet.has(weaponId) || weaponId === 29305))) {
     if (slayerHelmetIdSet.has(canonicalHeadId) || slayerHelmetImbuedIdSet.has(canonicalHeadId)) {
       return SLAYER_HELM_MELEE_RATIO;
     } else {
@@ -1047,7 +1129,64 @@ function selectPlayerAttackProfile(profileInput) {
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
   const inquisitorAdjustedProfile = inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio);
-  return applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput);
+  const sizedProfile = applyColossalBladeBonus(
+    applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput),
+    canonicalInput,
+  );
+  return applyDamnedSets(applyVeracSet(sizedProfile, profileInput), profileInput);
+}
+// WIKI (Colossal blade): its passive effect "increases the wielder's maximum hit against larger enemies", by twice the
+// monster's size, "at most by 10 (at a monster size of 5)"; it "does stack with the bonus granted by Black mask". A
+// blow with the blade, not a spell cast with it in hand. inferred: added after the formula's stages, as the rat bone
+// weapons' 10 is; the wiki's DPS calculator adds it before the Inquisitor's armour's share, at most a point apart.
+var COLOSSAL_BLADE_ID = 27021;
+function applyColossalBladeBonus(profile, canonicalInput) {
+  if (canonicalInput.weaponId !== COLOSSAL_BLADE_ID || canonicalInput.formulaStyle?.startsWith("melee_") !== true) {
+    return profile;
+  }
+  const sizeBonus = 2 * Math.min(Math.max(canonicalInput.targetSize ?? 1, 1), 5);
+  return { ...profile, maxHitFlatBonus: (profile.maxHitFlatBonus ?? 0) + sizeBonus };
+}
+// Karil's and Ahrim's sets with the amulet of the damned (barrowsSets.js). `profileInput` as given: a degraded
+// crossbow or staff is an item of its own.
+function applyDamnedSets(profile, profileInput) {
+  if (profile === null || profile.kind !== "singleHit" || profileInput.isSpecialAttack) {
+    return profile;
+  }
+  const worn = {
+    head: profileInput.headId,
+    weapon: profileInput.weaponId,
+    body: profileInput.bodyId,
+    legs: profileInput.legsId,
+    amulet: profileInput.amuletId,
+  };
+  if (profileInput.formulaStyle === "ranged" && wearsDamnedKarilSet(worn)) {
+    const { hit, ...rest } = profile;
+    return {
+      ...rest,
+      kind: "priorDamageHits",
+      first: hit,
+      followUps: [{ referenceHitIndex: 0, fraction: KARIL_SECOND_HIT_FRACTION, chancePercent: DAMNED_EFFECT_CHANCE_PERCENT }],
+    };
+  }
+  if (profileInput.formulaStyle === "magic" && profile.hit.proc === undefined && wearsDamnedAhrimSet(worn)) {
+    return { ...profile, hit: { ...profile.hit, proc: { kind: "damageRatio", chance: DAMNED_EFFECT_CHANCE_PERCENT / 100, ...AHRIM_DAMAGE_RATIO } } };
+  }
+  return profile;
+}
+// Verac's set (barrowsSets.js): a quarter of its melee attacks are a hit that makes no accuracy roll. `profileInput`
+// as given: a degraded flail is an item of its own.
+function applyVeracSet(profile, profileInput) {
+  if (
+    profile === null ||
+    profile.kind !== "singleHit" ||
+    profile.hit.proc !== undefined ||
+    !profileInput.formulaStyle?.startsWith("melee_") ||
+    !wearsVeracSet({ head: profileInput.headId, weapon: profileInput.weaponId, body: profileInput.bodyId, legs: profileInput.legsId })
+  ) {
+    return profile;
+  }
+  return { ...profile, hit: { ...profile.hit, proc: { kind: "veracHit", chancePercent: VERAC_EFFECT_CHANCE_PERCENT, extraDamage: VERAC_EXTRA_DAMAGE } } };
 }
 // WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
 // "effective against all types of rats by adding 10 damage to the player's
@@ -1236,16 +1375,37 @@ function toFormulaStageInput(profileInput) {
     demonbaneVulnerability: profileInput.demonbaneVulnerability ?? 1,
   };
 }
+// The keris and the keris partisans against kalphites and scabarites.
+// WIKI (Keris): "It deals 33% bonus damage against all kalphites and scabarites, and has a 1/51 chance of ...
+// dealing triple damage". WIKI (Keris partisan): it "retains the effects of the keris"; the partisan of breaching
+// has "an additional 33% accuracy against all Kalphites and Scabarites". WIKI (Keris partisan of amascut): "this
+// variant has a damage bonus of 15%, down from the base weapon's 33%. It retains the 1/51 chance to deal triple
+// damage". The partisan of the sun's accuracy inside the Tombs was here already. CACHE (item ids): the keris and
+// its three poisoned versions, then the partisans (plain, breaching, corruption, the sun, amascut).
+var kerisWeaponIdSet = new Set([10581, 10582, 10583, 10584, 25979, 25981, 27287, 27291, 30891]);
+function isKerisWeapon(weaponId) {
+  return weaponId !== undefined && kerisWeaponIdSet.has(weaponId);
+}
+var KERIS_PARTISAN_OF_BREACHING_ID = 25981;
+var KERIS_PARTISAN_OF_THE_SUN_ID = 27291;
+var KERIS_PARTISAN_OF_AMASCUT_ID = 30891;
 function buildStandardSingleHitProfile(profileInput) {
   const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
-  if (profileInput.weaponId === 27291 && profileInput.formulaStyle?.startsWith("melee_")) { // Keris partisan of the sun
+  if (kerisWeaponIdSet.has(profileInput.weaponId) && profileInput.formulaStyle?.startsWith("melee_")) {
     const chitin = profileInput.targetAttributes?.includes("kalphite") || profileInput.targetAttributes?.includes("scabarite");
-    const lowHp = profileInput.isTombsOfAmascut && profileInput.targetCurrentHp < Math.floor(profileInput.targetMaxHp / 4);
+    const lowHp =
+      profileInput.weaponId === KERIS_PARTISAN_OF_THE_SUN_ID && profileInput.isTombsOfAmascut && profileInput.targetCurrentHp < Math.floor(profileInput.targetMaxHp / 4);
+    const chitinDamage = percentToRatio(profileInput.weaponId === KERIS_PARTISAN_OF_AMASCUT_ID ? 115 : 133);
+    const attackRollStages = [
+      ...formulaStages.attackRollStages,
+      ...(chitin && profileInput.weaponId === KERIS_PARTISAN_OF_BREACHING_ID ? [percentToRatio(133)] : []),
+      ...(lowHp ? [percentToRatio(125)] : []),
+    ];
     return {
       kind: "singleHit",
-      maxHit: maxHitSpecFromStages(chitin ? [...formulaStages.maxHitStages, percentToRatio(133)] : formulaStages.maxHitStages),
+      maxHit: maxHitSpecFromStages(chitin ? [...formulaStages.maxHitStages, chitinDamage] : formulaStages.maxHitStages),
       hit: {
-        accuracy: standardAccuracyFromStages(lowHp ? [...formulaStages.attackRollStages, percentToRatio(125)] : formulaStages.attackRollStages),
+        accuracy: standardAccuracyFromStages(attackRollStages),
         damage: {kind: "uniformToMaxHit"},
         ...(chitin ? {proc: {kind: "kerisCritical", chance: 1 / 51}} : {}),
       },
@@ -1496,6 +1656,23 @@ function buildArmadylEyeProfile(profileInput) {
 // damage on the target; enchanted bolts "cannot activate their effects". The
 // multi-combat 3x3 splash (each further target 80% of the one before) is not
 // modelled: in single-way combat it "only hit[s] one target with 20% extra damage".
+// Tonalztics of Ralos (WIKI: Tonalztics of Ralos): "it hits a target for 0-75% of the player's maximum ranged hit.
+// When charged, the weapon will hit twice, with two independent damage rolls"; uncharged, once. Division, its
+// special, "increases accuracy by 50%" on the same throw; the Defence it takes is the definition's post-hit effect
+// (specialAttackDefinitions.js). The three quarters come after the formula's own stages (inferred).
+var CHARGED_TONALZTICS_ID = 28922;
+var tonalzticsIdSet = new Set([CHARGED_TONALZTICS_ID, 28919]);
+var TONALZTICS_MAX_HIT_RATIO = { numerator: 3, denominator: 4 };
+function buildTonalzticsProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  const maxHit = { kind: "staged", stages: [...formulaStages.maxHitStages, TONALZTICS_MAX_HIT_RATIO] };
+  const accuracy = standardAccuracyFromStages(
+    profileInput.isSpecialAttack ? [...formulaStages.attackRollStages, RATIO_3_OVER_2] : formulaStages.attackRollStages,
+  );
+  return profileInput.weaponId === CHARGED_TONALZTICS_ID
+    ? { kind: "independentMultiHit", maxHit, accuracy, maximumFractions: [RATIO_ONE, RATIO_ONE] }
+    : { kind: "singleHit", maxHit, hit: { accuracy, damage: { kind: "uniformToMaxHit" } } };
+}
 var dragonCrossbowIdSet = new Set([21902]);
 var ANNIHILATE_MAX_HIT_RATIO = { numerator: 6, denominator: 5 };
 function buildAnnihilateProfile(profileInput) {
@@ -1526,6 +1703,27 @@ function buildConcentratedShotProfile(profileInput) {
 // The dark bow (WIKI: Dark bow): every attack "fires two arrows per attack,
 // which roll independent accuracy checks", each to the full max hit. Whether
 // the second hitsplat lands a tick later is not stated; both land together here.
+// The twin weapons (WIKI: Multi-hit weapons): "two independently rolled hits per attack, hitting twice on the same game
+// tick. The maximum damage of each hit is determined by calculating the combined max hit as normal and dividing it by
+// two. If the combined max hit is odd, one max hit is rounded up while the other is rounded down (e.g., 45 -> 22 +
+// 23)". The first is the one rounded down (inferred, as the wiki's DPS calculator has it). Torag's hammers at each
+// stage of wear, but not broken (4962).
+var twinWeaponIdSet = new Set([
+  29084, // Sulphur blades
+  29889, // Glacial temotli
+  30957, // Earthbound tecpatl
+  33243, // Infernal tecpatl
+  4747, 4958, 4959, 4960, 4961, // Torag's hammers
+]);
+function buildTwinWeaponProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  return {
+    kind: "independentMultiHit",
+    maxHit: maxHitSpecFromStages(formulaStages.maxHitStages),
+    accuracy: standardAccuracyFromStages(formulaStages.attackRollStages),
+    maximumFractions: [RATIO_HALF, { ...RATIO_HALF, rounding: "ceiling" }],
+  };
+}
 var darkBowIdSet = new Set([11235, 12765, 12766, 12767, 12768]); // Dark bow and its four painted versions
 function buildDarkBowProfile(profileInput) {
   const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
@@ -1577,6 +1775,22 @@ function buildSnapshotProfile(profileInput) {
     maxHit: { kind: "fixed", maxHit: getSeercullSoulshotMaxHit(profileInput.playerRangedLevel ?? 1, profileInput.ammoRangedStrength ?? 0) },
     accuracy: standardAccuracyFromStages([...formulaStages.attackRollStages, SNAPSHOT_ACCURACY_RATIO]),
     maximumFractions: [RATIO_ONE, RATIO_ONE],
+  };
+}
+// Swarm, the Webweaver bow's special (WIKI: Webweaver bow): "hits an enemy four times in
+// succession with doubled accuracy, each dealing up to 40%, rounded up, of the player's max
+// hit". The four hits roll separately and land together here (the wiki does not say). The
+// per-hit poison's chance is unpublished, so it is not applied.
+var webweaverBowIdSet = new Set([27652, 27655]); // Webweaver bow (u), Webweaver bow
+var SWARM_ACCURACY_RATIO = { numerator: 2, denominator: 1 };
+var SWARM_MAX_HIT_FRACTION = { numerator: 2, denominator: 5, rounding: "ceiling" };
+function buildSwarmProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  return {
+    kind: "independentMultiHit",
+    maxHit: maxHitSpecFromStages(formulaStages.maxHitStages),
+    accuracy: standardAccuracyFromStages([...formulaStages.attackRollStages, SWARM_ACCURACY_RATIO]),
+    maximumFractions: [SWARM_MAX_HIT_FRACTION, SWARM_MAX_HIT_FRACTION, SWARM_MAX_HIT_FRACTION, SWARM_MAX_HIT_FRACTION],
   };
 }
 function maxHitSpecFromStages(maxHitStages) {
@@ -1663,4 +1877,4 @@ function scytheHitFractionsForTargetSize(targetSize) {
     return [RATIO_ONE, RATIO_HALF, RATIO_QUARTER];
   }
 }
-export { selectPlayerAttackProfile, isRatBoneWeapon, getSalveMagicDamageBonus };
+export { selectPlayerAttackProfile, isRatBoneWeapon, isKerisWeapon, getSalveMagicDamageBonus };
