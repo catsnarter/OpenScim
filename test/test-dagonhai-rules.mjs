@@ -231,8 +231,8 @@ const lines = (engine, until) => {
   assert.equal(rules.playerAlwaysAccurate(context, { style: "magic", target: npc(engine, channel.caster) }), true);
   assert.equal(rules.playerMinimumHit(40, context, { style: "magic", target: npc(engine, channel.caster) }), 40);
 }
-// Four that run out complete the ritual (WIKI): the shield whole, the channels and tomes over, and the three surge at
-// the player through prayer (inferred: each every 5 ticks, up to 60, half through), a wipe.
+// --- four charges of the cauldron (channels run out) and the ritual is done: as the one recorded wipe has it, the
+// three's other forms and lines, the cauldron gone, the Elder's cast, and the fight lost 10 ticks on.
 {
   const engine = fight({ seed: 8 });
   run(engine, 3);
@@ -240,24 +240,38 @@ const lines = (engine, until) => {
   while (state(engine).charge < 100 && engine.worldState.tick < 200) tick(engine);
   assert.equal(state(engine).charge, 100);
   assert.equal(state(engine).ritualDone, true);
-  assert.equal(state(engine).shield, 640);
   assert.equal(state(engine).channels.length, 0);
-  const surgers = new Set();
-  const styles = new Set();
-  run(engine, 60, (e) => {
-    pray(e, "ProtectMagic");
+  // OBS (REC, 1 of 1): the ritual done, the three take their other forms; the book monk's line with it, the staff monk's
+  // and the Elder's a tick on, "No survivors!" 4 on, the Elder's cast 6 on; the cauldron gone 3 on; nobody attacks.
+  const doneAt = engine.worldState.tick;
+  const said = new Map();
+  const clipsAt = new Map();
+  const note = (e) => {
+    const at = e.worldState.tick - doneAt;
     for (const event of e.getLastTickEvents()) {
-      if (event.type === "zuk_attack") (surgers.add(event.sourceId), styles.add(event.attack));
-      assert.notEqual(event.overheadText, "What have we here?");
+      if (event.type === "overhead_text") said.set(event.overheadText, at);
+      if (event.type === "inferno_visual") for (const { actorId, clipId } of event.animations ?? []) clipsAt.set(actorId + ":" + clipId, at);
+      assert.notEqual(event.type, "zuk_attack");
     }
+  };
+  note(engine);
+  assert.deepEqual([elderId, staffMonkId, bookMonkId].map((id) => engine.worldState.getNpc(id).npcTypeId), [16644, 16646, 16648]);
+  let cauldronGone = null;
+  run(engine, 12, (e) => {
+    note(e);
+    if (cauldronGone === null && !e.worldState.getNpc("dagonhai-cauldron")) cauldronGone = e.worldState.tick - doneAt;
     assert.equal(state(e).channels.length, 0);
   });
-  assert.deepEqual([...surgers].sort(), [bookMonkId, elderId, staffMonkId].sort());
-  assert.deepEqual([...styles], ["dagonhai_magic"]);
-  const through = ["Dagon'hai Elder", "Dagon'hai Monk"].flatMap((source) => hitsFrom(engine, source)).filter((entry) => entry.effectiveDamage > 0);
-  assert.ok(through.length >= 10, String(through.length));
-  assert.ok(through.every((entry) => entry.effectiveDamage <= 30), String(through.map((entry) => entry.effectiveDamage)));
-  // Without infinite health, each of the Elder's throws prayed against till then: dead within the minute.
+  assert.equal(said.get("The tome's power is ours!"), 0);
+  assert.equal(said.get("Guthix's power, now Zamorak's!"), 1);
+  assert.equal(said.get("Life and death, at our command!"), 1);
+  assert.equal(said.get("No survivors!"), 4);
+  assert.equal(clipsAt.get("dagonhai-cauldron:ritual"), 0);
+  assert.equal(clipsAt.get("dagonhai-cauldron:ritualEnd"), 1);
+  assert.equal(clipsAt.get(elderId + ":ritualCast"), 6);
+  assert.equal(cauldronGone, 3);
+  assert.equal(said.has("What have we here?") && said.get("What have we here?") > 0, false);
+  // OBS (REC, 1 of 1): the raid is lost 10 ticks after the ritual is done. Here the player dies.
   const wiped = fight({ seed: 8, mechanics: { infiniteHealth: false } });
   run(wiped, 3);
   wiped.setBossHp(300);
@@ -269,9 +283,9 @@ const lines = (engine, until) => {
   assert.equal(state(wiped).ritualDone, true);
   assert.equal(wiped.player().alive, true);
   let ticks = 0;
-  for (; ticks < 100 && wiped.player().alive; ticks++) (guard(wiped), tick(wiped));
+  for (; ticks < 100 && wiped.player().alive; ticks++) tick(wiped);
   assert.equal(wiped.player().alive, false);
-  assert.ok(ticks <= 60, String(ticks));
+  assert.ok(ticks >= 10 && ticks <= 12, String(ticks));
 }
 
 // --- the tomes ------------------------------------------------------------------------------
