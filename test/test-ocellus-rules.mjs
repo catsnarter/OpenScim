@@ -517,10 +517,8 @@ for (const cross of [false, true]) {
   const turned = [31 + (orangePortal[1] - 41), 41 - (orangePortal[0] - 31)];
   assert.ok(landed[0] !== 31 && landed[1] !== 41, String(landed));
   if (quadrantOf(turned) === next[quadrant] && turned[0] !== 31 && turned[1] !== 41) assert.ok(Math.max(Math.abs(landed[0] - turned[0]), Math.abs(landed[1] - turned[1])) <= 2, landed + " from " + turned);
-  // The engine drops the walk as it moves him, and whoever holds the clicked tile forgets it (the application,
-  // commands.js): he does not walk back to the portal's.
-  assert.equal(engine.isWalkTargetDropped(), true);
-  for (let i = 0; i < 6; i++) tick(engine);
+  // The application holds the clicked tile as his destination: he does not walk back to the portal's.
+  for (let i = 0; i < 6; i++) tick(engine, orangePortal);
   assert.deepEqual(engine.player().position, landed);
   // Another click moves him again.
   tick(engine, [landed[0] + (landed[0] < 31 ? -1 : 1), landed[1]]);
