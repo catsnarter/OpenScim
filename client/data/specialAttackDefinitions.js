@@ -58,10 +58,29 @@ var webweaverSwarmSpecial = {
   energyCost: 50,
   animationId: 9964,
 };
+// Tonalztics of Ralos, Division (WIKI: Tonalztics of Ralos): 50%, "increases accuracy by 50% and reduces the
+// target's Defence level by 1/8 of the target's Magic level upon a successful hit. This effect occurs for each
+// individual hit". The accuracy and the two hits are profiles.js buildTonalzticsProfile. The animation and the
+// graphic on the player: OBS, 126 of the recorder's 126 charged Divisions, each taking 50% of the energy, in 46
+// Fractured Archive and Archive Guardian recordings (issue #370). The uncharged glaive's Division has an animation
+// of its own (WIKI) that no recording shows: it is drawn as the charged one (inferred).
+var tonalzticsDivision = {
+  energyCost: 50,
+  animationId: 10914,
+  graphicId: 2725,
+  postHitEffects: [
+    {
+      effect: "drain_defence_by_magic",
+      divisor: 8,
+    },
+  ],
+};
 var specialAttackDefinitionByWeaponId = {
   // Webweaver bow, uncharged and charged: the charged bow is its own item, not a variant.
   27652: webweaverSwarmSpecial,
   27655: webweaverSwarmSpecial,
+  28922: tonalzticsDivision,
+  28919: tonalzticsDivision,
   // Crimson kisten, Brutal Swing (WIKI: Crimson kisten): 50%, against crush since the 8 July 2026 update. CACHE:
   // sequence 14255 HUMAN_WEAPONS_CRIMSON_KISTEN_SPECIAL, spot animation 3908 VFX_CRIMSON_KISTEN_SPECIAL (on the
   // player: OBS, 178 graphics on the swinging player in 175 Brutal Swings, 46 Fractured Archive and Archive Guardian
