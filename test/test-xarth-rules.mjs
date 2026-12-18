@@ -125,21 +125,39 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
 // --- the bombs, and the blast in the open -------------------------------------------------
 {
   const engine = fight({ seed: 5 });
-  record(engine, 27, { tile: [24, 31] }); // the bombs at 27, on his tile
+  const alight = [];
+  const burnsBefore = [];
+  const said = (e) => e.type === "game_message" && e.segments[0].text === "You have been set alight!";
+  record(engine, 27, { tile: [24, 31], each: (e) => { if (e.getLastTickEvents().some(said)) alight.push(e.worldState.tick); if (splats(e, "burn").length) burnsBefore.push(e.worldState.tick); } }); // the bombs at 27, on his tile
   assert.ok(state(engine).blast);
   assert.equal(state(engine).blast.quadrant, "west"); // he stands west of Xarth
   assert.ok(state(engine).blast.bombs.some(([x, y]) => x === 24 && y === 31));
-  let bombHit = false;
-  let blastHit = false;
-  while (engine.worldState.tick < 34) {
+  let bombHit = [];
+  let blastHit = [];
+  const burns = [];
+  let blastAt = null;
+  while (engine.worldState.tick < 60) {
     tick(engine, [24, 31]);
     const events = engine.getLastTickEvents();
-    if (engine.worldState.tick === 31) bombHit = splats(engine, "damage").length + splats(engine, "block").length > 0;
-    if (engine.worldState.tick === 33) blastHit = events.some((e) => e.type === "hitsplat_spawned" && e.targetId === "player" && e.hitsplatType !== "burn");
+    const now = engine.worldState.tick;
+    if (now === 31) bombHit = splats(engine, "damage");
+    if (events.some((e) => e.type === "xarth_blast") && blastAt === null) {
+      blastAt = now;
+      blastHit = events.filter((e) => e.type === "hitsplat_spawned" && e.targetId === "player" && e.hitsplatType !== "burn").map((e) => e.amount);
+    }
+    if (blastAt !== null && now - blastAt <= 24) for (const amount of splats(engine, "burn")) burns.push([now - blastAt, amount]);
+    if (events.some(said)) alight.push(now);
+    if (blastAt === null && splats(engine, "burn").length) burnsBefore.push(now);
   }
-  assert.ok(bombHit, "a bomb lands on him 4 ticks on");
-  assert.ok(blastHit, "the blast reaches him in the open");
-  assert.ok(state(engine).burnStacks >= 3); // WIKI: 3 stacks of burn
+  // OBS (REC, 14 hits): a bomb's 16 to 19, 4 ticks on.
+  assert.ok(bombHit.length === 1 && bombHit[0] >= 16 && bombHit[0] <= 19, JSON.stringify(bombHit));
+  // OBS (REC, 7 of 8 caught): the blast's 40 to 48; "You have been set alight!" on its tick (if no burn was on him).
+  assert.ok(blastHit.length === 1 && blastHit[0] >= 40 && blastHit[0] <= 48, JSON.stringify(blastHit));
+  // OBS (REC, 39 of 39): the message as a burn begins, with its first hit, or on the blast's tick.
+  assert.equal(alight[0], burnsBefore.length ? burnsBefore[0] : blastAt, JSON.stringify({ alight, burnsBefore, blastAt }));
+  // OBS (REC, 7 of 7 caught): its burn 4 ticks after it and every 4 from then; of 3 or more (WIKI, OBS: 3 stacks).
+  assert.ok(burns.some(([after]) => after === 4), JSON.stringify(burns));
+  assert.ok(burns.filter(([after]) => after >= 4).every(([, amount]) => amount >= 3), JSON.stringify(burns));
 }
 
 // --- behind a pillar the blast misses, and breaks it ---------------------------------------
@@ -197,9 +215,39 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
     shots += clips(engine).filter((clip) => clip === "ranged").length;
     bleeds.push(...splats(engine, "bleed"));
   }
-  // OBS (REC): beside him in his second phase, his shot too; a swipe one turn in two (4 of 8 recorded).
+  // OBS (REC): beside him in his second phase, his shot too; a swipe one turn in two (22 of 41 recorded).
   assert.ok(swipes >= 3 && shots >= 3, JSON.stringify({ swipes, shots }));
   assert.ok(bleeds.length > 0 && bleeds.every((amount) => amount === 2)); // OBS (REC): a bleed of 2
+}
+// OBS (REC, 4 swipes and 3 shots): at his corner as beside him. And a swipe that hurts bleeds one time in three (7 of 21).
+{
+  const engine = fight({ seed: 8, mechanics: { [startAtSecondPhaseKey]: true }, equipment: { weapon: 22325 }, ammo: null });
+  let swipes = 0;
+  let shots = 0;
+  let hurt = 0;
+  let began = 0;
+  while (engine.worldState.tick < 600) {
+    tick(engine, [33, 29]); // off his south-east corner
+    swipes += clips(engine).filter((clip) => clip === "melee").length;
+    shots += clips(engine).filter((clip) => clip === "ranged").length;
+    const events = engine.getLastTickEvents();
+    hurt += events.filter((e) => e.type === "hit_applied" && e.targetId === "player" && e.attackKind === "melee_slash" && e.damage > 0).length;
+    began += events.filter((e) => e.type === "game_message" && e.segments[0].text === "You have started bleeding!").length;
+  }
+  assert.ok(swipes >= 10 && shots >= 10, JSON.stringify({ swipes, shots }));
+  assert.ok(began > 0 && began < hurt * 0.6, JSON.stringify({ began, hurt }));
+}
+// OBS (REC, 1 swipe and 1 bolt): beside him in the first phase a swipe is not sure either.
+{
+  let swipes = 0;
+  let bolts = 0;
+  for (const seed of [11, 12, 13, 14]) {
+    const engine = fight({ seed });
+    const log = record(engine, 24, { tile: [29, 31] });
+    swipes += log.filter(([, clip]) => clip === "melee").length;
+    bolts += log.filter(([, clip]) => clip === "magic").length;
+  }
+  assert.ok(swipes >= 3 && bolts >= 3, JSON.stringify({ swipes, bolts }));
 }
 
 // --- the corpses ---------------------------------------------------------------------------
@@ -277,9 +325,12 @@ assert.equal(boss(fight()).formulaStats.demonbaneVulnerability, 0.8);
   const engine = fight({ seed: 10, mechanics: { [startAtSecondPhaseKey]: true } });
   record(engine, 12, { tile: [24, 31] });
   engine.injectAction({ type: "encounterCommand", command: blastNowCommand });
-  const log = record(engine, 20, { tile: [24, 31] });
+  const log = record(engine, 40, { tile: [24, 31] });
   // As two heals bring it on: his charge, no bombs.
   assert.ok(log.some(([, clip]) => clip === "charge") && !log.some(([, clip]) => clip === "bomb"));
+  // OBS (REC, 2 of 2): his next attack 10 ticks after the charge (7 after the blast).
+  const chargeAt = log.find(([, clip]) => clip === "charge")[0];
+  assert.equal(log.find(([at, clip]) => at > chargeAt && clip !== "charge")[0], chargeAt + 10);
   engine.setBossHp(0);
   for (let i = 0; i < 12; i++) tick(engine, [24, 31]);
   assert.equal(engine.getEncounterOutcome().phase, "victory");
