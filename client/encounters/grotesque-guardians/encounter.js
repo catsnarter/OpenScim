@@ -67,6 +67,7 @@ const stoneFalloff = 0.6; // a fit: stoneBall
 // OBS: its projectile flies 45 cycles and 10 more for each tile from her south-west tile to the player's as the tick
 // began (57 of 57), and it traps the player on the first tick after that (4 of 4).
 const stoneFlight = (dawn, player) => 45 + 10 * near(dawn.position, player.position);
+const stoneLongFlight = 95; // OBS: the ball is 65 cycles or more in the air from here on (it leaves 30 in), and its shadow is 1447
 const stoneMax = 15; // WIKI: "deals up to 15"
 // OBS: the player attacked again 8 ticks after it trapped him, in 4 of 4, and neither walked nor attacked before
 // (WIKI: "freezes for 10 ticks").
@@ -493,7 +494,7 @@ class GrotesqueGuardiansEncounter {
     this.incoming.push({ kind: "stone", tile, landsAt });
     this.visual(context, {
       animations: [[dawnActorId, "cast"]],
-      graphics: [onTile(spotAnims.stoneShadow, tile), onTile(spotAnims.stoneLand, tile, flight)],
+      graphics: [onTile(flight >= stoneLongFlight ? spotAnims.stoneLongShadow : spotAnims.stoneShadow, tile), onTile(spotAnims.stoneLand, tile, flight)],
       projectiles: [tileProjectile(spotAnims.stoneBall, [dawn.position[0] + 1, dawn.position[1] + 1], tile, 30, flight, 200, 0)],
     });
     this.later(lands, (ctx) => {

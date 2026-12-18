@@ -51,7 +51,8 @@ export const seqIds = {
 export const spotAnims = {
   ranged: 1444, // OBS: Dawn's two projectiles, and Dusk's in the fourth phase
   stoneBall: 1445, // OBS: the stone ball's projectile
-  stoneShadow: 1446, // OBS: on its tile as it is thrown (39 of 46; 1447 on the rest)
+  stoneShadow: 1446, // OBS: on its tile as it is thrown, a flight of up to 55 cycles (44 of 44)
+  stoneLongShadow: 1447, // OBS: the same for a flight of 65 cycles or more (10 of 10)
   stoneLand: 160, // OBS: on its tile as it is thrown, delayed to the end of its flight (57 of 57)
   stoneTrap: 1312, // OBS: on the player as the stone ball traps him (4 of 4)
   knockedOut: 245, // OBS: on the player, 124 up, as a rock lands right on him (1 of 1)
