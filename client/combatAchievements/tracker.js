@@ -138,7 +138,10 @@ export function createCombatAchievementsTracker({
       // A fight that goes on from the last one, the player carried (an outcome's next with carryPlayer: the Doom's
       // delve 1 into the room below), of the same boss and not yet over, is the same run: what came before goes on
       // with it (runs.js, continueRun).
-      const before = run && engine !== engineSeen && engine.carriedPlayer && !run.ended && run.kind === kind ? run : null;
+      // A recording starts a separate practice run even when its local clock reads zero.
+      // The replay bootstrap keeps this option across resets and rebuilds.
+      const recordingStart = !!engine.encounterConfig?.takeover;
+      const before = !recordingStart && run && engine !== engineSeen && engine.carriedPlayer && !run.ended && run.kind === kind ? run : null;
       // Else a new boss, or a fight left before it ended (a restart part-way), breaks the streak as a death does:
       // else a fight that went badly could be restarted to keep the kills in a row and the kills "without leaving".
       if (!before && (variant !== streak.kind || (run && !run.ended))) streak = { kind: variant, count: 0, tasks: {}, killTicks: [] };
@@ -147,7 +150,7 @@ export function createCombatAchievementsTracker({
       run.variant = variant;
       if (before) continueRun(run, before);
       // A fight taken over part-way (a replay's Take over) does not count.
-      if (tick > 1) noteRunAid(run, "started part-way");
+      if (recordingStart || tick > 1) noteRunAid(run, "started part-way");
       onRunStart(run);
     }
     const before = run.ended;
