@@ -23,6 +23,7 @@ export const seqIds = {
   dawnKick: 7769, // OBS: the kick
   dawnRanged: 7770, // OBS: with the two projectiles
   dawnCast: 7771, // OBS: the stone ball and the energy spheres
+  dawnFlinch: 7775, // OBS: as the player attacks her, first and third phase (1,072 times, 86 recordings)
   dawnLightning: 7772, // OBS: as the vortices appear
   dawnLeave: 7773, // OBS: 3 ticks after she stops fighting
   dawnReturn: 7774, // OBS: as she comes back
@@ -35,6 +36,7 @@ export const seqIds = {
   duskAloneWalk: 7780, // OBS
   duskSlash: 7786, // OBS: his slash in the second phase (76 of 109)
   duskOtherSlash: 7788, // OBS: the other 33
+  duskFlinch: 7794, // OBS: as the player attacks him in the second phase, 3 ticks or more after his own slash (171 times)
   duskBlinding: 7802, // OBS: 11 ticks into the second phase, as the first rocks' shadows appear: the blinding attack
   duskLightningIdle: 7791, // OBS: his stand through the lightning
   duskLightning: 7792, // OBS: as the vortices appear

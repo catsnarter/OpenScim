@@ -68,6 +68,8 @@ const stoneFalloff = 0.6; // a fit: stoneBall
 // began (57 of 57), and it traps the player on the first tick after that (4 of 4).
 const stoneFlight = (dawn, player) => 45 + 10 * near(dawn.position, player.position);
 const stoneLongFlight = 95; // OBS: the ball is 65 cycles or more in the air from here on (it leaves 30 in), and its shadow is 1447
+const flinchAfterSlash = 3; // OBS: ticks after his slash began before Dusk flinches again (3 to 5 in 68, never fewer)
+const flinchAfterBlinding = 7; // OBS: the same after his blinding attack (7 to 11 in 46)
 const stoneMax = 15; // WIKI: "deals up to 15"
 // OBS: the player attacked again 8 ticks after it trapped him, in 4 of 4, and neither walked nor attacked before
 // (WIKI: "freezes for 10 ticks").
@@ -247,6 +249,7 @@ class GrotesqueGuardiansEncounter {
     this.spheresNextAt = null;
     this.prison = null; // { centre, flames, gap, standsAt, burstsAt }
     this.prisons = 0; // how many he has made
+    this.lastClip = {}; // by guardian: the last clip he began, and when
     this.heldUntil = -1; // the player cannot move before this tick
     this.blindingAt = null; // the tick the blinding attack lands, while it is coming
     this.duskStandsUntil = -1; // Dusk takes no step up to this tick
@@ -335,7 +338,26 @@ class GrotesqueGuardiansEncounter {
     return [this.actor(duskActorId, npcTypeIds.dusk, duskStart, duskDefinition), this.actor(dawnActorId, npcTypeIds.dawn, dawnStart, dawnDefinition)];
   }
   visual(context, { animations = [], graphics = [], projectiles = [] }) {
+    for (const [actorId, clipId] of animations) this.clipBegan(actorId, clipId);
     emitInfernoVisual(context.tickEvents, { animations: animations.map(([actorId, clipId]) => ({ actorId, clipId, delayCycles: 0 })), projectiles, graphics });
+  }
+  // The last clip each guardian began, and when: a flinch does not cut into his attack.
+  clipBegan(actorId, clipId) {
+    (this.lastClip ??= {})[actorId] = { clipId, at: this.now };
+  }
+  // OBS (86 recordings): a guardian flinches on the tick the player's attack begins, a tick before it lands. Dawn
+  // does at any time (7775; 1,046 of her 1,069 hits had it). Dusk does in the second phase only (7794), and not
+  // within 2 ticks of his own slash or 6 of his blinding attack (never sooner in 171). His wing forms have none, and
+  // his last form plays its stand (7797) for it, which shows nothing.
+  flinch(context, targetId) {
+    const last = this.lastClip?.[targetId];
+    const since = last ? this.now - last.at : Infinity;
+    if (targetId === dawnActorId) {
+      if ((this.stage === "first" || this.stage === "third") && this.dawn(context.world)?.alive && since > 0) this.visual(context, { animations: [[dawnActorId, "flinch"]] });
+      return;
+    }
+    if (this.stage !== "second" || !this.dusk(context.world)?.alive) return;
+    if (since >= (last?.clipId === "blinding" ? flinchAfterBlinding : flinchAfterSlash)) this.visual(context, { animations: [[duskActorId, "flinch"]] });
   }
   message(context, text) {
     context.tickEvents.emit({ type: "game_message", kind: "game", segments: [{ text }] });
@@ -389,7 +411,9 @@ class GrotesqueGuardiansEncounter {
   // the armour at the same moment; the recordings have it only of a thrall, in 22 fights of 62, and no thrall says it here.
   sayAbsorbed(context) {
     for (const event of context.tickEvents?.eventBuffer ?? []) {
-      if (event.type !== "attack_started" || event.sourceId !== "player" || event.targetId !== duskActorId) continue;
+      if (event.type !== "attack_started" || event.sourceId !== "player") continue;
+      this.flinch(context, event.targetId);
+      if (event.targetId !== duskActorId) continue;
       if (this.stage !== "second" && this.stage !== "fourth") this.message(context, wingText);
       else if (event.style !== "melee") this.message(context, armourText);
     }
@@ -452,6 +476,7 @@ class GrotesqueGuardiansEncounter {
         attacker: dawn, target: player, random: this.random,
         plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: kickMax, impactDelayTicks: 0, sourceDeathPolicy: "cancel-before-impact" },
       });
+      this.clipBegan(dawnActorId, "kick");
       emitInfernoNpcAttack(context, { actor: dawn, target: player, clipId: "kick", kind: "grotesque_dawn_kick", impactDelayTicks: 0 });
       if (attack) result.npcAttacks.push({ ...attack, source: "Dawn's kick", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
       return result;
@@ -463,6 +488,7 @@ class GrotesqueGuardiansEncounter {
       spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dawn), target: buildActorVisualTarget(player),
       startDelayCycles: 30 + i * 30, endDelayCycles: flight + i * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124, // OBS: heights 200 to 124
     }));
+    this.clipBegan(dawnActorId, "ranged");
     emitInfernoNpcAttack(context, { actor: dawn, target: player, clipId: "ranged", kind: "grotesque_dawn_ranged", impactDelayTicks: dawnLands[0], projectiles });
     // OBS (144 pairs with no prayer against them): the first is 9 or nothing (8 and 134, with one 4 and one 6), the
     // second any hit up to 9 whatever the first was (14 hits of 1 to 8 after a first of 0).
@@ -594,6 +620,7 @@ class GrotesqueGuardiansEncounter {
       attacker: dusk, target: player, random: this.random,
       plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: duskSwingMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
     });
+    this.clipBegan(duskActorId, clipId);
     emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId, kind: "grotesque_dusk_melee", impactDelayTicks: 1 });
     if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
     return result;
@@ -841,6 +868,7 @@ class GrotesqueGuardiansEncounter {
         attacker: dusk, target: player, random: this.random,
         plan: { formulaStyle: "melee_slash", damageType: "melee", attackKind: "melee_slash", maxHit: finalMeleeMax, impactDelayTicks: 1, prayerCheckAt: "impact", sourceDeathPolicy: "cancel-before-impact" },
       });
+      this.clipBegan(duskActorId, "finalMelee");
       emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "finalMelee", kind: "grotesque_dusk_melee", impactDelayTicks: 1 });
       if (attack) result.npcAttacks.push({ ...attack, source: "Dusk's melee attack", prayerReduction: { type: "reduce", value: meleePrayerLeaves } });
       return result;
@@ -855,6 +883,7 @@ class GrotesqueGuardiansEncounter {
       spotAnimId: spotAnims.ranged, sourcePosition: getProjectileSourcePosition(dusk), target: buildActorVisualTarget(player),
       startDelayCycles: 30 + i * 30, endDelayCycles: flight + i * 30, slope: 0, startOffset: 0, startHeight: 200, endHeight: 124,
     }));
+    this.clipBegan(duskActorId, "finalRanged");
     emitInfernoNpcAttack(context, { actor: dusk, target: player, clipId: "finalRanged", kind: "grotesque_dusk_ranged", impactDelayTicks: orbLands[0], projectiles });
     for (const [i, lands] of orbLands.entries()) {
       const attack = rollNpcAttack({
