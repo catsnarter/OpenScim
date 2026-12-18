@@ -30929,6 +30929,25 @@ var KL = {
     defend: -1,
     mainAttack: 426,
   },
+  // Webweaver bow (charged): the charged bow is its own item, not a variant of the
+  // uncharged one, so it carries the same stances as 27652 above.
+  27655: {
+    idle: 808,
+    walk: 819,
+    run: 824,
+    walkBack: 820,
+    turnLeft: 821,
+    turnRight: 822,
+    turn180: 823,
+    standTurn: 823,
+    shuffle: -1,
+    attackStyle1: -1,
+    attackStyle2: -1,
+    attackStyle3: 1074,
+    attackStyle4: 424,
+    defend: -1,
+    mainAttack: 426,
+  },
   27657: {
     idle: 244,
     walk: 247,
@@ -32805,6 +32824,19 @@ function ID(e) {
     hitSpotanimHeight: 92,
   };
 }
+var tonalzticsThrow = {
+  attackAnimation: 10923,
+  castSpotanim: 2734,
+  castSpotanimHeight: 0,
+  projectileId: 2729,
+  projectileStartHeight: 120,
+  projectileEndHeight: 124,
+  projectileSlope: 255,
+  projectileStartDelay: 24,
+  hitSpotanim: 2732,
+  hitSpotanimHeight: 109,
+  sourceName: "Tonalztics of Ralos",
+};
 var CD = {
   11905: MD,
   11907: MD,
@@ -32852,6 +32884,43 @@ var CD = {
     hitSpotanimHeight: 0,
     sourceName: "Venator bow",
   },
+  // Webweaver bow: fires without ammunition, as Craw's bow does. Its shot is the bows' own
+  // HUMAN_BOW, 426 (CACHE: sequence name); the cache names no arrow graphic of its own, so the
+  // rune arrow's launch and travel (24 and 15, RUNE_ARROW_LAUNCH/TRAVEL) stand in, with the
+  // ordinary bow projectile timings (as the crystal bows above). The special's visuals are PD's.
+  27652: {
+    attackAnimation: 426,
+    castSpotanim: 24,
+    castSpotanimHeight: 96,
+    projectileId: 15,
+    projectileStartHeight: 163,
+    projectileEndHeight: 146,
+    projectileSlope: 15,
+    projectileStartDelay: 41,
+    hitSpotanim: -1,
+    hitSpotanimHeight: 0,
+    sourceName: "Webweaver bow",
+  },
+  27655: {
+    attackAnimation: 426,
+    castSpotanim: 24,
+    castSpotanimHeight: 96,
+    projectileId: 15,
+    projectileStartHeight: 163,
+    projectileEndHeight: 146,
+    projectileSlope: 15,
+    projectileStartDelay: 41,
+    hitSpotanim: -1,
+    hitSpotanimHeight: 0,
+    sourceName: "Webweaver bow",
+  },
+  // Tonalztics of Ralos, the charged glaive's throw: OBS, 9 throws in 46 Fractured Archive and Archive Guardian
+  // recordings (issue #370), each with animation 10923, graphic 2734 on the player, projectile 2729 leaving 24 client
+  // cycles on from height 120 to 124, and graphic 2732 at height 109 on what it hit. The glaive's flight back to the
+  // hand, a second projectile from the target, is not drawn. The uncharged glaive was not recorded: it is drawn as
+  // the charged one (inferred).
+  28922: tonalzticsThrow,
+  28919: tonalzticsThrow,
 };
 function xD(e, a) {
   return {
@@ -32915,8 +32984,36 @@ var zaryteEvokeVisuals = {
   hitSpotanimHeight: 146,
   sourceName: "Zaryte crossbow spec",
 };
+var webweaverSwarmVisuals = {
+  attackAnimation: 9964,
+  castSpotanim: 2354,
+  castSpotanimHeight: 96,
+  projectileId: -1,
+  projectileStartHeight: 163,
+  projectileEndHeight: 146,
+  projectileSlope: 15,
+  projectileStartDelay: 41,
+  hitSpotanim: 2355,
+  hitSpotanimHeight: 0,
+  sourceName: "Webweaver bow spec",
+};
+var tonalzticsDivisionVisuals = {
+  ...tonalzticsThrow,
+  attackAnimation: 10914,
+  castSpotanim: 2725,
+  projectileId: 2727,
+  projectileStartHeight: 151,
+  projectileStartDelay: 36,
+  hitSpotanim: 2731,
+  sourceName: "Tonalztics of Ralos spec",
+};
 var PD = {
   ...RD,
+  // Tonalztics of Ralos, Division: OBS, 179 Divisions in the same recordings (issue #370), each with projectile 2727
+  // leaving 36 client cycles on from height 151 to 124, and graphic 2731 at height 109 on what it hit. The animation
+  // and the graphic on the player are the special's definition's (specialAttackDefinitions.js).
+  28922: tonalzticsDivisionVisuals,
+  28919: tonalzticsDivisionVisuals,
   // Seercull, Soulshot: the bow's own line of the weapon table above (cast
   // 472, projectile 473, impact 474; CACHE: spot animations 472 to 474 are
   // models 3473, 9948 and 9949). An ordinary shot draws its arrow instead.
@@ -32952,6 +33049,13 @@ var PD = {
     hitSpotanim: 2908,
     hitSpotanimHeight: 0,
   },
+  // Swarm, the Webweaver bow's special: HUMAN_SPECIAL01_WEBWEAVER, 9964, with
+  // FX_WEBWEAVER01_LAUNCH_SPOTANIM, 2354, on the player and
+  // FX_WEBWEAVER01_IMPACT_SPOTANIM, 2355, on the target (CACHE: sequence and spot
+  // animation names). The cache names no travel graphic, so no projectile is drawn;
+  // the hit timing is the ordinary bow's.
+  27652: webweaverSwarmVisuals,
+  27655: webweaverSwarmVisuals,
 };
 Object.values(AD);
 Object.values(CD);

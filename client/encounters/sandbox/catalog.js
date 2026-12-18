@@ -100,6 +100,7 @@ import { zulrahSandboxEntries } from "../zulrah/sandbox.js";
 import { archiveGuardianSandboxEntries } from "../archive-guardian/sandbox.js";
 import { ezekielSandboxEntries } from "../ezekiel/sandbox.js";
 import { phosanisNightmareSandboxEntries } from "../phosanis-nightmare/sandbox.js";
+import { fightCavesJadSandboxEntries } from "../fight-caves-jad/sandbox.js";
 
 export const curatedNpcCatalog = [
   ...infernoSandboxEntries,
@@ -123,6 +124,7 @@ export const curatedNpcCatalog = [
   ...archiveGuardianSandboxEntries,
   ...ezekielSandboxEntries,
   ...phosanisNightmareSandboxEntries,
+  ...fightCavesJadSandboxEntries,
 ];
 
 // What the encounters draw that is not a monster to place, each with its
@@ -162,6 +164,8 @@ export const sandboxCatalogExclusions = {
   2043: "Zulrah's magma form: a form of the catalog's Zulrah (zulrah), which takes it for her melee",
   2044: "Zulrah's tanzanite form: a form of the catalog's Zulrah, which takes it for her magic",
   12167: "Duke Sucellus asleep: only drawn until he wakes, and has no attack",
+  12204: "the Whisperer: her specials, the Shadow Realm and her sanity are her cathedral's, and her volleys come with tentacles that need its floor: she is fought in her own cathedral",
+  12205: "the Whisperer as she binds the player and walks after them: only drawn for that chase",
   12825: "the healing totem of a Colosseum modifier: it heals and never moves",
   14709: "the Doom of Mokhaiotl burrowed: the Doom himself under the floor, between his shield and his surfacing",
 };

@@ -115,7 +115,7 @@ const gearStages = [
 ];
 
 const consumables = [
-  7510 /* Dwarven rock cake */, 385 /* Shark: the engine has no entry for it, nothing happens */, 3144 /* Cooked karambwan */, 13441 /* Anglerfish */, 29143 /* Cooked moonlight antelope */,
+  7510 /* Dwarven rock cake */, 385 /* Shark */, 3144 /* Cooked karambwan */, 13441 /* Anglerfish */, 29143 /* Cooked moonlight antelope */,
   6685 /* Saradomin brew(4) */, 3024 /* Super restore(4) */, 2434 /* Prayer potion(4) */, 2444 /* Ranging potion(4) */,
   12695 /* Super combat potion(4) */, 23685 /* Divine super combat potion(4) */, 23733 /* Divine ranging potion(4) */,
   22461 /* Bastion potion(4) */, 27629 /* Forgotten brew(4) */, 27641 /* Saturated heart */, 12625 /* Stamina potion(4) */,
@@ -284,7 +284,7 @@ function movementWithoutArena(engineModule, objTypeLoader, registry, controlsOf,
  */
 function prayerProjection(engineModule, objTypeLoader) {
   const level = (max) => ({ current: max, max });
-  const held = [item.prayerPotion, item.saradominBrew, item.superRestore, item.shark, item.prayerPotion];
+  const held = [item.prayerPotion, item.saradominBrew, item.superRestore, item.dragonArrow /* not a consumable */, item.prayerPotion];
   const inventory = engineModule.createEmptyInventory();
   held.forEach((id, slot) => (inventory[slot] = { id }));
   const engine = engineModule.createSimulationEngine({
@@ -885,6 +885,27 @@ export const scenarios = [
       if (tick === 60) (equip(api, 1, "weapon"), equip(api, 2, "ammo"), attack(api, boss(api).id));
       // Specials from the dark bow until tick 45, plain dark bow shots until 60, then Snapshots.
       const wantSpecial = tick < 45 || tick >= 60;
+      if (api.player().isSpecialAttackActive !== wantSpecial) special(api);
+    },
+  },
+  {
+    // Tonalztics of Ralos (WIKI: Tonalztics of Ralos): the charged glaive hits twice, each up to three quarters of the
+    // maximum ranged hit; Division, at 50%, is the same throw with half as much accuracy again, and each of its hits
+    // that lands takes an eighth of the target's Magic level off its Defence. Ordinary throws to tick 60, then
+    // Divisions, then the uncharged glaive's single hit from tick 180.
+    name: "engine/tonalztics-of-ralos",
+    kind: "yama_p3",
+    seed: 61,
+    ticks: 240,
+    mechanics: { ...dummy, infiniteSpecialAttack: true },
+    ...rangedGear,
+    equipment: { ...rangedGear.equipment, weapon: 28922 /* Tonalztics of Ralos */ },
+    supplies: {},
+    inventory: [28919 /* Tonalztics of Ralos (uncharged) */],
+    script(tick, api) {
+      if (tick === 1) (offensive(api, "Rigour"), attack(api, boss(api).id));
+      if (tick === 180) (equip(api, 0, "weapon"), attack(api, boss(api).id));
+      const wantSpecial = tick >= 60 && tick < 180;
       if (api.player().isSpecialAttackActive !== wantSpecial) special(api);
     },
   },

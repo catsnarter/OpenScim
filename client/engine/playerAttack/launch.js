@@ -12,6 +12,8 @@ import { getCanonicalEquipmentId } from "../../data/equipment.js";
 import { combatSpells, getSpellDefinition, getSpellBaseExperience } from "../../data/combatSpells.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { getSpecialAttackDefinition, getEquippedSpecialAttackItemId } from "../../data/specialAttackDefinitions.js";
+import { getBloodragerAttackSpeed } from "../bloodMoonSet.js";
+import { getDharokDamageMultiplier, getGuthanOverheal, wearsVeracSet } from "../barrowsSets.js";
 import { RONDACHE_ID, getRondacheCharges, noteRondacheAttack } from "../rondache.js";
 var ASCENSION_CROSSBOWS_ID = 34681;
 import { getActiveSpell, getWeaponCategory, getWeaponCategoryDefinition } from "../../data/weaponCategories.js";
@@ -490,7 +492,8 @@ function awardAttackXp(attack, hitGroups) {
   }
 }
 function launchPlayerAttack(attack) {
-  const [primaryHit, ...followUpHits] = attack.hits;
+  // A follow-up whose own chance did not come up is left out: no hit is made for it (roll.js, `omitted`).
+  const [primaryHit, ...followUpHits] = attack.hits.filter((hit, index) => index === 0 || hit.omitted !== true);
   const random = attack.deps.random ?? Math.random;
   const specialPostHitEffects = attack.isSpecialAttack
     ? attack.specialAttackDef?.postHitEffects
@@ -512,7 +515,10 @@ function launchPlayerAttack(attack) {
     sunKerisMelee && attack.deps.encounterRules?.isTombsOfAmascut ? {sunKerisHeal:true} : undefined;
   const hpAtLaunch = attack.target.vitals.hp;
   const equipment = attack.player.equipment;
+  // Snapshot the set and amulet at launch. Damage is known only at impact.
+  const guthanOverheal = attack.finalStyle === "melee" ? getGuthanOverheal(equipment) : undefined;
   const equipmentHitEffects = {
+    ...(guthanOverheal === undefined ? {} : { guthanOverheal }),
     eclipseBurn:
       "ranged" === attack.formulaStyle &&
       29000 === normalizeOptionalItemId(equipment.weapon) && // Eclipse atlatl
@@ -521,6 +527,10 @@ function launchPlayerAttack(attack) {
       29007 === normalizeOptionalItemId(equipment.legs), // Eclipse Moon tassets
   };
   const primaryLanded = !forcedMiss && primaryHit.accurate;
+  // A protected or rejected attack misses with both hits. It consumes no Bloodrager rolls.
+  const attackSpeed = forcedMiss || attack.isSpecialAttack
+    ? attack.finalSpeed
+    : getBloodragerAttackSpeed(attack.player, attack.formulaStyle, attack.finalSpeed, attack.hits.filter((hit) => hit.accurate).length, random);
   // Sanguinesti staff (the holy one is its variant): 1 in 5 that a successful hit deals 8 more damage and heals half
   // of what it dealt, the 8 included (WIKI: Sanguinesti staff, as changed on 22 July 2026; its healing formula has
   // the 8 in the heal). The heal comes at launch, as the blood spells' does here (inferred). The impact is spot
@@ -544,7 +554,7 @@ function launchPlayerAttack(attack) {
     playerDamageOnNpc: attack.deps.encounterRules?.playerDamageOnNpc,
     outgoingDamageMultiplier: attack.outgoingDamageMultiplier,
     specDamageMultiplier: attack.specialAttackDamageMultiplier,
-    getAttackSpeed: () => attack.finalSpeed,
+    getAttackSpeed: () => attackSpeed,
     ...(attack.attackOnCooldown ? { attackOnCooldown: attack.attackOnCooldown } : {}),
     ...(attack.keepsReady ? { keepsReady: true } : {}),
     resolveAttack: () => ({
@@ -604,7 +614,7 @@ function launchPlayerAttack(attack) {
       if (sanguinestiHeals) {
         healPlayerFromDamageDealt(attack, { percentOfDamage: 50, minimumHeal: 0 }, primaryHit.damage);
       }
-      applyBloodFuryHeal(attack, [
+      const launchedHits = [
         {
           hit: primaryHit,
           landed: primaryLanded,
@@ -613,7 +623,8 @@ function launchPlayerAttack(attack) {
           hit: followUpHit,
           landed: !forcedMiss && followUpHit.accurate,
         })),
-      ]);
+      ];
+      applyBloodFuryHeal(attack, launchedHits);
       if (attack.onLaunchEffects && attack.onLaunchEffects.length > 0) {
         const player = attack.player;
         const target = attack.target;
@@ -785,7 +796,9 @@ function healPlayerFromDamageDealt(attack, launchHeal, damage) {
 function isAttackRejectedByEncounter(attack, target, hit) {
   const rules = attack.deps.encounterRules;
   // A special that hits through an NPC's protection prayer (the Ancient mace's) is never protected.
-  if (rules?.isPlayerAttackProtected && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
+  // Nor is a hit made by Verac's set's effect (barrowsSets.js), the only effect a melee attack in the set has.
+  const veracHit = hit.procActivated === true && hit.style === "melee" && wearsVeracSet(attack.player.equipment);
+  if (rules?.isPlayerAttackProtected && !veracHit && !(attack.isSpecialAttack && attack.specialAttackDef?.ignoresNpcProtectionPrayers)) {
     hit.protectedByNpcPrayer = rules.isPlayerAttackProtected(hit.style, target, {
       tick: attack.deps.world.tick,
       player: attack.player,
@@ -1268,7 +1281,9 @@ function performPlayerAutoAttack(player, deps) {
     player: player,
     world: deps.world,
   };
-  const outgoingDamageMultiplier = resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1;
+  // With the encounter's own multiplier goes Dharok's set's, taken as the attack is made (barrowsSets.js).
+  const outgoingDamageMultiplier =
+    (resolveValueOrCallback(deps.encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1) * getDharokDamageMultiplier(player, formulaStyle);
   const specialAttackDamageMultiplier = isSpecialAttack
     ? (resolveValueOrCallback(deps.encounterRules?.specialAttacks?.damageMultiplier, encounterContext) ?? 1)
     : 1;
@@ -1346,6 +1361,7 @@ function performPlayerAutoAttack(player, deps) {
       {
         player: player,
         target: targetNpc,
+        isPrimaryTarget: targetNpc.id === target.id,
         formulaStyle: formulaStyle,
         resources: resources,
         attackSpeedTicks: finalSpeed,

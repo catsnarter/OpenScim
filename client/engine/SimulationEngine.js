@@ -135,6 +135,7 @@ import {
   performPlayerAutoAttack,
 } from "./playerAttack/launch.js";
 import { parseEngineBootstrap } from "./bootstrap.js";
+import { getDharokDamageMultiplier } from "./barrowsSets.js";
 import { TickEventBuffer } from "./TickEventBuffer.js";
 import { projectPendingPrayerOps, buildPrayerProjectionInput } from "./prayerProjection.js";
 import { computePlayerStepToTile, computePlayerStepToNpc } from "./playerMovement.js";
@@ -3341,7 +3342,8 @@ var SimulationEngine = class {
     });
     const encounterContext = this.buildRulesContext();
     const encounterRules = this.getEncounterRules();
-    const outgoingDamageMultiplier = resolveValueOrCallback(encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1;
+    const outgoingDamageMultiplier =
+      (resolveValueOrCallback(encounterRules?.outgoingDamageMultiplier, encounterContext) ?? 1) * getDharokDamageMultiplier(player, formulaStyle);
     const standardAccuracyMode = isConflictionGauntletsAttack({
       equipment: player.equipment,
       formulaStyle: formulaStyle,
@@ -4278,6 +4280,9 @@ var SimulationEngine = class {
           this.syncVitalsToStats();
           if (effect.data.curesPoison) {
             player.poisonState = cureOrReduceVenom(player.poisonState);
+          }
+          if (effect.data.restoresRun) {
+            player.runEnergy = { ...player.runEnergy, energy: Math.min(10000, player.runEnergy.energy + effect.data.restoresRun) };
           }
         }
       } else {
