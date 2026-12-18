@@ -38,6 +38,8 @@ export const seqIds = {
   duskBlinding: 7802, // OBS: 11 ticks into the second phase, as the first rocks' shadows appear: the blinding attack
   duskLightningIdle: 7791, // OBS: his stand through the lightning
   duskLightning: 7792, // OBS: as the vortices appear
+  duskStruck: 2851, // OBS: on the tick he takes the lightning's form (60 of 60)
+  duskSettle: 8758, // OBS: 9 ticks after 7792 (60 of 60)
   duskAbsorb: 7795, // OBS: 5 ticks after Dawn's death
   duskGrow: 7796, // OBS: 9 ticks after it
   duskFinalIdle: 7797, // OBS: the fourth phase

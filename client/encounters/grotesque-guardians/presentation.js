@@ -31,7 +31,7 @@ const roofObjects = () => ({
 
 const dawnClips = { kick: seqIds.dawnKick, ranged: seqIds.dawnRanged, cast: seqIds.dawnCast, lightning: seqIds.dawnLightning, leave: seqIds.dawnLeave, return: seqIds.dawnReturn, death: seqIds.dawnDeath, crumble: seqIds.dawnCrumble };
 const duskClips = {
-  swing: seqIds.duskSwing, slash: seqIds.duskSlash, otherSlash: seqIds.duskOtherSlash, blinding: seqIds.duskBlinding, lightning: seqIds.duskLightning,
+  swing: seqIds.duskSwing, slash: seqIds.duskSlash, otherSlash: seqIds.duskOtherSlash, blinding: seqIds.duskBlinding, struck: seqIds.duskStruck, settle: seqIds.duskSettle, lightning: seqIds.duskLightning,
   absorb: seqIds.duskAbsorb, grow: seqIds.duskGrow, finalMelee: seqIds.duskFinalMelee, finalRanged: seqIds.duskFinalRanged, death: seqIds.duskDeath, crumble: seqIds.duskCrumble,
 };
 const dawnForm = (npcTypeId, idleSeqId = seqIds.dawnIdle) => ({ npcTypeId, idleSeqId, walkSeqId: idleSeqId, attackClips: dawnClips, deathSeqId: seqIds.dawnDeath });

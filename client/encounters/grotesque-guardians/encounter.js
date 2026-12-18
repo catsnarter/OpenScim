@@ -693,7 +693,9 @@ class GrotesqueGuardiansEncounter {
     dusk.position = [...duskLightningTile];
     dusk.previousPosition = [...duskLightningTile];
     context.spawnNpc(this.actor(dawnActorId, npcTypeIds.dawnAway, dawnReturn, dawnDefinition, { untargetable: true, vitals: { hp: this.dawnHp ?? phaseHp, maxHp: getMonsterHitpoints(npcTypeIds.dawn) } }));
-    this.visual(context, { animations: [[dawnActorId, "return"]] });
+    this.visual(context, { animations: [[dawnActorId, "return"], [duskActorId, "struck"]] });
+    // OBS: 9 ticks after his lightning's animation (60 of 60), while he still has this form.
+    this.later(vortexTicks + 9, (ctx) => this.stage === "lightning" && this.dusk(ctx.world)?.alive && this.visual(ctx, { animations: [[duskActorId, "settle"]] }));
     this.later(vortexTicks, (ctx) => {
       const mine = this.playerWas ?? ctx.world.getPlayer().position;
       const kinds = [...vortexKinds];
