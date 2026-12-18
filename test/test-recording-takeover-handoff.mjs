@@ -40,7 +40,7 @@ try {
   });
   await opener.waitForFunction(() => window.messages.some((message) => message?.type === "openscim:takeover-result"), null, { timeout: 60000 });
   const result = (await opener.evaluate(() => window.messages)).find((message) => message.type === "openscim:takeover-result");
-  assert.deepEqual(result, { type: "openscim:takeover-result", version: 1, ok: true, kind: "vardorvis_awakened", notes: ["rune-pouch-quiver-blowpipe", "timers"] });
+  assert.deepEqual(result, { type: "openscim:takeover-result", version: 1, ok: true, kind: "vardorvis_awakened", tick: 62, notes: ["rune-pouch-quiver-blowpipe", "timers"] });
   await sim.waitForFunction(() => window.engine, null, { timeout: 60000 });
   const state = await sim.evaluate(() => {
     const player = engine.player(), boss = engine.worldState.getNpc("vardorvis");
