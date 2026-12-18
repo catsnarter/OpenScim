@@ -67,6 +67,7 @@ function planPlayerAttack(attackInput, consumeGuaranteedMaximum, forceGuaranteed
           meleeStrengthBonusPercent: meleeStrengthBonusPercent,
         }),
     target: attackInput.target,
+    isPrimaryTarget: attackInput.isPrimaryTarget ?? true,
     formulaStyle: attackInput.formulaStyle,
     resources: attackInput.resources,
     attackSpeedTicks: attackInput.attackSpeedTicks,
@@ -182,6 +183,7 @@ function rollAttackPlanOutcome(attackPlan, random, primaryHitAccuracy) {
     hits: planRoll.hits.map((rolledHit) => ({
       damage: rolledHit.rolledDamage,
       accurate: rolledHit.gatePassed && rolledHit.accuracySucceeded,
+      ...(rolledHit.omitted === true ? { omitted: true } : {}),
       style: rolledHit.style,
       attackKind: rolledHit.attackKind,
       impactDelayTicks: rolledHit.impactDelayTicks,
