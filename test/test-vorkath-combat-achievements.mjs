@@ -140,10 +140,31 @@ async function trackScenario(script, storage = memoryStorage()) {
   assert.deepEqual(judge(fremennik, [punch, hurt(0)], 2550), [true, undefined]);
   assert.deepEqual(judge(fremennik, [punch, hurt(10)]), [true, undefined]);
   assert.deepEqual(judge(pointy, [punch, hurt(10)], 2550), [true, undefined]);
+  // A pulse of venom or poison with the ring on is no hit of anyone's: it does not fail the task, a hit on the same
+  // tick still does.
+  const splat = (hitsplatType, amount = 6) => ({ type: "hitsplat_spawned", targetId: "player", amount, hitsplatType });
+  assert.deepEqual(judge(fremennik, [punch, hurt(6), splat("venom")], 2550), [true, undefined]);
+  assert.deepEqual(judge(fremennik, [punch, hurt(6), splat("poison")], 20655), [true, undefined]);
+  assert.deepEqual(judge(fremennik, [punch, hurt(6), splat("damage")], 2550), [false, "Your ring recoiled."]);
+  assert.deepEqual(judge(fremennik, [punch, hurt(6), splat("venom"), hurt(10), splat("damage", 10)], 2550), [false, "Your ring recoiled."]);
   // And in a real fight, through the tracker: the crossbow kill with a ring of recoil on.
   const ringed = await trackScenario({ ...crossbowKill, name: "vorkath/recoil-ring", ticks: 120, equipment: { ...crossbowKill.equipment, ring: 2550 } });
   assert.equal(ringed.run.facts.recoiled, true);
   assert.equal(kill.run.facts.recoiled, undefined);
+  // The engine's own pulse: venom on a player with the ring on and nothing attacking him is the hit, then its hitsplat.
+  const pulses = [];
+  await runScenario({ ...crossbowKill, name: "vorkath/venom-pulse", ticks: 4 }, {
+    onTick(tick, engine) {
+      if (tick === 1) engine.player().poisonState = { ...engine.player().poisonState, poisonVarp: 1_000_000, poisonTickCounter: 1 };
+      const events = engine.getLastTickEvents();
+      const at = events.findIndex((event) => event.type === "hitsplat_spawned" && event.hitsplatType === "venom");
+      if (at >= 0) pulses.push(events.slice(at - 1, at + 1));
+    },
+  });
+  assert.equal(pulses.length, 1, "the venom pulsed once");
+  assert.equal(pulses[0][0].type, "hit_applied");
+  assert.ok(pulses[0][0].targetId === "player" && pulses[0][0].damage > 0);
+  assert.deepEqual(judge(fremennik, [punch, ...pulses[0]], 2550), [true, undefined]);
   // The Walk: 12 attacks on her in one acid special, none hit by it; one hit, or 11 attacks, does not.
   const swing = { type: "attack_started", sourceId: "player", targetId: "vorkath" };
   const acid = { phase: "acid" };

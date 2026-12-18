@@ -21,7 +21,9 @@
 // - a ring's recoil fails The Fremennik Way (WIKI, its Strategy: "Recoil damage will fail the achievement", a ring of
 //   suffering's "recoil effect must be toggled off"). She is immune to recoil (TABLE, WIKI: Category:Monsters immune
 //   to recoil), so no hit of it lands here. inferred: the ring recoils, and the task fails, when a hit damages the
-//   player with a ring of recoil or a charged ring of suffering on;
+//   player with a ring of recoil or a charged ring of suffering on. Not a pulse of poison or venom, which nobody
+//   deals and no ring answers (inferred, as the engine's own recoil: CombatSystem.applyDamage, an attacker's hits
+//   only). The engine tells a pulse by the hitsplat it shows straight after the hit ("poison", "venom");
 // - "without losing any prayer points": the player's prayer points never went down (WIKI: Faithless Encounter: a
 //   flick that drains none keeps it).
 import { hitsFrom, unless, inARowUnless } from "../../combatAchievements/judges.js";
@@ -37,13 +39,15 @@ const specialHits = (run) => acidHits(run) + hitsFrom(run, "Zombified spawn");
 
 // TABLE, WIKI: the ring of recoil and the charged rings of suffering, whose recoil is on (CombatSystem.js has the same).
 const recoilRings = new Set([2550, 20655, 20657, 25248, 26762]);
+// The hitsplat the engine shows straight after a pulse's hit (SimulationEngine.applyDirectDamageToPlayer).
+const isDamageOverTime = (next) => next?.type === "hitsplat_spawned" && next.targetId === "player" && (next.hitsplatType === "poison" || next.hitsplatType === "venom");
 const meleeOnly = (facts) => (facts.meleeWeapons ?? []).length > 0 && !facts.notMelee;
 const notFists = (facts) => Boolean(facts.notFists) || (facts.crumbleWeapons ?? []).some((weapon) => weapon !== "none");
 
 export const vorkathCombatAchievements = {
   observe(state, facts, { events, run, engine }) {
-    // The Fremennik Way: a recoil ring on as a hit damages the player.
-    if (recoilRings.has(engine?.player?.()?.equipment?.ring) && events.some((event) => event.type === "hit_applied" && event.targetId === "player" && event.damage > 0)) facts.recoiled = true;
+    // The Fremennik Way: a recoil ring on as a hit damages the player, a pulse of poison or venom apart.
+    if (recoilRings.has(engine?.player?.()?.equipment?.ring) && events.some((event, index) => event.type === "hit_applied" && event.targetId === "player" && event.damage > 0 && !isDamageOverTime(events[index + 1]))) facts.recoiled = true;
     // The two weapon tasks: the player's attacks, Crumble Undead at the spawn apart (the weapon in hand at it kept).
     for (const event of events) {
       if (event.type !== "attack_started" || event.sourceId !== "player") continue;
