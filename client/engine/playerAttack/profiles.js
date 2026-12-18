@@ -1,6 +1,16 @@
 import { getCanonicalEquipmentId, getEquipmentDefinition } from "../../data/equipment.js";
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { variantArrowsByItemId } from "../ammunition.js";
+import {
+  wearsVeracSet,
+  VERAC_EFFECT_CHANCE_PERCENT,
+  VERAC_EXTRA_DAMAGE,
+  wearsDamnedKarilSet,
+  wearsDamnedAhrimSet,
+  DAMNED_EFFECT_CHANCE_PERCENT,
+  KARIL_SECOND_HIT_FRACTION,
+  AHRIM_DAMAGE_RATIO,
+} from "../barrowsSets.js";
 import { hasSpecialAttack, getSpecialAttackDefinition } from "../../data/specialAttackDefinitions.js";
 import {
   ECLIPSE_SPECIAL_FORMULA_GAP,
@@ -822,6 +832,9 @@ function selectBaseProfile(canonicalInput) {
     if (ballistaIdSet.has(canonicalInput.weaponId)) {
       return buildConcentratedShotProfile(canonicalInput);
     }
+    if (tonalzticsIdSet.has(canonicalInput.weaponId)) {
+      return buildTonalzticsProfile(canonicalInput);
+    }
     const specialAttackProfile = specialAttackProfileByWeaponId.get(canonicalInput.weaponId);
     if (undefined !== specialAttackProfile) {
       return specialAttackProfile;
@@ -861,6 +874,8 @@ function selectBaseProfile(canonicalInput) {
     return buildDarkBowProfile(canonicalInput);
   } else if (twinWeaponIdSet.has(canonicalInput.weaponId)) {
     return buildTwinWeaponProfile(canonicalInput);
+  } else if (tonalzticsIdSet.has(canonicalInput.weaponId)) {
+    return buildTonalzticsProfile(canonicalInput);
   } else if (canonicalInput.weaponId === ZORYAS_TOME_PROFILE_ID && (canonicalInput.zoryasFlowAttacks ?? 0) > 0) {
     return buildZoryasFlowProfile(canonicalInput, false);
   } else if (canonicalInput.weaponId === CHARGED_OBLIGATOR_ID && OBLIGATOR_THRUST_STYLE_INDICES.has(canonicalInput.attackStyleIndex ?? 0)) {
@@ -874,7 +889,8 @@ function getSlayerHelmRatio(headId, formulaStyle, weaponId) {
     return null;
   }
   const canonicalHeadId = getBaseItemId(headId);
-  if (formulaStyle.startsWith("melee_") || (undefined !== weaponId && eclipseAtlatlIdSet.has(weaponId))) {
+  // The Hunter's spear (29305) as the atlatl: its damage is melee's, and so is its Slayer helmet (plan.js).
+  if (formulaStyle.startsWith("melee_") || (undefined !== weaponId && (eclipseAtlatlIdSet.has(weaponId) || weaponId === 29305))) {
     if (slayerHelmetIdSet.has(canonicalHeadId) || slayerHelmetImbuedIdSet.has(canonicalHeadId)) {
       return SLAYER_HELM_MELEE_RATIO;
     } else {
@@ -1113,7 +1129,64 @@ function selectPlayerAttackProfile(profileInput) {
   const slayerAdjustedProfile = adjustProfileForSlayerHelm(baseProfile, canonicalInput);
   const inquisitorCrushRatio = getInquisitorCrushRatio(canonicalInput);
   const inquisitorAdjustedProfile = inquisitorCrushRatio === null ? slayerAdjustedProfile : appendProfileMultiplierStage(slayerAdjustedProfile, inquisitorCrushRatio);
-  return applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput);
+  const sizedProfile = applyColossalBladeBonus(
+    applyRatBoneBonus(applyChinchompaAccuracy(applyObsidianBonuses(inquisitorAdjustedProfile, canonicalInput), canonicalInput), canonicalInput),
+    canonicalInput,
+  );
+  return applyDamnedSets(applyVeracSet(sizedProfile, profileInput), profileInput);
+}
+// WIKI (Colossal blade): its passive effect "increases the wielder's maximum hit against larger enemies", by twice the
+// monster's size, "at most by 10 (at a monster size of 5)"; it "does stack with the bonus granted by Black mask". A
+// blow with the blade, not a spell cast with it in hand. inferred: added after the formula's stages, as the rat bone
+// weapons' 10 is; the wiki's DPS calculator adds it before the Inquisitor's armour's share, at most a point apart.
+var COLOSSAL_BLADE_ID = 27021;
+function applyColossalBladeBonus(profile, canonicalInput) {
+  if (canonicalInput.weaponId !== COLOSSAL_BLADE_ID || canonicalInput.formulaStyle?.startsWith("melee_") !== true) {
+    return profile;
+  }
+  const sizeBonus = 2 * Math.min(Math.max(canonicalInput.targetSize ?? 1, 1), 5);
+  return { ...profile, maxHitFlatBonus: (profile.maxHitFlatBonus ?? 0) + sizeBonus };
+}
+// Karil's and Ahrim's sets with the amulet of the damned (barrowsSets.js). `profileInput` as given: a degraded
+// crossbow or staff is an item of its own.
+function applyDamnedSets(profile, profileInput) {
+  if (profile === null || profile.kind !== "singleHit" || profileInput.isSpecialAttack) {
+    return profile;
+  }
+  const worn = {
+    head: profileInput.headId,
+    weapon: profileInput.weaponId,
+    body: profileInput.bodyId,
+    legs: profileInput.legsId,
+    amulet: profileInput.amuletId,
+  };
+  if (profileInput.formulaStyle === "ranged" && wearsDamnedKarilSet(worn)) {
+    const { hit, ...rest } = profile;
+    return {
+      ...rest,
+      kind: "priorDamageHits",
+      first: hit,
+      followUps: [{ referenceHitIndex: 0, fraction: KARIL_SECOND_HIT_FRACTION, chancePercent: DAMNED_EFFECT_CHANCE_PERCENT }],
+    };
+  }
+  if (profileInput.formulaStyle === "magic" && profile.hit.proc === undefined && wearsDamnedAhrimSet(worn)) {
+    return { ...profile, hit: { ...profile.hit, proc: { kind: "damageRatio", chance: DAMNED_EFFECT_CHANCE_PERCENT / 100, ...AHRIM_DAMAGE_RATIO } } };
+  }
+  return profile;
+}
+// Verac's set (barrowsSets.js): a quarter of its melee attacks are a hit that makes no accuracy roll. `profileInput`
+// as given: a degraded flail is an item of its own.
+function applyVeracSet(profile, profileInput) {
+  if (
+    profile === null ||
+    profile.kind !== "singleHit" ||
+    profile.hit.proc !== undefined ||
+    !profileInput.formulaStyle?.startsWith("melee_") ||
+    !wearsVeracSet({ head: profileInput.headId, weapon: profileInput.weaponId, body: profileInput.bodyId, legs: profileInput.legsId })
+  ) {
+    return profile;
+  }
+  return { ...profile, hit: { ...profile.hit, proc: { kind: "veracHit", chancePercent: VERAC_EFFECT_CHANCE_PERCENT, extraDamage: VERAC_EXTRA_DAMAGE } } };
 }
 // WIKI: the rat bone weapons (Bone mace, Bone shortbow, Bone staff) are
 // "effective against all types of rats by adding 10 damage to the player's
@@ -1583,6 +1656,23 @@ function buildArmadylEyeProfile(profileInput) {
 // damage on the target; enchanted bolts "cannot activate their effects". The
 // multi-combat 3x3 splash (each further target 80% of the one before) is not
 // modelled: in single-way combat it "only hit[s] one target with 20% extra damage".
+// Tonalztics of Ralos (WIKI: Tonalztics of Ralos): "it hits a target for 0-75% of the player's maximum ranged hit.
+// When charged, the weapon will hit twice, with two independent damage rolls"; uncharged, once. Division, its
+// special, "increases accuracy by 50%" on the same throw; the Defence it takes is the definition's post-hit effect
+// (specialAttackDefinitions.js). The three quarters come after the formula's own stages (inferred).
+var CHARGED_TONALZTICS_ID = 28922;
+var tonalzticsIdSet = new Set([CHARGED_TONALZTICS_ID, 28919]);
+var TONALZTICS_MAX_HIT_RATIO = { numerator: 3, denominator: 4 };
+function buildTonalzticsProfile(profileInput) {
+  const formulaStages = computeFormulaStages(toFormulaStageInput(profileInput));
+  const maxHit = { kind: "staged", stages: [...formulaStages.maxHitStages, TONALZTICS_MAX_HIT_RATIO] };
+  const accuracy = standardAccuracyFromStages(
+    profileInput.isSpecialAttack ? [...formulaStages.attackRollStages, RATIO_3_OVER_2] : formulaStages.attackRollStages,
+  );
+  return profileInput.weaponId === CHARGED_TONALZTICS_ID
+    ? { kind: "independentMultiHit", maxHit, accuracy, maximumFractions: [RATIO_ONE, RATIO_ONE] }
+    : { kind: "singleHit", maxHit, hit: { accuracy, damage: { kind: "uniformToMaxHit" } } };
+}
 var dragonCrossbowIdSet = new Set([21902]);
 var ANNIHILATE_MAX_HIT_RATIO = { numerator: 6, denominator: 5 };
 function buildAnnihilateProfile(profileInput) {
