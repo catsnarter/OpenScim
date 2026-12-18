@@ -31,7 +31,21 @@ assert.equal(applyJusticiarSet(wearer(), 40, "typeless", "typeless"), 40);
 assert.equal(applyJusticiarSet(wearer({ ...set, legs: item.torvaHelm }), 40, "melee", "melee_crush"), 40);
 // With the Elysian's quarter: 25% + 15% of 40.
 assert.equal(applyJusticiarSet(wearer(), 40, "melee", "melee_crush", 0.25), 24);
-assert.equal(applyJusticiarSet(wearer(), 40, "magic", "magic_fire", 0.25), 30);
+assert.equal(applyJusticiarSet(wearer(), 40, "magic", "magic_fire", 0.25), 29); // the shield's 10 and the set's least 1
+// With the shield's effect the set never leaves more than the shield alone does, floor(damage x 0.75), whatever the
+// hit: at no bonus it leaves 1 less, the set's least. One share of both, rounded down, left 4 of a hit of 5 (the
+// shield alone 3), and more than the shield alone on 6, 7, 9, 10 and 11 too.
+const noBonus = wearer(set, { ...stats, defenceMagic: 0 });
+for (let damage = 1; damage <= 12; damage++) {
+  const shieldAlone = Math.floor(damage * 0.75);
+  assert.equal(applyJusticiarSet(noBonus, damage, "magic", "magic_fire", 0.25), Math.max(0, shieldAlone - 1), `a hit of ${damage} at no bonus`);
+  for (const style of [["melee", "melee_crush"], ["range", "range_arrow"], ["magic", "magic_fire"]]) {
+    assert.ok(applyJusticiarSet(wearer(), damage, ...style, 0.25) <= shieldAlone, `a hit of ${damage}, ${style[0]}`);
+  }
+}
+assert.equal(applyJusticiarSet(noBonus, 5, "magic", "magic_fire", 0.25), 2);
+assert.equal(applyJusticiarSet(noBonus, 7, "magic", "magic_fire", 0.25), 4);
+assert.equal(applyJusticiarSet(wearer(), 7, "melee", "melee_crush", 0.25), 4); // 15% of 7 is 1.05: 1 off, and the shield's 2
 
 // In a fight: every hit General Graardor's room lands on a player in the set is its damage less the share, and the
 // same hits on a player with other legs are whole. The combat system's own figures are read as it applies them.

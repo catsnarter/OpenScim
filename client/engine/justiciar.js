@@ -8,7 +8,12 @@
 // - The bonus is the worn equipment's, of the attack's own kind: stab, slash or crush for a melee attack, Ranged,
 //   Magic. A melee attack that names no kind is taken as crush, as the combat system takes it (getDefaultAttackKind).
 // - inferred: the amount taken off is rounded down (the wiki gives no rounding), and is at least 1 of any damage.
-// - With the Elysian spirit shield's 25% (CombatSystem.applyDamage rolls its 70%): one reduction of 25% + bonus / 3000.
+// - With the Elysian spirit shield's 25% (CombatSystem.applyDamage rolls its 70%): the two amounts taken off are
+//   added, each rounded as it is alone, the shield's being what it leaves rounded down (floor(damage x 0.75), as
+//   without the set) and the set's as above, its least 1 included. inferred: the wiki says only that they stack
+//   additively, and no recording gives a hit's damage before the reduction. Rounded so, the set never adds to what
+//   the shield alone leaves: one share of 25% + bonus / 3000 rounded down left a hit of 5 at 4 where the shield
+//   alone leaves 3.
 const JUSTICIAR_FACEGUARD_ID = 22326;
 const JUSTICIAR_CHESTGUARD_ID = 22327;
 const JUSTICIAR_LEGGUARDS_ID = 22328;
@@ -28,7 +33,7 @@ function defenceBonusAgainst(stats, attackStyle, attackKind) {
 
 /**
  * The damage of an NPC's hit on a player in the full set: `damage` less bonus / 3000 of it, and less at least 1.
- * `elysianShare` (0.25 when the Elysian spirit shield's effect came up) is added to the share taken off.
+ * `elysianShare` (0.25 when the Elysian spirit shield's effect came up) takes its own amount off besides.
  * Without the set, or for typeless damage, `damage` as it was: the caller applies the Elysian's own reduction then.
  */
 export function applyJusticiarSet(player, damage, attackStyle, attackKind, elysianShare = 0) {
@@ -36,7 +41,7 @@ export function applyJusticiarSet(player, damage, attackStyle, attackKind, elysi
     return damage;
   }
   const bonus = Math.max(0, defenceBonusAgainst(player.equipmentStats, attackStyle, attackKind) ?? 0);
-  // In whole numbers: damage x (bonus + 3000 x share) / 3000, the Elysian's quarter being 750 of 3000.
-  const takenOff = Math.floor((damage * (bonus + Math.round(JUSTICIAR_DIVISOR * elysianShare))) / JUSTICIAR_DIVISOR);
-  return Math.max(0, damage - Math.max(1, takenOff));
+  const setTakesOff = Math.max(1, Math.floor((damage * bonus) / JUSTICIAR_DIVISOR));
+  const shieldTakesOff = elysianShare > 0 ? damage - Math.floor(damage * (1 - elysianShare)) : 0;
+  return Math.max(0, damage - setTakesOff - shieldTakesOff);
 }
