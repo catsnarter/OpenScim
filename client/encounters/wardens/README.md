@@ -191,6 +191,18 @@ rules. For standard spells the shield replaces the original minimum
 along with the maximum. A protected hit or zero leaves the idle shield
 timer running. The available recordings do not confirm proc frequencies.
 
+The 13 recordings that reach this room (checked 18 December) hold one
+crossbow with known bolts and no Dark bow. In
+[UIM Evelyn's two raids](https://outside.wiki/uim_evelyn/fight/YHu-m-uO7KTxa6SzUn-2Rw)
+(levels 370 and 355) an Armadyl crossbow with ruby bolts (e), Rigour and
+Ranged 125 hit the shield 22 times for 19 to 29: 29 came as a maximum
+hitsplat (type 55) three times and 19 twice. That is the shield range of
+an ordinary maximum of 50 once a third of the raid-scaled defence roll
+is taken off (38% to 58%). One shot at a drained Ranged level showed a
+maximum of 25, which the same rule gives at the Ranged 114 of that tick. None of
+her 29 shots in the room set off the ruby effect, so the effect on the
+shield stays the calculator's. Other players' ammunition is not recorded.
+
 ## Phase one and two replay checks
 
 In [UIM Evelyn's recording](https://outside.wiki/uim_evelyn/fight/cWzt-Ete93nYAkePYl1PvA),
@@ -731,8 +743,9 @@ time between successive scene builds.
   Shield regeneration, special selection, the standard recharge before a
   windmill,
   beam damage boundaries and timing on later downs remain approximate.
-- Verify bolt effects and the Dark bow special in recordings. Other
-  non-uniform specials need individual checks.
+- No recording shows a bolt effect going off on the shield (29 ruby
+  shots, none), diamond or onyx bolts, or a Dark bow: those rules stay
+  the calculator's. Other non-uniform specials need individual checks.
 - Verify threshold caps, skull skip timing, phantom targeting, the
   alternate route and exact damage checks. The solo layouts come from
   one clear. Each wave began three ticks after a slam in all 48 waves,
