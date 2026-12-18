@@ -820,7 +820,8 @@ class GrotesqueGuardiansEncounter {
     this.duskNextAt = context.tick + attackSpeed;
     if (this.finalAttacks > 0 && this.finalAttacks % prisonEvery === 0 && !this.prison) {
       this.finalAttacks++;
-      this.visual(context, { animations: [[duskActorId, "grow"]] });
+      // No animation of his: OBS has his growing (7796) only on the form he grows in (7887, once a kill, 58 of 58),
+      // never on this one, and no recording reaches a later prison to show what he does for it.
       this.later(4, (ctx) => this.imprison(ctx, 2));
       this.duskNextAt = context.tick + 10 + finalFirst;
       return result;
