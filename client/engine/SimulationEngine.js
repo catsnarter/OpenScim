@@ -1056,10 +1056,10 @@ var SimulationEngine = class {
       deactivateAllPrayers: (playerId) => this.asPlayer(playerId, () => this.deactivateAllPrayers(tick)),
       disableProtectionPrayersUntil: (untilTick, playerId) =>
         this.asPlayer(playerId, () => this.disableProtectionPrayersUntil(untilTick)),
-      teleportPlayer: (position, facing, playerId) =>
+      teleportPlayer: (position, facing, playerId, { keepWalk = false } = {}) =>
         this.asPlayer(playerId, () => {
           this.teleportPlayer(position, facing);
-          this.dropWalkTarget();
+          if (!keepWalk) this.dropWalkTarget();
         }),
     };
   }
@@ -1068,7 +1068,9 @@ var SimulationEngine = class {
   // OBS (outside.wiki recordings, thrown with a tile or more of the walk left): the Moons of Peril
   // (oran_berries ddkO01ZZ t211, dm8oH8oO t11, 1IkH-wE5 t719: free again 4 ticks later, he stands until he clicks) and
   // the Grotesque Guardians' prison (sendtherapy w-ZpeVC1 t164). inferred: a shove to the next tile (the Doom) too.
-  // moveDisplacedPlayer's moves keep the walk: the player walks on after Zebak's wave.
+  // moveDisplacedPlayer's moves keep the walk: the player walks on after Zebak's wave. So does a teleport whose
+  // encounter asks for it (`keepWalk`): one that sees to the clicked tile itself, as Ocellus does (its portals'
+  // spentClick, its curses and islands), whose moves are as they were.
   dropWalkTarget() {
     const player = this.player();
     walkTargetDroppedAt.set(player, this.worldState.tick);

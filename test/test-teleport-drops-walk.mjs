@@ -45,4 +45,23 @@ for (const [id, before, standing, after] of [["player", "31,38", "32,37", "31,39
   assert.notEqual(at[id][14], after, `${id} walks again on the same tile clicked again`);
 }
 assert.ok(run.replayMatches, JSON.stringify(run.replayDifference));
+
+// An encounter that sees to the clicked tile itself keeps the walk (`keepWalk`): Ocellus's curses, portals and
+// islands move the player as they did. In ocellus/curses he is moved on tick 1 and walks on, to 32 on the y axis
+// (30 with the walk dropped); in ocellus/blade and ocellus/void the orange portal of tick 64 holds its clicked tile
+// (36,34) as spent; and none of the three drops a walk on a tick the input is free.
+const { scenarios: ocellus } = await import("../tools/determinism/scenarios/ocellus.mjs");
+for (const name of ["ocellus/curses", "ocellus/blade", "ocellus/void"]) {
+  const seen = {};
+  await runScenario(ocellus.find((each) => each.name === name), {
+    onTick(tick, engine) {
+      if (engine.isWalkTargetDropped() && !engine.lastTickInputLocked) seen.dropped = tick;
+      if (tick === 1) seen.first = engine.player().position.join(",");
+      if (tick === 64) seen.spent = engine.encounter.bladePhase?.spentClick ?? engine.encounter.blade?.spentClick ?? engine.encounter.phase?.spentClick;
+    },
+  });
+  assert.equal(seen.dropped, undefined, `${name} keeps the walk`);
+  if (name === "ocellus/curses") assert.equal(seen.first.split(",")[1], "32", "moved by the curse, he walks on");
+  else assert.equal(seen.spent, "36,34", `${name}: the portal's clicked tile is spent`);
+}
 console.log("teleport drops the walk ok");
