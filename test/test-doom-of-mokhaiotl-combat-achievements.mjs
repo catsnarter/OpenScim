@@ -163,6 +163,22 @@ const memoryStorage = () => {
   tracker.observe(fresh, []);
   assert.equal(tracker.currentRun().before, undefined);
 
+  // A recording starts a separate assisted run even when another delve was in progress.
+  const recorded = stubEngine("doom_of_mokhaiotl_deep", true);
+  recorded.encounterConfig = { takeover: { playerStart: [30, 30] } };
+  recorded.step();
+  tracker.observe(recorded, []);
+  assert.equal(tracker.currentRun().before, undefined);
+  assert.ok(tracker.currentRun().assisted.has("started part-way"));
+  tracker.observe(recorded, []); // restart at the same local tick
+  assert.ok(tracker.currentRun().assisted.has("started part-way"));
+  const replay = stubEngine("doom_of_mokhaiotl_deep", true);
+  replay.encounterConfig = structuredClone(recorded.encounterConfig);
+  replay.step();
+  tracker.observe(replay, []);
+  assert.equal(tracker.currentRun().before, undefined);
+  assert.ok(tracker.currentRun().assisted.has("started part-way"));
+
   // A carried run's kill: its time, kept and in the kills in a row, is the whole run's (runKillTicks), delve 1's
   // fight with the room below's, as Doom Chaser and Doom Racer read it.
   const store = createCombatAchievementsStore(memoryStorage());

@@ -25,6 +25,7 @@ import { getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { buildNpcProjectileVisual, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import { vardorvisCombatAchievements } from "./combatAchievements.js";
+import { readVardorvisTakeover, vardorvisKindOf } from "./takeover.js";
 
 export const vardorvisKind = "vardorvis";
 export const vardorvisAwakenedKind = "vardorvis_awakened";
@@ -101,9 +102,6 @@ const headChance = 32 / 49; // OBS, four fights
 const headFlightTicks = 3; // OBS
 const headPrayerDrain = 10; // WIKI, OBS
 const headDisableTicks = 3; // WIKI, OBS
-// OBS: the first darts at F+31 and F+41, then 32, 32, 36 and 42 ticks apart.
-// The chance is RSPSApp's, fitted to its recordings: inferred.
-const dartRules = { firstTicks: 30, cooldownTicks: 30, chance: 0.6 };
 // OBS: where a dart lands him, as offsets from the player of his 2 x 2's
 // south-west tile: west, east, north, south; each dart takes the side
 // opposite the last (RSPSApp's table; the three darts logged agree).
@@ -127,15 +125,21 @@ const eruptTicks = 3; // OBS
 const catchUpStuckTicks = 2; // inferred
 const crackLift = 4; // model units above the floor: inferred, against flicker (the game draws it at the floor)
 const deathTicks = 4; // OBS
-// The strangle. Below 570 an axe set that falls due may be replaced by it
-// (OBS: 10 of 57 in four fights; RSPSApp: never twice running); it comes on his next
+// The strangle. Below 570 an axe set that falls due may be replaced by it,
+// once two axe sets have come since the last one. OBS (36 kills of December
+// 2026, Encounter Recorder recordings of frog_ntoad's and salutecflagg's): 2
+// to 9 axe sets between two strangles (44 of 44; 2 sets 11 times), and 79
+// strangles in the 323 sets that fell due with two behind them: the chance is
+// that share. (Four earlier fights had 10 in 57 sets, with RSPSApp's "never
+// twice running".) None came above 516 hitpoints. It comes on his next
 // slot, whose slash still lands (OBS). Two ticks later he holds the player
 // (OBS), who cannot move or attack and must destroy every spore of the
 // overlay within the version's window. The first strangle has 4 spores, each later
 // one more, up to 6 (WIKI, OBS). The next axes come 3 ticks after the player
 // is let go (OBS: three escapes).
 export const strangle = {
-  chance: 10 / 57,
+  chance: 79 / 323,
+  axeSetsBetween: 2,
   holdTicks: 2,
   spores: [4, 6],
   axesAfterTicks: 3,
@@ -163,6 +167,11 @@ const closeOrOpen = (map, closed) => {
 // The tick's event buffer, for the heal's hitsplat: the engine's rules hook
 // (getEngineRules) is not handed one. Kept off the encounter, out of its state.
 const tickEventsOf = new WeakMap();
+// A run that takes over a recorded fight (takeover.js, restore): the actors it starts with beside him, for
+// createNpcs, and the visuals of what was already under way, drawn again on its first tick. Kept off the
+// encounter, out of its state: a run that takes nothing over is as it was.
+const restoredActorsOf = new WeakMap();
+const restoredVisualsOf = new WeakMap();
 const onFootprint = ([px, py], [x, y], size) => px >= x && px < x + size && py >= y && py < y + size;
 const onFloor = ([x, y]) => x >= ring.minX && x <= ring.maxX && y >= ring.minY && y <= ring.maxY && !pillars.has(x + "," + y);
 
@@ -180,9 +189,10 @@ const barrierTiles = (() => {
 
 // What differs between the two versions.
 // https://oldschool.runescape.wiki/w/Vardorvis/Strategies (Awakened mode)
-// Nothing of the awakened fight is logged yet: its numbers are the WIKI's, and
-// where the WIKI gives none, the post-quest one scaled to his hitpoints
-// (inferred).
+// The awakened numbers marked OBS are from 14 awakened fights logged by the
+// Outside plugin (12/03/2026: 450 axe sets, 145 sets of darts, 77 single gazes);
+// the rest are the WIKI's, or where it gives none, the post-quest one scaled
+// to his hitpoints (inferred).
 export const versions = {
   postQuest: {
     tableVersion: "Post-quest", // TABLE
@@ -196,21 +206,36 @@ export const versions = {
     strength: [270, 360],
     defence: [215, 145],
     axeClock: { first: 14, every: 13, enraged: 8 }, // OBS, ticks from the first hit on him
-    // WIKI: one axe above 690 hitpoints, two from 231 (OBS: a third 60% of the time), three below.
-    axeCount: (hp, random) => (hp > 690 ? 1 : hp >= 231 ? (random() < 0.6 ? 3 : 2) : 3),
+    // OBS: the first darts at F+31 and F+41, then 32, 32, 36 and 42 ticks apart.
+    // The chance is RSPSApp's, fitted to its recordings: inferred. Only below
+    // specialsHp.
+    darts: { firstTicks: 30, cooldownTicks: 30, chance: 0.6, belowHp: 570 },
+    // WIKI: one axe above 690 hitpoints, two from 231, three below. OBS (36
+    // kills of December 2026, 432 sets, by his hitpoints as the tendrils rise):
+    // two above 522 (67 of 67), two or three from 522 to 350 (three in 51 of
+    // 93), three below 350 (272 of 272, 70 of them above 231). 525, three
+    // quarters of his hitpoints, as the upper line is inferred: the highest
+    // set of three was at 522, and 12 of 12 from 525 to 549 were of two.
+    axeCount: (hp, random) => (hp > 690 ? 1 : hp > 525 ? 2 : hp >= 350 ? (random() < 51 / 93 ? 3 : 2) : 3),
     // OBS: a cut never rolls low. Under Protect from Melee (which halves it, WIKI)
     // eleven cuts in four logs did 12 to 16; unprayed, one did 24. The top is the
     // WIKI's 35.
     axeDamage: [24, 35],
     risingTendrilHits: false, // OBS
     bleedDamage: 3, // OBS
-    // The WIKI's top is 25; the two spikes logged did 24 and 25 (OBS). 20 as the
+    // The WIKI's top is 25; the two spikes logged did 24 and 25 (OBS). OBS
+    // (Roe's osrs-boss-simulator, docs/bosses/vardorvis.md 5.2: an official
+    // world, seven kills): 22, 24, 25, 26 and 26, so the top is 26. 20 as the
     // floor is the user's choice, until more are logged.
-    spikeDamage: [20, 25],
+    spikeDamage: [20, 26],
     strangleWindowTicks: 5, // WIKI
     strangleDamage: [15, 25], // WIKI "~25"; RSPSApp rolls 60% of it to all of it: inferred
-    // WIKI: one dart above 500 hitpoints, two above 130, three below.
-    dartCount: (hp) => (hp > 500 ? 1 : hp > 130 ? 2 : 3),
+    // WIKI: one dart above 500 hitpoints, two above 130, three below. OBS (36
+    // kills of December 2026): one down to two thirds of his hitpoints, not
+    // 500: from 500 to 467 a single dart 7 times of 7, and no pair above 466
+    // (74 pairs from 466 to 131). 16 single darts are logged below that too,
+    // which may be pairs whose second animation the recorder did not see.
+    dartCount: (hp) => (hp > 466 ? 1 : hp > 130 ? 2 : 3),
     magicHeadChance: 0, // WIKI, OBS: the head's gaze is ranged
     headPairsBelowHp: 0,
   },
@@ -225,12 +250,14 @@ export const versions = {
     strength: [391, 522],
     defence: [268, 181],
     // WIKI: "Swinging Axes spawn on par with normal mode enrage speed for the
-    // entire fight". The first set as in the post-quest fight: inferred.
-    axeClock: { first: 14, every: 8, enraged: 8 },
-    // WIKI: two if he has lost less than 20 hitpoints, three from 462 to 1380
-    // "with a possibility of a fourth" (60%, as the post-quest third: inferred),
-    // four below 462.
-    axeCount: (hp, random) => (hp > 1380 ? 2 : hp >= 462 ? (random() < 0.6 ? 4 : 3) : 4),
+    // entire fight". OBS (14 fights): the first set 9 ticks after the first
+    // hit on him in all 14, then 8 apart.
+    axeClock: { first: 9, every: 8, enraged: 8 },
+    // OBS (450 sets): never a fourth axe above three quarters of his
+    // hitpoints (0 of 116), half the time from there to half (58 of 121),
+    // mostly below half (185 of 213: the WIKI's "four below 462" is not
+    // always so). Two above 1380 is the WIKI's: no set came that early.
+    axeCount: (hp, random) => (hp > 1380 ? 2 : hp > 1050 ? 3 : random() < (hp >= 700 ? 0.5 : 0.87) ? 4 : 3),
     // WIKI: up to 96. The floor is the post-quest 24 of 35, scaled: inferred.
     axeDamage: [66, 96],
     // WIKI: "Swinging Axes will deal damage upon appearing. This will not cause
@@ -241,12 +268,21 @@ export const versions = {
     spikeDamage: [32, 40], // WIKI: up to 40; the floor is the post-quest 20 of 25, scaled: inferred
     strangleWindowTicks: 3, // WIKI
     strangleDamage: [24, 40], // WIKI "~40"; the floor as the post-quest one: inferred
-    // inferred: the post-quest 500 and 130 of 700.
-    dartCount: (hp) => (hp > 1000 ? 1 : hp > 260 ? 2 : 3),
-    // WIKI: the head "may use a magic attack" (as often as the ranged one:
-    // inferred); below half his hitpoints it launches a magic and a ranged
-    // projectile 1 tick apart, in a random order.
-    magicHeadChance: 0.5,
+    // OBS (145 sets of darts): one in every set at 67% of his hitpoints and
+    // above, two in most below (8 of 10 from 62 to 66%); three in most below
+    // about 200 (6 of 7 at 13% and below, none of 15 from 15 to 25%).
+    dartCount: (hp) => (hp > 933 ? 1 : hp > 200 ? 2 : 3),
+    // OBS (14 fights): he darts from the start, at any hitpoints: the first
+    // dart on his slot 26 ticks after the first hit on him (13 of 14; the
+    // other came on his first slot after it, a catch-up), and after that on
+    // his first slot 23 or 24 ticks after the last (two darts put his slots
+    // a tick later: 27 apart, never 22), unless a head is due. Every time.
+    darts: { firstTicks: 26, cooldownTicks: 24, chance: 1, belowHp: Infinity },
+    // WIKI: the head "may use a magic attack"; OBS: 19 of 77 single gazes
+    // were magic. Below half his hitpoints it launches a magic and a ranged
+    // projectile 1 tick apart, in a random order (WIKI; OBS: the first pair
+    // came at 40 to 50% in all 14 fights).
+    magicHeadChance: 0.25,
     headPairsBelowHp: 700,
   },
 };
@@ -263,9 +299,11 @@ function plainActor(id, npcTypeId, size, position, idle) {
 }
 
 class VardorvisEncounter {
-  constructor(kind = vardorvisKind, version = versions.postQuest) {
+  constructor(kind = vardorvisKind, version = versions.postQuest, takeover = null) {
     this.kind = kind;
     Object.defineProperty(this, "version", { value: version }); // fixed for the fight: not state
+    // The recorded moment the run takes over (takeover.js), from its options: fixed for the run, not state.
+    if (takeover) Object.defineProperty(this, "takeover", { value: takeover });
     this.reset();
   }
   reset(seeds) {
@@ -290,8 +328,48 @@ class VardorvisEncounter {
     this.strangleDue = false; // the next slot is a strangle
     this.held = null; // { start, holdTick, failTick, spores, endTick }
     this.strangles = 0;
-    this.lastSetWasStrangle = false;
+    this.axeSetsSinceStrangle = strangle.axeSetsBetween;
     this.setBarrier(false);
+    if (this.takeover) this.restore(this.takeover);
+  }
+  // The fight as a recording had it at the tick the run takes over (takeover.js says what each field is). Every
+  // reset starts the run there again.
+  restore(takeover) {
+    this.tick = 0;
+    this.fightStart = takeover.fightStart;
+    this.barrierTick = takeover.barrierTick;
+    this.nextAxesTick = takeover.nextAxesTick;
+    this.strangleDue = takeover.strangleDue;
+    this.strangles = takeover.strangles;
+    this.axeSetsSinceStrangle = takeover.axeSetsSinceStrangle;
+    this.lastDartTick = takeover.lastDartTick ?? -Infinity;
+    this.darts = takeover.darts && { ...takeover.darts, side: takeover.darts.side ?? Math.floor(this.random() * 4) };
+    this.bleed = takeover.bleed && { end: takeover.bleed.end, due: new Set(takeover.bleed.due) };
+    this.cracks = takeover.cracks.map(({ tick, tiles }) => ({ tick, tiles: tiles.map((tile) => [...tile]) }));
+    if (takeover.headRollTick !== null && this.random() < headChance) this.headDueTick = takeover.headRollTick;
+    const actors = [];
+    const visuals = { animations: [], projectiles: [], graphics: [] };
+    for (const { position, dir, throwTick } of takeover.tendrils) {
+      const actor = plainActor("vardorvis-tendril-" + ++this.serial, ids.tendril, 3, position, seqs.tendrilIdle);
+      this.tendrils.push({ actor, dir: [...dir], throwTick });
+      actors.push(actor);
+      visuals.animations.push({ actorId: actor.id, clipId: "windup", delayCycles: 0 });
+    }
+    for (const { position, dir, step, cut } of takeover.axes) {
+      const actor = plainActor("vardorvis-axe-" + ++this.serial, ids.axe, 3, position, seqs.axeSpin);
+      this.axes.set(actor.id, { actor, dir: [...dir], step, cut });
+      actors.push(actor);
+    }
+    for (const { position, impacts } of takeover.heads) {
+      const actor = plainActor("vardorvis-head-" + ++this.serial, ids.head, 1, position, seqs.headScream);
+      impacts.forEach(({ style, impactTick }, n) => this.heads.push({ actor, style, impactTick, last: n === impacts.length - 1 }));
+      actors.push(actor);
+    }
+    for (const { tiles } of this.cracks) {
+      for (const [x, y] of tiles) visuals.graphics.push({ spotAnimId: spots.crackWarning, target: { kind: "tile", position: [x, y] }, height: crackLift, delayCycles: 0 });
+    }
+    restoredActorsOf.set(this, actors);
+    restoredVisualsOf.set(this, visuals);
   }
   getSeeds() {
     return { encounterSeed: this.seed };
@@ -300,7 +378,7 @@ class VardorvisEncounter {
     return {};
   }
   getDefaultPlayerStart() {
-    return [...playerStart];
+    return [...(this.takeover?.playerStart ?? playerStart)]; // a run that takes over: where the recording had the player
   }
   getIntroConfig() {
     return null;
@@ -344,13 +422,22 @@ class VardorvisEncounter {
     const formulaStats = structuredClone(getMonsterFormulaStats(ids.boss, tableVersion));
     formulaStats.levels.strength = strength[0];
     formulaStats.levels.defence = defence[0];
-    return [{
+    const boss = {
       id: bossActorId, kind: "npc", role: "boss", npcTypeId: ids.boss, archetypeId: "vardorvis", size: 2, alive: true,
       position: [...bossStart], previousPosition: [...bossStart], facing: 0, history: new Map(),
       vitals: { hp: maxHp, maxHp }, formulaStats,
       combat: { attackSpeed: attackTicks, attackRange: 1, attackStyle: "melee", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
         animations: { idle: seqs.idle, walk: seqs.walk, run: seqs.walk, attack: seqs.melee, death: seqs.death } },
-    }];
+    };
+    if (!this.takeover) return [boss];
+    // A run that takes over: him as the recording had him, and what stood beside him (restore).
+    const { position, hp, facing, nextActionTick, lastAttackTick } = this.takeover.boss;
+    Object.assign(boss, { position: [...position], previousPosition: [...position], facing });
+    boss.vitals.hp = hp;
+    if (this.fightStart !== null) Object.assign(boss.combat, { nextActionTick, lastAttackTick });
+    this.scaleStats(boss);
+    this.boss = boss;
+    return [boss, ...(restoredActorsOf.get(this) ?? [])];
   }
   // WIKI: he is not aggressive. OBS: his clock and the barrier start on the
   // tick the first hit on him lands.
@@ -378,6 +465,8 @@ class VardorvisEncounter {
     const player = context.world.getPlayer();
     const at = [...context.playerPos];
     tickEventsOf.set(this, context.tickEvents);
+    // A run that takes over draws again, on its first tick, what was already under way (restore).
+    if (restoredVisualsOf.has(this) && context.tick === 1) emitInfernoVisual(context.tickEvents, restoredVisualsOf.get(this));
     if (boss?.alive) this.scaleStats(boss);
     if (this.barrierStands(context.tick)) this.setBarrier(true);
     // OBS: an axe cuts whoever is under it, then moves; once per axe.
@@ -397,12 +486,12 @@ class VardorvisEncounter {
     }
     this.heads = this.heads.filter((h) => h.impactTick > context.tick);
     if (boss?.alive && this.nextAxesTick !== null && context.tick >= this.nextAxesTick) {
-      if (boss.vitals.hp < this.version.specialsHp && !this.lastSetWasStrangle && this.random() < strangle.chance) {
+      if (boss.vitals.hp < this.version.specialsHp && this.axeSetsSinceStrangle >= strangle.axeSetsBetween && this.random() < strangle.chance) {
         this.strangleDue = true;
         this.nextAxesTick = null;
-        this.lastSetWasStrangle = true;
+        this.axeSetsSinceStrangle = 0;
       } else {
-        this.lastSetWasStrangle = false;
+        this.axeSetsSinceStrangle += 1;
         this.raiseTendrils(boss, context, hits, at, player);
       }
     }
@@ -550,11 +639,12 @@ class VardorvisEncounter {
   isHeadDue(boss, tick) {
     return this.headDueTick !== null && tick >= this.headDueTick && boss.vitals.hp < this.version.specialsHp;
   }
-  // RSPSApp, fitted to recordings: below 570, from 30 ticks into the fight, at
-  // most every 15, not while a head is due, 60% of the time. Inferred.
+  // The version's darts: below its hitpoints, from a number of ticks into
+  // the fight, at most so often, not while a head is due, by its chance.
   wantsDart(boss, tick) {
-    return boss.vitals.hp < this.version.specialsHp && tick - this.fightStart >= dartRules.firstTicks && tick - this.lastDartTick >= dartRules.cooldownTicks
-      && !this.isHeadDue(boss, tick) && this.random() < dartRules.chance;
+    const darts = this.version.darts;
+    return boss.vitals.hp < darts.belowHp && tick - this.fightStart >= darts.firstTicks && tick - this.lastDartTick >= darts.cooldownTicks
+      && !this.isHeadDue(boss, tick) && (darts.chance >= 1 || this.random() < darts.chance);
   }
   // His 2 x 2 beside the player on `side`, or the side opposite, or the other two; it must stand on the floor.
   dartLandingFor(side, [px, py]) {
@@ -755,9 +845,18 @@ class VardorvisEncounter {
   }
 }
 
+// How a run takes over a recorded fight (takeover.js): his numbers, handed to it.
+const takeoverRules = {
+  kinds: { [vardorvisKind]: versions.postQuest, [vardorvisAwakenedKind]: versions.awakened },
+  defaultKind: vardorvisKind,
+  ids, seqs, spots, tendrilAnchors, axeSteps, bleed, dartSides, oppositeSide, strangle,
+  attackTicks, firstAttackTicks, throwTicks, eruptTicks, headRideTicks, headFlightTicks,
+  dirOf: (anchor) => [Math.sign(centre[0] - (anchor[0] + 1)), Math.sign(centre[1] - (anchor[1] + 1))],
+};
+
 export const vardorvisDefinition = {
   kind: vardorvisKind,
-  factory: () => new VardorvisEncounter(),
+  factory: (options) => new VardorvisEncounter(vardorvisKind, versions.postQuest, options?.takeover),
   descriptor: {
     kind: vardorvisKind,
     displayName: "Vardorvis",
@@ -784,13 +883,18 @@ export const vardorvisDefinition = {
     // The awakened fight is a variant kind (client/dt2/bosses.js, awakenedKind); both use the post-quest presets.
     variants: [
       { id: "post_quest", encounterKind: vardorvisKind, name: "Post-quest", subtitle: "700 hitpoints.", available: true, presetsKey: vardorvisKind },
-      { id: "awakened", encounterKind: vardorvisAwakenedKind, name: "Awakened", subtitle: "1,400 hitpoints; harder axes, bleed, spikes and strangle; a magic head. From the wiki, not yet logged.", available: true, presetsKey: vardorvisKind },
+      { id: "awakened", encounterKind: vardorvisAwakenedKind, name: "Awakened", subtitle: "1,400 hitpoints; harder axes, bleed, spikes and strangle; a magic head. From the wiki and 14 logged fights.", available: true, presetsKey: vardorvisKind },
     ],
     variantLabel: "Version",
   },
   controls: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] },
-  variantFactories: { [vardorvisAwakenedKind]: () => new VardorvisEncounter(vardorvisAwakenedKind, versions.awakened) },
+  variantFactories: { [vardorvisAwakenedKind]: (options) => new VardorvisEncounter(vardorvisAwakenedKind, versions.awakened, options?.takeover) },
   variantControls: { [vardorvisAwakenedKind]: { defaultMechanicsConfig: {}, mechanicsToggles: [], debugActions: [] } },
+  // A run that takes over a game recording of the fight (engine/recordingTakeover.js).
+  recordingTakeover: {
+    kindOf: (observation, asked) => vardorvisKindOf(observation, asked, takeoverRules),
+    read: (observation, { kind, toLocal }) => readVardorvisTakeover(observation, { kind, toLocal }, takeoverRules),
+  },
 };
 // How the registry finds it (encounters/registry.js), and where it stands in the encounter picker.
 export { vardorvisDefinition as definition };

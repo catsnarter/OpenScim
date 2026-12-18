@@ -2,7 +2,7 @@ import { getRangedDefenceType, getPoweredStaffBaseMaxHit, getSalamanderBlazeMaxH
 import { getBaseItemId } from "../../data/itemVariants.js";
 import { isArrowOrBolt, variantArrowsByItemId, isAmmoCompatibleWithWeapon } from "../ammunition.js";
 import { getPummelStrengthBonus } from "../bulwark.js";
-import { combatSpells } from "../../data/combatSpells.js";
+import { combatSpells, getSpellDefinition } from "../../data/combatSpells.js";
 import { getMonsterElementalWeakness } from "../monsterStats.js";
 import { getRequiredMagicLevel } from "../spells.js";
 import {
@@ -18,7 +18,7 @@ import { applyGuaranteedHitOverrides } from "./roll.js";
 import { getSalveMagicDamageBonus } from "./profiles.js";
 function buildReadyAttackPlan(attackSetup, profile) {
   const weaknessPercent = attackSetup.elementalWeaknessPercent ?? 0;
-  const accuracyRolls = applyElementalWeaknessToAccuracy(
+  const formulaAccuracyRolls = applyElementalWeaknessToAccuracy(
     getPlayerAccuracyRolls(
       attackSetup.attacker,
       attackSetup.target,
@@ -30,6 +30,10 @@ function buildReadyAttackPlan(attackSetup, profile) {
     ),
     weaknessPercent,
   );
+  const accuracyRolls =
+    attackSetup.brimstoneRing === true
+      ? { ...formulaAccuracyRolls, brimstoneDefenceRoll: Math.floor((formulaAccuracyRolls.defenceRoll * 9) / 10) }
+      : formulaAccuracyRolls;
   const baseMaxHit = getFormulaMaxHit(
     attackSetup.attacker,
     attackSetup.formulaStyle,
@@ -355,6 +359,15 @@ function resolveBoltProcSpec(procSpec, maxHit) {
         minimumInclusive: 0,
         maximumInclusive: Math.floor((maxHit * procSpec.maxHitPercent) / 100),
       };
+    // Verac's set (barrowsSets.js): a hit of its own in place of the accuracy roll, 1 over what it rolls.
+    case "veracHit":
+      return {
+        kind: "uniformDamage",
+        chance: procSpec.chancePercent / 100,
+        ignoresAccuracy: true,
+        minimumInclusive: procSpec.extraDamage,
+        maximumInclusive: maxHit + procSpec.extraDamage,
+      };
     case "bonusBolt":
       return {
         kind: "bonusDamage",
@@ -367,7 +380,11 @@ function resolveBoltProcSpec(procSpec, maxHit) {
 }
 function buildMaxHitFractionHit(maximumFraction, accuracySpec, attackContext, floor) {
   const accuracy = resolveAccuracySpec(accuracySpec, attackContext.accuracyRolls, attackContext.standardAccuracyMode);
-  const maximumInclusive = floorMultiplyByRatio(attackContext.maxHit, maximumFraction);
+  // WIKI: round up for Webweaver Swarm and the second hit of a twin weapon.
+  const maximumInclusive =
+    maximumFraction.rounding === "ceiling"
+      ? Math.ceil((attackContext.maxHit * maximumFraction.numerator) / maximumFraction.denominator)
+      : floorMultiplyByRatio(attackContext.maxHit, maximumFraction);
   if (floor !== undefined) {
     return {
       ...attackContext.delivery,
@@ -409,6 +426,9 @@ function buildPriorDamageFollowUpHit(followUp, attackContext) {
     gate: {
       kind: "ifPriorAccurate",
       priorHitIndex: followUp.referenceHitIndex,
+      // A follow-up that comes only some of the time (Karil's set with the amulet of the damned): when it does
+      // not come there is no hit at all, not a miss.
+      ...(followUp.chancePercent === undefined ? {} : { chance: followUp.chancePercent / 100 }),
     },
     accuracy: {
       kind: "guaranteed",
@@ -437,18 +457,15 @@ function resolveAccuracySpec(accuracySpec, accuracyRolls, standardAccuracyMode) 
     case "standard":
       return {
         kind: "roll",
-        chance: hitChanceForAccuracyMode(
-          applyRatioStages(accuracyRolls.attackRoll, accuracySpec.attackRollStages ?? []),
-          accuracyRolls.defenceRoll,
-          standardAccuracyMode,
+        chance: withBrimstoneRing(accuracyRolls, (defenceRoll) =>
+          hitChanceForAccuracyMode(applyRatioStages(accuracyRolls.attackRoll, accuracySpec.attackRollStages ?? []), defenceRoll, standardAccuracyMode),
         ),
       };
     case "doubleRoll":
       return {
         kind: "roll",
-        chance: getDoubleRollHitChance(
-          applyRatioStages(accuracyRolls.attackRoll, accuracySpec.attackRollStages ?? []),
-          accuracyRolls.defenceRoll,
+        chance: withBrimstoneRing(accuracyRolls, (defenceRoll) =>
+          getDoubleRollHitChance(applyRatioStages(accuracyRolls.attackRoll, accuracySpec.attackRollStages ?? []), defenceRoll),
         ),
       };
     case "guaranteed":
@@ -458,6 +475,16 @@ function resolveAccuracySpec(accuracySpec, accuracyRolls, standardAccuracyMode) 
     default:
       return accuracySpec;
   }
+}
+// The Brimstone ring (WIKI: Brimstone ring): "Each time the player attacks using a spell or magical attack (powered
+// staves included), there is a 25% chance that the target's defensive roll will be reduced by 10% for that attack."
+// The chance to hit is then three quarters of the chance against the whole roll and a quarter of the chance against
+// nine tenths of it, rounded down (the wiki's DPS calculator's reading). Only the intended target benefits from the
+// defence reduction when a spell hits several targets (WIKI: Brimstone ring).
+var BRIMSTONE_RING_ID = 22975;
+function withBrimstoneRing(accuracyRolls, chanceAgainst) {
+  const chance = chanceAgainst(accuracyRolls.defenceRoll);
+  return accuracyRolls.brimstoneDefenceRoll === undefined ? chance : 0.75 * chance + 0.25 * chanceAgainst(accuracyRolls.brimstoneDefenceRoll);
 }
 function hitChanceForAccuracyMode(attackRoll, defenceRoll, standardAccuracyMode) {
   const singleRollChance = getSingleRollHitChance(attackRoll, defenceRoll);
@@ -573,7 +600,10 @@ var voidGlovesIdSet = new Set([8842, 20475, 24182, 33492, 33494, 26467, 27002]);
 var voidMageHelmIdSet = new Set([11663, 20477, 24183, 33468, 33470, 26473, 27005]);
 var voidRangerHelmIdSet = new Set([11664, 20479, 24184, 33472, 33474, 26475, 27006]);
 var voidMeleeHelmIdSet = new Set([11665, 20481, 24185, 33464, 33466, 26477, 27007]);
-var strengthScaledRangedWeaponIdSet = new Set([29000, 29851]);
+// Ranged weapons whose damage is from the Strength level and the melee strength bonus: the Eclipse atlatl, and the
+// Hunter's spear ("the player's melee strength bonuses are used when determining the amount of ranged damage", WIKI:
+// Hunter's spear; the Strength level as the atlatl's, which the wiki's DPS calculator gives both).
+var strengthScaledRangedWeaponIdSet = new Set([29000, 29851, 29305]);
 var dizanasQuiverIdSet = new Set([28951, 28953, 28955, 28957, 28902, 28906]);
 function buildFormulaTarget(target) {
   const formulaStats = target.formulaStats;
@@ -776,6 +806,7 @@ function buildPlayerAttackPlan(planInput) {
           defenceStyle: planInput.defenceStyle,
         }),
     rangedDefenceType: getRangedDefenceType(planInput.player.equipment.weapon),
+    ...(planInput.isPrimaryTarget !== false && planInput.formulaStyle === "magic" && planInput.player.equipment.ring === BRIMSTONE_RING_ID ? { brimstoneRing: true } : {}),
     elementalWeaknessPercent: getElementalWeaknessPercent(planInput.resources, planInput.target),
   });
   if (
@@ -796,10 +827,25 @@ function buildPlayerAttackPlan(planInput) {
     return attackPlan;
   }
 }
+// Virtus robes (WIKI: Virtus robes): "When using combat spells from Ancient Magicks, an additional 3% magic damage is
+// given per piece, taking the bonus to 5% per piece for a total of 15% for the full set." The 2% a piece is the
+// item's own bonus; this is the 3% more, a piece at a time. CACHE (item ids): mask, robe top and bottom, and the
+// second copies of the top and the bottom.
+var virtusPieceIdsBySlot = { head: new Set([26241]), body: new Set([26243, 33196]), legs: new Set([26245, 33198]) };
+var VIRTUS_ANCIENT_MAGIC_DAMAGE = 3;
+function getVirtusAncientMagicDamage(planInput) {
+  if (planInput.resources.kind !== "spell" || getSpellDefinition(planInput.resources.spellId)?.spellbook !== "ancient") {
+    return 0;
+  }
+  const equipment = planInput.player.equipment;
+  return VIRTUS_ANCIENT_MAGIC_DAMAGE * Object.entries(virtusPieceIdsBySlot).filter(([slot, ids]) => equipment[slot] !== undefined && ids.has(equipment[slot])).length;
+}
 function adjustEquipmentStatsForAttack(planInput, unadjustedStats) {
   const weapon = planInput.player.equipment.weapon;
+  const virtusMagicDamage = getVirtusAncientMagicDamage(planInput);
+  const virtusAdjustedStats = virtusMagicDamage === 0 ? unadjustedStats : { ...unadjustedStats, magicDamage: unadjustedStats.magicDamage + virtusMagicDamage };
   const crushAdjustedStats =
-    planInput.addedAttackCrush === undefined ? unadjustedStats : { ...unadjustedStats, attackCrush: unadjustedStats.attackCrush + planInput.addedAttackCrush };
+    planInput.addedAttackCrush === undefined ? virtusAdjustedStats : { ...virtusAdjustedStats, attackCrush: virtusAdjustedStats.attackCrush + planInput.addedAttackCrush };
   // Dinh's bulwark in Pummel: a strength bonus from the player's defences (bulwark.js).
   const pummelStrength = getPummelStrengthBonus(weapon, planInput.player.selectedAttackStyleIndex, crushAdjustedStats);
   const equipmentStats = pummelStrength === 0 ? crushAdjustedStats : { ...crushAdjustedStats, meleeStrength: crushAdjustedStats.meleeStrength + pummelStrength };
