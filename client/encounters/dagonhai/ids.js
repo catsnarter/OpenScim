@@ -23,7 +23,8 @@ export const seqIds = {
   elderMagic: 14597, // OBS (REC, 49 throws): the Water Surge (projectile 1459), with spot 4073 on him
   elderRanged: 14593, // OBS (REC, 43 throws): the rock (projectile 4071), with spot 4070 on him
   elderChannel: 14607, // OBS (REC, 17 of 17): "I'll ... !", the Elder's channel
-  elderSuccess: 14609, // inferred: none of his failed in the recordings; the monks' is their channel's + 2
+  elderSuccess: 14609, // OBS (REC, 1 of 1): "Ever closer to ultimate power!", with spot 4086 on him and the surge to the cauldron
+  elderRitualCast: 14604, // OBS (REC, 1 of 1): the ritual done, 6 ticks on
   elderStunned: 14611, // OBS (REC, 17 of 17): "Argh!"
   elderStunnedStand: 14584, // OBS (REC): his pose stunned (CACHE: the stand of 16644)
   elderStunnedWalk: 14590, // OBS (REC): his walk stunned (CACHE: the walk of 16644)
@@ -45,6 +46,8 @@ export const seqIds = {
   staffDeath: 14653, // OBS (REC, 3 of 3)
   bookDeath: 14654, // OBS (REC, 3 of 3)
   cauldron: 14656, // CACHE, OBS (REC)
+  cauldronRitual: 14678, // OBS (REC, 1 of 1): as the ritual is done
+  cauldronRitualEnd: 14679, // OBS (REC, 1 of 1): a tick on, with spot 4160; it is gone 2 ticks later
   cauldronBreak: 14657, // OBS (REC, 3 of 3): as the ritual breaks; its frames' sounds 12300, 12302, 12306 (CACHE)
   impAttack: 14529, // OBS (REC)
   impDeath: 14530, // OBS (REC)
@@ -70,6 +73,8 @@ export const spotAnims = {
   saradominLight: 4063, // OBS (REC): Saradomin's blue shadows on the floor as the tome lands
   saradominLightning: 4068, // OBS (REC): the lightning on each blue shadow
   saradominYellow: 4065, // OBS (REC): his yellow shadows (each sparkles with 4069)
+  cauldronRitual: 4160, // OBS (REC, 1 of 1): on the cauldron a tick after the ritual is done
+  ritualCast: [4076, 4077], // OBS (REC, 1 of 1): on the Elder as he casts, the ritual done
   cauldronBurst: [4143, 4161], // OBS (REC, 3 of 3): on the cauldron as it bursts
   demonicEnergy: 4162, // OBS (REC, 3 of 3): on the player as an imp's death powers him
   saradominHeal: 4069, // OBS (REC): on the blocker of Saradomin's tome, healed
@@ -96,6 +101,9 @@ export const projectiles = {
   elderRanged: { spotAnimId: 4071, startCycles: 60, endCycles: 150, startHeight: 188, endHeight: 124, slope: 0, startPos: 80 },
   // OBS (REC): the tome's power from the monk to its blocker, in a tick (0 to 30 cycles), 160 high to 140, slope 16.
   tome: { zamorak: 4113, bandos: 4115, saradomin: 4114 },
+  // OBS (REC, 1 of 1): the Elder's cast, the ritual done: two to one tile, cycles 100 to 180, 188 high to 124, slopes 16 and 30.
+  ritualCast: { spotAnimId: 4078, startCycles: 100, endCycles: 180, startHeight: 188, endHeight: 124 },
+  ritualCastSlopes: [16, 30],
 };
 
 export const mapSquare = { x: 63, y: 87 }; // OBS (REC): the scene's templates
