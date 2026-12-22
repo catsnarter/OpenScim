@@ -165,6 +165,10 @@ const p3 = {
   enragedMaxHit: { magic: 34, range: 35 }, // WIKI: magic
   prayedShare: 0.5, // WIKI
   meleeMaxHit: 63, // WIKI: everyone beside her, no prayer
+  // OBS (14 Normal raids, 31 swings): 68 hitsplats 2 ticks after her sequence, on everyone beside or under her as she
+  // swings (68 of 68; nobody farther off, 0 of 29). 30 were a 0, the others 1 to 59, prayer or not: inferred, an
+  // accuracy roll against crush, as her slam's.
+  meleeHitTicks: 2,
   // OBS (17 distinct Normal raids): after the opener, 30 swings in 62 attacks
   // with the tank beside her before and after movement, none in 36 moving into range.
   meleeChance: 30 / 62, // inferred from eligible attacks
@@ -1123,7 +1127,14 @@ export class VerzikEncounter {
     if (this.lastStyle !== null && wasBeside && beside(tank) && this.random() < p3.meleeChance) {
       faceActorToward(npc, tank);
       this.clip(context, npc.id, "melee");
-      for (const player of players.filter(beside)) this.hurt(player, "Verzik Vitur's melee", [0, p3.meleeMaxHit]);
+      for (const player of players.filter((other) => edgeDistance(npc.position, npc.size, other.position) <= 1)) {
+        const roll = rollNpcAttack({ attacker: npc, target: player, random: this.random, plan: { formulaStyle: "melee_crush", damageType: "melee", attackKind: "melee_crush", maxHit: p3.meleeMaxHit, impactDelayTicks: p3.meleeHitTicks, sourceDeathPolicy: "persist" } });
+        const damage = roll?.accuracySucceeded ? roll.rolledDamage : 0;
+        this.later(p3.meleeHitTicks, (ctx) => {
+          const struck = this.player(player.id, ctx);
+          if (struck) this.hurt(struck, "Verzik Vitur's melee", damage);
+        });
+      }
       return;
     }
     // p3.sameStyleChance: her last style again, more often than not.

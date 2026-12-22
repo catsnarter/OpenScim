@@ -625,6 +625,46 @@ for (const [previousY, opening, swing] of [[21, false, true], [21, true, false],
   assert.equal(events.some(e => e.animations?.some(clip => clip.clipId === "melee")), swing);
 }
 
+// OBS: 14 Normal raids, 31 swings: the hitsplats 2 ticks after the swing, on everyone beside or under her as she swings
+// (68 of 68) and nobody farther off (0 of 29), wherever they go next. Many are a 0; no prayer stops the others.
+{
+  let zeros = 0;
+  let hits = 0;
+  for (const [spot, struck] of [[[33, 20], true], [[32, 24], true], [[32, 19], false]]) {
+    for (let seed = 1; seed <= 100; seed++) {
+      const { fight, context, boss, players, events } = room("p3", seed);
+      const [a, b] = players;
+      for (const player of players) {
+        player.kind = "player";
+        player.stats = Object.fromEntries(["attack", "strength", "defence", "ranged", "magic"].map((key) => [key, { current: 99 }]));
+        player.equipmentStats = { defenceMagic: 0, defenceRanged: 0, defenceCrush: 300 };
+      }
+      a.position = [32, 20];
+      b.position = spot;
+      boss.previousPosition = boss.position = [29, 21];
+      fight.lastStyle = "magic";
+      fight.tankId = a.id;
+      const swing = fight.now = fight.nextAttackAt;
+      fight.turnPhase3(boss, context);
+      if (!events.some((e) => e.animations?.some((clip) => clip.clipId === "melee"))) continue;
+      assert.deepEqual(fight.flush(), [], "nothing on the swing's own tick");
+      a.position = [20, 16];
+      b.position = [44, 16];
+      const melee = (tick) => fight.resolveHazards({ ...context, tick }).filter((hit) => hit.source === "Verzik Vitur's melee");
+      assert.deepEqual(melee(swing + 1), []);
+      const landed = melee(swing + 2);
+      assert.deepEqual(landed.map((hit) => hit.targetPlayerId), struck ? [a.id, b.id] : [a.id]);
+      for (const { baseDamage, attackType } of landed) {
+        assert.ok(baseDamage >= 0 && baseDamage <= 63);
+        assert.equal(attackType, "typeless");
+        hits++;
+        if (baseDamage === 0) zeros++;
+      }
+    }
+  }
+  assert.ok(hits > 100 && zeros > hits * 0.1 && zeros < hits * 0.9, `${zeros} of ${hits} hits a 0`);
+}
+
 // WIKI: 33 before enrage, 34 enraged. Inferred ranged exception from
 // Outside vaerric JaO3N3mzb0D-8fwLP5zF_g 2646.
 for (const [seed, style, enragedCap] of [[2086, "magic", 34], [3821, "range", 35]]) {
