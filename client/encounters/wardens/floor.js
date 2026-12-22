@@ -11,8 +11,10 @@ export const finalFloor = floor.filter(([x, y]) => y >= 37 && Math.abs(x - 32) <
 export function supported([x, y], state) {
   return y <= state.edge && !(state.fall?.y === y && state.fall.at[x] <= state.tick);
 }
-// OBS 2220..2223 begin after 60 client cycles plus six per tile from (32,37).
-export const slamDelay = ([x, y]) => 2 + Math.max(Math.abs(x - 32), y - 37) / 5;
+// OBS 2220..2223 begin after 60 client cycles plus six per tile from
+// (32,37), or 90 plus six at Standard, whose slam clips are slower.
+// Overclocked's are inferred to be the slower ones.
+export const slamDelay = ([x, y], slow = false) => (slow ? 3 : 2) + Math.max(Math.abs(x - 32), y - 37) / 5;
 // WIKI simultaneous UFOs leave refuge beside the stairs. Inferred from
 // sidb's published region 15184 markers (YouTube e980Qf-I87E).
 export const stairs = [

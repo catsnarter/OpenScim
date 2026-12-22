@@ -44,7 +44,7 @@ for (const group of layouts) {
 // tile instead must register a hit and never give reflected damage.
 const skip = scenarios.find((s) => s.name === "wardens/skip");
 for (const cross of [true, false]) {
-  let end, begin, hp, wave;
+  let end, begin, hp, wave, burst, recovered;
   const hold = (t, api) => {
     if (api.engine.getEncounterSnapshot().state.waves < 4) return skip.script(t, api);
     api.moveTo(26, 41);
@@ -56,9 +56,10 @@ for (const cross of [true, false]) {
         end = e.getEncounterSnapshot().state;
         if (end.waves < 4) return;
         begin ??= t;
-        hp ??= e.worldState.getNpc("restored").vitals.hp;
-        // The boss cannot be hurt while the skulls are out.
-        assert.equal(e.worldState.getNpc("restored").vitals.hp, hp);
+        // The boss cannot be hurt until it recovers from the channel. Hits
+        // already in flight as it began have landed by the time the skulls do.
+        if (t >= begin + 6) hp ??= e.worldState.getNpc("restored").vitals.hp;
+        if (hp && (!burst || t < burst + 5)) assert.equal(e.worldState.getNpc("restored").vitals.hp, hp);
         if (t === begin) {
           assert.equal(end.activeSkulls.length, 0);
           assert.equal(end.spawnAt, begin + 6);
@@ -69,22 +70,30 @@ for (const cross of [true, false]) {
         if (t === begin + 2) assert.deepEqual(end.skullTiles, layouts[3]);
         if (t < begin + 6) assert.ok(!e.worldState.getNpc("skull-4-0"));
         if (t === begin + 6) assert.equal(end.activeSkulls.length, layouts[3].length);
-        // WIKI the shockwave crosses the whole platform from the centre:
-        // the slam graphics on every standing tile over its two ticks.
+        // OBS uPPI1QZxPR73oSvGR9_CAQ: the slam graphics on every standing
+        // tile but the skulls', 30 cycles after the burst plus six a tile.
         if (end.waveHistory.at(-1).result === "Shockwave" && !wave) {
           wave = e
             .getLastTickEvents()
             .flatMap((event) => event.graphics ?? [])
             .filter((g) => g.spotAnimId >= 2220 && g.spotAnimId <= 2223);
-          assert.equal(wave.length, 147);
-          assert.ok(wave.every((g) => g.delayCycles >= 30 && g.delayCycles < 90));
-          const centre = wave.find((g) => g.target.position[0] === 32);
-          const edge = wave.find((g) => g.target.position[0] === 42);
-          assert.ok(centre.delayCycles < edge.delayCycles);
+          assert.equal(wave.length, 147 - layouts[3].length);
+          for (const { target, delayCycles } of wave) {
+            const [x, y] = target.position;
+            assert.equal(delayCycles, 30 + 6 * Math.max(Math.abs(x - 32), y - 37));
+            assert.ok(!layouts[3].some((p) => String(p) === String(target.position)));
+          }
+          burst = t;
+          assert.equal(e.encounter.attackAt, t + 9);
         }
+        // The Warden stays in its channel form for five ticks.
+        if (burst && t <= burst + 5)
+          assert.equal(e.worldState.getNpc("restored").untargetable, t < burst + 5, "burst +" + (t - burst));
+        if (burst && t === burst + 5) recovered = true;
       },
     },
   );
+  assert.ok(recovered, "the Warden recovered from the shockwave");
   assert.ok(begin, "the fight reached the fourth wave");
   assert.ok(wave, "the shockwave drew its graphics");
   assert.equal(end.skipped, 1);
@@ -533,10 +542,12 @@ for (const scenario of scenarios.slice(0, 2)) {
       if (s.phase === "restoring") restoration ??= t;
       if (s.phase === "final") firstFinal ??= t;
       if (s.phase === "siphons") waves.add(s.waves);
-      // OBS each channel begins three ticks after the last slam (48 of 48).
+      // OBS each channel begins one tick before the next slam would: six or
+      // five ticks after the last at Standard, two on Insanity.
       if (s.phase === "siphons" && phases.at(-2) !== "siphons" && phases.at(-1) === "siphons" && !channelChecked.has(s.waves)) {
         channelChecked.add(s.waves);
-        assert.equal(t - e.encounter.lastSlamAt, 3, "wave " + s.waves);
+        const after = e.encounter.interval === 3 ? [2] : [6, 5];
+        assert.ok(after.includes(t - e.encounter.lastSlamAt), "wave " + s.waves + " +" + (t - e.encounter.lastSlamAt));
       }
       if (s.phase === "core") downs = s.downs;
       if (s.phase === "enrage") edge = s.edge;
@@ -689,6 +700,38 @@ for (const [wardenSpeed, period] of Object.entries({ standard: 7, overclocked: 6
 
 const testSlam = new WardensEncounter();
 testSlam.configureRunStart({ wardenStart: "final", wardenRoute: "west", wardenSpeed: "double" });
+// OBS ziron_zillr zkE0MrHbS1ldcDyN2_U3dQ, Standard: the slower clips,
+// graphics from 90 cycles, a hit at +3, and six ticks below half health.
+{
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "final", wardenSpeed: "standard" });
+  assert.equal(f.attackAt, 6);
+  const boss = f.restored();
+  const events = [];
+  const world = { getPlayer: () => blocker, getNpc: () => boss };
+  const at = (tick) => slam(f, { ...ctx, world, tick, tickEvents: { emit: (event) => events.push(event) } });
+  at(10);
+  assert.ok(events.some((e) => e.animations?.some((a) => a.clipId === "eastSlow")));
+  assert.equal(
+    events.flatMap((e) => e.graphics ?? []).find((g) => String(g.target.position) === "38,39").delayCycles,
+    126,
+  );
+  assert.equal(Math.min(...f.pending.map((h) => h.due)), 13);
+  assert.equal(f.attackAt, 17);
+  boss.vitals.hp = Math.floor(boss.vitals.maxHp / 2) - 1;
+  at(17);
+  assert.equal(f.attackAt, 23);
+}
+// OBS a channel begins one tick before the next slam at every speed.
+for (const [wardenSpeed, gap] of Object.entries({ standard: 6, overclocked: 5, double: 3, insanity: 2 })) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "final", wardenSpeed });
+  const boss = f.restored();
+  const world = { getPlayer: () => blocker, getNpc: () => boss };
+  slam(f, { ...ctx, world, tick: 10 });
+  boss.vitals.hp = Math.floor(boss.vitals.maxHp * 0.79);
+  for (let t = 11; t < 17; t++) assert.equal(f.waveReady({ world, tick: t }), t === 10 + gap, wardenSpeed + " +" + (t - 10));
+}
 assert.equal(testSlam.attackAt, 6);
 const visuals = [];
 const tickEvents = { emit: (event) => visuals.push(event) };
@@ -701,13 +744,16 @@ assert.equal(impacts3d.find((g) => String(g.target.position) === "38,39").delayC
 assert.equal(markers(testSlam.getSnapshot().state).length, 0);
 assert.equal(testSlam.attackAt, 14);
 // OBS 1447 to first phantom animations in the three group waves.
-for (const [wave, spit, bomb] of [
-  [2, 8, null],
-  [3, 4, 8],
-  [4, 5, 5],
+for (const [wave, spit, bomb, wardenSpeed] of [
+  [2, 8, null, "double"],
+  [3, 4, 8, "double"],
+  [4, 5, 5, "double"],
+  [2, 7, null, "insanity"],
+  [3, 3, 7, "insanity"],
+  [4, 1, 3, "insanity"],
 ]) {
   const drill = new WardensEncounter();
-  startAt(drill, "wave" + wave, { wardenRoute: "west" });
+  startAt(drill, "wave" + wave, { wardenRoute: "west", wardenSpeed });
   drill.beginWave({ ...ctx, tick: 1, spawnNpc() {}, teleportPlayer() {} }, drill.restored());
   assert.equal(drill.siphonAt, 3);
   drill.launchWave({ ...ctx, tick: 3, spawnNpc() {} });
@@ -974,7 +1020,7 @@ const skull = { id: "skull-1-1" };
 for (const style of ["magic", "range", "melee"]) {
   assert.equal(rules.playerDamageOnNpc(12, { target: skull, attack: { style } }), style === "melee" ? 1 : 0);
 }
-// The shockwave has no recorded graphic, so none is drawn.
+// The shockwave's graphics are the slam's: the platform draws none itself.
 const front = {
   source: "Siphon shockwave",
   due: 10,

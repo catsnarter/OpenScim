@@ -49,14 +49,14 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       f.beginWave(ctx(1), boss);
       assert.equal(f.interval, period);
       const total = f.waveHistory[0].total;
-      assert.equal(f.deadline - f.spawnAt, period === 3 ? 2 * total + 3 : total + 15);
+      assert.equal(f.deadline - f.spawnAt, total + (period === 3 ? 3 : 15)); // OBS Insanity
       f.endWave(ctx(20));
       assert.equal(f.slamIndex, period === 3 ? 2 : 0);
 
       startAt(f, "enrage", options);
       player.position = [32, 41];
       enrage(f, ctx(2));
-      assert.equal(f.collapseAt, 2 + (period === 3 ? 12 : 18)); // Inferred Insanity row speed
+      assert.equal(f.collapseAt, 2 + (period === 3 ? 12 : 18)); // OBS both
       f.pending = [];
       f.random = () => 0.75; // Fixed style roll to isolate Stay Vigilant.
       for (let t = 1; t <= 6; t++) {

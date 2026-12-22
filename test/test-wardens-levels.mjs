@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { loadEnvironment, runScenario } from "../tools/determinism/harness.mjs";
-import { scenarios } from "../tools/determinism/scenarios/wardens.mjs";
+import { awaitSkulls, nextSkull, scenarios } from "../tools/determinism/scenarios/wardens.mjs";
 import {
   attack,
   equip,
@@ -152,8 +152,9 @@ function play(tick, api) {
     dodge(api, s)
   )
     return;
+  if (skulls && awaitSkulls(api)) return;
   const target = skulls
-    ? api.npcs().find((n) => n.alive && n.id.startsWith("skull-"))?.id
+    ? nextSkull(api)
     : {
         core: "core",
         obelisk: "obelisk",

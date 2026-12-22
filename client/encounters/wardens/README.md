@@ -473,15 +473,19 @@ Both duos and trios used the same four sets of 9, 10, 13 and 15 skulls.
 All 517 positions across 44 waves matched a returning projectile (2226).
 The last skull can disappear before a tick shows it reversed (11773).
 Counting reversed forms alone would misclassify successful clears.
-The solo clear used four sets of 4, 5, 6 and 7 skulls, now the
-simulation's layouts. No wave was missed, so the skip deadline and the
-shockwave remain estimates. The slowest group clear took 17 ticks from
-landing to the last hit (13 skulls) and the slowest solo wave 10.
-The solo player struck a skull every tick. In the simulation a click
-takes effect on the next tick, so the two- and three-tile gaps between
-recorded skulls cost a step and a hit each. The inferred Insanity
-deadline allows two ticks per skull plus three; the others allow the
-skull count plus 15.
+Seven solo raids all used the same four sets of 4, 5, 6 and 7 skulls, the
+simulation's layouts. One of them, vaerric uPPI1QZxPR73oSvGR9_CAQ at raid
+level 440 with Insanity, left its first two waves untouched: they burst 7
+and 8 ticks after landing, so Insanity allows the skull count plus three.
+The slam's graphics then spread from (32, 37), 30 cycles after the burst
+plus six per tile, on every standing tile but the skulls'. The Warden kept
+its channel form for five ticks and slammed again after nine. The player
+ran in from x38 on the burst both times and took no damage, so the
+shockwave's damage and hit ticks remain estimates.
+No wave was missed at the other speeds. Their deadline, the skull count
+plus 15, is inferred: the slowest group clear took 18 ticks from landing
+(15 skulls) and the slowest solo wave 16 (7 skulls).
+A player who clicks ahead strikes a skull every tick, as recorded.
 
 Reflected damage was the same for every wave of a clear: 100 at 2,080
 health (solo), 180–220 at 3,680–4,440 and 280 at 5,420. That is five
@@ -738,7 +742,7 @@ time between successive scene builds.
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
   solo drone hits, skull damage away
-  from level 300, divine damage (one hit),
+  from level 300, divine damage (six hits, two at the cap),
   drone damage frames and charge meter under other blocking patterns.
   Shield regeneration, special selection, the standard recharge before a
   windmill,
@@ -747,19 +751,17 @@ time between successive scene builds.
   shots, none), diamond or onyx bolts, or a Dark bow: those rules stay
   the calculator's. Other non-uniform specials need individual checks.
 - Verify threshold caps, skull skip timing, phantom targeting, the
-  alternate route and exact damage checks. The solo layouts come from
-  one clear. Each wave began three ticks after a slam in all 48 waves,
-  all on the four-tick cycle; the simulation does the same at every
-  speed, and a crossing after that tick waits for the next slam. On
-  Insanity the channel takes the tick of the next slam. Zebak's phantom
+  alternate route and exact damage checks. Each wave began one tick before the next slam would: three
+  ticks after the last in every four-tick raid, two on Insanity, six then
+  five at Standard. Insanity's clocks come from one raid (vaerric uPPI) and
+  Standard's from one (ziron_zillr zkE0): the first slam, slower slam clips
+  and graphics, and seven ticks becoming six below half health. Overclocked
+  is unrecorded and takes Standard's clips and first slam. Zebak's phantom
   switched style on 27% of spits; the 0.3 chance and its damage range
   are inferred from group clears near raid level 300. The order of tiles
-  within a row, displacement, exact Insanity acceleration, lightning
+  within a row, displacement, lightning
   placement and density after the first 21 bursts are inferred.
-  The shockwave draws the floor slam's own graphics (2220-2223) on every
-  standing tile, from the centre columns out to the edges over the two
-  damage ticks. The wiki says only that it comes from the centre of the
-  arena. No recording shows it, so the graphics and timing are inferred.
+  No recording shows anyone hit by the shockwave.
 - Solo practice omits team mechanics, path levels and supply selection.
   The level-zero regression keeps the original non-raid potions. Run
   `node test/test-wardens-levels.mjs` for seeded finite-health clears

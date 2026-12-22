@@ -6,6 +6,40 @@ function useWeapon(api, id) {
   const i = api.player().inventory.findIndex((item) => item?.id === id);
   if (i !== -1) equip(api, i, "weapon");
 }
+// The first skull on the shortest way through those still standing, less one
+// struck last tick. A hit lands a tick after the swing, so waiting for the
+// skull to turn would cost two ticks each. The recorded Insanity clear struck
+// one every tick, which its timer needs.
+export function nextSkull(api) {
+  const struck = new Set(
+    api.engine.getLastTickEvents().filter((e) => e.type === "attack_started").map((e) => e.targetId),
+  );
+  const away = ([x, y], [px, py]) => Math.max(Math.abs(x - px), Math.abs(y - py));
+  let best = Infinity, first;
+  const walk = (from, left, length, start) => {
+    if (length >= best) return;
+    if (!left.length) {
+      best = length;
+      first = start;
+    }
+    for (const n of left) {
+      walk(n.position, left.filter((m) => m !== n), length + away(n.position, from), start ?? n.id);
+    }
+  };
+  const standing = api.npcs().filter((n) => n.alive && n.id.startsWith("skull-") && !struck.has(n.id));
+  walk(api.player().position, standing, 0);
+  return first;
+}
+// While the skulls fly in, waits beside the nearer end of their line.
+export function awaitSkulls(api) {
+  const { skullTiles, spawnAt, tick } = api.engine.getEncounterSnapshot().state;
+  if (!skullTiles.length || tick >= spawnAt) return false;
+  const [px] = api.player().position;
+  const line = [...skullTiles].sort((a, b) => a[0] - b[0]);
+  const [x, y] = px <= 32 ? line[0] : line.at(-1);
+  api.moveTo(x + (px <= 32 ? 1 : -1), y);
+  return true;
+}
 // CACHE loadout IDs. Keep autoattack on except to move to the next skull.
 function fight(tick, api) {
   const s = api.engine.getEncounterSnapshot().state;
@@ -24,8 +58,9 @@ function fight(tick, api) {
     weapon = 22324;
   }
   if (s.phase === "siphons") {
-    target = api.npcs().find((n) => n.alive && n.id.startsWith("skull-"))?.id;
+    target = nextSkull(api);
     weapon = 22324;
+    if (awaitSkulls(api)) return useWeapon(api, weapon);
   }
   if (s.phase === "final" || s.phase === "enrage") {
     target = "restored";
@@ -89,7 +124,7 @@ export const scenarios = [
     ...full,
     name: "wardens/skip",
     seed: 24,
-    ticks: 460,
+    ticks: 480,
     mechanics: { infiniteHealth: true, wardenStart: "final", wardenSpeed: "insanity", wardenLevel: "500" },
     script(tick, api) {
       // Fight phase three to the fourth siphon wave (tick 432), then skip it.

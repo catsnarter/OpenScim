@@ -32,7 +32,7 @@ for (const wardenStart of ["shield", "final"]) {
     { world: { getNpcs: () => [] } },
   );
   if (wardenStart === "shield") assert.equal(encounter.beamAt, 15);
-  else assert.equal(encounter.attackAt, 3);
+  else assert.equal(encounter.attackAt, 4); // OBS Insanity
 }
 const state = {
   config: presets.choices.at(-1).settings,

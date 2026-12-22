@@ -237,6 +237,8 @@ export class WardensEncounter {
     if (this.phase === "shield") this.dormantAt = -15;
     this.castStyle = null;
     this.lastSlamAt = null;
+    this.slamGap = this.interval;
+    this.resumeAt = null;
     this.fireball = null;
     const hp = soloHp(getMonsterHitpoints(ids[this.side].down), this.raid, true);
     this.core = { hp, maxHp: hp };
@@ -286,8 +288,10 @@ export class WardensEncounter {
     return this.definitions;
   }
   openingDelay() {
-    // OBS 11762 to first 9675 on the four-tick cycle. Other speeds inferred.
-    return this.side === "west" && this.interval === 4 ? 6 : this.interval;
+    // OBS 11762 to its first slam: six ticks at Standard (one raid) and on
+    // the four-tick cycle, four on Insanity (one raid). Overclocked and
+    // the alternate route inferred.
+    return this.interval === 3 ? 4 : 6;
   }
   getDefaultMechanicsConfig() {
     return { ...defaults };
@@ -529,6 +533,10 @@ export class WardensEncounter {
           c.tickEvents.emit({ type: "hitsplat_spawned", targetId: boss.id, amount: reflected, hitsplatType: "damage" });
       }
     }
+    if (this.resumeAt === c.tick) {
+      this.resumeAt = null;
+      this.resumeFinal(c.world.getNpc("restored"));
+    }
     if (this.phase === "final") slam(this, c);
     if (this.phase === "enrage") {
       // OBS background form changes four ticks after the first warning.
@@ -704,15 +712,15 @@ export class WardensEncounter {
     // on the same tick in 3. This core leaves on the killing tick.
     this.deadline = c.tick + 1;
   }
-  // OBS each channel began three ticks after the last slam, 0-3 ticks
-  // after the threshold hit (48 of 48 waves, solo 4 of 4, all on the
-  // four-tick cycle). Inferred for the other speeds: a crossing after
-  // that tick waits for the next slam. A practice start before any slam
-  // begins at once.
+  // OBS each channel begins one tick before the next slam would: three
+  // ticks after the last on the four-tick cycle (every recorded wave),
+  // two on Insanity (4 of 4, one raid), six then five at Standard as its
+  // slams quicken (4 of 4, one raid). A later crossing waits for the next
+  // slam. A practice start before any slam begins at once.
   waveReady(c) {
     const n = c.world.getNpc("restored");
     if (!n || nextSiphonThreshold(n.vitals, this.waves) === null) return false;
-    return this.lastSlamAt === null || c.tick - this.lastSlamAt === 3;
+    return this.lastSlamAt === null || c.tick - this.lastSlamAt === this.slamGap - 1;
   }
   beginWave(c, n) {
     // OBS 9682 and form 11764 precede 1447 and 2226 by two ticks
@@ -727,11 +735,11 @@ export class WardensEncounter {
     this.returnAt = null;
     // OBS 1447 marks spawns four ticks before 11772 becomes available.
     this.spawnAt = this.siphonAt + 4;
-    // Inferred margins; no recorded wave was missed. The solo clear took
-    // up to 10 ticks from landing. The recorded tiles sit two or three
-    // apart, so Insanity allows a step and a hit per skull plus three.
+    // OBS vaerric uPPI1QZxPR73oSvGR9_CAQ, solo Insanity: untouched waves of
+    // 4 and 5 skulls burst 7 and 8 ticks after landing. The other speeds'
+    // margin is inferred; none of their waves was missed.
     const count = positions.length;
-    this.deadline = this.spawnAt + (this.interval === 3 ? 2 * count + 3 : count + 15);
+    this.deadline = this.spawnAt + count + (this.interval === 3 ? 3 : 15);
     this.waveHistory.push({ wave: this.waves, total: positions.length, reversed: 0, result: "Channeling" });
     this.mark("Siphons " + this.waves);
   }
@@ -752,8 +760,10 @@ export class WardensEncounter {
     // OBS 0BroP9WsrWeD8xn5aRj1Lg and eight other clears. Relative to
     // 1447, Zebak starts at +8, +4, +5. Ba-Ba joins at +8 then +5.
     if (this.side === "west" && this.waves >= 2) {
-      this.spellAt = c.tick + [8, 4, 5][this.waves - 2];
-      if (this.waves >= 3) this.bombAt = c.tick + (this.waves === 3 ? 8 : 5);
+      // On Insanity (one raid) they come sooner.
+      const quick = this.interval === 3;
+      this.spellAt = c.tick + (quick ? [7, 3, 1] : [8, 4, 5])[this.waves - 2];
+      if (this.waves >= 3) this.bombAt = c.tick + (quick ? [7, 3] : [8, 5])[this.waves - 3];
     }
     siphon(c, positions, "launch");
     if (this.config.wardenHints) say(c, "restored", "Destroy the siphons!");
@@ -824,10 +834,16 @@ export class WardensEncounter {
       this.bursts = previous;
       this.skipped++;
       shockwave(this, c, remaining);
-      siphonShockwave(c, finalFloor.filter((p) => supported(p, this)));
+      siphonShockwave(
+        c,
+        finalFloor.filter((p) => supported(p, this) && !previous.some((q) => distanceSquared(p, q) === 0)),
+      );
+      cue(c, "restored", "burst"); // OBS 9681
       record.result = "Shockwave";
       this.endWave(c);
-      this.resumeFinal(n);
+      // OBS the Warden keeps its channel form for five more ticks (2 of 2).
+      this.phase = "final";
+      this.resumeAt = c.tick + 5;
     } else {
       // OBS all 44 waves launch 2226 one tick after the final hit.
       record.result = "Returning";
@@ -843,11 +859,9 @@ export class WardensEncounter {
     this.skulls = [];
     this.activeSkulls = [];
     if (this.interval !== 3) this.slamIndex = 0; // WIKI Insanity resumes cycle
-    // OBS next 9675 ten ticks after 2226 returns on the four-tick route.
-    this.attackAt =
-      this.returnAt !== null && this.side === "west" && this.interval === 4
-        ? c.tick + 10
-        : (this.waveEnd ?? c.tick) + this.interval;
+    // OBS the next slam comes ten ticks after 2226 returns at all three
+    // recorded speeds, and nine after a shockwave (Insanity, 2 of 2).
+    this.attackAt = c.tick + (this.returnAt !== null ? 10 : 9);
   }
   processPostTick(c) {
     // OBS nC5KYKvTjgglNMFMhjRfQQ and xxu3uGr2SMplZGVEySOUUw:
@@ -947,7 +961,7 @@ export class WardensEncounter {
     if (!n?.alive) return [];
     if (this.phase === "siphons") this.finishWave(c, n);
     if (this.phase === "final") {
-      if (this.waveEnd != null || (this.returnAt !== null && c.tick < this.returnAt + 2)) return [];
+      if (this.waveEnd != null || this.resumeAt !== null || (this.returnAt !== null && c.tick < this.returnAt + 2)) return [];
       if (nextSiphonThreshold(n.vitals, this.waves) !== null) {
         if (this.waveReady(c)) this.beginWave(c, n);
       } else if (n.vitals.hp <= n.vitals.maxHp * 0.05) {
@@ -957,9 +971,8 @@ export class WardensEncounter {
         this.pending = this.pending.filter((h) => h.source !== "Floor slam");
         n.formulaStats.levels.defence = 180;
         healNpc(n, Math.floor(n.vitals.maxHp * 0.2), c.tickEvents);
-        // OBS 9684 to 1446. WIKI faster lightning on Insanity.
-        // Inferred shorter opening, preserving the three-tick dodge.
-        this.lightningAt = c.tick + (this.fast ? 4 : 5);
+        // OBS 9684 to 1446, at every recorded speed.
+        this.lightningAt = c.tick + 5;
         this.collapseAt = this.lightningAt + 1; // OBS
         cue(c, "restored", "enrage");
         cue(c, "phantom", "enrage");

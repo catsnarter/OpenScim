@@ -107,29 +107,25 @@ export const graphic = (spotAnimId, position, delayCycles = 0, height = 0) => ({
 
 // OBS 2220..2223 have the same footprint. Choose the cosmetic variant
 // without consuming the seeded rolls used by the fight.
-export function floorSlam(ctx, side) {
+export function floorSlam(ctx, side, slow = false) {
   const graphics = finalFloor
     .filter(([x]) => !safe(x, side))
     .map((p) => {
       const [x, y] = p;
       const variant = (x * 37 + y * 19 + x * y * 7 + ctx.tick * 13) % 4;
-      return graphic(2220 + variant, p, Math.round(slamDelay(p) * 30));
+      return graphic(2220 + variant, p, Math.round(slamDelay(p, slow) * 30));
     });
   effect(ctx, { graphics });
 }
 
-// WIKI Energy Siphon: skulls left standing detonate in a shockwave from the
-// centre of the arena; the player describes it as the floor slam's wave
-// clearing the floor. Inferred: the slam's own graphics 2220..2223 on every
-// standing tile, timed to the two-band damage in attacks.js (shockwave):
-// the inner nine columns within the first tick, spreading out from the
-// centre column, the rest within the second. No recording missed a wave.
+// OBS vaerric uPPI1QZxPR73oSvGR9_CAQ, two untouched waves: the slam's own
+// graphics 2220..2223, 30 client cycles after the burst plus six per tile
+// from (32,37), on every standing tile but those the skulls stood on.
 export function siphonShockwave(ctx, tiles) {
   const graphics = tiles.map((p) => {
     const [x, y] = p;
-    const out = Math.abs(x - 32);
     const variant = (x * 37 + y * 19 + x * y * 7 + ctx.tick * 13) % 4;
-    return graphic(2220 + variant, p, out <= 4 ? 30 + 6 * out : 60 + 5 * (out - 5));
+    return graphic(2220 + variant, p, Math.round((slamDelay(p) - 1) * 30));
   });
   effect(ctx, { graphics });
 }

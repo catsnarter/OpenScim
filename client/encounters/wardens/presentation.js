@@ -54,15 +54,16 @@ const renderConfig = {
     ...[ids.west, ids.east].flatMap((side) => [
       preload(side.statue, 9665, { release: 9667, awaken: 9663 }, { walkSeqId: 9649 }),
       preload(side.core, 9704),
-      preload(side.channel, 9683, { siphon: 9682 }),
+      preload(side.channel, 9683, { siphon: 9682, burst: 9681 }),
       preload(side.down, 9671, { kneel: 9670, collapse: 9662 }),
       ...side.shield.map((id) =>
         preload(id, 9653, { melee: 9659, range: 9660, magic: 9661, rise: 9672 }, { walkSeqId: 9649 }),
       ),
       preload(side.final, 9657, {
-        ...(side === ids.east
-          ? { east: 9675, west: 9677, both: 9679 }
-          : { east: 9674, west: 9676, both: 9678 }),
+        // OBS 11762 uses the first three on the three- and four-tick
+        // cycles and the slower three at Standard. 11761 inferred.
+        ...{ east: 9675, west: 9677, both: 9679 },
+        ...{ eastSlow: 9674, westSlow: 9676, bothSlow: 9678 },
         siphon: 9682,
         recoil: 9680,
         enrage: 9684,

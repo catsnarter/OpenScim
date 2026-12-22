@@ -217,10 +217,10 @@ function cast(f, c, source, style, divine = false, animate = true) {
   // OBS the shield's ordinary casts still dealt 0-9 through the correct
   // prayer (257 hits, 12 distinct clears) against 15-44 through the
   // wrong one; divines were always blocked (66). The fifth is inferred.
-  // OBS the one divine that got through dealt 34 at raid level 200, base
-  // 18.9: inside the cast's 6-22, far below the old 26-48.
+  // OBS unprotected divines: 24 at raid level 130, 34 at 200, 41 at 205
+  // and 50 at 300. The last two are exactly a base of 23 at their levels.
   const leak = !divine && source === "shield" && style !== "melee" ? { prayerReduction: { type: "reduce", value: 0.2 } } : {};
-  queue(f, c, delay, label + " " + style, divine || source === "shield" ? [6, 22] : [6, 26], [], style, leak);
+  queue(f, c, delay, label + " " + style, divine ? [6, 23] : source === "shield" ? [6, 22] : [6, 26], [], style, leak);
 }
 // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
 function startPillar(f, c) {
@@ -386,12 +386,12 @@ export function shield(f, c) {
 export const slams = ["east", "west", "both"];
 export function slam(f, c) {
   if (c.tick < f.attackAt) return;
-  // A crossed threshold takes the tick three after the last slam, even
-  // when the next slam falls due on it (Insanity, inferred).
+  // A practice start past a threshold begins its wave instead.
   if (f.waveReady(c)) return;
   const side = slams[f.slamIndex];
-  cue(c, "restored", side);
-  floorSlam(c, side);
+  const slow = f.interval > 4;
+  cue(c, "restored", slow ? side + "Slow" : side);
+  floorSlam(c, side, slow);
   if (f.config.wardenHints)
     say(c, "restored", side === "east" ? "Move west" : side === "west" ? "Move east" : "Centre");
   // OBS the hit lands on the whole tick at or before the recorded graphic,
@@ -399,12 +399,16 @@ export function slam(f, c) {
   // a tile in time for the later tick were hit, 0 of 59 who reached one.
   const groups = Map.groupBy(
     finalFloor.filter(([x]) => !safe(x, side)),
-    (p) => Math.floor(slamDelay(p)),
+    (p) => Math.floor(slamDelay(p, slow)),
   );
   for (const [delay, tiles] of groups)
     queue(f, c, delay, "Floor slam", [18, 38], tiles, "typeless", { side, castAt: c.tick });
   f.slamIndex = (f.slamIndex + 1) % 3;
-  f.attackAt = c.tick + f.interval;
+  // OBS ziron_zillr zkE0MrHbS1ldcDyN2_U3dQ: Standard's seven ticks became
+  // six from the first slam below half health.
+  const boss = c.world.getNpc("restored")?.vitals;
+  f.slamGap = f.interval === 7 && boss && boss.hp < boss.maxHp / 2 ? 6 : f.interval;
+  f.attackAt = c.tick + f.slamGap;
   f.lastSlamAt = c.tick;
 }
 
@@ -450,8 +454,13 @@ export function phantoms(f, c) {
   if (f.lastRow && f.config.lastPhantoms === "off") return;
   if (f.fireball?.due === c.tick) dropFireball(f, c);
   if (f.pending.some((h) => h.akkha && h.due === c.tick)) releaseAkkha(f, c);
-  // OBS paired casts every five ticks in enrage. Slow practice uses P3 cadence.
-  const period = f.phase === "enrage" && !(f.lastRow && f.config.lastPhantoms === "slow") ? 5 : 8;
+  // OBS both cast every eight ticks, five in enrage. On Insanity (one
+  // raid) Zebak took seven then four, Ba-Ba six then three. The other
+  // route's pair is inferred alike. Slow practice uses P3 cadence.
+  const enraged = f.phase === "enrage" && !(f.lastRow && f.config.lastPhantoms === "slow");
+  const quick = f.interval === 3;
+  const spellPeriod = quick ? (enraged ? 4 : 7) : enraged ? 5 : 8;
+  const bombPeriod = quick ? (enraged ? 3 : 6) : enraged ? 5 : 8;
   // OBS a new phantom joins on the launch, after the channel begins.
   const launched = f.waves - Number(f.phase === "siphons" && c.tick < f.siphonAt);
   if (launched >= 2 && c.tick >= f.spellAt) {
@@ -483,7 +492,7 @@ export function phantoms(f, c) {
       });
     }
     f.phantomShots++;
-    f.spellAt = c.tick + period;
+    f.spellAt = c.tick + spellPeriod;
   }
   if (launched >= 3 && c.tick >= f.bombAt) {
     // WIKI second phantom at third wave
@@ -504,7 +513,7 @@ export function phantoms(f, c) {
       cue(c, source, "fireball", 1481, 3, apex);
       f.fireball = { due: c.tick + 3, apex };
     }
-    f.bombAt = c.tick + period;
+    f.bombAt = c.tick + bombPeriod;
   }
 }
 
@@ -537,8 +546,8 @@ export function enrage(f, c) {
   if (c.tick === f.lightningAt - 3) cue(c, "restored", "roar"); // OBS 9685
   if (c.tick === f.collapseAt && f.edge > 37) {
     f.fall = breakingRow(f, c.tick);
-    // OBS three six-tick cycles between rows. WIKI Insanity tears
-    // rows faster. Inferred two cycles with the same four debris batches.
+    // OBS three six-tick cycles between rows, two on Insanity (one raid,
+    // all eight rows), with the same four debris batches.
     f.collapseAt += f.fast ? 12 : 18;
   }
   const breaking = f.fall?.y === f.edge;
@@ -620,6 +629,7 @@ export function enrage(f, c) {
 }
 export function shockwave(f, c, remaining) {
   f.waveHit = false;
+  // OBS two skips from x38 that ran in on the burst took no damage.
   // WIKI Energy Siphon and sNjEZ09ZRR4 (description). Click inward
   // when the skulls burst. Inferred two-tick sweep. The first check
   // precedes movement, the next catches a walk from x26/38 but not a run.
