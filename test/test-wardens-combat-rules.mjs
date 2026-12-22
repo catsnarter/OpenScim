@@ -8,7 +8,6 @@ import {
   shieldRange,
   soloHp,
   usesDivine,
-  divineGap,
 } from "../client/encounters/wardens/combatRules.js";
 
 // WIKI DPS calculator, solo raid HP before and after the rounding boundary.
@@ -40,8 +39,6 @@ assert.equal(adjustShieldHit({ ...magic, target: { id: "core" } }), undefined);
 assert.equal(spell.damage.kind, "minimum");
 // OBS divines at 60.7% and above, Imprisonment at 58.6% and below.
 for (const hp of [599, 600, 601]) assert.equal(usesDivine({ hp, maxHp: 1000 }), hp >= 600);
-// OBS four casts between divines near 60%, eight from about two thirds.
-for (const [hp, gap] of [[607, 4], [629, 4], [630, 8], [714, 8], [1000, 8]]) assert.equal(divineGap({ hp, maxHp: 1000 }), gap);
 
 // WIKI health bands. Test the exact cutoffs and a fraction below each.
 for (const [hp, ticks] of [

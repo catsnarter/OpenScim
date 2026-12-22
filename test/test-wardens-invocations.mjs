@@ -40,7 +40,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       player.position = sector.tiles[0];
       const [hit] = impacts(f, ctx(sector.due));
       assert.equal(hit.disablesProtectionPrayersForTicks, flags.penetration ? 3 : undefined);
-      assert.deepEqual(hit.baseDamage, flags.penetration ? [18, 34] : [8, 20]);
+      assert.deepEqual(hit.baseDamage, [10, 15]); // OBS Penetration hits no harder
 
       // WIKI only Insanity retains the interrupted slam direction.
       startAt(f, "wave3", options);

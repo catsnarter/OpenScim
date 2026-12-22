@@ -252,10 +252,12 @@ ticks after that.
 
 Shields reformed at 60.7% health or more used divine projectiles (10
 shields). All 13 below 60%, including 56.4% and 58.6%, used Imprisonment.
-The simulation switches at 60%, not the wiki's 55%. Ordinary shield casts
-still dealt 0–9 through the correct prayer (257 hits) against 15–44
-through the wrong one. Practice lets a fifth through. Divines were always
-blocked (66 hits). After [the 15 December duo](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA)'s
+The simulation switches at 60%, not the wiki's 55%. An ordinary
+shield cast rolls from nothing to a base of 22 and about one in eight
+misses. Through the right prayer, checked as it lands, 468 casts dealt from
+nothing to a base of 4: 6 at raid level 150, 8 at 300, 9 at 355. Divines
+through the right prayer never hit (56). Seven without it dealt a base of
+15 to 23. After [the 15 December duo](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA)'s
 first down left five ticks of charge, the beam fired one tick after
 reformation. A resumed beam can now wait as little as one tick. The charge
 runs on through the down in steps of two: of 15 downs that left a charge
@@ -289,8 +291,8 @@ converging beams to windmill to skulls, starting at different points.
 Repeated standard cycles build 22 ticks and peak 10 ticks before the beam
 (four cycles). Three downs that left a charge running put the next beam
 where the fast gaps plus eight ticks predict. After an interrupted special
-the next beam came 28 ticks after the rise (a skull, cd96) and 31 (a
-windmill, IkFD); standard recharges before a windmill are inferred as 28.
+the next standard beam came 31 or 33 ticks after the rise before a
+windmill, 28 or 29 before converging beams and 31 before skulls (23 raids).
 In the 8 recorded interruptions the special cools 0–2 ticks into the
 down, the simulation uses one, and recharges at the rise or a tick later
 (6 of 8).
@@ -335,11 +337,14 @@ The simulation deals one or two such hits.
 Three more values follow the same raid levels. Every skull (2225) hit at
 level 300 was 26 (three hits, two raids), so skulls deal floor(12 x scale)
 without a roll. One hit on a teammate at level 200 was 18 where this gives
-21; Penetration skulls are unrecorded and keep their inferred roll. Of 81
+21. The beams dealt a base of 10 to 15. Penetration switches prayers off as
+a beam lands (five of nine hits) and those hit no harder. Of 81
 Imprisonment projectiles (2210), three landed on the recording player, and
-none of them produced a hit: the stone binds without damage. The only
-divine projectile that got through dealt 34 at level 200, base 18.9, so
-divines use the cast's 6-22 rather than 26-48.
+none of them produced a hit: the stone binds without damage. 
+
+Red lightning and the floor slams scale with raid level too: 81 lightning hits are 7 to 11 scaled (one was 6) and 24
+slams 12 to 18 scaled. Two recordings' raid level fell by 20 partway while
+damage kept to the level the raid began at (1aBH 300, zkE0 150).
 
 Ba-Ba's rock (2250) hit on the sixth tick: of 20 rocks with the recording
 player on the tile that tick, 11 hit then and none hit earlier. Most
@@ -518,8 +523,8 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   that tick's step: of the players whose tile was unsafe for only one of
   the two rules, the 4 the earlier tick named were hit and the 59 the
   later one named were not.
-- OBS slam hits are 19–37 in 17 hits across 9 raids, Expert ones
-  included, so the 18–38 base is not scaled by raid level.
+- OBS slam hits are exactly 12 to 18 scaled by raid level (24 hits at
+  levels 150 to 370).
 - OBS on the four-tick cycle Tumeken first slams six ticks after appearing.
 - OBS all 44 group waves use the same channel and return sequence.
   See the timing table below. Zebak attacks 8, 4 and 5
@@ -547,9 +552,8 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   reached bursts 19–21. Later counts are inferred. The burst counts
   include a twelfth clear, [a duo on 15 December](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
   which reached burst 14.
-- OBS lightning dealt 11–27 in 35 hits across 11 distinct clears, about 19
-  on average. Normal and Expert raids hit alike, so the damage does not
-  scale with raid level. Solo and low-level values are unrecorded.
+- OBS lightning is 7 to 11 scaled by raid level (80 of 81 hits at levels
+  150 to 440), evenly spread.
 - OBS three players occupied a second strike tile within the same burst
   at replay ticks 3560, 4096 and 3756. Each took damage on the first
   strike only. The simulation still renders every subsequent strike.
@@ -653,31 +657,13 @@ ring always and its bones only while that obelisk is absent.
 
 In the first nine distinct Outside group runs, player-targeted shots supported
 three ticks of flight for ordinary attacks (188 of 204) and four for
-divine attacks (19 of 20). The first divine attack appeared on casts
-four through seven when the shield lasted long enough. The later duos
-extend the observed range to cast eight. The simulator samples four
-through eight uniformly. The weights and alternate route are inferred.
+divine attacks (19 of 20).
 
-Later divines follow the core's health when the shield reforms, not the
-group's size: every cast hits all players at once, and a trio at 61.4%
-spaced them like the solo clear.
-
-| Core health | Raid | Casts from one divine to the next |
-| --- | --- | --- |
-| 60.7% | HZBO (solo) | 4, 4, 4 |
-| 61.4% | 1aBH (trio) | 4, 6, 4 |
-| 61.4% | cd96 (trio) | more than 4; the shield broke first |
-| 64.3% | f80o (trio) | 7 |
-| 67.1% | nC5K, xxu3 (duos) | 8; 8, 5 |
-| 70.0%, 71.4% | YHu, cWzt (duos) | 8; 8 |
-
-The simulation uses 4 below 63% and 8 from there; the cut is inferred.
-
-On a reformed shield the first divine fell on cast 1, 2 (five shields),
-3 (two) or 6, and one shield had none in its 6 casts. The count does
-not carry over from the shield before. The simulation draws from those
-ten, taking the last as 7. First binds fell on casts 1–5 in 14 shields
-and stay uniform.
+One count of casts runs through the whole phase, downs included. The next
+special comes four to eight casts after the start or a divine, evenly spread
+(89 of 89 in 23 raids: 25, 16, 17, 16, 15), and exactly four after a bind
+(40 of 40). Core health only decides which special it is. The alternate
+route is inferred to do the same.
 
 Each pillar special begins with three flashes per tick for four ticks. The
 floor slams, siphon flights, lightning and flying debris use cache
@@ -742,11 +728,10 @@ time between successive scene builds.
 
 - Verify Tumeken's exact start, pursuit around obstacles, melee frequency,
   solo drone hits, skull damage away
-  from level 300, divine damage (six hits, two at the cap),
+  from level 300, divine damage (seven hits),
   drone damage frames and charge meter under other blocking patterns.
-  Shield regeneration, special selection, the standard recharge before a
-  windmill,
-  beam damage boundaries and timing on later downs remain approximate.
+  Shield regeneration, beam damage boundaries (nine hits) and timing on
+  later downs remain approximate.
 - No recording shows a bolt effect going off on the shield (29 ruby
   shots, none), diamond or onyx bolts, or a Dark bow: those rules stay
   the calculator's. Other non-uniform specials need individual checks.

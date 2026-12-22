@@ -11,7 +11,6 @@ import {
   nextSiphonThreshold,
   shieldHitRange,
   soloHp,
-  firstDivineSlots,
   usesDivine,
 } from "./combatRules.js";
 import {
@@ -267,7 +266,7 @@ export class WardensEncounter {
     this.attackAt = this.phase === "shield" ? 8 : this.openingDelay();
     this.pillarClips = [];
     this.chargeOnRise = false;
-    this.beamAt = this.config.acceleration ? 15 : 22; // OBS first warning after movement begins, standard varies by one tick
+    this.beamAt = this.config.acceleration ? 15 : 23; // OBS first warning after movement begins, both vary by one tick
     this.spellAt = this.phase === "enrage" ? 1 : 5;
     this.bombAt = this.phase === "enrage" ? 1 : 7;
     this.lightningAt = 1;
@@ -578,23 +577,13 @@ export class WardensEncounter {
     c.spawnNpc(this.shieldNpc());
     if (!c.world.getNpc("pillar")) c.spawnNpc(this.pillar());
     // OBS first attack at activation +23 (+15 before movement), then
-    // four ticks after reformation. Next special slot is inferred.
+    // four ticks after reformation. The special count carries on.
     this.attackAt = c.tick + (this.downs ? 4 : 8);
-    this.casts = 0;
-    // OBS first bind at slot 1–5 on reformation in 14 shields (1, 1, 2,
-    // 2, 2, 2, 3, 3, 4, 5, 5, 5, 5, 5); inferred uniform weights. The
-    // first divine follows the 10 recorded shields: slots 1, 2 (five), 3
-    // (two) and 6, and none in a shield's 6 casts, taken here as 7.
-    this.specialAt = this.downs
-      ? usesDivine(this.core)
-        ? firstDivineSlots[Math.floor(this.random() * firstDivineSlots.length)]
-        : 1 + Math.floor(this.random() * 5)
-      : null;
     if (this.downs) cue(c, "shield", "rise");
     if (this.downs && this.chargeOnRise) cue(c, "pillar", "charge");
     this.chargeOnRise = false;
     if (!this.downs) {
-      this.beamAt = c.tick + (this.config.acceleration ? 15 : 22);
+      this.beamAt = c.tick + (this.config.acceleration ? 15 : 23);
     } else this.beamAt = c.tick + this.beamRemaining;
     this.lastShieldHit = c.tick;
     if (this.config.wardenHints) say(c, "shield", "Use " + this.style);
@@ -617,9 +606,11 @@ export class WardensEncounter {
     const fast = this.config.acceleration;
     const remaining = this.beamAt - c.tick;
     const interrupted = this.pillarClips.some(([at, clip]) => clip === "cool" && at >= c.tick);
-    // OBS standard: 28 after cd96's skull, 31 after IkFD's windmill
-    // (a skull next). Standard before a windmill inferred.
-    const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : this.patternIndex === 2 ? 31 : 28;
+    // OBS from rise to beam after an interruption, by the next pattern.
+    // Fast: 21-25 before a windmill (6 downs), 20-24 otherwise (9).
+    // Standard: 31 and 33 before a windmill, 28-29 before converging beams
+    // (3) and 31 before skulls.
+    const recharge = fast ? (this.patternIndex === 1 ? 23 : 20) : [29, 32, 31][this.patternIndex];
     // OBS HZBO722IUL1TfbDWUIzAYA's first down left five ticks and the
     // beam fired one tick after reformation: floor at one. OBS the charge
     // runs on in steps of two: of 15 downs that left a charge running

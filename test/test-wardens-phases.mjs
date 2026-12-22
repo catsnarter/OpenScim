@@ -27,9 +27,6 @@ assert.equal(scaled.restored().formulaStats.toaRaidLevel, 500);
 assert.equal(scaled.restored().formulaStats.levels.defence, 150);
 queue(scaled, { tick: 0 }, 1, "Ba-Ba impact", [10, 20]);
 assert.deepEqual(scaled.pending[0].baseDamage, [25, 50]);
-// OBS slam hits keep their base at Expert levels.
-queue(scaled, { tick: 0 }, 1, "Floor slam", [18, 38]);
-assert.deepEqual(scaled.pending[1].baseDamage, [18, 38]);
 for (const group of layouts) {
   const ids = new Set(group.map(String));
   assert.equal(ids.size, group.length);
@@ -283,24 +280,70 @@ for (const acceleration of [false, true]) {
     assert.equal(f.patternIndex, (index + 1) % 3);
   }
 }
-// OBS a reformed shield's first divine comes on a recorded slot, and a
-// bind on 1-5.
+// OBS one special count runs through the downs: four to eight casts to the
+// first special and after a divine (89 of 89), four after a bind (40 of 40).
 {
-  const seen = new Set();
-  for (let i = 0; i < 40; i++) {
+  const gaps = { divine: new Set(), bind: new Set() };
+  for (let i = 0; i < 12; i++) {
     const f = new WardensEncounter();
-    f.configureRunStart({ wardenStart: "shield", acceleration: true });
+    f.reset({ encounterSeed: i + 1 });
+    f.configureRunStart({ wardenStart: "shield", wardenRoute: "west", acceleration: true });
     const npc = f.shieldNpc();
-    const c = { ...ctx, tick: 100, world: { getPlayer: () => blocker, getNpc: () => npc }, spawnNpc() {}, despawnNpc() {} };
-    for (let n = 0; n < i; n++) f.random();
-    f.downs = 1;
-    f.core.hp = Math.ceil(f.core.maxHp * (i % 2 ? 0.7 : 0.3));
-    f.startShield(c);
-    if (i % 2) seen.add(f.specialAt);
-    else assert.ok(f.specialAt >= 1 && f.specialAt <= 5);
+    const far = { position: [26, 41], size: 1 };
+    const c = { ...ctx, world: { getPlayer: () => far, getNpc: () => npc }, spawnNpc() {}, despawnNpc() {}, setProtectionPrayer() {} };
+    let last = "divine", since = 0;
+    for (let n = 1; n <= 40; n++) {
+      // Go down after every seventh cast; the core falls below 60% halfway.
+      if (n % 7 === 0) {
+        f.downs++;
+        f.startShield({ ...c, tick: 1000 * n });
+      }
+      f.core.hp = Math.ceil(f.core.maxHp * (n <= 20 ? 0.7 : 0.3));
+      f.attackAt = 1000 * n + 1;
+      f.beamAt = Infinity;
+      shield(f, { ...c, tick: 1000 * n + 1 });
+      since++;
+      const { divine, bind } = f.shot;
+      f.shot = null;
+      if (!divine && !bind) continue;
+      gaps[last].add(since);
+      last = divine ? "divine" : "bind";
+      since = 0;
+    }
   }
-  for (const slot of seen) assert.ok([1, 2, 3, 6, 7].includes(slot));
-  assert.ok(seen.size > 2);
+  assert.deepEqual([...gaps.divine].sort(), [4, 5, 6, 7, 8]);
+  assert.deepEqual([...gaps.bind], [4]);
+}
+// OBS hits by raid level: lightning and slams are 7-11 and 12-18 scaled,
+// protected casts reach a base of 4, divines 15-23, beams 10-15.
+for (const [wardenLevel, light, floor] of [["0", [7, 11], [12, 18]], ["150", [11, 17], [19, 28]], ["300", [15, 24], [26, 39]]]) {
+  const f = new WardensEncounter();
+  f.configureRunStart({ wardenStart: "final", wardenLevel });
+  queue(f, { tick: 0 }, 1, "Red lightning", [7, 11]);
+  queue(f, { tick: 0 }, 1, "Floor slam", [12, 18]);
+  assert.deepEqual(f.pending.map((h) => h.baseDamage), [light, floor]);
+}
+{
+  const f = new WardensEncounter();
+  f.reset({ encounterSeed: 5 });
+  f.configureRunStart({ wardenStart: "shield", wardenRoute: "west", wardenLevel: "300" });
+  const npc = f.shieldNpc();
+  const far = { position: [26, 41], size: 1 };
+  const c = { ...ctx, world: { getPlayer: () => far, getNpc: () => npc }, setProtectionPrayer() {} };
+  f.beamAt = Infinity;
+  f.specialAt = 400;
+  for (let n = 1; n <= 400; n++) {
+    f.attackAt = 10 * n;
+    shield(f, { ...c, tick: 10 * n });
+    shield(f, { ...c, tick: 10 * n + 2 });
+  }
+  const casts = f.pending.filter((h) => h.source.startsWith("Warden "));
+  const missed = casts.filter((h) => h.baseDamage === 0).length;
+  assert.ok(missed > 25 && missed < 75, "misses " + missed); // about one in eight
+  const hit = casts.find((h) => h.baseDamage !== 0);
+  assert.deepEqual(hit.baseDamage, [0, 48]);
+  assert.equal(Math.floor(48 * hit.prayerReduction.value), 8);
+  assert.deepEqual(f.pending.find((h) => h.source.startsWith("Divine")).baseDamage, [33, 50]);
 }
 // OBS xxu3uGr2SMplZGVEySOUUw. Beam at +152, then +190.
 // A sector warned at +194 lands at +197 across the +196 break.

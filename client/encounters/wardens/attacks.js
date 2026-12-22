@@ -12,20 +12,18 @@ import {
   rowWidth,
 } from "./floor.js";
 import { actor, cue, ids, name, say, spit } from "./actors.js";
-import { divineGap, usesDivine } from "./combatRules.js";
+import { usesDivine } from "./combatRules.js";
 import { floorSlam, effect, graphic, pillarFlashes } from "./effects.js";
 import { scaleToaDamage } from "../../toa/zebak/rules.js";
 
 // Scheduling and damage ranges below are inferred for solo unless marked.
 // The projectile style is fixed at launch. The engine checks prayer at impact.
 export function queue(f, ctx, delay, source, baseDamage, tiles = [], attackType = "typeless", extra = {}) {
-  // WIKI fixed energy interception and solo shot caps. OBS red lightning
-  // and the floor slams are fixed too: 17 slam hits of 19-37 across 9
-  // raids, Expert ones included. Other base ranges are inferred. Reuse the
-  // Tombs damage curve, including its +150% cap.
+  // WIKI fixed energy interception and solo shot caps. Everything else
+  // follows the Tombs damage curve, including its +150% cap.
   const scale = (value) => scaleToaDamage(value, f.raid);
   const damage =
-    source === "Energy absorption" || source === "Red lightning" || source === "Floor slam" || source.endsWith(" charged shot")
+    source === "Energy absorption" || source.endsWith(" charged shot")
       ? baseDamage
       : Array.isArray(baseDamage)
         ? baseDamage.map(scale)
@@ -213,14 +211,17 @@ function cast(f, c, source, style, divine = false, animate = true) {
   const label = divine ? "Divine projectile" : source === "shield" ? "Warden" : source;
   if (f.config.wardenHints) say(c, source, (divine ? "Divine " : "") + style.toUpperCase());
   cue(c, source, animate && source === "shield" ? (divine ? "magic" : style) : null, projectile, delay);
-  // WIKI 22 base maximum for the active Warden, other ranges inferred.
-  // OBS the shield's ordinary casts still dealt 0-9 through the correct
-  // prayer (257 hits, 12 distinct clears) against 15-44 through the
-  // wrong one; divines were always blocked (66). The fifth is inferred.
-  // OBS unprotected divines: 24 at raid level 130, 34 at 200, 41 at 205
-  // and 50 at 300. The last two are exactly a base of 23 at their levels.
-  const leak = !divine && source === "shield" && style !== "melee" ? { prayerReduction: { type: "reduce", value: 0.2 } } : {};
-  queue(f, c, delay, label + " " + style, divine ? [6, 23] : source === "shield" ? [6, 22] : [6, 26], [], style, leak);
+  // WIKI 22 base maximum for the active Warden's ordinary cast. OBS 468
+  // through the right prayer: 0 to a base of 4 (6 at raid level 150, 8 at
+  // 300, 9 at 355), the prayer checked as they land. A fifth of them dealt
+  // nothing, twice the share of any other value, so about one in eight
+  // misses. Unprotected ones ran from 0 to 40.
+  // OBS seven unprotected divines dealt a base of 15 to 23 (24 at raid
+  // level 150, 41 at 205, 50 at 300); protected ones never did (56 of 56).
+  const ordinary = !divine && source === "shield";
+  const damage = divine ? [15, 23] : ordinary ? (f.random() < 0.12 ? 0 : [0, 22]) : [6, 26];
+  const leak = ordinary && style !== "melee" ? { prayerReduction: { type: "reduce", value: 4 / 22 } } : {};
+  queue(f, c, delay, label + " " + style, damage, [], style, leak);
 }
 // OBS 2199 -> 2200 -> 2198 across downs, with a variable opener.
 function startPillar(f, c) {
@@ -282,14 +283,15 @@ export function shield(f, c) {
   }
   if (c.tick >= f.attackAt) {
     const close = isNpcInAttackRange(npc, player, 1);
-    // OBS casts 4–8. nC5KYKvTjgglNMFMhjRfQQ first divine at +176
-    // after the eighth wind-up at +174.
-    // Equal weighting and the alternate route are inferred.
-    f.specialAt ??= 4 + Math.floor(f.random() * 5);
+    // OBS one count runs through the whole phase, downs included: four to
+    // eight casts to the first special and after each divine (89 of 89 in
+    // 23 raids, evenly spread), four after each bind (40 of 40).
+    const next = () => 4 + Math.floor(f.random() * 5);
+    f.specialAt ??= next();
     const special = ++f.casts >= f.specialAt;
     const divine = special && usesDivine(f.core);
     const bind = special && !divine;
-    if (special) f.specialAt += divine ? divineGap(f.core) : 4; // OBS binds every four
+    if (special) f.specialAt += divine ? next() : 4;
     if (close && !special) cast(f, c, "shield", "melee");
     else {
       let style;
@@ -338,7 +340,9 @@ export function shield(f, c) {
       // OBS 2235 axes start six ticks apart. 2236 precedes 2234 by three.
       const delay = type === "windmill" ? 7 + 3 * i : (i < 12 ? 9 : 15) + (i % 12);
       if (!tiles.length) continue;
-      queue(f, c, delay, "Obelisk " + type, f.config.penetration ? [18, 34] : [8, 20], tiles, "typeless", {
+      // OBS nine hits of base 10 to 15. Five switched the prayers off as they
+      // landed (Penetration) and hit no harder.
+      queue(f, c, delay, "Obelisk " + type, [10, 15], tiles, "typeless", {
         ...(type === "converge"
           ? { fanAt: c.tick + (i < 12 ? 9 : 15), axis: i < 12 ? "vertical" : "horizontal" }
           : {}),
@@ -369,8 +373,8 @@ export function shield(f, c) {
       "Obelisk skull",
       // OBS skulls do not roll: 26 on all three hits at raid level 300
       // (two raids), floor(12 x scale). One hit at 200 was 18, where this
-      // gives 21. Penetration is unrecorded and keeps its inferred roll.
-      f.config.penetration ? [18, 34] : [12, 12],
+      // gives 21. Penetration only switches prayers off, as for the beams.
+      [12, 12],
       beams("skull", 0, tile),
       "typeless",
       { penetrate: f.config.penetration },
@@ -402,7 +406,8 @@ export function slam(f, c) {
     (p) => Math.floor(slamDelay(p, slow)),
   );
   for (const [delay, tiles] of groups)
-    queue(f, c, delay, "Floor slam", [18, 38], tiles, "typeless", { side, castAt: c.tick });
+    // OBS 24 hits at raid levels 150-370, each exactly 12 to 18 scaled.
+    queue(f, c, delay, "Floor slam", [12, 18], tiles, "typeless", { side, castAt: c.tick });
   f.slamIndex = (f.slamIndex + 1) % 3;
   // OBS ziron_zillr zkE0MrHbS1ldcDyN2_U3dQ: Standard's seven ticks became
   // six from the first slam below half health.
@@ -620,9 +625,9 @@ export function enrage(f, c) {
       if (index === target) target = -1;
       else if (index < target) target--;
     }
-    // OBS 35 hits of 11-27 across 11 distinct clears, Normal and
-    // Expert alike: unscaled by raid level.
-    if (tiles.length) queue(f, c, 3, "Red lightning", [11, 27], tiles, "typeless", { lightningBurst: burst });
+    // OBS 81 hits at raid levels 150-440: all but one (13 at 300) are
+    // exactly 7 to 11 scaled, evenly spread.
+    if (tiles.length) queue(f, c, 3, "Red lightning", [7, 11], tiles, "typeless", { lightningBurst: burst });
     f.recent.push(...tiles.map(key));
   }
   return breaking && Object.values(f.fall.at).includes(c.tick);
