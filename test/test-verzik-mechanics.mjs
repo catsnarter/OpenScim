@@ -7,6 +7,8 @@ const { isArenaTileWalkable } = await import("../client/engine/arena.js");
 const { computePlayerStepToTile } = await import("../client/engine/playerMovement.js");
 const { runThrallTurn } = await import("../client/engine/thralls.js");
 const { CombatSystem } = await import("../client/engine/CombatSystem.js");
+const { applyPrayerReduction, resolveRolledDamage } = await import("../client/engine/damage.js");
+const { Prayer } = await import("../client/engine/prayerTables.js");
 
 function room(phase, encounterSeed = 7) {
   const fight = registry.factories.get("verzik")();
@@ -293,6 +295,27 @@ for (const dies of [false, true]) {
   assert.deepEqual(picks, dies ? [3, 3, 4, 4] : [3, 3, 4]);
   advance(5);
   checkVolley(a.position);
+}
+
+// OBS: Outside madman45678, 2026-12-21, 2151: an urn hits an unprotected player for 49. Over 21 recordings, 30 to 50,
+// and 15 to 25 through Protect from Missiles. A player off the tile takes nothing.
+{
+  const seen = new Set();
+  const prayed = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const { fight, boss, context, players: [a, b] } = room("p2", seed);
+    fight.throwBombs(boss, context, [a]);
+    b.position = [28, 19];
+    const hits = [];
+    for (let tick = 1; tick <= 6; tick++) hits.push(...fight.resolveHazards({ ...context, tick }));
+    assert.deepEqual(hits.map((hit) => hit.targetPlayerId), [a.id]);
+    const [{ baseDamage, attackType, prayerReduction }] = hits;
+    const damage = resolveRolledDamage(baseDamage, fight.random);
+    seen.add(damage);
+    prayed.add(applyPrayerReduction(damage, attackType, Prayer.ProtectRange, prayerReduction));
+  }
+  assert.deepEqual([Math.min(...seen), Math.max(...seen)], [30, 50]);
+  assert.deepEqual([Math.min(...prayed), Math.max(...prayed)], [15, 25]);
 }
 
 // WIKI: Aranea boots protect against a snap once every 8 ticks, individually.

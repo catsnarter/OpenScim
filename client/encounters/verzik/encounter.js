@@ -89,7 +89,9 @@ const p2 = {
   // 403 of 403): two thirds of the distance, rounded down. The urns of one volley all take the flight of one of them
   // (850 of 850 volleys). inferred: which one.
   projectileStartCycles: 21,
-  bombMaxHit: 44, // WIKI
+  // OBS (21 Normal Mode recordings, repeats removed): 30 to 50 without Protect from Missiles (29 hits), 15 to 25 with it
+  // (98), none a 0. WIKI: up to 44. inferred: an even roll.
+  bombHit: [30, 50],
   bombPrayedShare: 0.5, // WIKI: Protect from Missiles as it lands
   // WIKI: with a player in melee range "there is a very high chance for her to do a body slam instead". OBS (18
   // raids, a player beside her at the end of the tick before her attack): alone he is slammed (31 of 31, Entry
@@ -813,7 +815,7 @@ export class VerzikEncounter {
       for (const tile of landings) this.sound(ctx, "urnBurst", tile);
       // WIKI: "The damage is calculated on impact", and so is the prayer.
       for (const player of this.players(ctx)) {
-        if (landings.some((tile) => sameTile(tile, player.position))) this.hurt(player, "Verzik Vitur's urn", [0, p2.bombMaxHit], "range", { prayerReduction: { type: "reduce", value: p2.bombPrayedShare } });
+        if (landings.some((tile) => sameTile(tile, player.position))) this.hurt(player, "Verzik Vitur's urn", p2.bombHit, "range", { prayerReduction: { type: "reduce", value: p2.bombPrayedShare } });
       }
     });
   }
