@@ -54,6 +54,26 @@ function room(phase, encounterSeed = 7) {
   assert.ok(!npcs.has(id) && npcs.has(id + "-falling"));
 }
 
+// OBS: Outside madman45678 JzLipjpQlXR_GInT0Qqi7A, 2088 and 2184: three nylocas for four living players, two of them
+// after the same one. Inferred: a duo's wave is one or two, each with a target of its own. A lone player's is one.
+for (const phase of ["p2", "p3"]) {
+  const seen = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const { fight, context, players } = room(phase, seed);
+    players[1].position = [28, 19];
+    fight.spawnNylocas(context);
+    const wave = [...fight.nylocas];
+    const spots = wave.map(([id]) => String(context.world.getNpc(id).position));
+    assert.equal(new Set(spots).size, wave.length, "no two on one tile");
+    seen.add(wave.map(([, state]) => state.targetId).sort().join());
+  }
+  assert.deepEqual([...seen].sort(), ["player", "player,player", "player,player:1", "player:1", "player:1,player:1"]);
+  const { fight, context, players } = room(phase);
+  players[0].alive = false;
+  fight.spawnNylocas(context);
+  assert.deepEqual([...fight.nylocas.values()].map((state) => state.targetId), ["player:1"]);
+}
+
 // OBS: Outside frog_ntoad fqqgQsCDUqnwO-ajNgSr9A, 2383 and 2397. The same
 // 110-cycle pillar shot lands in three or four ticks. Inferred launch trigger.
 for (const action of ["player", "thrall", "old attack", "other target", "click", "same tick"]) {

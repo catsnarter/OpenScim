@@ -896,7 +896,7 @@ export class VerzikEncounter {
     this.show(context, { projectiles: [this.projectile(spotAnims.lightning, player.position, buildActorVisualTarget(next), ticks * 30, { startHeight: 96, endHeight: 96, slope: 32 })] });
     this.later(ticks, (ctx) => this.lightningLands(ctx, next.id, bounce + 1, playerId));
   }
-  // The nylocas and the purple projectile (OBS: one nylocas a player).
+  // The nylocas and the purple projectile.
   summon(npc, context) {
     this.waveAt = this.now + rollBetween(this.random, p2.nextWaveAttacks) * p2.everyTicks;
     this.clip(context, npc.id, "attack");
@@ -922,10 +922,15 @@ export class VerzikEncounter {
       this.athanatos = { id, nextHealAt: this.now + p2.athanatosFirstHeal };
     });
   }
+  // OBS (15 distinct Normal raids, trios and quartets): a wave is one nylocas up to one a living player (full in 7 of
+  // 27 phase 2 waves with everyone alive), and two of a wave often go for the same player. One with a lone player.
+  // inferred: each size as likely, each target picked on its own, and the same for a duo.
   spawnNylocas(context) {
     const spawns = [...tiles.nylocasSpawns];
     const players = this.players(context);
-    for (const player of players) {
+    const count = players.length > 1 ? rollBetween(this.random, [1, players.length]) : players.length;
+    for (let i = 0; i < count; i++) {
+      const player = players.length > 1 ? pick(this.random, players) : players[0];
       const position = players.length === 1 ? tiles.loneNylocasSpawn : spawns.splice(Math.floor(this.random() * spawns.length), 1)[0];
       const type = pick(this.random, ["ischyros", "toxobolos", "hagios"]);
       const id = `verzik-nylocas-${this.nextId++}`;
