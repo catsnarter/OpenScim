@@ -21,7 +21,7 @@ const { prepareArena, engineModule, objTypeLoader } = await loadEnvironment();
 const { ocellusDefinition, quadrantCrack, centreCrack } = await import("../client/encounters/ocellus/encounter.js");
 const { quadrants, isFloor, sceneSpotAnimIds, bossSize } = await import("../client/encounters/ocellus/ids.js");
 const { setLanes, inLanes, gapPatterns, quadrantOf } = await import("../client/encounters/ocellus/bladePhase.js");
-const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick, footprintIn, islands } = await import("../client/encounters/ocellus/voidGeometry.js");
+const { sweepTiles, sweepDirection, insolenceTiles, islandOf, nextClick, footprintIn, islands, meleeReach } = await import("../client/encounters/ocellus/voidGeometry.js");
 const { ocellusAudio } = await import("../client/encounters/ocellus/audio.js");
 const { resolveAttackResources } = await import("../client/engine/attackResources.js");
 const { setNpcDefenceDrain } = await import("../client/engine/npcState.js");
@@ -617,6 +617,21 @@ const toVoid = (engine, stand = [40, 49]) => {
   assert.ok(standing.length >= 1);
   assert.ok(standing.every(({ effectiveDamage }) => effectiveDamage >= 22 && effectiveDamage <= 28));
   assert.equal(swept(true).length, 0);
+}
+{
+  // OBS (REC, 35 fights): he stands still on his swing's tick and the next (717 of 717), and follows a player out of his
+  // reach from 2 ticks on (25 of 26): one who steps back from the sweep can step in again.
+  for (const seed of [1, 5, 9]) {
+    const engine = fight({ seed });
+    toVoid(engine, [35, 46]);
+    walkUntil(engine, (e) => VOID(e).next?.action === "sweep" && VOID(e).next.inTicks === 1, 40, [35, 46]);
+    const at = [...boss(engine).position];
+    for (const moved of [false, false, true]) {
+      tick(engine, [33, 51]);
+      assert.equal(boss(engine).position.join() !== at.join(), moved);
+    }
+    assert.ok(!meleeReach(at, engine.player().position));
+  }
 }
 
 // --- his third phase: a threshold, the charge, the jump across, the quadrant destroyed --------------------------------

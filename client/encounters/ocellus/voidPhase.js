@@ -45,6 +45,9 @@ const voidShotHitTicks = 2; // OBS (REC)
 const voidShotFlight = { start: 45, end: 60, startHeight: 435, endHeight: 124, slope: 100 }; // OBS (REC), cycles
 const sweepDamage = [22, 28]; // OBS (REC, 12 hits): 22 to 28, through Protect from Melee
 const sweepHitTicks = 1; // OBS (REC): its graphics and its hit a tick after his swing
+// OBS (REC, 35 fights): he stands still on his swing's tick and the next (717 of 717), and goes after a player out of his
+// reach from 2 ticks on (25 of 26).
+const sweepStandTicks = 1;
 // OBS (REC, 6 raids: 18 Void Spins, 9 Untethers, 9 Insolences): each special's sequences, in ticks from its start, and
 // the ticks to his next standard attack. The Spin's last swing comes later in each quadrant (OBS (REC): +5, +8, +11).
 const specials = {
@@ -313,6 +316,7 @@ export class VoidPhase {
     this.lastActionAt = context.tick;
     if (action === "sweep") {
       this.nextAt = context.tick + afterSweepTicks;
+      this.busyUntil = context.tick + sweepStandTicks;
       this.swing(boss, player, context);
       return none;
     }
