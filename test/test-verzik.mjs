@@ -375,9 +375,9 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
 // --- Two players ------------------------------------------------------------------------------------------------
 {
   const ticks = await ticksOf("duo");
-  // One nylocas or two (this seed's first wave is one), an urn at each player; a volley's urns land together (OBS).
+  // One nylocas or two (this seed's first wave is two), an urn at each player; a volley's urns land together (OBS).
   const wave = projectileTicks(ticks, 1586)[0];
-  assert.equal(ticks[wave].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 1);
+  assert.equal(ticks[wave].npcs.filter((id) => id.startsWith("verzik-nylocas")).length, 2);
   const urns = projectileTicks(ticks, 1583);
   assert.equal(ticks[urns[0]].projectiles.filter((p) => p.id === 1583).length, 2);
   const both = ticks[urns[0]].projectiles.filter((p) => p.id === 1583).map((p) => flight(p.to));

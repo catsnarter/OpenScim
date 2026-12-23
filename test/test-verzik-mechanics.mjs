@@ -335,6 +335,32 @@ for (const dies of [false, true]) {
   assert.deepEqual([Math.min(...seen), Math.max(...seen)], [30, 60]);
 }
 
+// OBS: Outside madman45678, 2026-12-23, 1854 and 1962: the second wave 27 attacks after the first. Over 21 raids, 21 to
+// 24 attacks but for that one. It is a chance at each attack from the 21st, so there is no last one.
+{
+  const gaps = [];
+  for (let seed = 1; seed <= 400; seed++) {
+    const { fight, boss, context } = room("p2", seed);
+    fight.now = 3;
+    fight.summon(boss, context);
+    fight.nextAttackAt = fight.now + 4;
+    let came = false;
+    fight.summon = () => { came = true; };
+    let attacks = 0;
+    while (!came && attacks < 100) {
+      attacks++;
+      fight.now += 4;
+      fight.turnPhase2(boss, context);
+    }
+    gaps.push(attacks);
+  }
+  const share = (test) => gaps.filter(test).length / gaps.length;
+  assert.equal(Math.min(...gaps), 21);
+  assert.ok(gaps.includes(27));
+  assert.ok(Math.abs(share((gap) => gap === 21) - 0.36) < 0.08);
+  assert.ok(Math.abs(share((gap) => gap <= 24) - 0.83) < 0.08); // 1 - 0.64 ** 4
+}
+
 // WIKI: Aranea boots protect against a snap once every 8 ticks, individually.
 {
   const { fight, context, players: [a, b] } = room("p3");

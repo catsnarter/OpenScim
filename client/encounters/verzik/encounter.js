@@ -116,9 +116,11 @@ const p2 = {
   // OBS (18 raids): the first wave came with her 1st attack (5 raids), 2nd (4), 3rd (4), 4th, 5th, 6th, 7th or 14th
   // (one each). inferred: a chance at each attack until it has come, to fit that spread.
   firstWaveChance: 0.3,
-  // OBS (Normal Mode, 14 of 14): the second wave 21 to 24 attacks after the first (84, 88, 92 or 96 ticks), and none
-  // after the reds. inferred: any later one as the second.
-  nextWaveAttacks: [21, 24],
+  // OBS (21 Normal Mode raids): the second wave 21 attacks after the first (7 raids), 22 (4), 23 (3), 24 (6) or 27
+  // (one), and none after the reds. inferred: a chance at each attack from the 21st, to fit that spread and the three
+  // attacks past the 20th that brought no wave before the reds; any later wave as the second.
+  nextWaveAttacks: 21,
+  nextWaveChance: 0.36,
   purpleFlightTimes: 3, // OBS (18 raids): three times her other projectiles' flight: 180 cycles (42), 270 at 5 tiles, 450 at 8
   purpleMaxHit: 78, // WIKI: on its tile as it lands
   athanatosFirstHeal: 2, // OBS (18 raids): its first projectile 2 ticks after it lands (42 of 45)
@@ -300,7 +302,7 @@ export class VerzikEncounter {
     this.pillars = new Map(tiles.pillars.map((position, index) => [`verzik-pillar-${index}`, { position, standing: this.startPhase === "p1" }]));
     this.held = new Map(); // a player's id -> { until, web? }: stunned, or bound in a web
     // Phase 2.
-    this.waveAt = null; // the tick her next wave of nylocas is due; null until the first has come
+    this.waveAt = null; // the first tick her next wave of nylocas can come; null until the first has come
     this.bombs = 0;
     this.redsAt = null;
     this.nylocas = new Map(); // actor id -> { targetId, moveFrom, dieAt, fuseAt, burstAt }
@@ -792,8 +794,8 @@ export class VerzikEncounter {
     }
     // OBS (18 raids): before each later coming of the reds her last attack is 8 ticks earlier, not 4 (54 of 54).
     if (this.redsAt !== null && hpShare <= p2.redsShare && this.now + p2.everyTicks >= this.redsAt + p2.redsAgainTicks) return;
-    // The waves of nylocas (p2.firstWaveChance, p2.nextWaveAttacks). WIKI: none while an Athanatos is there.
-    if (this.redsAt === null && !this.athanatos && (this.waveAt === null ? this.random() < p2.firstWaveChance : this.now >= this.waveAt)) return this.summon(npc, context);
+    // The waves of nylocas (p2.firstWaveChance, p2.nextWaveChance). WIKI: none while an Athanatos is there.
+    if (this.redsAt === null && !this.athanatos && (this.waveAt === null ? this.random() < p2.firstWaveChance : this.now >= this.waveAt && this.random() < p2.nextWaveChance)) return this.summon(npc, context);
     const at = centreOf(npc.position, npc.size);
     const under = players.filter((player) => inFootprint(npc.position, npc.size, player.position));
     const beside = players.filter((player) => edgeDistance(npc.position, npc.size, player.position) === 1);
@@ -906,7 +908,7 @@ export class VerzikEncounter {
   }
   // The nylocas and the purple projectile.
   summon(npc, context) {
-    this.waveAt = this.now + rollBetween(this.random, p2.nextWaveAttacks) * p2.everyTicks;
+    this.waveAt = this.now + p2.nextWaveAttacks * p2.everyTicks;
     this.clip(context, npc.id, "attack");
     this.sound(context, "p2Attack", centreOf(npc.position, npc.size));
     this.sound(context, "purpleCast", centreOf(npc.position, npc.size), 21);
