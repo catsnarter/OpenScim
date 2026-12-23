@@ -795,8 +795,8 @@ const toVoid = (engine, stand = [40, 49]) => {
 }
 {
   // OBS (REC: 4 raids, to the tick): the island's marks. They appear 11 ticks after the arms fall, stand from the next
-  // tick, flash on the tick of his Obliteration line and go; the next island's appear 5 ticks after the ruin comes; none
-  // on the last island.
+  // tick, flash on the tick of his Obliteration line and go; the next island's appear 5 ticks after the ruin comes, the
+  // last's as he says "End..." (33 of 33).
   const engine = fight({ seed: 3 });
   toVoid(engine, [34, 46]);
   const seen = [];
@@ -824,6 +824,7 @@ const toVoid = (engine, stand = [40, 49]) => {
     stepUntil((e) => state(e).phase === "curses" || VOID(e).obliterating === null, 30, (e) => nextClick(e.player().position, next));
   }
   stepUntil((e) => state(e).phase === "curses", 6, (e) => e.player().position);
+  const ended = engine.worldState.tick;
   stepUntil(() => false, 10, (e) => e.player().position);
   const { destroyedAt } = VOID(engine);
   const lines = Object.fromEntries(seen.filter((entry) => entry.line).map(({ line, at }) => [line, at]));
@@ -840,6 +841,8 @@ const toVoid = (engine, stand = [40, 49]) => {
     [`southWest stand ${destroyedAt.northWest + 6}`, destroyedAt.northWest + 6],
     [`southWest flash ${lines.southWest}`, lines.southWest],
     [null, lines.southWest + 1],
+    [`southEast appear ${ended}`, ended],
+    [`southEast stand ${ended + 1}`, ended + 1],
   ]);
 }
 {
@@ -1222,20 +1225,18 @@ const toCurses = (seed = 3) => {
   assert.equal(boss(engine).vitals.hp, before);
 }
 {
-  // OBS: take a fragment on the tick after standing on it. The second siphon can
-  // mirror the centre onto itself, or a run can reach the opposite tile on the cast.
-  for (const [from, to] of [[[37, 35], [37, 35]], [[36, 35], [38, 35]]]) {
+  // OBS: a fragment is taken on the tick after standing on it. In the ring it is opposite the player, round him.
+  for (const [from, to] of [[[35, 35], [39, 35]], [[35, 33], [39, 37]]]) {
     const engine = toCurses();
     until(engine, (e) => CURSE(e).cycleTick === 26);
-    walkUntil(engine, (e) => CURSE(e).cycleTick === 33, 10, from);
+    walkUntil(engine, (e) => CURSE(e).cycleTick === 34, 10, from);
     assert.deepEqual(engine.player().position, from);
-    tick(engine, to);
-    assert.deepEqual(engine.player().position, to);
     engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: false });
     const hp = engine.player().vitals.hp;
     tick(engine, to);
     const amount = Math.floor(hp / 2); // WIKI: Soul Siphon takes half
     assert.equal(engine.player().vitals.hp, hp - amount);
+    walkUntil(engine, (e) => e.player().position.join() === to.join(), 4, to);
     assert.deepEqual(CURSE(engine).fragment?.tile, to);
     tick(engine, to);
     assert.equal(CURSE(engine).fragment, null);
@@ -1361,11 +1362,29 @@ const toCurses = (seed = 3) => {
   assert.deepEqual(stand([34, 30], 1, 22), []); // off it
   assert.deepEqual(stand([34, 30], 30, 53), ticks(36, 49)); // all but beside him, until his release
   assert.deepEqual(stand([35, 34], 30, 53), []);
-  // Straight across it, from one side of him to the other.
+  // Across it, from one side of him to the other: round him, for the tiles under him are blocked (OBS (REC): 33 of 33
+  // fights, and 0 of 15,532 player ticks on them).
   const engine = toCurses();
+  const under = ([x, y]) => x >= 36 && x <= 38 && y >= 34 && y <= 36;
   walkUntil(engine, (e) => CURSE(e).cycleTick === 6, 20, [33, 35]);
-  walkUntil(engine, (e) => e.player().position.join() === "40,35", 8, [40, 35]);
+  walkUntil(engine, (e) => {
+    assert.ok(!under(e.player().position));
+    return e.player().position.join() === "40,35";
+  }, 12, [40, 35]);
   assert.ok(hits(engine, "Void floor").length > 0);
+  walk(engine, 3, [37, 35]);
+  assert.ok(!under(engine.player().position));
+}
+{
+  // inferred: a player under him as the phase starts is put beside him.
+  const engine = fight({ seed: 3, startAt: "void" });
+  until(engine, (e) => VOID(e).quadrant !== null);
+  const { curse, void: v } = engine.encounter;
+  const [x, y] = boss(engine).position;
+  let put = null;
+  curse.start({ tick: engine.worldState.tick, world: { getPlayer: () => ({ alive: true, position: [x + 1, y + 1] }), getNpc: (id) => engine.worldState.actors.get(id), actors: engine.worldState.actors }, teleportPlayer: (tile) => (put = tile) });
+  assert.equal(islandOf(put), v.quadrant);
+  assert.equal(Math.max(x - put[0], put[0] - x - 2, y - put[1], put[1] - y - 2), 1, String(put));
 }
 {
   // Every fragment lands where the player can walk: on the last island's floor, and off the void as it is then
@@ -1408,7 +1427,13 @@ const toCurses = (seed = 3) => {
     assert.equal(c.chainsLeft, 0);
     for (const key of ["chain", "fragment", "blast", "cycleTick", "deflect", "ring"]) assert.equal(c[key], null, key);
     const arena = engine.encounter.getArenaConfig();
-    assert.deepEqual(engine.encounter.refineArenaConfig(arena).walkableTiles, engine.encounter.void.refine(arena).walkableTiles);
+    // The island as his third phase left it, but the tiles under him (OBS (REC): blocked until he is gone).
+    const [bx, by] = boss(engine)?.position ?? [36, 34];
+    const open = [...engine.encounter.void.refine(arena).walkableTiles].filter((key) => {
+      const [x, y] = key.split(",").map(Number);
+      return x < bx || x > bx + 2 || y < by || y > by + 2;
+    });
+    assert.deepEqual([...engine.encounter.refineArenaConfig(arena).walkableTiles], open);
     assert.equal(state(engine).bossPose, null);
     assert.equal(VOID(engine).next, null);
   }

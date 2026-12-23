@@ -86,6 +86,7 @@ export class CursePhase {
     this.reset();
   }
   reset() {
+    this.standsOn = null; // his south-west tile: his footprint, blocked (refine())
     this.started = null;
     this.fragment = null; // { tile, amount, until }
     this.chain = null; // { tile, hitAt } the crash about to hit
@@ -102,12 +103,24 @@ export class CursePhase {
   start(context) {
     this.started = context.tick;
     const boss = this.e.boss(context.world);
+    this.standsOn = [...boss.position];
+    this.e.void.lastMarksFrom = context.tick;
+    this.e.void.updateArena();
+    // inferred: a player under him then is put beside him (no recording shows one there).
+    const player = context.world.getPlayer();
+    if (player.alive && edgeDistance(boss.position, bossSize, player.position) === 0) context.teleportPlayer(this.standable(player.position));
     boss.untargetable = false;
     // WIKI: Defence 166 (to 150 at the least), ranged and magic defence +100.
     const stats = boss.formulaStats;
     stats.levels.defence = 166;
     setNpcDefenceDrain(boss, 0);
     stats.defensive = { ...stats.defensive, rangedLight: 100, rangedStandard: 100, rangedHeavy: 100, magic: 100 };
+  }
+  // OBS (REC, 33 of 33 fights): from "End..." until he is gone the tiles under him are blocked (object 26209, as on the
+  // fallen rocks' tiles), and no player stood on one (0 of 15,532 player ticks; 1,241 of 51,660 in his third phase).
+  refine(arena) {
+    if (!this.standsOn) return arena;
+    return { ...arena, walkableTiles: new Set([...arena.walkableTiles].filter((key) => edgeDistance(this.standsOn, bossSize, key.split(",").map(Number)) > 0)) };
   }
   part(tick) {
     return this.active ? cycleOf(tick, this.started) : null;
@@ -199,10 +212,10 @@ export class CursePhase {
       e.hurt("Soul Siphon", [amount, amount]);
     });
   }
-  // A tile off the void as it is now: the one given, else the nearest such (inferred: off the
+  // A tile off the void as it is now, and not under him: the one given, else the nearest such (inferred: off the
   // island's edge no recording shows one).
   standable(tile) {
-    const ok = ([x, y]) => islandOf([x, y]) === this.e.void.quadrant && isFloor([x, y]) && this.allowed([x, y]);
+    const ok = ([x, y]) => islandOf([x, y]) === this.e.void.quadrant && isFloor([x, y]) && edgeDistance(this.standsOn, bossSize, [x, y]) > 0 && this.allowed([x, y]);
     if (ok(tile)) return tile;
     const r = islands[this.e.void.quadrant];
     let best = null;
@@ -310,7 +323,9 @@ export class CursePhase {
 
   finish(context) {
     if (!this.active) return;
+    const { standsOn } = this;
     this.reset();
+    this.standsOn = standsOn; // blocked until he is gone
     const boss = this.e.boss(context.world);
     if (boss) boss.overheadPrayers = undefined;
   }

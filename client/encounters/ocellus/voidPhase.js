@@ -156,6 +156,7 @@ export class VoidPhase {
     this.ground = []; // debris and cracks: { kind, locId, tile, rotation, from, until }
     this.rubble = []; // { tile, landsAt }
     this.floatUntil = -Infinity; // Untether: out of melee's reach until
+    this.lastMarksFrom = null; // the tick of "End...": the last island's marks (marks())
     this.penalised = new Set(); // Void Spin: explosion ticks the player kept an overhead for
   }
   get active() {
@@ -744,10 +745,10 @@ export class VoidPhase {
   marks(now) {
     const { afterSplit, afterRuin } = islandMarks;
     if (this.obliterating) return now === this.obliterating.startedAt ? { island: this.obliterating.quadrant, stage: "flash", startTick: now } : null;
-    if (this.quadrant === null || this.thresholdsPassed >= thresholds.length || this.splitAt === null) return null;
+    if (this.quadrant === null || this.splitAt === null) return null;
     const last = this.destroyed[this.destroyed.length - 1];
-    const from = last === undefined ? this.splitAt + afterSplit : this.destroyedAt[last] + afterRuin;
-    if (now < from) return null;
+    const from = this.thresholdsPassed >= thresholds.length ? this.lastMarksFrom : last === undefined ? this.splitAt + afterSplit : this.destroyedAt[last] + afterRuin;
+    if (from === null || now < from) return null;
     return now === from ? { island: this.quadrant, stage: "appear", startTick: from } : { island: this.quadrant, stage: "stand", startTick: from + 1 };
   }
   snapshot() {

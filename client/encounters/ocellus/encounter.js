@@ -342,10 +342,11 @@ class OcellusEncounter {
   getArenaConfig() {
     return (this.arena ??= buildArena());
   }
-  // His third phase takes floor away (voidPhase.js); the engine takes this again as a replay is rebuilt.
+  // His third phase takes floor away (voidPhase.js), and his fourth the tiles under him (cursePhase.js); the engine takes
+  // this again as a replay is rebuilt.
   refineArenaConfig(arena) {
     if (this.blade.active) return this.blade.refine(arena);
-    return this.void.refine(arena);
+    return this.curse.refine(this.void.refine(arena));
   }
   configureRunStart(mechanics, context) {
     this.random = createSeededRandom(this.seed);
