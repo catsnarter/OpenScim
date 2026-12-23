@@ -1296,10 +1296,10 @@ const toCurses = (seed = 3) => {
   assert.deepEqual(engine.getLastTickEvents().filter((v) => v.targetId === BOSS && v.hitsplatType === "heal").map((v) => v.amount), [blast.hpBefore]);
 }
 {
-  // After his first blast: Deflect Ranged, and everything but the ring round him void; the player there is put beside
-  // him. The fragment then at the corner opposite his.
+  // After his first blast: Deflect Ranged, and everything but the ring round him void. The fragment then at the corner
+  // opposite the player's, who stands beside him.
   const engine = toCurses();
-  walkUntil(engine, (e) => CURSE(e).cycleTick === 31, 40, (e) => e.player().position);
+  walkUntil(engine, (e) => CURSE(e).cycleTick === 31, 40, (e) => (CURSE(e).cycleTick > 21 ? [35, 34] : e.player().position));
   assert.equal(CURSE(engine).deflect, "range");
   assert.equal(CURSE(engine).ring, "outer");
   const near = (e) => {
@@ -1311,6 +1311,31 @@ const toCurses = (seed = 3) => {
   walkUntil(engine, (e) => CURSE(e).fragment !== null, 6, (e) => e.player().position);
   const [px, py] = engine.player().position;
   assert.deepEqual(CURSE(engine).fragment.tile, [2 * 37 - px, 2 * 35 - py]);
+}
+{
+  // The void is walked on. OBS (REC, 35 fights): 9 to 11 a tick to a player on it from 4 ticks after it opens (20 of 20),
+  // nothing sooner (63 of 63) nor as it closes. The player is not moved off it.
+  const stand = (tile, from, to) => {
+    const engine = toCurses();
+    walkUntil(engine, (e) => CURSE(e).cycleTick === from - 1, 60, tile);
+    assert.deepEqual(engine.player().position, tile);
+    const start = engine.worldState.tick;
+    walkUntil(engine, (e) => CURSE(e).cycleTick === to, 60, tile);
+    assert.deepEqual(engine.player().position, tile);
+    const floor = hits(engine, "Void floor", start);
+    assert.ok(floor.every(({ baseDamage }) => baseDamage >= 9 && baseDamage <= 11), JSON.stringify(floor));
+    return floor.map(({ tick: at }) => at - start + from - 1);
+  };
+  const ticks = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  assert.deepEqual(stand([35, 34], 1, 22), ticks(5, 20)); // beside him as he floats
+  assert.deepEqual(stand([34, 30], 1, 22), []); // off it
+  assert.deepEqual(stand([34, 30], 30, 53), ticks(36, 49)); // all but beside him, until his release
+  assert.deepEqual(stand([35, 34], 30, 53), []);
+  // Straight across it, from one side of him to the other.
+  const engine = toCurses();
+  walkUntil(engine, (e) => CURSE(e).cycleTick === 6, 20, [33, 35]);
+  walkUntil(engine, (e) => e.player().position.join() === "40,35", 8, [40, 35]);
+  assert.ok(hits(engine, "Void floor").length > 0);
 }
 {
   // Every fragment lands where the player can walk: on the last island's floor, and off the void as it is then

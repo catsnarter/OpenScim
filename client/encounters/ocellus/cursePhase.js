@@ -22,7 +22,6 @@
 import { healNpc } from "../shared/npcHelpers.js";
 import { Prayer } from "../../engine/prayerTables.js";
 import { setNpcDefenceDrain } from "../../engine/npcState.js";
-import { setArenaConfig, getArenaDefaultWalkable } from "../../engine/arena.js";
 import { curseSpots, isFloor, bossSize, sameTile, edgeDistance } from "./ids.js";
 import { islands, islandOf } from "./voidGeometry.js";
 
@@ -37,7 +36,7 @@ const at = {
   chains: [6, 37], // the chain shown over the player; the first crash 3 ticks later
   land: 21, // 14865; the ground under him back
   blast: [24, 52], // 14844 with the style's spot animation; the hit 5 ticks later
-  meleeRing: [31, 53], // Deflect Ranged, and everything but the ring round him void (OBS (REC): the players' tiles)
+  meleeRing: 31, // Deflect Ranged, and everything but the ring round him void, until the release (OBS (REC): its graphics)
   siphonCast: 34, // 14855
   release: 50, // 14856
   rifts: 59, // OBS (REC, 6 of 6): Void Rifts (bombs.js)
@@ -47,6 +46,11 @@ const at = {
 const deflectMelee = [0, 25]; // OBS (REC: his overhead, 15 of 15 cycles)
 const deflectRanged = [31, 53];
 const soulSplit = [[25, 30], [53, 59]];
+// The void is walked on. OBS (REC, 35 fights: 85 ticks of a player on it): a tick after each tick on it 9 to 11, from 4
+// ticks after it opens to 3 before it closes (20 of 20); nothing sooner (63 of 63) or on the tick before it closes (2 of
+// 2). inferred: 2 before it closes, as 3 before.
+const voidDamage = [9, 11];
+const voidHurts = { inner: [5, 20], outer: [36, 49] }; // ticks into the cycle, of the hits
 const siphonHitTicks = 1;
 const chainCrashes = 6; // WIKI, OBS (REC)
 const chainFirstTicks = 3;
@@ -146,8 +150,10 @@ export class CursePhase {
     if (t === at.siphonCast) e.visual(context, { animations: [["ocellus", "curseSiphon"]], graphics: [e.onActor(curseSpots.siphonCast, boss)] });
     if (t === at.release) e.visual(context, { animations: [["ocellus", "curseRelease"]] });
     for (const [i, start] of at.blast.entries()) if (t === start) this.chargeBlast(context, boss, i);
-    if (t === at.meleeRing[0]) this.setRing("outer", context);
-    if (t === at.meleeRing[1]) this.setRing(null, context);
+    if (t === at.meleeRing) this.setRing("outer", context);
+    if (t === at.release) this.setRing(null, context);
+    // By his tile before this tick's step, as the recordings have it.
+    if (this.ring && player.alive && t >= voidHurts[this.ring][0] && t <= voidHurts[this.ring][1] && !this.allowed(player.position)) e.hurt("Void floor", voidDamage);
     for (const [i, start] of at.siphon.entries()) if (t === start) this.siphon(context, boss, player, i === 1);
     if (t === at.rifts) e.bombs.rifts(context);
     for (const start of at.chains) {
@@ -160,38 +166,19 @@ export class CursePhase {
     this.fragmentTick(context, t, player, boss);
     if (this.blast && context.tick === this.blast.hitAt) this.blastHits(player);
   }
-  // OBS (REC): the void's tiles, by where the players stood: under him and beside him as he floats; all but under and
-  // beside him from his first blast to his second. A player on a tile turning to void is put on the nearest one left
-  // (inferred: no recording shows one there).
-  // Whether a tile is still floor, the void as it is now (OBS (REC): by where the players stood).
+  // OBS (REC): the void's tiles, by where the players stood and were hurt: under him and beside him as he floats; all
+  // but under and beside him from his first blast to his release.
+  // Whether a tile is still floor, the void as it is now.
   allowed(tile) {
     if (!this.ring) return true;
     if (islandOf(tile) !== this.ringIsland) return false;
     const d = edgeDistance(this.ringAround, bossSize, tile);
     return this.ring === "inner" ? d > 1 : d <= 1;
   }
-  // (encounter.refineArenaConfig: the engine takes it again as a replay is rebuilt.)
-  refine(arena) {
-    if (!this.ring) return arena;
-    return { ...arena, walkableTiles: new Set([...arena.walkableTiles].filter((key) => this.allowed(key.split(",").map(Number)))) };
-  }
   setRing(ring, context) {
     this.ring = ring;
     this.ringAround = [...this.e.boss(context.world).position];
     this.ringIsland = this.e.void.quadrant;
-    const island = this.ringIsland;
-    const allowed = (tile) => this.allowed(tile);
-    setArenaConfig(this.e.refineArenaConfig(this.e.getArenaConfig()), getArenaDefaultWalkable());
-    const player = context.world.getPlayer();
-    if (!player.alive || allowed(player.position)) return;
-    let best = null;
-    const r = islands[island];
-    for (let x = r.minX; x <= r.maxX; x++) for (let y = r.minY; y <= r.maxY; y++) {
-      if (!isFloor([x, y]) || !allowed([x, y])) continue;
-      const d = Math.max(Math.abs(x - player.position[0]), Math.abs(y - player.position[1]));
-      if (!best || d < best.d) best = { tile: [x, y], d };
-    }
-    if (best) context.teleportPlayer(best.tile);
   }
 
   // --- Soul Siphon and its fragment -----------------------------------------------------
@@ -212,7 +199,7 @@ export class CursePhase {
       e.hurt("Soul Siphon", [amount, amount]);
     });
   }
-  // A tile the player can walk onto as the void is now: the one given, else the nearest such (inferred: off the
+  // A tile off the void as it is now: the one given, else the nearest such (inferred: off the
   // island's edge no recording shows one).
   standable(tile) {
     const ok = ([x, y]) => islandOf([x, y]) === this.e.void.quadrant && isFloor([x, y]) && this.allowed([x, y]);
@@ -324,8 +311,6 @@ export class CursePhase {
   finish(context) {
     if (!this.active) return;
     this.reset();
-    // Remove only the curse restriction. Destroyed islands must stay gone.
-    this.e.void.updateArena();
     const boss = this.e.boss(context.world);
     if (boss) boss.overheadPrayers = undefined;
   }
@@ -353,8 +338,8 @@ export class CursePhase {
     if (t === at.float) show(innerOpen);
     else if (t > at.float && t < at.land && (t - 1) % 3 === 0) show(innerLoop);
     else if (t === at.land) show(innerClose);
-    else if (t === at.meleeRing[0]) show(outerOpen);
-    else if (t > at.meleeRing[0] && t < at.release && (t - at.meleeRing[0] - 1) % 3 === 0) show(outerLoop);
+    else if (t === at.meleeRing) show(outerOpen);
+    else if (t > at.meleeRing && t < at.release && (t - at.meleeRing - 1) % 3 === 0) show(outerLoop);
     else if (t === at.release) show(outerClose);
   }
   // OBS (REC, 2 raids): his stance and walk ("moves") 14864 from his float until he lands.

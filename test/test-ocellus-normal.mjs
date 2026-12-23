@@ -160,7 +160,12 @@ function playEncounter(seed, switchMelee) {
       }
     } else if (phase === "curses" && boss?.alive) {
       pray(curse.blast?.inTicks === 1 ? protections[curse.blast.style] : null);
+      // The void can be walked on, but hurts: off it first, by the shortest way.
+      const onVoid = (tile) => (curse.ring === "inner" ? edge(tile) <= 1 : curse.ring === "outer" ? edge(tile) > 1 : false);
       if (curse.fragment) walk(curse.fragment.tile);
+      else if (onVoid(here)) {
+        walk(floor.filter((tile) => islandOf(tile) === v.quadrant && edge(tile) > 0 && !onVoid(tile)).sort((a, b) => distance(here, a) - distance(here, b))[0]);
+      }
       else if (dodge.has(curse.cycleTick)) {
         const step = steps
           .map(([x, y]) => [here[0] + x, here[1] + y])
