@@ -318,6 +318,23 @@ for (const dies of [false, true]) {
   assert.deepEqual([Math.min(...prayed), Math.max(...prayed)], [15, 25]);
 }
 
+// OBS: Outside madman45678, 2026-12-22, 2155 and 2159: webs snap on two bound players for 56 and 58. Over all the
+// recordings, 30 to 60. A player on another tile takes nothing.
+{
+  const seen = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const { fight, context, players: [a, b] } = room("p3", seed);
+    b.position = [33, 19];
+    fight.now = 14;
+    fight.webs.set("32,19", { id: "web", position: [32, 19], until: 14 });
+    fight.tickWebs(context);
+    const hits = fight.flush();
+    assert.deepEqual(hits.map((hit) => hit.targetPlayerId), [a.id]);
+    seen.add(resolveRolledDamage(hits[0].baseDamage, fight.random));
+  }
+  assert.deepEqual([Math.min(...seen), Math.max(...seen)], [30, 60]);
+}
+
 // WIKI: Aranea boots protect against a snap once every 8 ticks, individually.
 {
   const { fight, context, players: [a, b] } = room("p3");

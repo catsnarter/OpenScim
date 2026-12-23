@@ -195,7 +195,9 @@ const p3 = {
   webOpeningEast: 45,
   webLifeTicks: 14, // OBS: each web's object 14 ticks
   webHitpoints: 10, // WIKI
-  webSnapMaxHit: 50, // inferred: WIKI "the web will snap, dealing high damage"
+  // OBS (Normal Mode, 10 snaps on a bound player): 30, 31, 34, 40, 41, 51, 52, 56, 58 and 60. WIKI: "the web will snap,
+  // dealing high damage". inferred: an even roll.
+  webSnapHit: [30, 60],
   araneaCooldown: 8, // WIKI: Aranea boots, snapping webs
   yellowsBlastTicks: 14, // OBS: 506 to 520
   yellowsNextAttack: 21, // OBS; WIKI "7 ticks between the end of this special attack and Verzik's next auto-attack"
@@ -1281,7 +1283,7 @@ export class VerzikEncounter {
         if (getCanonicalEquipmentId(boots) === araneaBootsId && this.now >= (this.araneaReady.get(playerId) ?? 0)) {
           this.araneaReady.set(playerId, this.now + p3.araneaCooldown);
           this.message(context, "Your Aranea boots let you avoid the spider-based attack.");
-        } else this.hurt(player, "Verzik Vitur's web", [0, p3.webSnapMaxHit]);
+        } else this.hurt(player, "Verzik Vitur's web", p3.webSnapHit);
       }
       this.webs.delete(tile);
       this.despawn(context, web.id);
