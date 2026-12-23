@@ -428,18 +428,14 @@ export class VoidPhase {
   }
   bindVine(context, done) {
     const player = context.world.getPlayer();
-    if (this.vine || !this.active || this.obliterating || done !== this.destroyed.length ||
+    if (!this.e.vineOn || this.vine || !this.active || this.obliterating || done !== this.destroyed.length ||
         !this.e.boss(context.world)?.alive || !this.onHisIsland(player)) return;
-    // Inferred solo placement: an adjacent target so even melee can break the bind.
-    // The engine cannot attack an NPC sharing the player's tile.
-    const [x, y] = player.position;
-    const choices = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].filter((tile) =>
-      islandOf(tile) === this.quadrant && isFloor(tile) && this.standable(tile) &&
-      !this.e.bombs.bombs.some(({ id }) => sameTile(context.world.getNpc(id)?.position ?? [], tile)));
-    const tile = choices.find((t) => !covers(this.e.boss(context.world).position, t)) ?? choices[0];
-    if (!tile) return;
+    // OBS (REC, 85 of 85 in 35 fights): on the bound player's own tile. WIKI (Void Vine): only a teammate can attack it
+    // directly, the player it binds only with a Venator bow, a barrage or chinchompas. inferred: alone, he can himself,
+    // with anything, as he has no teammate to.
+    const tile = [...player.position];
     const id = "ocellus-vine-" + context.tick;
-    this.e.bombs.spawnTarget(context, id, tile, voidVine, vineHp);
+    this.e.bombs.spawnTarget(context, id, tile, voidVine, vineHp, { attackableFromUnder: true });
     this.vine = { id, tile, expires: context.tick + vineDuration };
     this.e.visual(context, { graphics: [this.e.onTile(voidSpots.vineStart, tile)] });
     const idle = (ctx, delay = 0) => {

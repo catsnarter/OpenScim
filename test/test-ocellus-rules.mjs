@@ -73,9 +73,9 @@ const fight = ({ seed = 2, ...rest } = {}) => {
     Math.random = random;
   }
 };
-const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, startAt = "phase1", inventory = [], supplies } = {}) =>
+const makeFight = ({ equipment = { weapon: 20997 }, ammo = 11212, seed = 2, startAt = "phase1", inventory = [], supplies, mechanics } = {}) =>
   engineModule.createSimulationEngine({
-    encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: true, ocellusStartPhase: startAt } },
+    encounterConfig: { kind: "ocellus", mechanics: { infiniteHealth: true, ocellusStartPhase: startAt, ...mechanics } },
     objTypeLoader,
     combatSeed: seed,
     inventory: inventory.map((id) => ({ id })),
@@ -983,6 +983,9 @@ for (const outcome of ["kill", "expire", "charge"]) {
   until(engine, (e) => VOID(e).vine, 3);
   assert.equal(engine.worldState.tick - line, 3);
   const { id, expires } = VOID(engine).vine;
+  // OBS (REC, 85 of 85): on the bound player's own tile.
+  assert.deepEqual(VOID(engine).vine.tile, engine.player().position);
+  assert.deepEqual(engine.worldState.actors.get(id).position, engine.player().position);
   const vine = engine.worldState.actors.get(id);
   assert.equal(vine.npcTypeId, 16681); // CACHE
   assert.equal(vine.vitals.hp, 44); // WIKI
@@ -1006,6 +1009,18 @@ for (const outcome of ["kill", "expire", "charge"]) {
   assert.deepEqual(engine.player().position, step);
   if (outcome !== "charge") until(engine, (e) => e.worldState.tick > expires);
   assert.deepEqual(hits(engine, "Void Vine").map((hit) => hit.baseDamage), outcome === "expire" ? [50] : []);
+}
+{
+  // Its setting off: the same fight, and no vine.
+  const engine = fight({ seed: 4, startAt: "void", mechanics: { ocellusVoidVine: false } });
+  until(engine, (e) => VOID(e).special === "spin");
+  until(engine, (e) => VOID(e).special === null);
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = engine.player().position;
+    tick(engine, [x + (i % 2 ? 1 : -1), y]);
+    assert.ok(!VOID(engine).vine);
+    assert.notDeepEqual(engine.player().position, [x, y]);
+  }
 }
 // OBS south crossing. A rock click can trigger either an approach or a direct leap.
 for (const atLanding of [false, true]) {
