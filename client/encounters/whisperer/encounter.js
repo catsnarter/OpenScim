@@ -237,8 +237,9 @@ export const versions = {
     soulsFailHeal: 100,
     enrageHp: 250, // WIKI
     enrageStyle: (attacks) => (attacks % 2 ? 0 : 1), // WIKI: from magic, the style every attack
-    // WIKI: "two or three tentacles every two attacks". inferred: two as often as three.
-    enrageTentacles: (attacks, random) => (attacks % 2 ? 0 : random() < 0.5 ? 2 : 3),
+    // WIKI: "two or three tentacles every two attacks". scimgg (13 waves): with every second shot, three drawn of the
+    // eight directions, the same one sometimes twice (three tiles in eight waves, two in five).
+    enrageTentacles: (attacks, random) => (attacks % 2 ? new Set([0, 1, 2].map(() => Math.floor(random() * 8))).size : 0),
     sanityRegained: false, // WIKI: sanity does not come back outside the Shadow Realm
     shadowDrain: 4, // WIKI
     bind: true,
