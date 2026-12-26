@@ -188,7 +188,7 @@ export const versions = {
     bindPursuitTicks: 5, // RSPSApp: 17 of 17 casts that were followed by a step; OBS: 3 of 3
     bindRunTicks: 0,
     bindChaseTicks: 5 + 10, // OBS: ten steps
-    moreSouls: 0,
+    soulSetSize: null, // as many as the sets have (data.js)
     everySoul: false,
     drainImmune: false,
   },
@@ -229,7 +229,7 @@ export const versions = {
       [20, 20, 20, 40, 80, 60, 100, 20],
       [20, 100, 60, 80, 40, 20, 20, 20],
     ],
-    soulsTicks: 35, // WIKI
+    soulsTicks: 34, // scimgg (3 of 3): from the pulse to the chant's end, 36 after her message; WIKI has 35 in all
     soulsFailHit: 75, // WIKI (her infobox: Soul Siphon 75)
     soulsFailHeal: 100,
     enrageHp: 250, // WIKI
@@ -244,7 +244,7 @@ export const versions = {
     bindPursuitTicks: 3,
     bindRunTicks: 2,
     bindChaseTicks: 3 + 8, // WIKI
-    moreSouls: 1, // WIKI: one more soul in each set, sixteen
+    soulSetSize: 4, // scimgg: four in each set. WIKI: sixteen in all
     everySoul: true, // WIKI: with a soul left the chant lands whole; the sets killed still give theirs
     drainImmune: true, // WIKI: "immune to stat drains"
   },
@@ -917,9 +917,9 @@ class WhispererEncounter {
       special.left = this.version.soulsTicks;
       special.rewarded = [];
       // WIKI: twelve souls in four sets, shuffled among the tiles; awakened, sixteen.
-      const more = this.version.moreSouls;
-      const tiles = more ? [...soulTiles, ...soulsAwakened] : soulTiles;
-      const groups = soulSets.flatMap((set, group) => Array(set.size + more).fill(group));
+      const size = this.version.soulSetSize;
+      const tiles = size ? [...soulTiles, ...soulsAwakened] : soulTiles;
+      const groups = soulSets.flatMap((set, group) => Array(size ?? set.size).fill(group));
       for (let index = groups.length - 1; index > 0; index--) {
         const other = Math.floor(this.random() * (index + 1));
         [groups[index], groups[other]] = [groups[other], groups[index]];
