@@ -210,6 +210,7 @@ export const versions = {
     volley: (completed) => (completed >= 7 ? [0, 1, 0, 1, 0] : completed >= 2 ? [0, 1, 1, 0, 0] : [0, 0, 1, 1, 1]),
     plusFromSpecials: 4, // WIKI
     xTentacles: 7, // WIKI: "seven tentacles", "all but one random area": the corners and sides but one
+    tentacleRows: true, // in place of the "+" (spawnTentacles)
     tentacleDamage: 30, // WIKI: and 30% sanity
     seedsTicks: 26, // WIKI
     darkSeedHit: [60, 75], // WIKI (the seed's page has 55 to 65)
@@ -689,20 +690,22 @@ class WhispererEncounter {
 
   // --- tentacles -----------------------------------------------------------
   // Four tentacles four tiles from the player, at the corners (an X) or, from a special on, the sides (a +) at
-  // random (WIKI); awakened, the X is the corners and sides but one; enraged, one or more at random of the eight.
-  // Each lashes at the tile the player stood on.
+  // random (WIKI); awakened, the X is the corners and sides but one, and the "+" two rows of three; enraged, one or
+  // more at random of the eight. Each lashes at the tile the player stood on, but a row's straight down its own lane.
   spawnTentacles(boss, player, context, count = null) {
     const directions = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
     let chosen;
+    let rows = false;
     if (count !== null) {
       // Each on a tile of its own.
       const left = [...directions];
       chosen = [];
       for (let n = 0; n < count; n++) chosen.push(...left.splice(Math.floor(this.random() * left.length), 1));
     } else {
-      // WIKI: the "+" comes "alongside" the X from then on. inferred: one as often as the other.
+      // WIKI: the "+" comes "alongside" the X from then on. inferred: one as often as the other (scimgg: 10 of 25).
       const plus = this.completed >= this.version.plusFromSpecials && this.random() < 0.5;
       chosen = plus ? [[0, -1], [1, 0], [0, 1], [-1, 0]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      rows = plus && this.version.tentacleRows === true;
       if (!plus && this.version.xTentacles === 7) {
         const spared = Math.floor(this.random() * directions.length);
         chosen = directions.filter((_, index) => index !== spared);
@@ -710,10 +713,21 @@ class WhispererEncounter {
     }
     const wave = ++this.serial;
     const target = [...player.position];
+    let risen = chosen.map(([dx, dy]) => ({ at: [target[0] + dx * tentacleReach, target[1] + dy * tentacleReach], target }));
+    if (rows) {
+      // WIKI: "six tentacles all next to each other". scimgg (10 waves of 25 from her fourth special on): three
+      // abreast on two opposite sides of the player, so the tiles beside them are lashed too. North and south, but
+      // east and west where she stood on one of those tiles.
+      const row = (northSouth) => [1, -1].flatMap((side) => [0, -1, 1].map((lane) => {
+        const at = (distance) => (northSouth ? [target[0] + lane, target[1] + side * distance] : [target[0] + side * distance, target[1] + lane]);
+        return { at: at(tentacleReach), target: at(0) };
+      }));
+      risen = row(true);
+      if (risen.some(({ at }) => inFootprint(boss, at))) risen = row(false);
+    }
     const animations = [];
     const graphics = [];
-    for (const [dx, dy] of chosen) {
-      const at = [target[0] + dx * tentacleReach, target[1] + dy * tentacleReach];
+    for (const { at, target } of risen) {
       if (!this.tentacleTileOpen(at, boss, context)) continue;
       const id = "whisperer-tentacle-" + ++this.serial;
       context.spawnNpc(plainActor(id, ids.tentacle, 3, [at[0] - 1, at[1] - 1], seqs.tentacleIdle));
