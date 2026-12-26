@@ -63,7 +63,9 @@ const volleyTicks = 10; // WIKI: 6 seconds. OBS: 10 before her first special and
 const shotImpactTicks = 3;
 const shotProjectile = { startDelayCycles: 30, endDelayCycles: 90, slope: 254, startOffset: 128, startHeight: 350, endHeight: 100 };
 const shotImpactHeight = 100; // OBS: the magic shot's impact on the player
-const tentacleTicks = 5; // RSPSApp: a volley's tentacles rise 5 ticks after it
+// A volley's tentacles rise 2 ticks after its last shot: OBS, 5 ticks after a volley of three begins; scimgg (every
+// awakened wave), 6 after the first shot of five, 7 after the volley begins.
+const tentacleAfterLastShot = 2;
 // RSPSApp (recording 3285): a tentacle rises, lashes a tick later, its path shows on the next, and it hits on the
 // tick after that, then goes. One wave hits once, however many of its tentacles reach the player (WIKI).
 const tentacleAttackAge = 1;
@@ -140,9 +142,10 @@ const drains = ["attackDrain", "strengthDrain", "defenceDrain", "magicDrain"];
 
 // What differs between the two versions.
 // https://oldschool.runescape.wiki/w/The_Whisperer/Strategies (Awakened)
-// Nothing of the awakened fight has been read from a recording but the first step of its chase: its numbers are the
-// WIKI's, and where it gives none, the post-quest one (inferred). Where its four more souls stand is not known
-// (data.js). WIKI: its "+" is six tentacles side by side; their tiles are not known, and it is the post-quest "+" here.
+// Of the awakened fight, the first step of its chase is RSPSApp's, and what says scimgg is from a recording of one
+// attempt through all eight specials (18 December 2026), as its facts are given in
+// https://github.com/scimgg/scimgg/pull/141 (MIT; src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts at
+// d252554a). Its other numbers are the WIKI's, and where it gives none, the post-quest one (inferred).
 export const versions = {
   postQuest: {
     tableVersion: "Post-quest", // TABLE: 900 hitpoints
@@ -634,9 +637,10 @@ class WhispererEncounter {
       return;
     }
     const first = this.random() < 0.5 ? 1 : 0; // RSPSApp: the volley's first style at random
-    this.version.volley(this.completed).forEach((other, index) =>
+    const volley = this.version.volley(this.completed);
+    volley.forEach((other, index) =>
       this.events.push({ due: context.tick + 1 + index, type: "shot", style: styles[other ? 1 - first : first], hand: index % 2, attack }));
-    this.events.push({ due: context.tick + tentacleTicks, type: "tentacles" });
+    this.events.push({ due: context.tick + volley.length + tentacleAfterLastShot, type: "tentacles" });
     this.nextAttack = context.tick + this.version.volleyEvery(this.completed);
   }
   shoot(boss, player, context, turn, style, hand) {
