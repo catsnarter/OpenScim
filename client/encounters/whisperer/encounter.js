@@ -203,7 +203,8 @@ export const versions = {
     // WIKI: 50 to 72; 37 to 52 through prayer. inferred: evenly between the two ends.
     meleeHit: [50, 72],
     meleePrayedHit: [37, 52],
-    volleyEvery: () => volleyTicks, // WIKI: an attack speed of 10; inferred: all through (no recording of it)
+    // WIKI: an attack speed of 10. scimgg: 10 ticks until her fifth special is done (14 of 14), 8 from then on (17 of 17).
+    volleyEvery: (completed) => (completed >= 5 ? 8 : volleyTicks),
     // WIKI: five, two of one style and then three of the other (R-R-M-M-M; its example had R-R-R-M-M until 18
     // December 2026, put right after a player checked it in the game); from the second special one, two and two
     // (R-M-M-R-R); after the seventh, the style every shot.
