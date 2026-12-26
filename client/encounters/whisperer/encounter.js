@@ -213,11 +213,14 @@ export const versions = {
     xTentacles: 7, // WIKI: "seven tentacles", "all but one random area": the corners and sides but one
     tentacleRows: true, // in place of the "+" (spawnTentacles)
     tentacleDamage: 30, // WIKI: and 30% sanity
-    seedsTicks: 26, // WIKI
+    seedsTicks: 27, // scimgg: from the pulse, as her bar counts; WIKI has 26
     darkSeedHit: [60, 75], // WIKI (the seed's page has 55 to 65)
-    // inferred: the post-quest one. WIKI has "damage/sanity drain is increased from 15 to 20 if not stopped", which
-    // fits no number of the post-quest seeds.
+    // scimgg: one light seed left took 15 hitpoints and 15 sanity, a tick after the end, and the bind came 6 ticks after
+    // it (4 after seeds that are deterred). inferred: 15 more for each other seed left, to the 75 the WIKI has
+    // post-quest. (WIKI, awakened: "increased from 15 to 20 if not stopped".)
     seedsFailHit: 75,
+    seedLeftHit: 15,
+    seedsFailBindTicks: 6,
     screeches: 5, // WIKI
     screechHit: 70, // WIKI: and 70% sanity
     // The eight columns' hitpoints from the west, a set layout each time. WIKI: one of 80 and one of 100 among them.
@@ -599,6 +602,9 @@ class WhispererEncounter {
       case "tentacles":
         this.spawnTentacles(boss, player, context);
         return;
+      case "leeches":
+        turn.environmentalDamages.push(this.leechHit(event.damage, player));
+        return;
       case "melee":
         turn.environmentalDamages.push(this.meleeHit(event.damage, player));
         return;
@@ -877,10 +883,17 @@ class WhispererEncounter {
     if (special.kind === "screech") return this.stepScreech(boss, player, context, turn);
     // The seeds' timer (the stomps are processPostTick's, after the player has moved).
     if (--special.left <= 0) {
-      turn.environmentalDamages.push({ source: "The Whisperer's leeches", attackType: "typeless", baseDamage: this.version.seedsFailHit, playerPosition: [...player.position] });
+      const { seedsFailHit, seedLeftHit, seedsFailBindTicks } = this.version;
+      if (seedLeftHit) {
+        const left = special.seeds.filter((seed) => seed.standing && seed.light).length;
+        this.events.push({ due: context.tick + 1, type: "leeches", damage: Math.min(seedsFailHit, seedLeftHit * left) });
+      } else turn.environmentalDamages.push(this.leechHit(seedsFailHit, player));
       this.endSeeds(context, null);
-      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds, shadowExitTicks.seeds + bindAfterExitTicks);
+      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds, seedsFailBindTicks ?? shadowExitTicks.seeds + bindAfterExitTicks);
     }
+  }
+  leechHit(damage, player) {
+    return { source: "The Whisperer's leeches", attackType: "typeless", baseDamage: damage, playerPosition: [...player.position] };
   }
   activate(boss, context) {
     const special = this.special;
@@ -1274,7 +1287,7 @@ class WhispererEncounter {
         if (!(hit.effectiveDamage > 0)) return;
         if (hit.source === "The Whisperer's tentacle") this.changeSanity(-this.version.tentacleDamage);
         else if (hit.source === "The Whisperer's screech") this.changeSanity(-this.version.screechHit);
-        else if (hit.source === "The Whisperer's leeches") this.changeSanity(-this.version.seedsFailHit);
+        else if (hit.source === "The Whisperer's leeches") this.changeSanity(-(this.version.seedLeftHit ? hit.effectiveDamage : this.version.seedsFailHit));
       },
     };
   }
