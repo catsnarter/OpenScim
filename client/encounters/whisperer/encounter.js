@@ -219,8 +219,15 @@ export const versions = {
     seedsFailHit: 75,
     screeches: 5, // WIKI
     screechHit: 70, // WIKI: and 70% sanity
-    columnHp: [100, 80, 60, 40], // WIKI: one of 80 and one of 100 among the eight; beside each other, inferred
-    extraColumns40: [0, 1],
+    // The eight columns' hitpoints from the west, a set layout each time. WIKI: one of 80 and one of 100 among them.
+    // scimgg: the first three, one in each of the recording's screeches, the second the first's mirror. inferred: the
+    // fourth, the third's mirror. A player counts six (Discord); the other two are not known.
+    columnLayouts: [
+      [20, 20, 40, 60, 20, 80, 20, 100],
+      [100, 20, 80, 20, 60, 40, 20, 20],
+      [20, 20, 20, 40, 80, 60, 100, 20],
+      [20, 100, 60, 80, 40, 20, 20, 20],
+    ],
     soulsTicks: 35, // WIKI
     soulsFailHit: 75, // WIKI (her infobox: Soul Siphon 75)
     soulsFailHeal: 100,
@@ -892,10 +899,12 @@ class WhispererEncounter {
       special.left = screechFirstTicks;
       // A column rises where it rises: a player on its tiles is left inside it, as under any NPC (inferred), where
       // it is no cover.
-      special.columns = this.columnHitpoints().map((hp, index) => {
+      const hitpoints = this.columnHitpoints();
+      const maxHp = Math.max(...hitpoints);
+      special.columns = hitpoints.map((hp, index) => {
         const id = "whisperer-column-" + index;
         context.spawnNpc(plainActor(id, this.shadow ? ids.columnShadow : ids.column, 2, columnTiles[index], seqs.columnIdle,
-          { vitals: { hp, maxHp: Math.max(...this.version.columnHp) }, blocksNpcMovement: true, healthBarWhenUntargetable: true, healthBarShowsHitpoints: true, ...columnBar(this.shadow) }));
+          { vitals: { hp, maxHp }, blocksNpcMovement: true, healthBarWhenUntargetable: true, healthBarShowsHitpoints: true, ...columnBar(this.shadow) }));
         return { id, index, at: columnTiles[index], hp, standing: true };
       });
       this.animate(context, bossActorId, "screechHold");
@@ -920,8 +929,10 @@ class WhispererEncounter {
           target: tileTarget(soul.at), startOffset: 128, startDelayCycles: 0, endDelayCycles: 60, slope: 127, startHeight: 500, endHeight: 0 })) }); // OBS (part 3, 66)
     }
   }
-  // WIKI: one column of the most, the next most beside it, a few more of 40, the rest 20.
+  // WIKI: one column of the most, the next most beside it, a few more of 40, the rest 20; awakened, one of the layouts.
   columnHitpoints() {
+    const layouts = this.version.columnLayouts;
+    if (layouts) return [...layouts[Math.floor(this.random() * layouts.length)]];
     const hp = Array(8).fill(20);
     const strongest = Math.floor(this.random() * 8);
     this.version.columnHp.forEach((value, n) => {
