@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { runScenario } from "../tools/determinism/harness.mjs";
 import { scenarios } from "../tools/determinism/scenarios/whisperer.mjs";
-import { columns, seedLayout, sounds } from "../client/encounters/whisperer/data.js";
+import { columns, seedLayout, souls, soulsAwakened, soulSets, sounds } from "../client/encounters/whisperer/data.js";
 import { chargeBarRatio } from "../client/engine/npcState.js";
 import { isArenaTileWalkable } from "../client/engine/arena.js";
 import { hasLineOfSight } from "../client/engine/attackRange.js";
@@ -360,17 +360,18 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   const starts = when(ticks, (tick, n) => tick.state.special && !ticks[n - 1].state.special);
   assert.equal(starts.length, 3);
   const of = (kind) => starts.find((n) => ticks[n].state.special.kind === kind);
-  // WIKI: the seeds' 26 ticks, on her bar.
-  assert.deepEqual(ticks[of("seeds") + 7].bar, [25, 26]);
+  // scimgg: the seeds' 27 ticks, on her bar.
+  assert.deepEqual(ticks[of("seeds") + 7].bar, [26, 27]);
   // WIKI: five screeches.
   const screechEnd = when(ticks, (tick, m) => m > of("screech") && !tick.state.special)[0];
   assert.equal(when(ticks, (tick, m) => m > of("screech") && m <= screechEnd && tick.sounds.some(([id]) => id === sounds.screechBlast[0][0])).length, 5);
-  // WIKI: sixteen souls, and 35 ticks; with any soul left the chant lands whole, she healing 100 and the player
+  // WIKI: sixteen souls. scimgg: the chant ends 37 ticks after her teleport, 36 after her message. WIKI: with any soul left the chant lands whole, she healing 100 and the player
   // taking 75 (WIKI, her infobox).
   const souls = of("souls");
   const soulsEnd = when(ticks, (tick, m) => m > souls && !tick.state.special)[0];
   assert.equal(ticks[souls + 4].souls, 16);
-  assert.deepEqual(ticks[souls + 5].bar, [33, 34]);
+  assert.deepEqual(ticks[souls + 5].bar, [32, 33]);
+  assert.equal(soulsEnd - souls, 37);
   assert.ok(ticks[soulsEnd - 1].souls > 0 && ticks[soulsEnd - 1].souls < 16, "some souls killed, not all");
   assert.ok(ticks[soulsEnd].heals.includes(100) && ticks[soulsEnd].hits.some((hit) => hit.damage === 75));
   assert.ok(ticks[soulsEnd + 3].messages.includes("You fail to disrupt the Whisperer's chant."));
@@ -489,8 +490,34 @@ const gaps = (list) => list.slice(1).map((value, n) => value - list[n]);
   // WIKI: awakened and enraged, "two or three tentacles every two attacks"; post-quest one a shot.
   const { versions } = await import("../client/encounters/whisperer/encounter.js");
   assert.deepEqual([0, 1, 2, 3].map((attack) => versions.postQuest.enrageTentacles(attack, () => 0)), [1, 1, 1, 1]);
-  assert.deepEqual([0, 1, 2, 3].map((attack) => versions.awakened.enrageTentacles(attack, () => 0.2)), [2, 0, 2, 0]);
-  assert.deepEqual([0, 1, 2, 3].map((attack) => versions.awakened.enrageTentacles(attack, () => 0.7)), [3, 0, 3, 0]);
+  // scimgg: with every second shot, three draws, a direction drawn twice being one tentacle.
+  const draws = (...rolls) => [0, 1, 2, 3].map((attack) => { let n = 0; return versions.awakened.enrageTentacles(attack, () => rolls[n++]); });
+  assert.deepEqual(draws(0.1, 0.5, 0.9), [0, 3, 0, 3]);
+  assert.deepEqual(draws(0.1, 0.5, 0.1), [0, 2, 0, 2]);
+  // scimgg: the awakened volleys quicken once her fifth special is done; post-quest her second.
+  assert.deepEqual([0, 4, 5, 8].map((completed) => versions.awakened.volleyEvery(completed)), [10, 10, 8, 8]);
+  assert.deepEqual([0, 1, 2, 3].map((completed) => versions.postQuest.volleyEvery(completed)), [10, 10, 8, 8]);
+  // scimgg: the sixteen tiles of the awakened souls, from the west.
+  assert.deepEqual([...souls, ...soulsAwakened].map(String).sort(), ["23,33", "24,30", "24,37", "26,28", "26,37", "26,39", "28,26", "31,40",
+    "33,24", "36,39", "38,26", "38,28", "38,37", "40,28", "40,35", "42,31"]);
+  assert.equal(versions.awakened.soulSetSize * soulSets.length, 16);
+  // scimgg: a light seed left takes 15, a tick after the seeds end, and as much sanity; more of them up to 75
+  // (inferred). WIKI: post-quest 75 at once, whatever is left.
+  const rules = Object.getPrototypeOf(encounter);
+  const failed = (version, left) => {
+    const seeds = [...Array(left).fill(true), false].map((light) => ({ at: [30, 30], light, standing: true }));
+    const fight = Object.assign(Object.create(rules), { special: { kind: "seeds", age: 40, active: true, left: 1, seeds }, events: [], sanity: 100, animate() {}, endSeeds() {}, finish(...args) { this.bindAfter = args[4]; } });
+    Object.defineProperty(fight, "version", { value: versions[version] });
+    const turn = { environmentalDamages: [] };
+    fight.stepSpecial({}, { position: [30, 30] }, { tick: 100 }, turn);
+    const damage = turn.environmentalDamages[0]?.baseDamage;
+    fight.getEngineRules().onPlayerDamageTaken({ source: "The Whisperer's leeches", effectiveDamage: damage ?? fight.events[0].damage });
+    return { damage, later: fight.events.map(({ due, damage }) => [due, damage]), sanity: fight.sanity, bindAfter: fight.bindAfter };
+  };
+  assert.deepEqual(failed("awakened", 1), { damage: undefined, later: [[101, 15]], sanity: 85, bindAfter: 6 });
+  assert.deepEqual(failed("awakened", 3), { damage: undefined, later: [[101, 45]], sanity: 55, bindAfter: 6 });
+  assert.deepEqual(failed("awakened", 14), { damage: undefined, later: [[101, 75]], sanity: 25, bindAfter: 6 });
+  assert.deepEqual(failed("postQuest", 1), { damage: 75, later: [], sanity: 25, bindAfter: 4 });
 }
 
 console.log("Whisperer: volleys and tentacles, three specials in the Shadow Realm, binds, the enrage and the kill; awakened volleys of five, tentacles of seven, sixteen souls and the run of her chase; her bar, her sounds and her weakness to earth.");
