@@ -150,9 +150,12 @@ export const tiles = {
   // OBS (18 raids): the two Nylocas Matomenos, west and east of her; a lone player's is the west one (20 of 20, Entry
   // Mode alone).
   matomenos: [[27, 26], [35, 26]],
-  // OBS: where the recording's player stood as the fight began (the barrier is the row y 14, south of it).
-  playerStart: [32, 19],
-  secondPlayerStart: [30, 19], // inferred: beside the first
+  // OBS (5 raids read 2026-12-31): where players stand as she becomes attackable, in front of her throne and in
+  // reach of her: 30,34 (7 of 9 players; the others 32,33 and 26,29, behind the pillar).
+  playerStart: [30, 34],
+  secondPlayerStart: [31, 34], // inferred: beside the first
+  // Where the recording's player came into the room (the barrier is the row y 14, south of it): the scenarios' start.
+  entrance: [32, 19],
 };
 
 export const sameTile = (a, b) => a[0] === b[0] && a[1] === b[1];

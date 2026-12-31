@@ -33,6 +33,9 @@ async function ticksOf(name, each) {
         position: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, [...npc.position]])),
         facing: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.facing])),
         player: [...engine.player().position],
+        previous: [...engine.player().previousPosition],
+        moving: engine.player().isMoving === true,
+        bars: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.healthBarWhenUntargetable === true])),
         weapon: engine.player().equipment.weapon,
         state: engine.getEncounterSnapshot().state,
         outcome: engine.getEncounterOutcome().phase,
@@ -131,6 +134,8 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
 {
   const ticks = await ticksOf("p1-pillar");
   assert.deepEqual(ticks[10].player, [26, 29], "OBS: the tile a player hid on");
+  // OBS: a pillar's hitpoints bar shows once it is hit, though it cannot be attacked.
+  assert.equal(ticks[10].bars["verzik-pillar-2"], true);
   // OBS: her blast goes to the pillar that hides him (the north-west one), and he takes nothing.
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(ticks[blasts[0]].projectiles.map((p) => p.to), ["verzik-pillar-2"]);
@@ -404,6 +409,28 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.equal(ticks[enrage].npcs.filter((id) => id.startsWith("verzik-tornado")).length, 2);
   assert.ok(ticks.some((tick) => tick?.splats.some((splat) => splat.on === "player:1" && !splat.heal && splat.amount > 0)), "the second player is hit too");
   assert.equal(ticks.at(-1).outcome, "victory");
+}
+
+// --- Popping a nylocas -------------------------------------------------------------------------------------------
+{
+  const ticks = await ticksOf("p2-pop");
+  const crab = ticks.flatMap((tick) => tick?.npcs ?? []).find((id) => id.startsWith("verzik-nylocas"));
+  const gap = (tick) => {
+    const [cx, cy] = ticks[tick].position[crab];
+    const [x, y] = ticks[tick].player;
+    return Math.max(cx - x, x - cx - 1, cy - y, y - cy - 1);
+  };
+  // OBS (43 bursts): the tick after it first ends a tick within 2 tiles of him it takes one more step, and 2 ticks
+  // after that step it bursts, where it stands, though he has run from it.
+  const near = ticksWith(ticks, (tick) => tick.position[crab] && gap(ticks.indexOf(tick)) <= 2)[0];
+  assert.ok(near > 6, "it walks to him first: " + near);
+  assert.notDeepEqual(ticks[near + 1].position[crab], ticks[near].position[crab], "one more step");
+  assert.deepEqual(ticks[near + 2].position[crab], ticks[near + 1].position[crab], "then it stands");
+  assert.deepEqual(clipTicks(ticks, crab + ":explode"), [near + 3]);
+  // He ran: 4 tiles in the 2 ticks it stood, so the burst finds him out of its reach of a tile, and takes at most
+  // the 8 of one that is "three tiles away" (WIKI), or nothing.
+  assert.ok(gap(near + 3) >= 3, "he is away: " + gap(near + 3));
+  assert.ok(hitsOn(ticks[near + 3], "player").every((amount) => amount <= 8), "popped: " + hitsOn(ticks[near + 3], "player"));
 }
 
 // --- The practice actions of phase 2 ---------------------------------------------------------------------------

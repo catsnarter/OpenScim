@@ -71,7 +71,7 @@ try {
     dawnbringer: engine.player().inventory.some((item) => item?.id === 22516),
     position: engine.player().position,
   }));
-  assert.deepEqual(start, { boss: { hp: 1500, maxHp: 1500 }, pillars: 6, weapon: 22325, dawnbringer: true, position: [32, 19] });
+  assert.deepEqual(start, { boss: { hp: 1500, maxHp: 1500 }, pillars: 6, weapon: 22325, dawnbringer: true, position: [30, 34] });
   await shot("phase1");
 
   await page.evaluate(() => engine.setMechanicsConfig({ ...engine.mechanicsConfig, infiniteHealth: true }));

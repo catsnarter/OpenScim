@@ -5,6 +5,8 @@
 import { attack, boss, command, equip, item, meleeGear, protect, rangedGear, setBossHp, special } from "./common.mjs";
 
 const KIND = "verzik";
+// The scenarios were written from the room's entrance; a run of the page starts in front of her (ids.js).
+const entrance = [32, 19];
 const second = "player:1";
 const dawnbringer = 22516;
 const as = (api, playerId) => ({ ...api, act: (action) => api.act(action, playerId), moveTo: (x, y) => api.moveTo(x, y, playerId), player: () => api.player(playerId) });
@@ -34,6 +36,7 @@ export const scenarios = [
   {
     name: "verzik/p1-dawnbringer",
     kind: KIND,
+    start: entrance,
     seed: 3,
     ticks: 160,
     mechanics: { infiniteHealth: true, infiniteSpecialAttack: true },
@@ -51,6 +54,7 @@ export const scenarios = [
   {
     name: "verzik/p1-pillar",
     kind: KIND,
+    start: entrance,
     seed: 5,
     ticks: 200, // Inferred 449 HP at 40+ per hit allows up to twelve hits, then a blast at the player.
     mechanics: { infiniteHealth: true },
@@ -64,6 +68,7 @@ export const scenarios = [
   {
     name: "verzik/p1-pillar-bow",
     kind: KIND,
+    start: entrance,
     seed: 7,
     ticks: 40,
     mechanics: { infiniteHealth: true },
@@ -77,6 +82,7 @@ export const scenarios = [
   {
     name: "verzik/p1-shield",
     kind: KIND,
+    start: entrance,
     seed: 9,
     ticks: 60,
     mechanics: { infiniteHealth: true },
@@ -92,6 +98,7 @@ export const scenarios = [
   {
     name: "verzik/p2",
     kind: KIND,
+    start: entrance,
     seed: 11,
     ticks: 260,
     mechanics: { infiniteHealth: true, verzikStartPhase: "p2" },
@@ -111,6 +118,7 @@ export const scenarios = [
   {
     name: "verzik/p3",
     kind: KIND,
+    start: entrance,
     seed: 17,
     ticks: 420,
     mechanics: { infiniteHealth: true, verzikStartPhase: "p3" },
@@ -122,11 +130,30 @@ export const scenarios = [
       fight(api);
     },
   },
+  // Popping a nylocas: he waits in a corner for the one of her first attack, and runs from it as it comes within 2
+  // tiles of him. It takes its one more step and bursts where it stands.
+  {
+    name: "verzik/p2-pop",
+    kind: KIND,
+    start: [44, 18],
+    seed: 37,
+    ticks: 40,
+    mechanics: { infiniteHealth: true, verzikStartPhase: "p2" },
+    ...rangedGear,
+    script(tick, api) {
+      const crab = api.npcs().find((npc) => npc.id.startsWith("verzik-nylocas") && npc.alive);
+      if (!crab) return;
+      const [x, y] = api.player().position;
+      const gap = Math.max(crab.position[0] - x, x - crab.position[0] - 1, crab.position[1] - y, y - crab.position[1] - 1);
+      if (gap <= 2) api.moveTo(22, 32);
+    },
+  },
   // The practice actions in phase 2, from a distance with a bow: nylocas on tick 20, the reds at her next attack
   // after tick 30, at full hitpoints.
   {
     name: "verzik/p2-practice",
     kind: KIND,
+    start: entrance,
     seed: 31,
     ticks: 60,
     mechanics: { infiniteHealth: true, verzikStartPhase: "p2" },
@@ -142,6 +169,7 @@ export const scenarios = [
   {
     name: "verzik/p3-practice",
     kind: KIND,
+    start: entrance,
     seed: 29,
     ticks: 100,
     mechanics: { infiniteHealth: true, verzikStartPhase: "p3" },

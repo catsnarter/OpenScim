@@ -212,6 +212,8 @@ for (const distance of [null, 9, 10]) {
   a.position = [34, 21];
   b.position = [30, 22];
   fight.throwWebsSpecial(boss, context);
+  // She throws them at their own step of the tick (moveDisplacedPlayer, through the engine's place).
+  for (const player of [a, b]) assert.equal(fight.moveDisplacedPlayer(player, null, (position) => { player.position = [...position]; }), true);
   assert.deepEqual(a.position, [32, 20]);
   assert.deepEqual(b.position, [28, 24]);
   assert.equal(boss.untargetable, false);

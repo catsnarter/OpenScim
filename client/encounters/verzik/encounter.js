@@ -134,6 +134,11 @@ const p2 = {
   nylocasWaitTicks: 3, // OBS (18 raids): its first step 3 ticks after it comes in (81 of 85)
   // OBS (18 raids): the burst's sequence 2 ticks after it first ends a tick within a tile of a player (31 times; 3
   // ticks 14 times), the players' hitsplats with the sequence.
+  // OBS (8 raids read 2026-12-31, 43 bursts): it bursts 2 ticks after its last step (38), which it takes the tick
+  // after it first ends a tick within 2 tiles of a player (29; the others had passed another player on the way), and
+  // where the players have gone by then does not stop it: 13 burst with no one within 2 tiles. That is the game's
+  // "popping" (WIKI: "letting them approach within three tiles, then running away from them").
+  nylocasArmDistance: 2,
   nylocasFuseTicks: 2,
   // OBS (18 raids): all 85 ended in their bursting sequence, the last two 26 ticks after they came in. WIKI: "~15
   // seconds of movement", and one that reaches no one dies without bursting.
@@ -301,6 +306,7 @@ export class VerzikEncounter {
     this.nextAttackAt = this.startPhase === "p1" ? p1.firstAttack : this.startPhase === "p2" ? p2.firstAttack : p2.phase3FirstAttack - p2.phase3Ticks;
     this.pillars = new Map(tiles.pillars.map((position, index) => [`verzik-pillar-${index}`, { position, standing: this.startPhase === "p1" }]));
     this.held = new Map(); // a player's id -> { until, web? }: stunned, or bound in a web
+    this.pushes = new Map(); // a player's id -> the tile she throws him to, at his step of this tick
     // Phase 2.
     this.waveAt = null; // the first tick her next wave of nylocas can come; null until the first has come
     this.bombs = 0;
@@ -410,7 +416,7 @@ export class VerzikEncounter {
     return npcs;
   }
   pillarActor(id, pillar) {
-    return this.prop(id, npcTypeIds.pillar, sizes.pillar, pillar.position, { vitals: { hp: p1.soloPillarHitpoints, maxHp: p1.soloPillarHitpoints }, blocksNpcMovement: true });
+    return this.prop(id, npcTypeIds.pillar, sizes.pillar, pillar.position, { vitals: { hp: p1.soloPillarHitpoints, maxHp: p1.soloPillarHitpoints }, blocksNpcMovement: true, healthBarWhenUntargetable: true });
   }
   verzik(context = this.context) {
     const id = { p1: actorIds.phase1, p2: actorIds.phase2, p3: actorIds.phase3 }[this.phase];
@@ -580,9 +586,22 @@ export class VerzikEncounter {
     }
     return path.length ? [{ npcId: npc.id, path }] : [];
   }
-  // A player who is stunned or bound does not move; a stunned one does nothing at all (getEngineRules).
-  moveDisplacedPlayer(player) {
-    return this.held.has(player.id) ? false : undefined;
+  // A player she throws (her slam, her stomp, a falling pillar, her turning solid for the webs) goes there at his own
+  // step of the tick, through the engine's `place`: he is seen to move there, not to vanish and appear.
+  // A player who is stunned or bound does not move; a stunned one does nothing at all (getEngineRules). His last
+  // step is cleared too: left as it was, the scene drew him going back and forth between its two tiles every tick.
+  moveDisplacedPlayer(player, targetTile, place) {
+    const push = this.pushes.get(player.id);
+    this.pushes.delete(player.id);
+    if (push && !sameTile(push, player.position)) {
+      place(push, player.facing ?? 0);
+      return true;
+    }
+    if (!this.held.has(player.id)) return undefined;
+    player.previousPosition = [...player.position];
+    player.movementPath = [];
+    player.isMoving = false;
+    return false;
   }
   getEngineRules() {
     return {
@@ -829,7 +848,7 @@ export class VerzikEncounter {
   }
   knockBack(context, npc, player, distance, stunTicks) {
     const to = this.pushedFrom(centreOf(npc.position, npc.size), player.position, distance + (inFootprint(npc.position, npc.size, player.position) ? 2 : 0));
-    if (!sameTile(to, player.position)) context.teleportPlayer(to, player.facing ?? 0, context.players ? player.id : undefined);
+    if (!sameTile(to, player.position)) this.pushes.set(player.id, to);
     if (stunTicks) this.held.set(player.id, { until: this.now + stunTicks, stunned: true });
   }
   stomp(npc, context, under) {
@@ -957,6 +976,8 @@ export class VerzikEncounter {
       this.nylocasFrozen = true;
       return [];
     }
+    // Armed, it takes the one step of that tick and stands.
+    if (state.fuseAt !== null && this.now > state.armedAt) return [];
     if (edgeDistance(npc.position, npc.size, target.position) <= 1) return [];
     return this.stepToward(npc, target.position);
   }
@@ -975,9 +996,13 @@ export class VerzikEncounter {
         continue;
       }
       const target = this.player(state.targetId, context) ?? this.players(context)[0];
-      // It bursts p2.nylocasFuseTicks after it reaches its player, or as its time is up, on whoever is near it then.
-      const reached = target && this.now >= state.moveFrom && edgeDistance(npc.position, npc.size, target.position) <= 1;
-      if (reached && state.fuseAt === null) state.fuseAt = this.now + p2.nylocasFuseTicks - 1; // seen here the tick after it stepped there
+      // It arms as it comes within p2.nylocasArmDistance of its player, steps once more this tick, and bursts
+      // p2.nylocasFuseTicks after that step, or as its time is up, on whoever is near it then.
+      const reached = target && this.now >= state.moveFrom && edgeDistance(npc.position, npc.size, target.position) <= p2.nylocasArmDistance;
+      if (reached && state.fuseAt === null) {
+        state.armedAt = this.now;
+        state.fuseAt = this.now + p2.nylocasFuseTicks;
+      }
       if (this.now < Math.min(state.fuseAt ?? Infinity, state.dieAt)) continue;
       state.burstAt = this.now;
       npc.untargetable = true;
@@ -1209,7 +1234,7 @@ export class VerzikEncounter {
     for (const player of this.players(context)) {
       if (!inFootprint(npc.position, npc.size, player.position)) continue;
       const nearest = exits.reduce((a, b) => chebyshev(player.position, b) < chebyshev(player.position, a) ? b : a);
-      context.teleportPlayer(nearest, player.facing ?? 0, context.players ? player.id : undefined);
+      this.pushes.set(player.id, nearest);
     }
     this.refreshArena();
     this.nextAttackAt = this.now + p3.websNextAttack;
