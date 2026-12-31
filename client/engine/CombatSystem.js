@@ -878,7 +878,9 @@ var CombatSystem = class {
       targetId: target.id,
       amount: appliedDamage.effectiveDamage,
       hitsplatType:
-        attack.hitsplatType ?? (appliedDamage.effectiveDamage > 0 ? "damage" : "block"),
+        // `damageHitsplatType`: set on an NPC by its encounter, the hitsplat a hit that damages it is drawn with
+        // (Verzik Vitur's shield: "shield"). A hit of 0 is the block as ever.
+        attack.hitsplatType ?? (appliedDamage.effectiveDamage > 0 ? (target.damageHitsplatType ?? "damage") : "block"),
     };
     combatContext.events.emit(hitsplatEvent);
     combatContext.onDamageApplied?.(appliedDamage);
