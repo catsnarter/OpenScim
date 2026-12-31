@@ -38,7 +38,7 @@ const renderConfig = {
   createSceneObjectController: roomObjects,
   spotAnimIds: [...new Set(Object.values(spotAnims))],
   preloadNpcTypes: [
-    { npcTypeId: npcTypeIds.phase1, idleSeqId: seqIds.p1Idle, attackClips: { attack: seqIds.p1Attack, end: seqIds.p1End }, deathSeqId: seqIds.p1End },
+    { npcTypeId: npcTypeIds.phase1, idleSeqId: seqIds.p1Idle, attackClips: { attack: seqIds.p1Attack, flinch: seqIds.p1Flinch, end: seqIds.p1End }, deathSeqId: seqIds.p1End },
     { npcTypeId: npcTypeIds.leaving, idleSeqId: seqIds.leavingIdle, attackClips: {}, deathSeqId: seqIds.leavingIdle },
     {
       npcTypeId: npcTypeIds.phase2,

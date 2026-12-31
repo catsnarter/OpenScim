@@ -43,6 +43,7 @@ export const seqIds = {
   p1Idle: 8107, // OBS: her stance on the throne
   leavingIdle: 8112, // CACHE: the stance of 8371
   p1Attack: 8109, // OBS: 2 ticks before each phase-1 projectile
+  p1Flinch: 8110, // OBS: as a player's attack on her starts, while she plays nothing else
   p1End: 8111, // OBS: as her shield breaks
   p2Idle: 8113, // OBS: her stance in phase 2
   p2Attack: 8114, // OBS: every phase-2 attack but the slam
@@ -78,6 +79,7 @@ export const seqIds = {
 export const spotAnims = {
   p1Projectile: 1580, // to each player in the open, and to each pillar that hides one
   p1Hit: 1581, // on a player it hits
+  shieldFlash: 506, // on her tile with every attack on her shield but the Dawnbringer's
   bomb: 1583, // the urn, to a tile
   bombBurst: 1584, // on the tile it lands on
   lightning: 1585,

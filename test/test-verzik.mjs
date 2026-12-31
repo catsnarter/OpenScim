@@ -56,6 +56,8 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
 // --- Phase 1 with the Dawnbringer -----------------------------------------------------------------------------
 {
   const ticks = await ticksOf("p1-dawnbringer");
+  // The Dawnbringer has its own graphic on her: no shield flash while it is wielded.
+  assert.ok(!ticks.some((tick) => tick && tick.weapon === 22516 && tick.graphics.includes(506)));
   // OBS: her sequence 2 ticks before each blast, the first 20 ticks into the fight, then every 14.
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(blasts.slice(0, 4), [20, 34, 48, 62]);
@@ -183,6 +185,13 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
 // --- Phase 1's shield ------------------------------------------------------------------------------------------
 {
   const ticks = await ticksOf("p1-shield");
+  // OBS (346 of 346): her shield flashes with every attack on her that is not the Dawnbringer's, and she flinches
+  // as one starts while she plays nothing else.
+  const flashes = ticksWith(ticks, (tick) => tick.graphics.includes(506));
+  assert.ok(flashes.length >= 8, "a flash an attack: " + flashes.length);
+  const flinches = clipTicks(ticks, P1 + ":flinch");
+  assert.ok(flinches.length >= 2 && flinches.every((tick) => flashes.includes(tick)), "she flinches with an attack: " + flinches);
+  assert.ok(flinches.every((tick) => !clipTicks(ticks, P1 + ":attack").some((cast) => tick >= cast && tick < cast + 6)), "not while she charges");
   const onHer = ticks.flatMap((tick) => (tick ? hitsOn(tick, P1) : []));
   // WIKI (Mod Ash): a melee hitsplat is capped at 10, each of the scythe's three.
   assert.ok(onHer.length >= 20 && Math.max(...onHer) === 10, "the cap: " + Math.max(...onHer));

@@ -52,6 +52,10 @@ const p1 = {
   firstAttack: 20, // OBS: attackable on tick 46 of the room, her first projectile on 66
   everyTicks: 14, // WIKI, OBS (66, 80)
   windupTicks: 2, // OBS: her sequence 2 ticks before the projectile
+  blastClipTicks: 6, // OBS: and for 6 ticks (410 to 416)
+  shieldFlashDelay: 20, // OBS: the flash 20 cycles after the attack starts
+  shieldFlashHeight: 252, // OBS: its height
+  flinchTicks: 3, // OBS: her flinch ran 3 to 5 ticks
   // OBS: Outside vaerric Wn6fybKKdTByz_shIQruCg, ticks 1737–1828, and frog_ntoad _CKSOnJGxD8-mIagtxnfow.
   // Projectile 1580 starts at (32,36), 20 cycles in. At 2/5/6/7/11 tiles it ends at 50/95/110/125/185.
   blastOrigin: [32, 36],
@@ -688,11 +692,29 @@ export class VerzikEncounter {
     const nearest = standing.sort(([, one], [, other]) => chebyshev(centreOf(one.position, sizes.pillar), position) - chebyshev(centreOf(other.position, sizes.pillar), position))[0];
     return (between ?? nearest)?.[0] ?? null;
   }
-  onPlayerAttackStarted({ targetId, tick }) {
-    if (targetId === actorIds.phase1 && this.nextAttackAt === tick + 1) this.earlyPillarAt = this.nextAttackAt;
+  onPlayerAttackStarted({ targetId, tick, sourceId }, context) {
+    if (targetId !== actorIds.phase1) return;
+    if (this.nextAttackAt === tick + 1) this.earlyPillarAt = this.nextAttackAt;
+    if (this.phase === "p1" && context?.tickEvents) this.shieldStruck(context, sourceId, tick);
+  }
+  // OBS (8 raids read 2026-12-31): her shield flashes on her tile, 20 cycles in, with every attack on her that is not
+  // the Dawnbringer's (346 of 346; the Dawnbringer has its own graphic on her), and she flinches as an attack starts
+  // while she plays nothing else (39 of her 42 flinches came with a player's attack; each ran 3 to 5 ticks).
+  shieldStruck(context, sourceId, tick) {
+    const weapon = context.world.actors?.get(sourceId)?.equipment?.weapon;
+    if (weapon !== dawnbringerId) {
+      this.show(context, { graphics: [{ spotAnimId: spotAnims.shieldFlash, target: { kind: "tile", position: [...tiles.phase1] }, height: p1.shieldFlashHeight, delayCycles: p1.shieldFlashDelay }] });
+    }
+    const charging = tick >= this.nextAttackAt - p1.windupTicks || tick < (this.blastClipUntil ?? 0);
+    if (charging || tick < (this.flinchUntil ?? 0)) return;
+    this.flinchUntil = tick + p1.flinchTicks;
+    this.clip(context, actorIds.phase1, "flinch");
   }
   turnPhase1(npc, context) {
-    if (this.now === this.nextAttackAt - p1.windupTicks) this.clip(context, npc.id, "attack");
+    if (this.now === this.nextAttackAt - p1.windupTicks) {
+      this.clip(context, npc.id, "attack");
+      this.blastClipUntil = this.now + p1.blastClipTicks;
+    }
     if (this.now < this.nextAttackAt) return;
     this.nextAttackAt = this.now + p1.everyTicks;
     const from = p1.blastOrigin;
