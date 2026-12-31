@@ -27,7 +27,7 @@ async function ticksOf(name, each) {
         drain: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.debuffs?.defenceDrain ?? 0])),
         said: events.filter((event) => event.type === "overhead_text").map((event) => event.overheadText),
         messages: events.filter((event) => event.type === "game_message").map((event) => event.segments.map((segment) => segment.text).join("")),
-        splats: events.filter((event) => event.type === "hitsplat_spawned").map((event) => ({ on: event.targetId, amount: event.amount, heal: event.hitsplatType === "heal" })),
+        splats: events.filter((event) => event.type === "hitsplat_spawned").map((event) => ({ on: event.targetId, amount: event.amount, heal: event.hitsplatType === "heal", type: event.hitsplatType })),
         npcs: engine.worldState.getNpcs().map((npc) => npc.id),
         hp: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.vitals.hp])),
         position: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, [...npc.position]])),
@@ -187,6 +187,9 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   const ticks = await ticksOf("p1-shield");
   // OBS (346 of 346): her shield flashes with every attack on her that is not the Dawnbringer's, and she flinches
   // as one starts while she plays nothing else.
+  // OBS: damage to her shield is drawn with the cyan hitsplat, a hit of 0 with the ordinary block.
+  const onShield = ticks.flatMap((tick) => (tick ? tick.splats.filter((splat) => splat.on === P1) : []));
+  assert.ok(onShield.some((splat) => splat.amount > 0) && onShield.every((splat) => splat.type === (splat.amount > 0 ? "shield" : "block")), JSON.stringify(onShield.slice(0, 6)));
   const flashes = ticksWith(ticks, (tick) => tick.graphics.includes(506));
   assert.ok(flashes.length >= 8, "a flash an attack: " + flashes.length);
   const flinches = clipTicks(ticks, P1 + ":flinch");
@@ -201,6 +204,8 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
 {
   const ticks = await ticksOf("p2");
   assert.equal(ticks[0].hp[P2], 2625);
+  // Her shield is phase 1's: from phase 2 on, damage to her is the ordinary hitsplat.
+  assert.ok(ticks.every((tick) => !tick || tick.splats.every((splat) => splat.type !== "shield")));
   // OBS: her first attack 3 ticks in, then every 4; a slam has its own sequence.
   const attacks = ticksWith(ticks, (tick) => tick.clips.includes(P2 + ":attack") || tick.clips.includes(P2 + ":slam"));
   assert.equal(attacks[0], 3);

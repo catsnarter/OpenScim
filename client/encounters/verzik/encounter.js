@@ -64,6 +64,9 @@ const p1 = {
   maxHit: 137, // WIKI
   prayedShare: 0.5, // WIKI: Protect from Magic, on before the projectile is launched, halves it
   pulsate: [75, 150], // WIKI, OBS
+  // OBS (8 raids): damage to her shield is the game's cyan hitsplat (types 18 and 19, and 44 for a maximum hit); a
+  // hit of 0 is the ordinary block (12, 13).
+  hitsplat: "shield",
   meleeCap: 10, // WIKI (Mod Ash): the shield caps a melee hitsplat at 10
   otherCap: 3, // WIKI: a ranged or magic one at 3
   // CACHE: supporting pillar 8379 has 185 base HP. OBS: Outside quartet 251, trio 317.
@@ -408,7 +411,7 @@ export class VerzikEncounter {
     const [name, npcTypeId, size, position] = form;
     // WIKI: "Her defence cannot be lowered", and she "will absorb any Defence-draining specials": the engine keeps a
     // drain above an NPC's `defenceDrainFloor`, here her whole level.
-    return this.actor({ id: actorIds[name], role: "boss", npcTypeId, size, position, hp: scaled(npcTypeId), extra: { defenceDrainFloor: getMonsterFormulaStats(npcTypeId).levels.defence, combat: {
+    return this.actor({ id: actorIds[name], role: "boss", npcTypeId, size, position, hp: scaled(npcTypeId), extra: { defenceDrainFloor: getMonsterFormulaStats(npcTypeId).levels.defence, ...(phase === "p1" ? { damageHitsplatType: p1.hitsplat } : {}), combat: {
       attackSpeed: phase === "p1" ? p1.everyTicks : phase === "p2" ? p2.everyTicks : p3.everyTicks, attackRange: phase === "p3" ? 1 : 30,
       attackStyle: "magic", nextActionTick: Infinity, targetId: "player", lastAttackTick: null,
       animations: { idle: null, walk: null, run: null, attack: null, death: null },
