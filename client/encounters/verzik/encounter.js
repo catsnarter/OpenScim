@@ -493,11 +493,11 @@ export class VerzikEncounter {
     return { kind: "tile", position: [...position] };
   }
   // Damage to her that is no player's hit: it leaves her at least 1 (inferred).
-  wound(context, npc, amount) {
+  wound(context, npc, amount, hitsplatType = "damage") {
     const dealt = Math.min(amount, npc.vitals.hp - 1);
     if (dealt <= 0) return;
     npc.vitals = { ...npc.vitals, hp: npc.vitals.hp - dealt };
-    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: npc.id, amount: dealt, hitsplatType: "damage" });
+    context.tickEvents.emit({ type: "hitsplat_spawned", targetId: npc.id, amount: dealt, hitsplatType });
   }
   // A walkable tile up to `tiles` away from `from`, straight away from `origin` (a knock-back).
   pushedFrom(origin, from, distance) {
@@ -708,10 +708,14 @@ export class VerzikEncounter {
     const nearest = standing.sort(([, one], [, other]) => chebyshev(centreOf(one.position, sizes.pillar), position) - chebyshev(centreOf(other.position, sizes.pillar), position))[0];
     return (between ?? nearest)?.[0] ?? null;
   }
-  onPlayerAttackStarted({ targetId, tick, sourceId }, context) {
+  onPlayerAttackStarted({ targetId, tick, sourceId, usingSpecialAttack }, context) {
     if (targetId !== actorIds.phase1) return;
     if (this.nextAttackAt === tick + 1) this.earlyPillarAt = this.nextAttackAt;
     if (this.phase === "p1" && context?.tickEvents) this.shieldStruck(context, sourceId, tick);
+    // OBS (21 of 21 Pulsates in 4 raids, none of the staff's 4 ordinary attacks): the message on the tick of the cast.
+    if (this.phase === "p1" && context?.tickEvents && usingSpecialAttack && context.world.actors?.get(sourceId)?.equipment?.weapon === dawnbringerId) {
+      this.message(context, "The spell strikes to the heart of Verzik Vitur's shield!");
+    }
   }
   // OBS (8 raids read 2026-12-31): her shield flashes on her tile, 20 cycles in, with every attack on her that is not
   // the Dawnbringer's (346 of 346; the Dawnbringer has its own graphic on her), and she flinches as an attack starts
@@ -761,6 +765,7 @@ export class VerzikEncounter {
     for (const pillarId of struck) {
       const actor = context.world.getNpc(pillarId);
       const cycles = blast(actor, centreOf(actor.position, actor.size), 150);
+      this.show(context, { graphics: [this.onActor(spotAnims.pillarHit, actor, cycles)] });
       const damage = rollBetween(this.random, p1.pillarHit);
       // OBS: 34/146 Normal 110-cycle shots landed in 3 ticks, the rest in 4.
       // Inferred: an attack on Verzik the previous tick predicts 32 of those 34
@@ -890,7 +895,8 @@ export class VerzikEncounter {
     if (stunTicks) this.held.set(player.id, { until: this.now + stunTicks, stunned: true });
   }
   stomp(npc, context, under) {
-    this.say(context, npc.id, "There's nothing for you there!");
+    // OBS (2 Entry Mode stomps): her words. Not seen in the Normal Mode recordings read (no stomp among them is known).
+    this.say(context, npc.id, "There's nothing under there for you!");
     for (const player of under) {
       this.hurt(player, "Verzik Vitur's stomp", [0, p2.stompMaxHit]);
       this.knockBack(context, npc, player, p2.slamKnockback, 0);
@@ -1091,7 +1097,9 @@ export class VerzikEncounter {
     this.show(context, { graphics, projectiles });
     this.sound(context, "athanatosBurst", centreOf(crab.position, crab.size));
     this.sound(context, "athanatosBurstLate", centreOf(crab.position, crab.size), 20);
-    if (npc) this.wound(context, npc, rollBetween(this.random, p2.athanatosBurst));
+    // OBS (19 Normal and Entry bursts in 8 raids): hitsplat type 65 on her, the one a poison hit on a Nylocas
+    // Matomenos has (CACHE: it draws hitsplat 68, the poison one).
+    if (npc) this.wound(context, npc, rollBetween(this.random, p2.athanatosBurst), "poison");
     this.later(p2.athanatosDeathTicks, (ctx) => this.clip(ctx, state.id, "death"));
     this.later(p2.athanatosGoneTicks, (ctx) => {
       this.despawn(ctx, state.id);
@@ -1248,11 +1256,18 @@ export class VerzikEncounter {
         ? (dx > 0 ? p3.webOpeningEast : p3.webOpeningWest)
         : null;
     }
-    npc.untargetable = true;
+    this.immune(npc, context);
     // The tick she was first seen on the middle tile; her sequence comes the tick after (at once, if she stood there).
     this.special.thereAt = sameTile(npc.position, tiles.webs) ? this.now - 1 : null;
     this.special.castAt = null;
     this.websTurn(npc, context);
+  }
+  // OBS (11 messages in 6 raids): "Verzik Vitur is currently immune!" as she leaves for the middle before her webs
+  // (5 ticks before her sequence) and as her yellow pools come. inferred: it goes to a player whose target she is
+  // as she turns immune; the game sends it as his next attack on her is refused.
+  immune(npc, context) {
+    npc.untargetable = true;
+    if (this.players(context).some((player) => player.attackTarget === npc.id)) this.message(context, "Verzik Vitur is currently immune!");
   }
   websTurn(npc, context) {
     if (!sameTile(npc.position, tiles.webs)) return;
@@ -1273,6 +1288,8 @@ export class VerzikEncounter {
       if (!inFootprint(npc.position, npc.size, player.position)) continue;
       const nearest = exits.reduce((a, b) => chebyshev(player.position, b) < chebyshev(player.position, a) ? b : a);
       this.pushes.set(player.id, nearest);
+      // OBS (3 of 3 recorded by a player under her): the message on the tick of her sequence.
+      this.message(context, "Verzik Vitur forces you out from beneath her.");
     }
     this.refreshArena();
     this.nextAttackAt = this.now + p3.websNextAttack;
@@ -1357,7 +1374,7 @@ export class VerzikEncounter {
   // OBS: the pools at once, one a living player; the blast 14 ticks on. WIKI: a pool holds one player.
   yellows(npc, context) {
     this.beginSpecial(npc, "yellows", p3.yellowsNextAttack);
-    npc.untargetable = true;
+    this.immune(npc, context);
     this.clip(context, npc.id, "yellows");
     const players = this.players(context);
     const pools = [];

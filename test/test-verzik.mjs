@@ -37,6 +37,7 @@ async function ticksOf(name, each) {
         moving: engine.player().isMoving === true,
         bars: Object.fromEntries(engine.worldState.getNpcs().map((npc) => [npc.id, npc.healthBarWhenUntargetable === true])),
         weapon: engine.player().equipment.weapon,
+        specialUsed: events.some((event) => event.type === "attack_started" && event.sourceId === engine.player().id && event.usingSpecialAttack === true),
         state: engine.getEncounterSnapshot().state,
         outcome: engine.getEncounterOutcome().phase,
       };
@@ -56,6 +57,10 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
 // --- Phase 1 with the Dawnbringer -----------------------------------------------------------------------------
 {
   const ticks = await ticksOf("p1-dawnbringer");
+  // OBS (21 of 21): the message with each Pulsate, on the tick of the cast, and with nothing else.
+  const struck = ticksWith(ticks, (tick) => tick.messages.includes("The spell strikes to the heart of Verzik Vitur's shield!"));
+  assert.ok(struck.length >= 3 && struck.every((tick) => ticks[tick].weapon === 22516 && ticks[tick].specialUsed), JSON.stringify(struck));
+  assert.deepEqual(struck, ticksWith(ticks, (tick) => tick.specialUsed && tick.weapon === 22516));
   // The Dawnbringer has its own graphic on her: no shield flash while it is wielded.
   assert.ok(!ticks.some((tick) => tick && tick.weapon === 22516 && tick.graphics.includes(506)));
   // OBS: a player's hit that is the most the attack could deal is the max-hit cyan hitsplat (type 44). WIKI: the
@@ -147,6 +152,9 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   // OBS: her blast goes to the pillar that hides him (the north-west one), and he takes nothing.
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(ticks[blasts[0]].projectiles.map((p) => p.to), ["verzik-pillar-2"]);
+  // OBS (22 of 22): the blast's graphic on the pillar it hits, with the projectile.
+  const atPillar = blasts.filter((tick) => ticks[tick].projectiles.some((p) => String(p.to).startsWith("verzik-pillar")));
+  assert.ok(atPillar.length > 0 && blasts.every((tick) => atPillar.includes(tick) === ticks[tick].graphics.includes(1582)));
   assert.deepEqual(hitsOn(ticks[blasts[0] + 1], "player"), []);
   // The pillar takes it 4 ticks on (OBS: 110 cycles).
   assert.equal(hitsOn(ticks[blasts[0] + 4], "verzik-pillar-2").length, 1);
@@ -287,6 +295,8 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   assert.ok(poisoned >= landed && burst > poisoned && burst - poisoned <= 4 && (burst - landed - 2) % 4 === 0, "poisoned " + poisoned + ", burst " + burst);
   assert.ok(ticks[burst].graphics.includes(184));
   assert.ok(hitsOn(ticks[burst], P2).some((amount) => amount >= 65 && amount <= 75), "what she takes: " + hitsOn(ticks[burst], P2));
+  // OBS: that hit is drawn with the poison hitsplat (type 65 in the recordings).
+  assert.ok(ticks[burst].splats.some((splat) => splat.on === P2 && splat.amount >= 65 && splat.type === "poison"), JSON.stringify(ticks[burst].splats));
   assert.deepEqual(clipTicks(ticks, crab + ":death"), [burst + 1]);
   assert.ok(ticks[burst + 2].npcs.includes(crab) && !ticks[burst + 3].npcs.includes(crab));
   // WIKI: at 35% the Nylocas Matomenos come, one with a single player; OBS: no attack for 12 ticks.
@@ -339,6 +349,8 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   // after she is there. This approach skips the opening volley. She attacks again 40 ticks on.
   const websAt = ticksWith(ticks, (tick) => tick.state.special === "webs")[0];
   assert.equal(websAt, 69);
+  // OBS: "currently immune" to a player still attacking her as she leaves for the middle.
+  assert.ok(ticks[websAt].messages.includes("Verzik Vitur is currently immune!"), JSON.stringify(ticks[websAt].messages));
   const there = ticksWith(ticks, (tick, n) => tick.position[P3]?.[0] === 29 && tick.position[P3][1] === 21).find((tick) => tick >= websAt);
   const cast = clipTicks(ticks, P3 + ":webs")[0];
   assert.equal(cast, there + 1);

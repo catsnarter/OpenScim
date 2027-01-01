@@ -29,7 +29,7 @@ const roomObjects = () => ({
   },
 });
 
-const nylocas = (npcTypeId, idleSeqId, walkSeqId, explode) => ({ npcTypeId, idleSeqId, walkSeqId, attackClips: { explode }, deathSeqId: explode });
+const nylocas = (npcTypeId, idleSeqId, walkSeqId, explode, death) => ({ npcTypeId, idleSeqId, walkSeqId, attackClips: { explode }, deathSeqId: death });
 
 const renderConfig = {
   terrainMapSquare: verzikMapSquare,
@@ -57,9 +57,9 @@ const renderConfig = {
     { npcTypeId: npcTypeIds.pillar, idleSeqId: -1, attackClips: {}, deathSeqId: -1 },
     { npcTypeId: npcTypeIds.collapsing, idleSeqId: -1, attackClips: { fall: seqIds.pillarFall }, deathSeqId: -1 },
     { npcTypeId: npcTypeIds.rubble, idleSeqId: -1, attackClips: { rubble: seqIds.pillarRubble }, deathSeqId: -1 },
-    nylocas(npcTypeIds.ischyros, seqIds.stances.ischyros, seqIds.walks.ischyros, seqIds.nylocasExplode.ischyros),
-    nylocas(npcTypeIds.toxobolos, seqIds.stances.toxobolos, seqIds.walks.toxobolos, seqIds.nylocasExplode.toxobolos),
-    nylocas(npcTypeIds.hagios, seqIds.stances.hagios, seqIds.walks.hagios, seqIds.nylocasExplode.hagios),
+    nylocas(npcTypeIds.ischyros, seqIds.stances.ischyros, seqIds.walks.ischyros, seqIds.nylocasExplode.ischyros, seqIds.nylocasDeath.ischyros),
+    nylocas(npcTypeIds.toxobolos, seqIds.stances.toxobolos, seqIds.walks.toxobolos, seqIds.nylocasExplode.toxobolos, seqIds.nylocasDeath.toxobolos),
+    nylocas(npcTypeIds.hagios, seqIds.stances.hagios, seqIds.walks.hagios, seqIds.nylocasExplode.hagios, seqIds.nylocasDeath.hagios),
     { npcTypeId: npcTypeIds.athanatos, idleSeqId: seqIds.stances.athanatos, walkSeqId: seqIds.walks.athanatos, attackClips: { spawn: seqIds.athanatosSpawn, death: seqIds.athanatosDeath }, deathSeqId: seqIds.athanatosDeath },
     { npcTypeId: npcTypeIds.matomenos, idleSeqId: seqIds.stances.matomenos, walkSeqId: seqIds.walks.matomenos, attackClips: { spawn: seqIds.matomenosSpawn, death: seqIds.matomenosDeath }, deathSeqId: seqIds.matomenosDeath },
     { npcTypeId: npcTypeIds.web, idleSeqId: -1, attackClips: {}, deathSeqId: -1 },

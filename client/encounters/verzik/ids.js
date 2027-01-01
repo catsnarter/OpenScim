@@ -67,6 +67,8 @@ export const seqIds = {
   stances: { ischyros: 8002, toxobolos: 7993, hagios: 7988, athanatos: 8076, matomenos: 8096, tornado: 8100 },
   walks: { ischyros: 8003, toxobolos: 7997, hagios: 7987, athanatos: 8077, matomenos: 8095 }, // OBS
   nylocasExplode: { ischyros: 8006, toxobolos: 8000, hagios: 7992 }, // OBS
+  // OBS (5 deaths in 2 raids): a nylocas a player kills plays its own death, and is gone 2 ticks on.
+  nylocasDeath: { ischyros: 8005, toxobolos: 7998, hagios: 7991 },
   pillarFall: 8052, // OBS: the collapsing pillar
   pillarRubble: 8104, // OBS: its rubble, 4 ticks on
   athanatosSpawn: 8079, // OBS
@@ -79,6 +81,7 @@ export const seqIds = {
 export const spotAnims = {
   p1Projectile: 1580, // to each player in the open, and to each pillar that hides one
   p1Hit: 1581, // on a player it hits
+  pillarHit: 1582, // OBS (22 of 22 in 4 raids): on a pillar her blast hits, as the projectile ends
   shieldFlash: 506, // on her tile with every attack on her shield but the Dawnbringer's
   bomb: 1583, // the urn, to a tile
   bombBurst: 1584, // on the tile it lands on

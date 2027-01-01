@@ -229,7 +229,7 @@ for (const distance of [null, 9, 10]) {
 
 // OBS: the south and west pushes, and re-entry before her next attack.
 {
-  const { fight, context, boss, players: [a, b] } = room("p3");
+  const { fight, context, boss, events, players: [a, b] } = room("p3");
   fight.arenaSet = true;
   boss.position = [29, 21];
   a.position = [34, 21];
@@ -237,6 +237,8 @@ for (const distance of [null, 9, 10]) {
   fight.throwWebsSpecial(boss, context);
   // She throws them at their own step of the tick (moveDisplacedPlayer, through the engine's place).
   for (const player of [a, b]) assert.equal(fight.moveDisplacedPlayer(player, null, (position) => { player.position = [...position]; }), true);
+  // OBS (3 of 3): the message to a player under her as she throws him out.
+  assert.ok(events.some((event) => event.type === "game_message" && event.segments[0].text === "Verzik Vitur forces you out from beneath her."));
   assert.deepEqual(a.position, [32, 20]);
   assert.deepEqual(b.position, [28, 24]);
   assert.equal(boss.untargetable, false);
