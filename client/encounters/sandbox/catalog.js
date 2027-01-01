@@ -101,6 +101,7 @@ import { archiveGuardianSandboxEntries } from "../archive-guardian/sandbox.js";
 import { ezekielSandboxEntries } from "../ezekiel/sandbox.js";
 import { phosanisNightmareSandboxEntries } from "../phosanis-nightmare/sandbox.js";
 import { fightCavesJadSandboxEntries } from "../fight-caves-jad/sandbox.js";
+import { royalTitansSandboxEntries } from "../royal-titans/sandbox.js";
 
 export const curatedNpcCatalog = [
   ...infernoSandboxEntries,
@@ -125,6 +126,7 @@ export const curatedNpcCatalog = [
   ...ezekielSandboxEntries,
   ...phosanisNightmareSandboxEntries,
   ...fightCavesJadSandboxEntries,
+  ...royalTitansSandboxEntries,
 ];
 
 // What the encounters draw that is not a monster to place, each with its
@@ -165,6 +167,26 @@ export const sandboxCatalogExclusions = {
   12205: "the Whisperer as she binds the player and walks after them: only drawn for that chase",
   12825: "the healing totem of a Colosseum modifier: it heals and never moves",
   14709: "the Doom of Mokhaiotl burrowed: the Doom himself under the floor, between his shield and his surfacing",
+  8339: "Xarpus feeding: he cannot be attacked, and his heals come from the exhumes of his own room's floor: he is fought in his own room",
+  8340: "Xarpus spits at tiles and leaves pools on his own room's floor, and his last phase is a stare over its quadrants: as above",
+  10767: "Xarpus feeding (Entry Mode): as above",
+  10768: "Xarpus (Entry Mode): as above",
+  10771: "Xarpus feeding (Hard Mode): as above",
+  10772: "Xarpus (Hard Mode): as above",
+  7851: "Dusk of the Grotesque Guardians, whom nothing harms while Dawn fights: the two change forms by each other's hitpoints, with the roof's rocks, lightning, spheres and prison: they are fought on their own roof",
+  7882: "Dusk of the Grotesque Guardians, alone: as above",
+  7855: "Dusk of the Grotesque Guardians, through the lightning: only drawn while it lasts, and cannot be attacked",
+  7883: "Dusk of the Grotesque Guardians, guarding Dawn: as his first form",
+  7886: "Dusk of the Grotesque Guardians, turning to take Dawn's essence: only drawn for the 6 ticks of it",
+  7887: "Dusk of the Grotesque Guardians, taking Dawn's essence: only drawn while he does, and cannot be attacked",
+  7888: "Dusk of the Grotesque Guardians, his last form: as his first form",
+  7889: "Dusk of the Grotesque Guardians, dead: only drawn as he crumbles",
+  7852: "Dawn of the Grotesque Guardians flies, out of melee's reach but a halberd's, and leaves and returns by the hitpoints of the two: as Dusk",
+  7853: "Dawn leaving and returning: only drawn as she does, and cannot be attacked",
+  7884: "Dawn, returned: as her first form",
+  7885: "Dawn, dead: only drawn as she crumbles",
+  12596: "Branda the Fire Queen stands beside her cave's strip and then on its end, and her walls, elementals, leap and Elemental Blast are that cave's: she is fought in the Royal Titans' own fight",
+  14147: "Eldric the Ice King: as above",
   7554: "the Great Olm's head is a loc in the wall of its chamber, drawn from the encounter, with a placeholder model as an NPC: it is fought in its own chamber",
   7555: "the Great Olm's left claw: as its head",
   7553: "the Great Olm's right claw: as its head",
