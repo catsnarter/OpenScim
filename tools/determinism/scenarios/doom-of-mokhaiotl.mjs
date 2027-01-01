@@ -148,7 +148,7 @@ export const scenarios = [
     name: "doom/run-delves-5-to-8",
     kind: DEEP,
     seed: 13,
-    ticks: 1500,
+    ticks: 2100, // The recorded burrow timing and dropped walk targets take this seed to victory at 1882.
     mechanics: { doomDelve: "5", doomRun: "on", infiniteHealth: true },
     ...rangedGear,
     script(tick, api) {
