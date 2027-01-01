@@ -101,6 +101,7 @@ import { archiveGuardianSandboxEntries } from "../archive-guardian/sandbox.js";
 import { ezekielSandboxEntries } from "../ezekiel/sandbox.js";
 import { phosanisNightmareSandboxEntries } from "../phosanis-nightmare/sandbox.js";
 import { fightCavesJadSandboxEntries } from "../fight-caves-jad/sandbox.js";
+import { royalTitansSandboxEntries } from "../royal-titans/sandbox.js";
 
 export const curatedNpcCatalog = [
   ...infernoSandboxEntries,
@@ -125,6 +126,7 @@ export const curatedNpcCatalog = [
   ...ezekielSandboxEntries,
   ...phosanisNightmareSandboxEntries,
   ...fightCavesJadSandboxEntries,
+  ...royalTitansSandboxEntries,
 ];
 
 // What the encounters draw that is not a monster to place, each with its
@@ -183,6 +185,8 @@ export const sandboxCatalogExclusions = {
   7853: "Dawn leaving and returning: only drawn as she does, and cannot be attacked",
   7884: "Dawn, returned: as her first form",
   7885: "Dawn, dead: only drawn as she crumbles",
+  12596: "Branda the Fire Queen stands beside her cave's strip and then on its end, and her walls, elementals, leap and Elemental Blast are that cave's: she is fought in the Royal Titans' own fight",
+  14147: "Eldric the Ice King: as above",
 };
 
 export const sandboxNpcCatalog = curatedNpcCatalog;
