@@ -12,6 +12,7 @@ export const combatAchievementBosses = [
   { monster: "Corrupted Hunllef", kinds: ["corrupted_hunllef"] },
   { monster: "Doom of Mokhaiotl", kinds: ["doom_of_mokhaiotl", "doom_of_mokhaiotl_deep"] },
   { monster: "Duke Sucellus", kinds: ["duke_sucellus", "duke_sucellus_awakened"], awakened: "duke_sucellus_awakened" },
+  { monster: "Grotesque Guardians", kinds: ["grotesque_guardians"] },
   { monster: "Leviathan", kinds: ["leviathan", "leviathan_awakened"], awakened: "leviathan_awakened" },
   { monster: "Mad Angel", kinds: ["mad_angel"] },
   { monster: "Maggot King", kinds: ["maggot_king"] },
@@ -31,6 +32,9 @@ export const combatAchievementBosses = [
   { monster: "Yama", kinds: ["yama_p3", "yama_p3_forfeit_breath", "yama_p3_glyphic", "yama_p3_sensory", "yama_p3_divine", "yama_p3_bloodied"], shared: false },
   { monster: "Fortis Colosseum", kinds: ["colosseum"], shared: false },
   { monster: "Fortis Colosseum", kinds: ["sol_heredit"], shared: false },
+  // The Theatre of Blood's fifth room on its own: the two of its tasks that are about his room alone are judged
+  // (client/encounters/xarpus/combatAchievements.js).
+  { monster: "Theatre of Blood", kinds: ["xarpus"], shared: false },
   // TzTok-Jad's wave (63) of the Fight Caves on its own: its tasks ask for the whole cave.
   { monster: "TzTok-Jad", kinds: ["fight_caves_jad"], shared: false },
 ];
