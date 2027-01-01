@@ -254,12 +254,12 @@ export function drawPlatform(scene, queue, s, time, camera) {
     for (const frames of scene.locRenderer.animatedLocFrameMeshes.values())
       for (const frame of frames) for (const command of frame) scene.tombFrames.add(command);
   }
-  // CACHE 2250. The transparent part of Ba-Ba's rock projects a long
+  // CACHE 2250 and 2251. The transparent part of Ba-Ba's rock projects a long
   // vertical streak across the pit. Retain the falling model and warning.
   let kept = 0;
   for (const c of queue.commands) {
     if (scene.tombFrames.has(c)) continue;
-    if (c.meshId?.startsWith("spotanim-2250-frame-") && c.meshId.endsWith("-transparent")) continue;
+    if (/^spotanim-225[01]-frame-.*-transparent$/.test(c.meshId)) continue;
     queue.commands[kept++] = c;
   }
   queue.commands.length = kept;

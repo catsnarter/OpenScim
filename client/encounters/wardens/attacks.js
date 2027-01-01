@@ -507,14 +507,14 @@ export function phantoms(f, c) {
     const source = f.side === "west" ? "Ba-Ba" : "Kephri";
     if (source === "Ba-Ba") {
       cue(c, source, "throw");
-      // OBS 2250 begins twenty cycles after the throw.
-      effect(c, { graphics: [graphic(2250, c.world.getPlayer().position, 20)] });
+      // OBS 2250 begins twenty cycles after the throw. Inferred: on
+      // Insanity it is 2251, the same rock on a faster sequence (CACHE).
+      effect(c, { graphics: [graphic(quick ? 2251 : 2250, c.world.getPlayer().position, 20)] });
       // OBS Outside, 11 group clears. Damage clusters six ticks after
       // 2250, so two rocks can be in flight at once during enrage. OBS
       // 11 hits of 20-37 at levels 150-305 under every protection prayer,
       // base 12.5-17.5 after scaling, so the roll is 13 to 17. Inferred:
-      // on Insanity the rock lands after four ticks. Its faster graphic
-      // 2251 is not in the room's cache group, so 2250 still shows.
+      // on Insanity the rock lands after four ticks.
       queue(f, c, quick ? 4 : 6, "Ba-Ba impact", [13, 17], [[...c.world.getPlayer().position]]);
     } else {
       // OBS 9577 and 1481 rise for three ticks. Inferred apex one

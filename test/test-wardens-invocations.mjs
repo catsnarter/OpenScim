@@ -20,7 +20,9 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       f.configureRunStart(options);
       const player = { position: [32, 41], size: 1 };
       const world = { getPlayer: () => player, getNpc: () => undefined };
-      const ctx = (tick) => ({ tick, world, tickEvents: { emit() {} }, spawnNpc() {}, despawnNpc() {} });
+      const rocks = []; // Ba-Ba's rock graphics, as thrown
+      const emit = (e) => rocks.push(...(e.graphics ?? []).map((g) => g.spotAnimId).filter((id) => id === 2250 || id === 2251));
+      const ctx = (tick) => ({ tick, world, tickEvents: { emit }, spawnNpc() {}, despawnNpc() {} });
 
       // OBS unobstructed west release. A faster pillar does not accelerate P1.
       for (let t = 1; t <= 38; t++) charge(f, ctx(t));
@@ -70,6 +72,7 @@ for (const [wardenSpeed, period] of Object.entries(speeds)) {
       } else {
         assert.equal(kephri, undefined);
         // Insanity's rocks land after four ticks, so the first is gone.
+        assert.equal(rocks.at(-1), period === 3 ? 2251 : 2250);
         assert.equal(f.pending.filter((h) => h.source === "Ba-Ba impact").length, period === 3 ? 1 : 2);
       }
     }

@@ -354,7 +354,7 @@ misses were passes through the tile on one tick, while two ticks on it hit
 8 times in 9. The 11 hits were 20-37 at levels 150-305 whatever the
 protection prayer, base 12.5-17.5, so the rock now rolls base 13-17 in
 place of 10-28. On Insanity it is inferred to land after four ticks
-instead of six; it still shows 2250, not the faster 2251.
+instead of six and to show 2251, the same rock on a faster sequence.
 
 The shield's bar (hp out of 140, counting damage taken) never fell while
 the shield stood, and no raid left it unhit for more than 10 ticks, so
@@ -722,7 +722,7 @@ Run `node test/test-wardens-audio.mjs` to check peak and sustained levels
 for the fourth wave, core, awakening, collapse, lightning and victory.
 This check excludes player sounds, music and sounds from animation frames.
 
-The 3D scene omits the transparent part of Ba-Ba's falling rock (2250)
+The 3D scene omits the transparent part of Ba-Ba's falling rock (2250, 2251)
 because it projects a vertical streak over the void. The opaque rock and
 the separate target warning remain. The ruins, pillars, rows, tile and
 void templates each have a distinct mesh source ID so they can stay in the
