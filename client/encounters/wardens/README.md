@@ -104,10 +104,12 @@ on the phantoms to add prayer switches and targeted impacts.
 
 | Setting | Options |
 | --- | --- |
-| Lightning | Off, Light (3 tiles per burst), Normal (6), Heavy (8) |
+| Lightning | Off, Light (3 tiles per burst), Normal (the fight's own, about 8), Heavy (8, never fewer) |
 | Phantoms | Off, Slow (every 8 ticks), Normal (every 5 ticks) |
 
-These are practice presets. The available recordings end before the last row.
+Light and Heavy are practice presets. Normal is the lightning of the
+rest of the enrage, inferred to go on unchanged: it is heaviest on a
+burst's first tick. The available recordings end before the last row.
 Each six-tick lightning burst marks three successive groups and strikes
 each group three ticks after its warning. Lightning can hit you once per
 burst. Other hazards resolve independently. A tile clear of lightning can
@@ -350,8 +352,9 @@ Ba-Ba's rock (2250) hit on the sixth tick: of 20 rocks with the recording
 player on the tile that tick, 11 hit then and none hit earlier. Most
 misses were passes through the tile on one tick, while two ticks on it hit
 8 times in 9. The 11 hits were 20-37 at levels 150-305 whatever the
-protection prayer, base 12.5-17.5, so the rock now rolls base 12-18 in
-place of 10-28.
+protection prayer, base 12.5-17.5, so the rock now rolls base 13-17 in
+place of 10-28. On Insanity it is inferred to land after four ticks
+instead of six; it still shows 2250, not the faster 2251.
 
 The shield's bar (hp out of 140, counting damage taken) never fell while
 the shield stood, and no raid left it unhit for more than 10 ticks, so
@@ -543,15 +546,22 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
 - OBS 9684 precedes the first warning by five ticks. Each six-tick
   burst has three warning ticks followed by three impact ticks.
   No tile repeated within a burst across 5,374 warnings (1446).
-  Practice uses observed burst counts and seeded tile selection.
   Of 884 eligible player positions immediately before a warning, 318
   were marked. Uniform sampling would predict about 145. West and east
-  neighbours were close to uniform. The inferred 2.5 selection weight
-  applies to the player's tile until drawn. Last row drills stay uniform.
-  Only [one clear](https://outside.wiki/laie/fight/1aBHM8OCUbpTnu9ffYNXmA)
-  reached bursts 19–21. Later counts are inferred. The burst counts
-  include a twelfth clear, [a duo on 15 December](https://outside.wiki/laie/fight/HZBO722IUL1TfbDWUIzAYA),
-  which reached burst 14.
+  neighbours were close to uniform.
+- Inferred: the lightning is not aimed. It comes from 38 overlapping
+  three-by-three zones, clipped to the floor, which cover the middle
+  tiles more often than the edges. By south-west tile, x going up by
+  two: y 43 and y 41, x 22 to 40; y 39, x 24 to 38; y 37, x 26 to 36;
+  y 36, x 28 to 34. The first and last zones at y 41, 39 and 37 leave
+  out their outer corner. Each warning tick goes through the zones in
+  that order and strikes each with chance c / (c + 1), where c counts
+  the 18-tick row periods since the first warning (12 on Insanity): 0,
+  then 1/2, 2/3 and on. After three zones struck in a row the next is
+  passed over, and after three passed over the next is struck, so the
+  first three bursts strike every fourth zone, nine in all. A struck
+  zone marks one of its standing tiles, evenly; a tile already marked
+  in the burst adds nothing. The last row keeps the same rule.
 - OBS lightning is 7 to 11 scaled by raid level (80 of 81 hits at levels
   150 to 440), evenly spread.
 - OBS three players occupied a second strike tile within the same burst
@@ -561,12 +571,16 @@ See also [nepp's three-player clear](https://outside.wiki/nepp/fight/0BroP9WsrWe
   Every 18 ticks another row breaks over four ticks, starting with a
   group that includes the centre tile. Collision changes with each
   group. The fragments follow the three-tick 2228 flight toward (32, 10).
+  A player on a tile as it falls takes 12 to 15 scaled by raid level and
+  is pushed one tile south-west, or where there is no floor there south,
+  or south-east at a row's west end (inferred).
   Across 56 complete rows, none of the 922 neighbouring pairs away
   from the centre fell together. The simulator draws each next batch
   using the frequencies recorded for that neighbour's previous batch.
 - [Insanity](https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies#The_Wardens)
   speeds up the final phase. Practice infers an opening of four ticks
-  and two lightning bursts between rows instead of three. It retains
+  and two lightning bursts between rows instead of three, so the
+  lightning thickens sooner. It retains
   the [six-tick dodge cycle](https://www.reddit.com/r/ironscape/comments/1u0a9s7/toa_insanity_help/).
 
 ### Energy Siphon timing
@@ -742,10 +756,11 @@ time between successive scene builds.
   Standard's from one (ziron_zillr zkE0): the first slam, slower slam clips
   and graphics, and seven ticks becoming six below half health. Overclocked
   is unrecorded and takes Standard's clips and first slam. Zebak's phantom
-  switched style on 27% of spits; the 0.3 chance and its damage range
-  are inferred from group clears near raid level 300. The order of tiles
-  within a row, displacement, lightning
-  placement and density after the first 21 bursts are inferred.
+  switched style on 27% of spits; the chance is inferred to rise with
+  the run of one style (0.2, 0.23, 0.26, 0.29, 0.34, then 0.41 from six),
+  and its damage range is inferred from group clears near raid level 300.
+  The order of tiles within a row, the push off a falling tile and its
+  damage, and the lightning's zones and chances are inferred.
   No recording shows anyone hit by the shockwave.
 - Solo practice omits team mechanics, path levels and supply selection.
   The level-zero regression keeps the original non-raid potions. Run

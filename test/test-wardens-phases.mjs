@@ -13,7 +13,7 @@ const { enrageEffects, pillarEffects, siphon, wardensAudio } =
   await import("../client/encounters/wardens/effects.js");
 const { cue } = await import("../client/encounters/wardens/actors.js");
 const { WardensEncounter } = await import("../client/encounters/wardens/encounter.js");
-const { charge, plinth, shield, impacts, queue, enrage, slam, phantoms, fallingPillar, shockwave } =
+const { charge, plinth, shield, impacts, queue, enrage, slam, phantoms, fallingPillar, shockwave, lightningZones } =
   await import("../client/encounters/wardens/attacks.js");
 const { layouts, displaceFromSkulls, finalFloor } = await import("../client/encounters/wardens/floor.js");
 // TABLE base levels and WIKI scaling. No additional levels from toggles.
@@ -434,7 +434,7 @@ for (const returnToTile of [false, true]) {
     assert.deepEqual(landed.map((h) => h.source), hit ? ["Ba-Ba impact"] : []);
     // OBS base 12.5-17.5 under every prayer; typeless, so protection is ignored.
     for (const h of landed) assert.equal(h.attackType, "typeless");
-    for (const h of landed) assert.deepEqual(h.baseDamage, [12, 18].map((v) => scaleToaDamage(v, f.raid)));
+    for (const h of landed) assert.deepEqual(h.baseDamage, [13, 17].map((v) => scaleToaDamage(v, f.raid)));
   }
 }
 // WIKI Tumeken P2 leads to Akkha and Kephri. Test both invocations
@@ -702,7 +702,7 @@ for (const [index, wardenRoute] of ["west", "east"].entries()) {
 for (const [lastLightning, count] of [
   ["off", 0],
   ["light", 3],
-  ["normal", 6],
+  ["normal", null],
   ["heavy", 8],
 ]) {
   const row = new WardensEncounter();
@@ -717,7 +717,10 @@ for (const [lastLightning, count] of [
     row.tick = tick;
     enrage(row, { tick });
   }
-  assert.equal(new Set(row.recent).size, count);
+  // Normal is the game's own walk over the zones, so its count varies.
+  if (count === null) assert.ok(row.recent.length >= 1 && row.recent.length <= 9);
+  else assert.equal(new Set(row.recent).size, count);
+  assert.equal(new Set(row.recent).size, row.recent.length);
   assert.equal(row.getSnapshot().state.collapseAt, null);
 }
 const fight = new WardensEncounter();
@@ -825,6 +828,9 @@ const collapseCtx = {
   world: { getPlayer: () => runner },
   teleportPlayer(p) {
     pushed++;
+    // South-west, or south-east where the next row has no tile there.
+    assert.equal(p[1], runner.position[1] - 1);
+    assert.equal(p[0], runner.position[0] + (runner.position[1] > 39 ? -1 : 1));
     runner.position = p;
   },
 };
@@ -841,13 +847,16 @@ for (let tick = 1; tick <= 150; tick++) {
   previous = live.size;
   const step = (tick - 1) % 6;
   if (step < 3) {
-    const hit = fight.pending.find((h) => h.source === "Red lightning" && h.due === tick + 3);
+    const marked = fight.pending.find((h) => h.source === "Red lightning" && h.due === tick + 3)?.tiles ?? [];
     assert.ok(
-      hit.tiles.every(
-        ([x, y]) => live.has([x, y].join(",")) || (fight.fall?.y === y && fight.fall.at[x] === tick),
-      ),
+      marked.every(([x, y]) => live.has([x, y].join(",")) || (fight.fall?.y === y && fight.fall.at[x] === tick)),
     );
-    if (tick <= 3) assert.equal(hit.tiles.length, [9, 7, 6][step]);
+    // The first three bursts strike every fourth zone: nine, a tile each.
+    if (tick <= 18) {
+      const nine = lightningZones.filter((_, i) => i % 4 === 3).flat().map(String);
+      assert.ok(marked.length <= 9 && marked.every((tile) => nine.includes(String(tile))));
+    }
+    if (tick === 1) assert.ok(marked.length >= 6);
     assert.equal(new Set(fight.recent).size, fight.recent.length);
   }
   impacts(fight, { ...collapseCtx, tick });

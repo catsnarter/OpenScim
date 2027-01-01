@@ -229,6 +229,7 @@ export class WardensEncounter {
     this.casts = this.phantomShots = 0;
     this.akkhaStyle = "range";
     this.zebakStyle = null;
+    this.zebakRun = 0;
     this.brokenAt = null;
     this.dormantAt = this.defeatedAt = this.backdropAt = null;
     // A full fight puts the statue to sleep 15 ticks before the shield

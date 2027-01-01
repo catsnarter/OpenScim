@@ -473,11 +473,14 @@ export function phantoms(f, c) {
     const source = f.side === "west" ? "Zebak" : "Akkha";
     if (source === "Zebak") {
       // OBS the style changed on 125 of 461 consecutive spits (27%) in
-      // 12 distinct clears, 15 of 39 solo. Inferred 0.3.
+      // 12 distinct clears, 15 of 39 solo. Inferred: the chance rises with
+      // the run of one style, from 0.2 after one to 0.41 after six or more.
       const flip = { range: "magic", magic: "range" };
+      const change = [0.2, 0.23, 0.26, 0.29, 0.34, 0.41][Math.min(f.zebakRun, 6) - 1];
       const style = !f.zebakStyle
         ? f.random() < 0.5 ? "range" : "magic"
-        : f.random() < 0.3 ? flip[f.zebakStyle] : f.zebakStyle;
+        : f.random() < change ? flip[f.zebakStyle] : f.zebakStyle;
+      f.zebakRun = style === f.zebakStyle ? f.zebakRun + 1 : 1;
       f.zebakStyle = style;
       if (f.config.wardenHints) say(c, source, style.toUpperCase());
       spit(c, style);
@@ -509,8 +512,10 @@ export function phantoms(f, c) {
       // OBS Outside, 11 group clears. Damage clusters six ticks after
       // 2250, so two rocks can be in flight at once during enrage. OBS
       // 11 hits of 20-37 at levels 150-305 under every protection prayer,
-      // base 12.5-17.5 after scaling; the 12-18 bounds are inferred.
-      queue(f, c, 6, "Ba-Ba impact", [12, 18], [[...c.world.getPlayer().position]]);
+      // base 12.5-17.5 after scaling, so the roll is 13 to 17. Inferred:
+      // on Insanity the rock lands after four ticks. Its faster graphic
+      // 2251 is not in the room's cache group, so 2250 still shows.
+      queue(f, c, quick ? 4 : 6, "Ba-Ba impact", [13, 17], [[...c.world.getPlayer().position]]);
     } else {
       // OBS 9577 and 1481 rise for three ticks. Inferred apex one
       // tile toward the platform from the phantom's centre.
@@ -545,9 +550,25 @@ function breakingRow(f, tick) {
   }
   return { y: f.edge, start: tick, at };
 }
+// Inferred: red lightning is not aimed. It comes from 38 overlapping 3x3
+// zones, clipped to the floor and listed by south-west tile. The zones on
+// the floor's sloping edges leave out their outer corner.
+export const lightningZones = [];
+for (const [y, from, to] of [
+  [43, 22, 40],
+  [41, 22, 40],
+  [39, 24, 38],
+  [37, 26, 36],
+  [36, 28, 34],
+])
+  for (let x = from; x <= to; x += 2) {
+    const corner = y > 36 && y < 43 && (x === from || x === to) ? key([x === from ? x : x + 2, y + 2]) : null;
+    lightningZones.push(
+      finalFloor.filter((p) => p[0] >= x && p[0] <= x + 2 && p[1] >= y && p[1] <= y + 2 && key(p) !== corner),
+    );
+  }
 export function enrage(f, c) {
   const before = { edge: f.edge, fall: f.fall, tick: c.tick - 1 };
-  const occupied = f.lastRow ? null : key(c.world.getPlayer().position);
   if (c.tick === f.lightningAt - 3) cue(c, "restored", "roar"); // OBS 9685
   if (c.tick === f.collapseAt && f.edge > 37) {
     f.fall = breakingRow(f, c.tick);
@@ -560,9 +581,12 @@ export function enrage(f, c) {
     const player = c.world.getPlayer();
     const [x, y] = player.position;
     if (y === f.edge && f.fall.at[x] === c.tick) {
+      // Inferred: the push goes south-west, or to the tile of the next
+      // row nearest that one: south, then south-east at a row's west end.
       const limit = Math.floor(rowWidth(y - 1) / 2);
-      c.teleportPlayer([Math.min(32 + limit, Math.max(32 - limit, x)), y - 1], player.facing);
-      queue(f, c, 0, "Collapsing floor", [10, 18]);
+      const to = [x - 1, x, x + 1].find((a) => Math.abs(a - 32) <= limit);
+      c.teleportPlayer([to, y - 1], player.facing);
+      queue(f, c, 0, "Collapsing floor", [12, 15]); // Inferred roll
     }
     if (c.tick === f.fall.start + 3) f.edge--;
   }
@@ -572,63 +596,45 @@ export function enrage(f, c) {
   const step = elapsed % 6;
   if (elapsed >= 0 && step < 3) {
     if (!step) f.recent = [];
-    // OBS upper medians by six-tick burst across twelve distinct Outside
-    // clears, HZBO722IUL1TfbDWUIzAYA the twelfth. Only 1aBHM8OCUbpTnu9ffYNXmA
-    // reached the last three below.
-    const counts = [
-      [9, 7, 6],
-      [9, 8, 7],
-      [9, 8, 6],
-      [17, 15, 14],
-      [18, 15, 11],
-      [18, 13, 11],
-      [21, 16, 12],
-      [16, 12, 10],
-      [15, 13, 9],
-      [17, 13, 9],
-      [16, 11, 9],
-      [17, 11, 10],
-      [17, 11, 8],
-      [12, 8, 6],
-      [11, 8, 6],
-      [12, 8, 7],
-      [11, 7, 5],
-      [12, 7, 4],
-      [8, 6, 9],
-      [6, 5, 2],
-      [7, 5, 2],
-    ];
     // OBS both new duos: warnings can coincide with tile removal,
     // never later. Sample before the current batch falls.
-    const pool = finalFloor.filter((p) => supported(p, before) && !f.recent.includes(key(p)));
+    const standing = (p) => supported(p, before);
+    const tiles = [];
+    const mark = (tile) => {
+      if (!tile || f.recent.includes(key(tile))) return;
+      tiles.push(tile);
+      f.recent.push(key(tile));
+    };
     // Inferred practice counts. Leave at least one tile clear per burst.
     const practice = f.lastRow
       ? { off: 0, light: 1, heavy: step === 2 ? 2 : 3 }[f.config.lastLightning]
       : undefined;
-    // Index the density by the remaining floor. Insanity reaches the
-    // next row a burst sooner. Retain the recorded first and last bursts.
-    const burst = Math.floor(elapsed / 6);
-    const density = f.fast ? 3 * Math.floor(burst / 2) + 2 * (burst % 2) : burst;
-    const count =
-      practice ??
-      (f.lastRow ? undefined : counts[density]?.[step]) ??
-      Math.ceil(pool.length * 0.22);
-    // OBS 318 of 884 eligible player positions marked vs 145.3 expected
-    // uniformly. Adjacent tiles had no such excess. Inferred weight 2.5
-    // before sampling without replacement. Keep drill presets uniform.
-    const tiles = [];
-    let target = pool.findIndex((p) => key(p) === occupied);
-    while (pool.length && tiles.length < count) {
-      const roll = f.random() * (pool.length + (target < 0 ? 0 : 1.5));
-      const index = roll < pool.length ? Math.floor(roll) : target;
-      tiles.push(pool.splice(index, 1)[0]);
-      if (index === target) target = -1;
-      else if (index < target) target--;
+    if (practice !== undefined) {
+      const pool = finalFloor.filter((p) => standing(p) && !f.recent.includes(key(p)));
+      while (pool.length && tiles.length < practice) mark(pool.splice(Math.floor(f.random() * pool.length), 1)[0]);
+    } else {
+      // Inferred: every warning tick walks the zones in order and strikes
+      // each with chance c / (c + 1), where c counts the row periods since
+      // the first warning: nothing at first, then 1/2, 2/3 and on. After
+      // three zones struck in a row the next is passed over, and after
+      // three passed over the next is struck, so the first three bursts
+      // (two on Insanity) strike every fourth zone. A struck zone marks one
+      // of its standing tiles, evenly; one already marked in the burst adds
+      // nothing. The last row is reached in the eighth period.
+      const cycle = Math.floor((elapsed - step) / (f.fast ? 12 : 18)) + (f.lastRow ? 7 : 0);
+      let run = 0; // struck in a row, or passed over if negative
+      for (const zone of lightningZones) {
+        const strike = run <= -3 || (run < 3 && f.random() < cycle / (cycle + 1));
+        run = strike ? Math.max(run, 0) + 1 : Math.min(run, 0) - 1;
+        if (!strike) continue;
+        const open = zone.filter(standing);
+        mark(open[Math.floor(f.random() * open.length)]);
+      }
     }
     // OBS 81 hits at raid levels 150-440: all but one (13 at 300) are
     // exactly 7 to 11 scaled, evenly spread.
-    if (tiles.length) queue(f, c, 3, "Red lightning", [7, 11], tiles, "typeless", { lightningBurst: burst });
-    f.recent.push(...tiles.map(key));
+    if (tiles.length)
+      queue(f, c, 3, "Red lightning", [7, 11], tiles, "typeless", { lightningBurst: Math.floor(elapsed / 6) });
   }
   return breaking && Object.values(f.fall.at).includes(c.tick);
 }
