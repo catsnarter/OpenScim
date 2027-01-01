@@ -44433,6 +44433,7 @@ var K_ = {
   bleed: "bleed",
   absorb: "absorb",
   shield: "shield",
+  shieldMax: "shieldMax",
 };
 var q_ = [7, 4, 7, 6, 5, 6, 7, 6, 7, 7];
 var Z_ = [9, 7, 9, 8, 8, 8, 9, 7, 9, 9];
@@ -61408,6 +61409,8 @@ var lZ = {
   // CACHE: hitsplat 18 (OBS: type 18 in recordings; it picks hitsplat 34 by varbit 10236), sprite 1419: damage to a
   // shield, as Verzik Vitur's in her first phase.
   shield: "/assets/ui/hitsplat-shield.png",
+  // CACHE: hitsplat 44 again, the sprite absorb has (4556): in the game it is the player's max hit on a shield.
+  shieldMax: "/assets/ui/hitsplat-absorb.png",
 };
 function oZ() {
   return (
