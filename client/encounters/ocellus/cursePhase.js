@@ -108,7 +108,7 @@ export class CursePhase {
     this.e.void.updateArena();
     // inferred: a player under him then is put beside him (no recording shows one there).
     const player = context.world.getPlayer();
-    if (player.alive && edgeDistance(boss.position, bossSize, player.position) === 0) context.teleportPlayer(this.standable(player.position));
+    if (player.alive && edgeDistance(boss.position, bossSize, player.position) === 0) context.teleportPlayer(this.standable(player.position), undefined, undefined, { keepWalk: true });
     boss.untargetable = false;
     // WIKI: Defence 166 (to 150 at the least), ranged and magic defence +100.
     const stats = boss.formulaStats;
