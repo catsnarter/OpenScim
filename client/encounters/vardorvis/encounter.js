@@ -19,12 +19,16 @@ import { createSeededRandom } from "../../engine/random.js";
 import { isCorrectProtectionPrayer } from "../../engine/damage.js";
 import { CollisionFlag, createCollisionMap } from "../../engine/collision.js";
 import { getArenaCollisionMap } from "../../engine/arena.js";
+import { areFootprintsOverlapping } from "../../engine/attackRange.js";
+import { canNpcActAtTick, isNpcHeldInPlace } from "../../engine/npcState.js";
+import { createOccupancyStepCheck } from "../../engine/occupancy.js";
 import { clearPlayerAttackTarget } from "../../engine/playerAttack/launch.js";
 import { rollNpcAttack, isNpcInAttackRange } from "../shared/npcAttack.js";
-import { getNpcPursuitMoves } from "../shared/npcMovement.js";
+import { canFootprintStepInArena, getNpcPursuitMoves } from "../shared/npcMovement.js";
 import { buildNpcProjectileVisual, healNpc } from "../shared/npcHelpers.js";
 import { emitInfernoNpcAttack, emitInfernoVisual } from "../inferno/events.js";
 import { vardorvisCombatAchievements } from "./combatAchievements.js";
+import { vardorvisLoadouts } from "./loadouts.js";
 import { readVardorvisTakeover, vardorvisKindOf } from "./takeover.js";
 
 export const vardorvisKind = "vardorvis";
@@ -82,6 +86,13 @@ const attackTicks = 5; // WIKI, OBS
 const firstAttackTicks = 1; // OBS: his first slot, after the first hit on him
 const slashDelayTicks = 1; // OBS: a slash lands a tick later
 const runSteps = 2; // OBS: he runs
+// WIKI: "he is able to chase after players with routefinding". A search over
+// his 2 x 2's south-west tile, its neighbours in the order of the player's
+// pathfinder (engine/playerMovement.js), to the nearest tile he reaches his
+// target from. The arena has 121 tiles; the limit only ends a search that
+// cannot. inferred.
+const routeNeighbours = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+const routeSearchLimit = 1024;
 const meleePrayerReduction = { type: "reduce", value: 0.25 }; // WIKI: a quarter through Protect from Melee
 const throwTicks = 3; // OBS: tendrils rise, wind up a tick later, throw 3 ticks after rising
 const axeSteps = [2, 2, 2, 1]; // OBS: tiles a tick
@@ -95,10 +106,8 @@ const bleed = { hits: [6, 11, 16], afterRun: 2 }; // the damage of a hit is the 
 // OBS: the eight edge quadrants of the arena (3 x 3, south-west tiles).
 const tendrilAnchors = [[35, 25], [35, 30], [40, 30], [45, 30], [45, 25], [45, 20], [40, 20], [35, 20]];
 // The head rides on the first slot at least 5 ticks after an axe set on which
-// the player is in his reach, once he is below 570 (OBS). It came with 32 of
-// the 49 axe sets in four logged fights (OBS); the chance is that share.
+// the player is in his reach, once he is below 570 (OBS). The chance is the version's.
 const headRideTicks = 5; // RSPSApp, OBS
-const headChance = 32 / 49; // OBS, four fights
 const headFlightTicks = 3; // OBS
 const headPrayerDrain = 10; // WIKI, OBS
 const headDisableTicks = 3; // WIKI, OBS
@@ -131,14 +140,19 @@ const deathTicks = 4; // OBS
 // to 9 axe sets between two strangles (44 of 44; 2 sets 11 times), and 79
 // strangles in the 323 sets that fell due with two behind them: the chance is
 // that share. (Four earlier fights had 10 in 57 sets, with RSPSApp's "never
-// twice running".) None came above 516 hitpoints. It comes on his next
+// twice running".) It never follows a set that brought a head (1 of 83
+// strangles did, in 33 recorded fights of both versions): so the version's
+// chance is of the sets that brought none. None came above 516 hitpoints. It comes on his next
 // slot, whose slash still lands (OBS). Two ticks later he holds the player
 // (OBS), who cannot move or attack and must destroy every spore of the
-// overlay within the version's window. The first strangle has 4 spores, each later
+// overlay within the version's window. OBS (88 strangles in 34 recorded
+// fights, both versions): no head and no dart comes with a strangle or while it holds:
+// none from its slot until he has let go. Often a
+// head then comes with his first slash after it (post-quest 21 of 31, awakened
+// 51 of 55), beside the next set's own. The first strangle has 4 spores, each later
 // one more, up to 6 (WIKI, OBS). The next axes come 3 ticks after the player
 // is let go (OBS: three escapes).
 export const strangle = {
-  chance: 79 / 323,
   axeSetsBetween: 2,
   holdTicks: 2,
   spores: [4, 6],
@@ -229,6 +243,7 @@ export const versions = {
     // floor is the user's choice, until more are logged.
     spikeDamage: [20, 26],
     strangleWindowTicks: 5, // WIKI
+    strangleSlotTicks: attackTicks, // OBS: his slots go on 5 ticks apart: he slashes 5 and 10 ticks after it (33 of 33)
     strangleDamage: [15, 25], // WIKI "~25"; RSPSApp rolls 60% of it to all of it: inferred
     // WIKI: one dart above 500 hitpoints, two above 130, three below. OBS (36
     // kills of December 2026): one down to two thirds of his hitpoints, not
@@ -236,6 +251,11 @@ export const versions = {
     // (74 pairs from 466 to 131). 16 single darts are logged below that too,
     // which may be pairs whose second animation the recorder did not see.
     dartCount: (hp) => (hp > 466 ? 1 : hp > 130 ? 2 : 3),
+    // OBS (19 kills, 32 strangles; the shares of the sets below 570): a head with 59 of 149 axe sets, a strangle after
+    // 31 of the 70 without one (two sets or more after the last), a head after 21 of 31 strangles.
+    headChance: () => 59 / 149,
+    strangleChance: 31 / 70,
+    headAfterStrangleChance: 21 / 31,
     magicHeadChance: 0, // WIKI, OBS: the head's gaze is ranged
     headPairsBelowHp: 0,
   },
@@ -267,6 +287,8 @@ export const versions = {
     bleedDamage: 5, // WIKI
     spikeDamage: [32, 40], // WIKI: up to 40; the floor is the post-quest 20 of 25, scaled: inferred
     strangleWindowTicks: 3, // WIKI
+    // OBS: his next slash lands 4 ticks after the strangle's slot (52 of 52), so its slot is 3 after it; then every 5.
+    strangleSlotTicks: 3,
     strangleDamage: [24, 40], // WIKI "~40"; the floor as the post-quest one: inferred
     // OBS (145 sets of darts): one in every set at 67% of his hitpoints and
     // above, two in most below (8 of 10 from 62 to 66%); three in most below
@@ -278,6 +300,11 @@ export const versions = {
     // his first slot 23 or 24 ticks after the last (two darts put his slots
     // a tick later: 27 apart, never 22), unless a head is due. Every time.
     darts: { firstTicks: 26, cooldownTicks: 24, chance: 1, belowHp: Infinity },
+    // OBS (14 fights, 52 strangles; as the post-quest ones, above): a head with 48 of 129 sets down to half his
+    // hitpoints and 99 of 166 below, a strangle after 52 of the 148 without one, a head after 48 of 52 strangles.
+    headChance: (hp) => (hp > 700 ? 48 / 129 : 99 / 166),
+    strangleChance: 52 / 148,
+    headAfterStrangleChance: 48 / 52,
     // WIKI: the head "may use a magic attack"; OBS: 19 of 77 single gazes
     // were magic. Below half his hitpoints it launches a magic and a ranged
     // projectile 1 tick apart, in a random order (WIKI; OBS: the first pair
@@ -316,6 +343,8 @@ class VardorvisEncounter {
     this.tendrils = []; // { actor, dir, throwTick }
     this.axes = new Map(); // id -> { actor, dir, step }
     this.headDueTick = null; // a head rides on the first slash from this tick
+    this.setHasHead = false; // the last axe set's head has come, or is due
+    this.headWaits = false; // a head comes with his first slash after the strangle
     this.heads = []; // { actor, impactTick, style, last }: a pair is two entries of one head
     this.cracks = []; // { tick, tiles }
     this.lastDartTick = -Infinity;
@@ -328,6 +357,7 @@ class VardorvisEncounter {
     this.strangleDue = false; // the next slot is a strangle
     this.held = null; // { start, holdTick, failTick, spores, endTick }
     this.strangles = 0;
+    this.strangleSlashTick = -Infinity; // his slash while the last strangle held
     this.axeSetsSinceStrangle = strangle.axeSetsBetween;
     this.setBarrier(false);
     if (this.takeover) this.restore(this.takeover);
@@ -346,7 +376,9 @@ class VardorvisEncounter {
     this.darts = takeover.darts && { ...takeover.darts, side: takeover.darts.side ?? Math.floor(this.random() * 4) };
     this.bleed = takeover.bleed && { end: takeover.bleed.end, due: new Set(takeover.bleed.due) };
     this.cracks = takeover.cracks.map(({ tick, tiles }) => ({ tick, tiles: tiles.map((tile) => [...tile]) }));
-    if (takeover.headRollTick !== null && this.random() < headChance) this.headDueTick = takeover.headRollTick;
+    if (takeover.headRollTick !== null) this.rollHead(takeover.headRollTick, takeover.boss.hp);
+    if (takeover.headAfterStrangle) this.headWaits = this.random() < this.version.headAfterStrangleChance;
+    if (takeover.setBroughtHead) this.setHasHead = true;
     const actors = [];
     const visuals = { animations: [], projectiles: [], graphics: [] };
     for (const { position, dir, throwTick } of takeover.tendrils) {
@@ -486,10 +518,11 @@ class VardorvisEncounter {
     }
     this.heads = this.heads.filter((h) => h.impactTick > context.tick);
     if (boss?.alive && this.nextAxesTick !== null && context.tick >= this.nextAxesTick) {
-      if (boss.vitals.hp < this.version.specialsHp && this.axeSetsSinceStrangle >= strangle.axeSetsBetween && this.random() < strangle.chance) {
+      if (boss.vitals.hp < this.version.specialsHp && this.axeSetsSinceStrangle >= strangle.axeSetsBetween && !this.setHasHead && this.random() < this.version.strangleChance) {
         this.strangleDue = true;
         this.nextAxesTick = null;
         this.axeSetsSinceStrangle = 0;
+        this.headWaits = this.random() < this.version.headAfterStrangleChance;
       } else {
         this.axeSetsSinceStrangle += 1;
         this.raiseTendrils(boss, context, hits, at, player);
@@ -533,7 +566,7 @@ class VardorvisEncounter {
       // ground) or may instead launch a crack under the player". OBS: out of
       // reach with a free way to the player, he cracks (two of two). So he
       // darts when he is stuck: out of reach on a slot after two ticks in
-      // which he could not step towards the player (behind a pillar).
+      // which he had no route to the player (routeTowards) or was held.
       // Inferred: no catch-up dart has been logged yet.
       const player = context.world.getPlayer();
       const inReach = player && isNpcInAttackRange(npc, player, 1);
@@ -545,14 +578,21 @@ class VardorvisEncounter {
           return [{ npcId: npc.id, path: [landing.tile] }];
         }
       }
-      // He runs: two pursuit steps a tick.
+      // He runs: two steps a tick, along his route (routeTowards). From under
+      // his target he steps out as any monster does.
+      const target = npc.combat.targetId === null ? undefined : context.world.actors.get(npc.combat.targetId);
       const path = [];
-      let at = npc;
-      for (let n = 0; n < runSteps; n++) {
-        const step = getNpcPursuitMoves(at, { ...context, random: this.random })[0]?.path[0];
-        if (!step) break;
-        path.push(step);
-        at = { ...npc, position: step };
+      if (target && areFootprintsOverlapping(npc, target)) {
+        let at = npc;
+        for (let n = 0; n < runSteps; n++) {
+          const step = getNpcPursuitMoves(at, { ...context, random: this.random })[0]?.path[0];
+          if (!step) break;
+          path.push(step);
+          at = { ...npc, position: step };
+        }
+      } else if (target?.alive && !isNpcInAttackRange(npc, target, 1) && canNpcActAtTick(npc, context.tick)
+        && !context.world.getPlayers().some((each) => isNpcHeldInPlace(npc, each, context.tick))) {
+        path.push(...this.routeTowards(npc, target, context));
       }
       this.stuckTicks = !inReach && path.length === 0 ? this.stuckTicks + 1 : 0;
       return path.length ? [{ npcId: npc.id, path }] : [];
@@ -564,6 +604,30 @@ class VardorvisEncounter {
     const [x, y] = npc.position;
     const path = Array.from({ length }, (_, n) => [x + axe.dir[0] * (n + 1), y + axe.dir[1] * (n + 1)]);
     return [{ npcId: npc.id, path }];
+  }
+  // His route to the nearest tile he reaches `target` from (routeNeighbours):
+  // its first steps, as many as he runs; none when there is no such tile.
+  routeTowards(npc, target, context) {
+    const isStepUnblocked = createOccupancyStepCheck(context.world.occupancy);
+    const canStep = (from, to) => canFootprintStepInArena(from, to, { width: npc.size, height: npc.size })
+      && (npc.passThruNpcs === true || isStepUnblocked(from, to, npc.size));
+    const cameFrom = new Map([[key(npc.position), null]]);
+    const queue = [npc.position];
+    for (let n = 0; n < queue.length && n < routeSearchLimit; n++) {
+      const at = queue[n];
+      if (n > 0 && isNpcInAttackRange({ ...npc, position: at }, target, 1)) {
+        const route = [];
+        for (let tile = at; tile; tile = cameFrom.get(key(tile))) route.unshift(tile);
+        return route.slice(1, 1 + runSteps);
+      }
+      for (const [dx, dy] of routeNeighbours) {
+        const next = [at[0] + dx, at[1] + dy];
+        if (cameFrom.has(key(next)) || !canStep(at, next)) continue;
+        cameFrom.set(key(next), at);
+        queue.push(next);
+      }
+    }
+    return [];
   }
   processNpcTick(npc, context) {
     const idle = { environmentalDamages: [] };
@@ -592,7 +656,11 @@ class VardorvisEncounter {
       this.crack(context, [[...player.position, 0]]);
       return idle;
     }
-    if (this.isHeadDue(npc, context.tick)) {
+    // The head that waited for the strangle to end does not hold a dart back (OBS: the darts come first, then it with the slash after them).
+    if (this.headWaits && !this.isStrangling(context.tick)) {
+      this.headWaits = false;
+      this.raiseHead(npc, context);
+    } else if (this.isHeadDue(npc, context.tick)) {
       this.headDueTick = null;
       this.raiseHead(npc, context);
     }
@@ -602,7 +670,10 @@ class VardorvisEncounter {
     });
     // OBS: the strangle comes on a slot; its slash lands as any other.
     const strangling = this.strangleDue;
-    if (strangling) this.startStrangle(context);
+    if (strangling) {
+      this.startStrangle(context);
+      npc.combat.nextActionTick = this.strangleSlashTick = context.tick + this.version.strangleSlotTicks;
+    }
     emitInfernoNpcAttack(context, { actor: npc, target: player, clipId: strangling ? "strangleStart" : "attack", kind: strangling ? "vardorvis_strangle" : "vardorvis_melee", impactDelayTicks: slashDelayTicks });
     npc.combat.lastAttackTick = context.tick;
     return { environmentalDamages: [], npcAttacks: [{ ...attack, prayerReduction: meleePrayerReduction }] };
@@ -634,16 +705,25 @@ class VardorvisEncounter {
         { actorId: actor.id, clipId: "windup", delayCycles: 30 }, // OBS: a tick later
       ] });
     }
-    if (this.headDueTick === null && this.random() < headChance) this.headDueTick = context.tick + headRideTicks;
+    this.rollHead(context.tick + headRideTicks, boss.vitals.hp);
+  }
+  // Whether a head comes with the axe set just risen, on his first slash from `dueTick`.
+  rollHead(dueTick, hp) {
+    if (this.headDueTick === null && this.random() < this.version.headChance(hp)) this.headDueTick = dueTick;
+    this.setHasHead = this.headDueTick !== null;
+  }
+  // From a strangle falling due until he lets go, the slash he makes meanwhile included: no head and no dart (strangle, above).
+  isStrangling(tick) {
+    return this.strangleDue || this.held !== null || tick <= this.strangleSlashTick;
   }
   isHeadDue(boss, tick) {
-    return this.headDueTick !== null && tick >= this.headDueTick && boss.vitals.hp < this.version.specialsHp;
+    return !this.isStrangling(tick) && this.headDueTick !== null && tick >= this.headDueTick && boss.vitals.hp < this.version.specialsHp;
   }
   // The version's darts: below its hitpoints, from a number of ticks into
   // the fight, at most so often, not while a head is due, by its chance.
   wantsDart(boss, tick) {
     const darts = this.version.darts;
-    return boss.vitals.hp < darts.belowHp && tick - this.fightStart >= darts.firstTicks && tick - this.lastDartTick >= darts.cooldownTicks
+    return !this.isStrangling(tick) && boss.vitals.hp < darts.belowHp && tick - this.fightStart >= darts.firstTicks && tick - this.lastDartTick >= darts.cooldownTicks
       && !this.isHeadDue(boss, tick) && (darts.chance >= 1 || this.random() < darts.chance);
   }
   // His 2 x 2 beside the player on `side`, or the side opposite, or the other two; it must stand on the floor.
@@ -759,6 +839,7 @@ class VardorvisEncounter {
     this.strangleDue = false;
     this.nextAxesTick = null;
     this.headDueTick = null;
+    this.headWaits = false;
     if (completionOwnership !== "encounter-owned") return;
     this.outcome = { phase: "resolving", decisiveTick: defeat.tick, completionTick: defeat.tick + deathTicks, primaryActorId: bossActorId, completionActorIds: [bossActorId] };
   }
@@ -880,6 +961,8 @@ export const vardorvisDefinition = {
     fightStartCountdown: false,
     collision: { mode: "auto", seed: playerStart },
     victory: { eyebrow: "Triumphant", title: "VICTORY", narrative: "VARDORVIS DEFEATED", accent: "blood" },
+    // Its gear and inventory (loadouts.js), in both versions.
+    loadouts: vardorvisLoadouts,
     // The awakened fight is a variant kind (client/dt2/bosses.js, awakenedKind); both use the post-quest presets.
     variants: [
       { id: "post_quest", encounterKind: vardorvisKind, name: "Post-quest", subtitle: "700 hitpoints.", available: true, presetsKey: vardorvisKind },
