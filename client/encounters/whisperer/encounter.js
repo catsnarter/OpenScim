@@ -188,7 +188,7 @@ export const versions = {
     bindPursuitTicks: 5, // RSPSApp: 17 of 17 casts that were followed by a step; OBS: 3 of 3
     bindRunTicks: 0,
     bindChaseTicks: 5 + 10, // OBS: ten steps
-    moreSouls: 0,
+    soulSetSize: null, // as many as the sets have (data.js)
     everySoul: false,
     drainImmune: false,
   },
@@ -203,7 +203,8 @@ export const versions = {
     // WIKI: 50 to 72; 37 to 52 through prayer. inferred: evenly between the two ends.
     meleeHit: [50, 72],
     meleePrayedHit: [37, 52],
-    volleyEvery: () => volleyTicks, // WIKI: an attack speed of 10; inferred: all through (no recording of it)
+    // WIKI: an attack speed of 10. scimgg: 10 ticks until her fifth special is done (14 of 14), 8 from then on (17 of 17).
+    volleyEvery: (completed) => (completed >= 5 ? 8 : volleyTicks),
     // WIKI: five, two of one style and then three of the other (R-R-M-M-M; its example had R-R-R-M-M until 18
     // December 2026, put right after a player checked it in the game); from the second special one, two and two
     // (R-M-M-R-R); after the seventh, the style every shot.
@@ -212,11 +213,14 @@ export const versions = {
     xTentacles: 7, // WIKI: "seven tentacles", "all but one random area": the corners and sides but one
     tentacleRows: true, // in place of the "+" (spawnTentacles)
     tentacleDamage: 30, // WIKI: and 30% sanity
-    seedsTicks: 26, // WIKI
+    seedsTicks: 27, // scimgg: from the pulse, as her bar counts; WIKI has 26
     darkSeedHit: [60, 75], // WIKI (the seed's page has 55 to 65)
-    // inferred: the post-quest one. WIKI has "damage/sanity drain is increased from 15 to 20 if not stopped", which
-    // fits no number of the post-quest seeds.
+    // scimgg: one light seed left took 15 hitpoints and 15 sanity, a tick after the end, and the bind came 6 ticks after
+    // it (4 after seeds that are deterred). inferred: 15 more for each other seed left, to the 75 the WIKI has
+    // post-quest. (WIKI, awakened: "increased from 15 to 20 if not stopped".)
     seedsFailHit: 75,
+    seedLeftHit: 15,
+    seedsFailBindTicks: 6,
     screeches: 5, // WIKI
     screechHit: 70, // WIKI: and 70% sanity
     // The eight columns' hitpoints from the west, a set layout each time. WIKI: one of 80 and one of 100 among them.
@@ -228,13 +232,14 @@ export const versions = {
       [20, 20, 20, 40, 80, 60, 100, 20],
       [20, 100, 60, 80, 40, 20, 20, 20],
     ],
-    soulsTicks: 35, // WIKI
+    soulsTicks: 34, // scimgg (3 of 3): from the pulse to the chant's end, 36 after her message; WIKI has 35 in all
     soulsFailHit: 75, // WIKI (her infobox: Soul Siphon 75)
     soulsFailHeal: 100,
     enrageHp: 250, // WIKI
     enrageStyle: (attacks) => (attacks % 2 ? 0 : 1), // WIKI: from magic, the style every attack
-    // WIKI: "two or three tentacles every two attacks". inferred: two as often as three.
-    enrageTentacles: (attacks, random) => (attacks % 2 ? 0 : random() < 0.5 ? 2 : 3),
+    // WIKI: "two or three tentacles every two attacks". scimgg (13 waves): with every second shot, three drawn of the
+    // eight directions, the same one sometimes twice (three tiles in eight waves, two in five).
+    enrageTentacles: (attacks, random) => (attacks % 2 ? new Set([0, 1, 2].map(() => Math.floor(random() * 8))).size : 0),
     sanityRegained: false, // WIKI: sanity does not come back outside the Shadow Realm
     shadowDrain: 4, // WIKI
     bind: true,
@@ -243,7 +248,7 @@ export const versions = {
     bindPursuitTicks: 3,
     bindRunTicks: 2,
     bindChaseTicks: 3 + 8, // WIKI
-    moreSouls: 1, // WIKI: one more soul in each set, sixteen
+    soulSetSize: 4, // scimgg: four in each set. WIKI: sixteen in all
     everySoul: true, // WIKI: with a soul left the chant lands whole; the sets killed still give theirs
     drainImmune: true, // WIKI: "immune to stat drains"
   },
@@ -598,6 +603,9 @@ class WhispererEncounter {
       case "tentacles":
         this.spawnTentacles(boss, player, context);
         return;
+      case "leeches":
+        turn.environmentalDamages.push(this.leechHit(event.damage, player));
+        return;
       case "melee":
         turn.environmentalDamages.push(this.meleeHit(event.damage, player));
         return;
@@ -876,10 +884,17 @@ class WhispererEncounter {
     if (special.kind === "screech") return this.stepScreech(boss, player, context, turn);
     // The seeds' timer (the stomps are processPostTick's, after the player has moved).
     if (--special.left <= 0) {
-      turn.environmentalDamages.push({ source: "The Whisperer's leeches", attackType: "typeless", baseDamage: this.version.seedsFailHit, playerPosition: [...player.position] });
+      const { seedsFailHit, seedLeftHit, seedsFailBindTicks } = this.version;
+      if (seedLeftHit) {
+        const left = special.seeds.filter((seed) => seed.standing && seed.light).length;
+        this.events.push({ due: context.tick + 1, type: "leeches", damage: Math.min(seedsFailHit, seedLeftHit * left) });
+      } else turn.environmentalDamages.push(this.leechHit(seedsFailHit, player));
       this.endSeeds(context, null);
-      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds, shadowExitTicks.seeds + bindAfterExitTicks);
+      this.finish(boss, context, "seedsFailed", shadowExitTicks.seeds, seedsFailBindTicks ?? shadowExitTicks.seeds + bindAfterExitTicks);
     }
+  }
+  leechHit(damage, player) {
+    return { source: "The Whisperer's leeches", attackType: "typeless", baseDamage: damage, playerPosition: [...player.position] };
   }
   activate(boss, context) {
     const special = this.special;
@@ -916,9 +931,9 @@ class WhispererEncounter {
       special.left = this.version.soulsTicks;
       special.rewarded = [];
       // WIKI: twelve souls in four sets, shuffled among the tiles; awakened, sixteen.
-      const more = this.version.moreSouls;
-      const tiles = more ? [...soulTiles, ...soulsAwakened] : soulTiles;
-      const groups = soulSets.flatMap((set, group) => Array(set.size + more).fill(group));
+      const size = this.version.soulSetSize;
+      const tiles = size ? [...soulTiles, ...soulsAwakened] : soulTiles;
+      const groups = soulSets.flatMap((set, group) => Array(size ?? set.size).fill(group));
       for (let index = groups.length - 1; index > 0; index--) {
         const other = Math.floor(this.random() * (index + 1));
         [groups[index], groups[other]] = [groups[other], groups[index]];
@@ -1273,7 +1288,7 @@ class WhispererEncounter {
         if (!(hit.effectiveDamage > 0)) return;
         if (hit.source === "The Whisperer's tentacle") this.changeSanity(-this.version.tentacleDamage);
         else if (hit.source === "The Whisperer's screech") this.changeSanity(-this.version.screechHit);
-        else if (hit.source === "The Whisperer's leeches") this.changeSanity(-this.version.seedsFailHit);
+        else if (hit.source === "The Whisperer's leeches") this.changeSanity(-(this.version.seedLeftHit ? hit.effectiveDamage : this.version.seedsFailHit));
       },
     };
   }
