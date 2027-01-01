@@ -143,6 +143,29 @@ for (const action of ["player", "thrall", "old attack", "other target", "click",
   assert.equal(fight.playerHit(15, {}, boss, { style: "magic", weaponId: 22516 }), 15);
 }
 
+// OBS: a player's hit on her shield that is the most the attack could deal is the max-hit cyan hitsplat (type 44):
+// the hook marks the attack. A lesser hit, a capped one and a hit of 0 are left to the shield's own hitsplat.
+{
+  const { fight, boss } = room("p1");
+  const splat = (damage, attack) => (fight.playerHit(damage, {}, boss, attack), attack.hitsplatType);
+  assert.equal(splat(9, { style: "magic", weaponId: 22516, maximumRolledDamage: 9 }), "shieldMax");
+  assert.equal(splat(8, { style: "magic", weaponId: 22516, maximumRolledDamage: 9 }), undefined);
+  assert.equal(splat(10, { style: "melee", maximumRolledDamage: 10 }), "shieldMax");
+  assert.equal(splat(0, { style: "melee", maximumRolledDamage: 0 }), undefined);
+  assert.equal(splat(3, { style: "magic" }), undefined);
+  // A hit over the cap rerolls to the cap at most, below its own maximum: never the max-hit hitsplat.
+  for (let n = 0; n < 200; n++) assert.equal(splat(48, { style: "melee", maximumRolledDamage: 48 }), undefined);
+  // The special's own roll, 75 to 150: only a 150 is its maximum.
+  let pulsates = 0;
+  for (let n = 0; n < 2000; n++) {
+    const attack = { style: "magic", weaponId: 22516, usingSpecialAttack: true, maximumRolledDamage: 75 };
+    const dealt = fight.playerHit(75, {}, boss, attack);
+    assert.equal(attack.hitsplatType, dealt === 150 ? "shieldMax" : undefined);
+    if (dealt === 150) pulsates += 1;
+  }
+  assert.ok(pulsates > 0);
+}
+
 // OBS: lightning can bounce 9 tiles. The upper bound is inferred.
 for (const [distance, bounces] of [[9, true], [10, false]]) {
   const { fight, context, players: [a, b], events } = room("p2");

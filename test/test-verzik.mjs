@@ -58,6 +58,12 @@ const flight = ([x, y]) => Math.max(2, Math.floor((Math.max(Math.abs(x - 32), Ma
   const ticks = await ticksOf("p1-dawnbringer");
   // The Dawnbringer has its own graphic on her: no shield flash while it is wielded.
   assert.ok(!ticks.some((tick) => tick && tick.weapon === 22516 && tick.graphics.includes(506)));
+  // OBS: a player's hit that is the most the attack could deal is the max-hit cyan hitsplat (type 44). WIKI: the
+  // staff's own attack is up to 15 at Magic 99, its special up to 150.
+  const cyan = ticks.flatMap((tick) => (tick ? tick.splats.filter((splat) => splat.on === P1 && splat.amount > 0) : []));
+  const maxHits = cyan.filter((splat) => splat.type === "shieldMax").map((splat) => splat.amount);
+  assert.ok(maxHits.every((amount) => amount === 15 || amount === 150), JSON.stringify(maxHits));
+  assert.ok(cyan.every((splat) => splat.type === "shieldMax" || (splat.amount !== 15 && splat.amount !== 150)));
   // OBS: her sequence 2 ticks before each blast, the first 20 ticks into the fight, then every 14.
   const blasts = projectileTicks(ticks, 1580);
   assert.deepEqual(blasts.slice(0, 4), [20, 34, 48, 62]);
@@ -189,7 +195,10 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   // as one starts while she plays nothing else.
   // OBS: damage to her shield is drawn with the cyan hitsplat, a hit of 0 with the ordinary block.
   const onShield = ticks.flatMap((tick) => (tick ? tick.splats.filter((splat) => splat.on === P1) : []));
-  assert.ok(onShield.some((splat) => splat.amount > 0) && onShield.every((splat) => splat.type === (splat.amount > 0 ? "shield" : "block")), JSON.stringify(onShield.slice(0, 6)));
+  assert.ok(onShield.some((splat) => splat.amount > 0) && onShield.every((splat) => (splat.amount > 0 ? ["shield", "shieldMax"].includes(splat.type) : splat.type === "block")), JSON.stringify(onShield.slice(0, 6)));
+  // The scythe's third hit is up to 9 here, under the cap: a 9 is that hit at its most, and the max-hit hitsplat.
+  const maxOnShield = onShield.filter((splat) => splat.type === "shieldMax").map((splat) => splat.amount);
+  assert.ok(maxOnShield.length > 0 && maxOnShield.every((amount) => amount === 9), JSON.stringify(maxOnShield));
   const flashes = ticksWith(ticks, (tick) => tick.graphics.includes(506));
   assert.ok(flashes.length >= 8, "a flash an attack: " + flashes.length);
   const flinches = clipTicks(ticks, P1 + ":flinch");
@@ -205,7 +214,7 @@ for (const [position, cycles, delay] of [[[30, 34], 50, 1], [[28, 31], 95, 3], [
   const ticks = await ticksOf("p2");
   assert.equal(ticks[0].hp[P2], 2625);
   // Her shield is phase 1's: from phase 2 on, damage to her is the ordinary hitsplat.
-  assert.ok(ticks.every((tick) => !tick || tick.splats.every((splat) => splat.type !== "shield")));
+  assert.ok(ticks.every((tick) => !tick || tick.splats.every((splat) => splat.type !== "shield" && splat.type !== "shieldMax")));
   // OBS: her first attack 3 ticks in, then every 4; a slam has its own sequence.
   const attacks = ticksWith(ticks, (tick) => tick.clips.includes(P2 + ":attack") || tick.clips.includes(P2 + ":slam"));
   assert.equal(attacks[0], 3);

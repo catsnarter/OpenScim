@@ -67,6 +67,10 @@ const p1 = {
   // OBS (8 raids): damage to her shield is the game's cyan hitsplat (types 18 and 19, and 44 for a maximum hit); a
   // hit of 0 is the ordinary block (12, 13).
   hitsplat: "shield",
+  // OBS (4 Entry Mode raids): type 44 on 5 of a player's own 135 damaging hits on her, of 7, 8, 10, 10 and a Pulsate
+  // of 150; no own hit of 10 or 150 was the plain cyan. WIKI: the max-hit hitsplat is for a player's own hit that
+  // is the most the attack could deal. That the 7, 8 and 10s were the most those hits could deal is inferred.
+  maxHitsplat: "shieldMax",
   meleeCap: 10, // WIKI (Mod Ash): the shield caps a melee hitsplat at 10
   otherCap: 3, // WIKI: a ranged or magic one at 3
   // CACHE: supporting pillar 8379 has 185 base HP. OBS: Outside quartet 251, trio 317.
@@ -620,16 +624,18 @@ export class VerzikEncounter {
       // WIKI: the Dawnbringer "ignores accuracy rolls" against her shield.
       playerAlwaysAccurate: ({ player }, { target }) => target?.id === actorIds.phase1 && player?.equipment?.weapon === dawnbringerId,
       playerDamageOnNpc: (damage, { attacker, target, attack }) => this.playerHit(damage, attacker, target, attack),
+      // Each of a player's hits comes with the most it could have rolled, for the max hit on her shield.
+      playerHitMaximums: true,
     };
   }
   // A player's hit on one of her room's NPCs, as it lands.
   playerHit(damage, attacker, target, attack) {
     if (target.id === actorIds.phase1) {
-      // WIKI: its special deals 75 to 150 to her shield, whatever the player's Magic. OBS: 102, 104, 125, 147, 150.
-      if (attack.weaponId === dawnbringerId) return attack.usingSpecialAttack ? rollBetween(this.random, p1.pulsate) : damage;
-      // WIKI: Maximum damage cap. Only hits over the limit reroll, once per hitsplat.
-      const cap = attack.style === "melee" ? p1.meleeCap : p1.otherCap;
-      return damage > cap ? rollBetween(this.random, [0, cap]) : damage;
+      const pulsate = attack.weaponId === dawnbringerId && attack.usingSpecialAttack;
+      const dealt = this.shieldHit(damage, attack, pulsate);
+      // The most this hit could have been: the special's 150, or what the engine says the attack could roll.
+      if (dealt > 0 && dealt === (pulsate ? p1.pulsate[1] : attack.maximumRolledDamage)) attack.hitsplatType = p1.maxHitsplat;
+      return dealt;
     }
     if (target.id === actorIds.phase2 && this.redsAt !== null && this.now < this.redsAt + p2.redsHealTicks) {
       healNpc(target, damage, this.context.tickEvents);
@@ -644,6 +650,13 @@ export class VerzikEncounter {
       return 0;
     }
     return damage;
+  }
+  shieldHit(damage, attack, pulsate) {
+    // WIKI: its special deals 75 to 150 to her shield, whatever the player's Magic. OBS: 102, 104, 125, 147, 150.
+    if (attack.weaponId === dawnbringerId) return pulsate ? rollBetween(this.random, p1.pulsate) : damage;
+    // WIKI: Maximum damage cap. Only hits over the limit reroll, once per hitsplat.
+    const cap = attack.style === "melee" ? p1.meleeCap : p1.otherCap;
+    return damage > cap ? rollBetween(this.random, [0, cap]) : damage;
   }
   onNpcDefeated(defeat, context, ownership) {
     this.context = context;
