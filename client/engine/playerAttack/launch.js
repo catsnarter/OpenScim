@@ -637,6 +637,8 @@ function launchPlayerAttack(attack) {
         targetId: attack.target.id,
         attackType: primaryHit.style,
         attackKind: primaryHit.attackKind,
+        // Whether it is the weapon's special attack (Verzik Vitur: the Dawnbringer's message).
+        usingSpecialAttack: attack.isSpecialAttack === true,
       });
     },
   };
